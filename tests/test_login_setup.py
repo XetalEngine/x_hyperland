@@ -30,6 +30,21 @@ class ChoiceTests(unittest.TestCase):
         self.assertIn('session optional pam_kwallet5.so auto_start', content)
         self.assertEqual(system_login.keyring_pam(content, 'pam_kwallet5.so'), content)
 
+    def test_modern_wallet_pam_uses_installed_backend_and_preserves_admin_choice(self):
+        original = 'auth include system-local-login\nsession include system-local-login\n'
+        content = system_login.keyring_pam(original, 'pam_kwallet5.so', '/usr/bin/ksecretd')
+        self.assertIn('session optional pam_kwallet5.so auto_start kwalletd=/usr/bin/ksecretd', content)
+        self.assertEqual(system_login.keyring_pam(content, 'pam_kwallet5.so', '/usr/bin/ksecretd'), content)
+        customized = content.replace('kwalletd=/usr/bin/ksecretd', 'kwalletd=/custom/wallet # keep this')
+        self.assertEqual(system_login.keyring_pam(customized, 'pam_kwallet5.so', '/usr/bin/ksecretd'), customized)
+
+    def test_existing_wallet_pam_hook_gets_only_missing_options(self):
+        original = 'session optional pam_kwallet5.so auto_start # distributor comment\n'
+        content = system_login.keyring_pam(original, 'pam_kwallet5.so', '/usr/bin/ksecretd')
+        self.assertIn('session optional pam_kwallet5.so auto_start kwalletd=/usr/bin/ksecretd # distributor comment', content)
+        self.assertEqual(content.count('auto_start kwalletd='), 1)
+        self.assertEqual(system_login.keyring_pam(content, 'pam_kwallet5.so', '/usr/bin/ksecretd'), content)
+
     def test_default_and_unselected_options_never_request_admin_or_touch_system(self):
         with patch.object(login_setup, 'enabled', return_value=False), \
              patch.object(login_setup.runtime_install, 'administrator', side_effect=AssertionError('default must not authenticate')), \

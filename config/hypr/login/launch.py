@@ -8,8 +8,10 @@ import subprocess
 import sys
 if __package__:
     from .model import sessions, session_environment
+    from .keyring_session import before_desktop
 else:
     from model import sessions, session_environment
+    from keyring_session import before_desktop
 
 
 def main():
@@ -36,12 +38,10 @@ def main():
                                          '--session', args.session, '--with-bus'])
     # Reload newly installed activation units; PAM has already received the login password.
     subprocess.run(['systemctl', '--user', 'daemon-reload'], capture_output=True, timeout=10)
-    keyring = shutil.which('gnome-keyring-daemon')
-    if keyring:
-        result = subprocess.run([keyring, '--start', '--components=secrets'], capture_output=True, text=True, timeout=10)
-        for line in result.stdout.splitlines():
-            key, separator, value = line.partition('=')
-            if separator and key == 'GNOME_KEYRING_CONTROL': os.environ[key] = value.rstrip(';')
+    try:
+        before_desktop(session.desktop, os.environ)
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        print('Wallet startup is unavailable; continuing into the selected desktop.', file=sys.stderr)
     if session.kind == 'wayland': os.execvp(session.command[0], session.command)
     if not shutil.which('startx'): raise RuntimeError('Install xinit to start an X11 desktop.')
     display = next(number for number in range(64) if not (Path('/tmp')/f'.X{number}-lock').exists()

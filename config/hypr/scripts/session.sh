@@ -64,6 +64,11 @@ export XDG_CURRENT_DESKTOP=Hyprland
 export XDG_SESSION_DESKTOP=Hyprland
 export XDG_SESSION_TYPE=wayland
 
+# Complete an existing KDE wallet's PAM handoff after Wayland is ready and
+# before desktop clients can activate a different credential store.
+"$session_python" "$config_dir/login/keyring_session.py" --session \
+    >"$(session_log keyring-session.log)" 2>&1 9>&- || true
+
 "$session_python" "$config_dir/settings_profiles/cli.py" audio >"$(session_log settings-audio.log)" 2>&1 9>&- &
 children+=("$!")
 

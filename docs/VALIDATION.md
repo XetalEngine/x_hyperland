@@ -1,5 +1,22 @@
 # Validation
 
+## Existing KWallet startup — 28 November 2026
+
+**53 targeted checks passed:** 21 wallet startup/handoff checks, 23 login setup
+and recovery checks, 8 login protocol/session discovery checks, and one fresh
+installer-render check. Coverage includes KWallet 5/6, the newer `ksecretd`
+backend, startup ordering, reuse of an active provider, disabled/malformed
+configuration, absent helpers, a bounded hung helper, and continuing desktop
+launch after an optional wallet failure. Bash syntax, Python compilation and
+patch whitespace checks passed.
+
+The installed distribution's real `pam_kwallet_init` passed its environment
+handoff through a disposable Unix socket. Other daemon/PAM cases used isolated
+homes and controlled fixtures; no real wallet contents or browser profiles were
+accessed. This is not a fresh authenticated CachyOS login or browser persistence
+test. The tester's KDE/HyperFusion switching check remains the end-to-end
+confirmation. Existing ISO images and system-owned login files were not changed.
+
 ## Complete Control Panel deployment check — 25 November 2026
 
 The first local Appearance hotfix was linked against an older installed object

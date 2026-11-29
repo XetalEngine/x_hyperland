@@ -267,6 +267,33 @@ another administrator authentication solely for a runtime refresh. For a full
 greeter UI update, run foreground Setup with **Use Fusion sign-in at boot**
 selected. Ordinary background profile updates do not replace system-owned files.
 
+### Existing KDE wallets
+
+Setup and desktop updates include an automatic wallet startup check. It runs
+after HyperFusion has its Wayland display and before desktop clients and startup
+applications. An installed, enabled KWallet is initialized when the user already
+has a KDE wallet, a pending KWallet PAM login, or a running KWallet service.
+The helper completes the distribution's `pam_kwallet_init` handoff, then starts
+the installed KWallet 5/6 service if necessary. On newer KDE installations it
+starts the `ksecretd` backend before the compatibility frontend.
+
+An already-running Secret Service is preserved. The check respects a disabled
+KWallet and does not install KDE, change browser storage flags, copy passwords,
+rewrite wallet configuration, or change another desktop's autostart. Missing
+helpers, unavailable D-Bus and startup timeouts are nonfatal. Automatic unlocking
+still requires the distribution's PAM integration and a compatible wallet;
+otherwise an application can prompt to unlock the existing wallet normally.
+
+Fusion sign-in defers keyring startup for HyperFusion and Plasma until their
+graphical sessions are ready. Fresh Fusion accounts without an existing KDE
+wallet keep the GNOME Keyring fallback. When Fusion sign-in is explicitly
+installed, Setup detects an existing KWallet PAM module and the newer
+`ksecretd` binary for its optional greetd hooks, preserving an explicit daemon
+choice. Other display managers' PAM configuration stays unchanged. Updating
+the system-owned Fusion sign-in launcher requires foreground Setup with
+**Use Fusion sign-in at boot** selected; ordinary profile updates include the
+session helper but do not replace system-owned login files.
+
 ### Screen-sharing portal readiness
 
 At login, the session checks that the desktop portal exposes monitor sharing

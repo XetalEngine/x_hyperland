@@ -136,16 +136,23 @@ def family():
                  ('fedora', ('fedora',)), ('debian', ('debian', 'ubuntu'))] if any(n in values for n in names)), None)
 
 
-def keyring_pam(content, wallet=None):
+def keyring_pam(content, wallet=None, wallet_daemon=None):
     """Keep the distribution stack; add optional hooks, including partially configured cases."""
     for module in ['pam_gnome_keyring.so', *([wallet] if wallet else [])]:
         for kind in ('auth', 'session'):
+            options = ['auto_start'] if kind == 'session' else []
+            if kind == 'session' and module == wallet and wallet_daemon:
+                options.append('kwalletd='+wallet_daemon)
             pattern = re.compile(r'^([ \t]*-?'+kind+r'[ \t]+[^\n#]*\b'+re.escape(module)+r'\b[^\n#]*)(.*)$', re.MULTILINE)
             match = pattern.search(content)
             if not match:
-                content += '\n'+kind+' optional '+module+(' auto_start' if kind == 'session' else '')+'\n'
-            elif kind == 'session' and 'auto_start' not in match.group(1).split():
-                content = content[:match.start()]+match.group(1).rstrip()+' auto_start '+match.group(2)+content[match.end():]
+                content += '\n'+' '.join([kind, 'optional', module, *options])+'\n'
+            elif kind == 'session':
+                existing = match.group(1).split()
+                missing = [option for option in options if not any(
+                    token.split('=', 1)[0] == option.split('=', 1)[0] for token in existing)]
+                if missing:
+                    content = content[:match.start()]+match.group(1).rstrip()+' '+' '.join(missing)+' '+match.group(2)+content[match.end():]
     return content
 
 
@@ -411,7 +418,9 @@ def install(source, username, skip_packages=False):
                     ('/usr/lib/security', '/usr/lib64/security', '/usr/lib/x86_64-linux-gnu/security')):
                 wallet = module
                 break
-        updated = keyring_pam(content, wallet)
+        # New KDE uses ksecretd for the PAM credential handoff; kwalletd6 is a
+        # compatibility frontend. Keep any explicit distribution/admin choice.
+        updated = keyring_pam(content, wallet, shutil.which('ksecretd') if wallet else None)
         if updated != content: write(pam, updated)
         profiles = BASE/'profiles'; profiles.mkdir(exist_ok=True, mode=0o755)
         for entry in pwd.getpwall():

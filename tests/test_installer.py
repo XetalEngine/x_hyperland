@@ -123,6 +123,16 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(model.effective(data, workspace)['layout'], 'kde')
         self.assertFalse((self.target/'workspaces/rules.json').exists())
 
+    def test_wallet_initialization_ships_before_clients_without_shared_autostart_edits(self):
+        self.render()
+        self.assertTrue((self.stage/'login/keyring_session.py').is_file())
+        source = (self.stage/'scripts/session.sh').read_text()
+        self.assertLess(source.index('login/keyring_session.py'), source.index('notification-session.py'))
+        self.assertLess(source.index('login/keyring_session.py'), source.index('control_panel/startup.py'))
+        self.assertFalse((self.home/'.config/autostart').exists())
+        self.assertFalse((self.home/'.local/share/dbus-1/services').exists())
+        self.assertFalse((self.home/'.local/share/kwalletd').exists())
+
     def test_settings_factory_matches_fresh_render_and_excludes_personal_snapshots(self):
         from settings_profiles import archive, catalog
         self.render()
