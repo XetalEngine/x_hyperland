@@ -113,7 +113,7 @@ class WrappingTabs(QWidget):
         self.currentChanged.emit(index)
 
     def advance(self, direction):
-        if self.count():
+        if self.rows.isEnabled() and self.count():
             self.setCurrentIndex((self.currentIndex() + direction) % self.count())
             self.rows.buttons[self.currentIndex()].setFocus()
 

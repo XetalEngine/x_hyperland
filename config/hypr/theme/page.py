@@ -2,7 +2,7 @@
 import copy
 from pathlib import Path
 import sys
-from PyQt6.QtCore import Qt,QRectF,pyqtSignal
+from PyQt6.QtCore import Qt,QRectF,QTimer,pyqtSignal
 from PyQt6.QtGui import QPixmap,QImageReader,QPainter,QPainterPath,QColor,QPen,QFont
 from PyQt6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QLayout,QLabel,QComboBox,QPushButton,QFileDialog,QMessageBox,QFrame,QScrollArea,QCheckBox,QSlider,QSizePolicy)
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -353,6 +353,11 @@ class ThemePage(QWidget):
     def __init__(self,async_run,filename='',sounds_page=None):
         super().__init__(); self.async_run=async_run; self.applying=False; self.token=None
         self.preset_selected=False;self.apply_error=None
+        self.next_preset=None
+        self.requested_preset=None
+        self.chooser_timer=QTimer(self)
+        self.chooser_timer.setSingleShot(True)
+        self.chooser_timer.timeout.connect(self.open_requested_preset)
         self.avatar=runtime.state().get('avatar','assets/account.gif')
         self.backdrop=runtime.launcher_wallpaper()
         self.background=runtime.launcher_background()
@@ -392,6 +397,7 @@ class ThemePage(QWidget):
         self.tabs.addTab(self.wallpapers,'Wallpapers');self.tabs.addTab(self.file_transfer,'File Transfer');self.tabs.addTab(self.appearance,'Window effects');root.addWidget(self.tabs,1)
         if filename:self.tabs.setCurrentWidget(self.wallpapers)
         self.design.currentIndexChanged.connect(self.preset_changed);self.mode.currentIndexChanged.connect(self.changed)
+        self.design.activated.connect(self.preset_activated)
         self.launcher_style.currentIndexChanged.connect(self.changed)
         self.tabs.currentChanged.connect(lambda _:self.tabs.currentWidget().refresh());self.changed()
     def choice(self):return self.design.currentData(),self.mode.currentData(),self.avatar,self.backdrop,self.background,copy.deepcopy(self.surfaces),dict(self.labels),self.visibility,self.launcher_style.currentData()
@@ -458,10 +464,24 @@ class ThemePage(QWidget):
             self.baseline=saved;self.token=token;self.set_choice(merged);self.conflict_actions.hide();self.changed()
             self.status.setText('Choices updated. Apply theme to save your changes.')
         except (OSError,ValueError) as exc:self.failed(str(exc))
+    def has_preset_to_apply(self):
+        if self.applying:
+            return self.next_preset is not None
+        return self.preset_selected
     def update_controls(self):
         if not hasattr(self,'mix_page'):return  # Detailed pages are still being constructed.
-        self.apply.setEnabled(not self.busy)
-        for control in (self.mode,self.design,self.tabs):control.setEnabled(not self.applying and not self.mix_page.busy)
+        self.apply.setEnabled(self.requested_preset is None and (not self.busy or self.has_preset_to_apply()))
+        self.design.setEnabled(not self.mix_page.busy)
+        self.mode.setEnabled(not self.applying and not self.mix_page.busy)
+        self.tabs.rows.setEnabled(not self.applying)
+        self.tabs.setEnabled(not self.mix_page.busy and (not self.applying or self.tabs.currentWidget() is self.design_page))
+        if self.requested_preset is not None and not self.busy and self.apply_error is None:
+            self.chooser_timer.start(0)
+    def open_requested_preset(self):
+        if self.busy or self.apply_error is not None:return
+        design,self.requested_preset=self.requested_preset,None
+        self.update_controls()
+        if design==self.design.currentData() and self.isVisible():self.save_mode()
     def changed(self,*_):
         self.update_controls()
         if not self.applying and (self.preset_selected or self.choice()!=self.baseline):
@@ -470,9 +490,23 @@ class ThemePage(QWidget):
     def select_preset(self,design):
         if self.design.currentData()==design:self.preset_changed()
         else:self.design.setCurrentIndex(self.design.findData(design))
+    def preset_activated(self,_):
+        # A user can reselect the current combo entry without changing its index.
+        if not self.has_preset_to_apply():
+            self.preset_changed()
     def preset_changed(self,*_):
-        self.preset_selected=True
         design=self.design.currentData()
+        if self.requested_preset!=design:self.requested_preset=None
+        if self.applying:
+            # Keep just the design until the current transaction establishes the
+            # new baseline, including any components the user left unchecked.
+            self.next_preset=design
+            self.design_page.refresh()
+            self.update_controls()
+            if self.requested_preset is None:
+                self.status.setText(runtime.DESIGNS[design]+' selected. Apply theme to choose its components when the current change finishes.')
+            return
+        self.preset_selected=True
         self.layout_page.choice.setCurrentIndex(self.layout_page.choice.findData(layouts.default(design)))
         self.layout_page.marker.setCurrentIndex(self.layout_page.marker.findData('none'))
         preferred=runtime.designs.DEFAULT_MODES.get(design)
@@ -516,7 +550,12 @@ class ThemePage(QWidget):
     def pending_components(self):
         return self.wallpapers.dirty or self.appearance.dirty or self.file_transfer.dirty or self.task_switcher.dirty or self.cursors.dirty or self.icons_page.dirty or self.sounds_page.dirty or self.mix_page.dirty
     def save_mode(self):
-        if self.busy:return
+        if self.busy:
+            if self.has_preset_to_apply():
+                self.requested_preset=self.design.currentData()
+                self.status.setText('Waiting to choose components for '+runtime.DESIGNS[self.requested_preset]+'…')
+                self.update_controls()
+            return
         if self.pending_components():
             self.status.setText('Apply or discard pending Theme or System Audio edits before applying a preset.');return
         try:
@@ -550,8 +589,10 @@ class ThemePage(QWidget):
         except (OSError,ValueError) as error:self.failed(str(error))
     def apply_target(self,name,target,token,selected=None):
         dialog=ComponentDialog(name,target,self,selected)
-        if not dialog.exec():return
-        selected=dialog.selection()
+        try:
+            if not dialog.exec():return
+            selected=dialog.selection()
+        finally:dialog.deleteLater()
         self.conflict_actions.hide();self.applying=True;self.changed();self.status.setText('Applying '+name+'…')
         self.async_run(lambda:backend.apply_components(target,selected,token),lambda token:self.components_saved(name,selected,token),lambda message:self.apply_failed(name,message))
     def components_saved(self,name,selected,token):
@@ -562,7 +603,11 @@ class ThemePage(QWidget):
         # Read the applied mix before starting asynchronous detailed-page loads.
         self.mix_page.refresh()
         for page in (self.file_transfer,self.task_switcher,self.cursors,self.icons_page,self.sounds_page,self.appearance,self.appearance.mouse,self.appearance.minimize):page.refresh()
+        self.restore_next_preset()
         self.update_controls()
+    def restore_next_preset(self):
+        design,self.next_preset=self.next_preset,None
+        if design is not None:self.select_preset(design)
     def saved(self,value,token):
         self.background=runtime.launcher_background()
         self.surfaces=runtime.launcher_surfaces()
@@ -574,11 +619,15 @@ class ThemePage(QWidget):
     def failed(self,message):self.applying=False;self.changed();self.status.setText(message)
     def apply_failed(self,name,message):
         self.failed(message)
+        self.restore_next_preset()
         print('Fusion theme apply failed ('+name+'): '+message,file=sys.stderr,flush=True)
         if self.apply_error is not None:self.apply_error.close()
         error=QMessageBox(QMessageBox.Icon.Warning,'Could not apply theme',
             'Could not apply '+name+'.',QMessageBox.StandardButton.Ok,self)
         error.setObjectName('themeApplyError');error.setTextFormat(Qt.TextFormat.PlainText)
         error.setInformativeText(message);error.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        error.finished.connect(lambda _:setattr(self,'apply_error',None))
+        error.finished.connect(self.apply_error_closed)
         self.apply_error=error;error.open()
+    def apply_error_closed(self,_):
+        self.apply_error=None
+        self.update_controls()

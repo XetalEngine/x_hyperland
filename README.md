@@ -527,6 +527,8 @@ Fresh installs start with **My Computer**, **Kitty** and the bundled **Calculato
 
 **Start → Themes → Presets** lets you choose a theme, then select which components to apply. Reselect a preset to restore its chosen components; unchecked components keep their current appearance. If an apply fails, a dialog explains the error and your choices remain available to retry in the same window.
 
+You can select another preset while the desktop is changing. Click **Apply theme** and its component chooser opens as soon as the current change finishes.
+
 Right-click the wallpaper for your desktop menu. Its editor supports commands, icons, headings, submenus, hotkeys, multiple columns and live styling previews. Save/load presets to reuse a layout.
 
 ### Phone, power and display settings
