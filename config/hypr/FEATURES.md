@@ -109,7 +109,9 @@ Settings and Fusion Settings ready to open. All four are enabled on a fresh
 install. Unchecking an app releases its idle process. An open window or an
 active component install can finish normally. Checking it again prepares the
 app in the background.
-The Fusion Settings checkbox also controls shortcuts that open its Theme and Audio pages.
+Under **Fusion Settings**, **Cache Settings** also controls shortcuts that open its Theme and Audio pages.
+**Cache Artwork** independently preloads the theme gallery covers when Settings starts. Both default on.
+With Cache Artwork off, Settings loads gallery artwork as you browse and releases covers and wallpaper previews that leave view.
 KVM preloads the editor and waits until you open it to check component updates.
 
 The page compares estimated launch times and idle RAM for each choice. The

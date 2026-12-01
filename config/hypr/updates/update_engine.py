@@ -224,6 +224,30 @@ def merge_json(base, local, remote):
     return local
 
 
+def merge_recording_schedule(local, merged, remote):
+    """Keep a custom command's schedule, or migrate the bundled probe to streaming."""
+    legacy = 'python3 ~/.config/hypr/recording/service.py --bar'
+    stream = 'python3 ~/.config/hypr/recording/service.py --watch-bar'
+    template = remote.get('custom/recording', {}) if isinstance(remote, dict) else {}
+    if not isinstance(template, dict) or template.get('exec') != stream: return
+    originals = local if isinstance(local, list) else [local]
+    bars = merged if isinstance(merged, list) else [merged]
+    for original, bar in zip(originals, bars):
+        if not isinstance(original, dict) or not isinstance(bar, dict): continue
+        old, module = original.get('custom/recording'), bar.get('custom/recording')
+        if not isinstance(old, dict) or not isinstance(module, dict): continue
+        if old.get('exec') in (legacy, stream):
+            module['exec'] = stream
+            module.pop('interval', None)
+            for key in ('restart-interval', 'exec-on-event'):
+                if key in old: module[key] = old[key]
+                elif key in template: module[key] = template[key]
+        elif old.get('exec') and module.get('exec') == old['exec']:
+            for key in ('interval', 'restart-interval', 'exec-on-event'):
+                if key in old: module[key] = old[key]
+                else: module.pop(key, None)
+
+
 def merge_file(name, base, local, remote):
     ownership = policy(name)
     # Always deliver a complete release, including when the local copy is
@@ -260,7 +284,10 @@ def merge_file(name, base, local, remote):
             local_json, remote_json = json.loads(a), json.loads(b)
             original = json.loads(ancestor) if ancestor is not None else (
                 {} if isinstance(remote_json, dict) else [] if isinstance(remote_json, list) else None)
-            return (json.dumps(merge_json(original, local_json, remote_json), indent=2)+'\n').encode()
+            merged = merge_json(original, local_json, remote_json)
+            if name == 'waybar/config.json':
+                merge_recording_schedule(local_json, merged, remote_json)
+            return (json.dumps(merged, indent=2)+'\n').encode()
         if ancestor is not None:
             with tempfile.TemporaryDirectory(prefix='xetal-merge-') as temp:
                 paths = [Path(temp)/s for s in ('local', 'base', 'update')]

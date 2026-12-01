@@ -68,31 +68,10 @@ static void workspace_settings(GtkMenuItem *item, gpointer data) {
 }
 
 static GtkWidget *workspace_choices(Options *o, int workspace, gboolean controls, int selected) {
-    const char *layout_names[] = {"Individual", "Force tiling", "Force floating", "KDE mode"};
-    const char *control_names[] = {"Individual", "On", "Off"};
-    const char *layout_tips[] = {"Use normal launch and per-window behavior. Current windows keep their layout.",
-        "Keep windows tiled together, including newly opened windows and windows moved here.",
-        "Keep windows floating, including newly opened windows and windows moved here.",
-        "Float windows with a title bar above the app. Its gear saves separate KDE-mode preferences."};
-    const char *control_tips[] = {"Use each app or window’s own settings.",
-        "Always show controls on all windows here. Super reveals the gear; its settings apply across this workspace.",
-        "Hide all artificial window controls in this workspace, even while Super is held."};
-    GtkWidget *menu = gtk_menu_new(); GSList *group = NULL;
+    GtkWidget *menu = gtk_menu_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "xetal-bar-options");
     g_object_set_data_full(G_OBJECT(menu), "owner", retain(o), release);
-    for (int i = 0; i < (controls ? 3 : 4); i++) {
-        GtkWidget *item = gtk_radio_menu_item_new_with_label(group, controls ? control_names[i] : layout_names[i]);
-        group = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(item));
-        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item), selected == i);
-        gtk_widget_set_tooltip_text(item, controls ? control_tips[i] : layout_tips[i]);
-        gtk_widget_set_sensitive(item, !o->saving && selected >= 0);
-        g_object_set_data(G_OBJECT(item), "workspace", GINT_TO_POINTER(workspace));
-        g_object_set_data(G_OBJECT(item), "workspace-option", controls ? "--controls" : "--layout");
-        g_object_set_data(G_OBJECT(item), "workspace-choice", (gpointer)(controls ? control_keys[i] : layout_keys[i]));
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
-    }
-    /* Connecting after initialization prevents writes merely by opening a menu. */
-    for (GSList *it = group; it; it = it->next) g_signal_connect(it->data, "toggled", G_CALLBACK(workspace_toggled), o);
+    append_workspace_choices(menu, workspace, controls, selected, !o->saving, G_CALLBACK(workspace_toggled), o);
     if (controls) {
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
         GtkWidget *item = gtk_menu_item_new_with_label("Settings…");

@@ -126,9 +126,10 @@ class WorkspaceTests(unittest.TestCase):
         self.assertNotIn('workspace',json.loads(controller.buttons.preview_payload('12','a'*32,rules.DEFAULTS)))
 
     def test_cube_display_number_does_not_change_saved_identity(self):
-        (self.path.parent/'xetal-cube-faces').write_text('enabled\n203 3\t203\n204 4\t204\n')
+        (self.path.parent/'xetal-cube-faces').write_text('enabled\n203 3\t203\n204 4\t204\n211 10\t211\n')
         self.assertEqual(controller.display_number(203),'3')
         self.assertEqual(controller.display_number(8),'8')
+        self.assertEqual(controller.display_number(211),'10')
         data,_=controller.save(203,controls='on',path=self.path)
         self.assertIn('203',data['workspaces']);self.assertNotIn('3',data['workspaces'])
 

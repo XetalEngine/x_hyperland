@@ -413,8 +413,8 @@ static void pressed(GtkGestureMultiPress *gesture, gint count, gdouble x, gdoubl
     Options *o = data;
     if (!o->alive || count != 1 || o->menu) return;
     const char *id = at_point(o, x, y);
-    /* Tray menus belong to their applications; pins append our Options submenu. */
-    if (!strcmp(id, "tray") || !strcmp(id, "cffi/app-pins")) return;
+    /* Tray, pins and the workspace mode indicator handle their own menus. */
+    if (!strcmp(id, "tray") || !strcmp(id, "cffi/app-pins") || !strcmp(id, "cffi/workspace-mode")) return;
     gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
     GtkWidget *menu = gtk_menu_new(); o->menu = menu;
     xetal_append_bar_options(menu, o->root, FALSE);

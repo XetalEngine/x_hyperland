@@ -10,6 +10,10 @@ class SearchCatalogTests(unittest.TestCase):
         catalog=entries(ROOT,Entry)
         self.assertEqual(catalog['fusion-control-panel:grub'].argv(),[str(ROOT/'scripts/control-panel.sh'),'--section','grub'])
         self.assertEqual(catalog['fusion-settings:power'].argv(),[str(ROOT/'scripts/control-center.sh'),'--tab','power'])
+        self.assertEqual(catalog['fusion-settings:refresh-rate'].argv(),[str(ROOT/'scripts/control-center.sh'),'--tab','refresh-rate'])
+        for destination in ('workspace-mode','snap-layouts'):
+            self.assertEqual(catalog['fusion-settings:'+destination].argv(),
+                             ['python3',str(ROOT/'effects/window_close/window_settings.py'),'--'+destination])
         self.assertEqual(catalog['fusion-control-panel:rdp-host'].argv(),[str(ROOT/'scripts/control-panel.sh'),'--section','rdp-host'])
         self.assertIn('vnc',catalog['fusion-control-panel:rdp-host'].get_keywords())
         self.assertNotIn('fusion-settings:remote-desktop',catalog)

@@ -70,6 +70,25 @@ class UpdateTests(unittest.TestCase):
         engine.apply_plan(self.live, backup/'files', undo, self.state)
         self.assertEqual(original.read_bytes(), b'old unregistered lockfile\n')
 
+    def test_recording_stream_migrates_the_stock_command_and_keeps_custom_schedules(self):
+        name = 'waybar/config.json'
+        release = json.loads((service.ROOT/name).read_text())['custom/recording']
+        old = dict(release, exec=release['exec'].replace('--watch-bar', '--bar'), interval=1)
+        for key in ('restart-interval', 'exec-on-event'): old.pop(key)
+        def config(module):
+            return json.dumps({'custom/recording': module}).encode()
+        baseline = {'sha256': engine.sha(config(old)), 'text': config(old).decode()}
+        for base in (baseline, None):
+            personal = dict(old, interval=5, tooltip=False)
+            migrated = json.loads(engine.merge_file(name, base, config(personal), config(release)))
+            self.assertEqual(migrated['custom/recording'], dict(release, tooltip=False))
+            custom = dict(old, exec='my-indicator', interval=8)
+            result = engine.merge_file(name, base, config(custom), config(release))
+            self.assertEqual(json.loads(result)['custom/recording'], custom)
+        bars = [{'custom/recording': old}, {'custom/recording': custom}]
+        result = json.loads(engine.merge_file(name, None, json.dumps(bars).encode(), config(release)))
+        self.assertEqual(result, [{'custom/recording': release}, {'custom/recording': custom}])
+
     def serve_ticks(self, count, start, step=lambda _index: None, delay=3600):
         """Drive the real request loop without networking or installer children."""
         with patch.object(service, 'STATE', self.state), patch.object(service, 'ROOT', self.live), \

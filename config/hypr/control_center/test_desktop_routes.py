@@ -6,6 +6,15 @@ import app
 
 
 class DesktopRoutesTests(unittest.TestCase):
+    def test_refresh_rate_search_focuses_the_display_control_without_applying_changes(self):
+        displays = Mock()
+        window = SimpleNamespace(pages={'displays': displays}, switch=Mock(), refresh_timer=Mock(), refresh_current=Mock())
+        with patch.object(app.QApplication, 'platformName', return_value='offscreen'):
+            app.Window.request(window, {'tab': 'refresh-rate'})
+        window.switch.assert_called_once_with('displays')
+        displays.focus_refresh_rate.assert_called_once_with()
+        displays.apply.assert_not_called()
+
     def test_legacy_remote_shortcut_opens_control_panel(self):
         with patch.object(app, 'launch') as launch:
             app.Window.switch(SimpleNamespace(), 'remote-desktop')

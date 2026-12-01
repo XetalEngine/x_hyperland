@@ -173,6 +173,7 @@ class DisplaysPage(QWidget):
     def __init__(self, async_run):
         super().__init__(); self.async_run = async_run; self.store = settings.Store('displays')
         self.models = []; self.baseline = []; self.token = ''; self.loading = False; self.busy = False; self.dirty = False
+        self.rate_focus_pending = False
         self.process = None; self.dialog = None; self.buffer = b''; self.received_result = False
         layout = QVBoxLayout(self); layout.setContentsMargins(22, 18, 22, 18)
         layout.addWidget(label('Displays & arrangement', 'brand'))
@@ -237,6 +238,11 @@ class DisplaysPage(QWidget):
         self.busy = True; self.update_state(); self.status.setText('Reading connected displays…')
         self.async_run(lambda: (settings.display_models(settings.monitors()), self.store.load()[1]), self.loaded, self.failed)
 
+    def focus_refresh_rate(self):
+        self.rate_focus_pending = self.busy
+        if not self.busy:
+            self.rate.setFocus(Qt.FocusReason.ShortcutFocusReason)
+
     def loaded(self, result):
         models, self.token = result; self.baseline = copy.deepcopy(models); self.models = models; self.busy = False
         self.canvas.models = self.models
@@ -245,8 +251,12 @@ class DisplaysPage(QWidget):
         self.loading = False
         self.select(self.canvas.current if any(m['name'] == self.canvas.current for m in models) else models[0]['name'] if models else '')
         self.update_state()
+        if self.rate_focus_pending:
+            self.rate_focus_pending = False
+            if self.isVisible(): self.focus_refresh_rate()
 
     def failed(self, message):
+        self.rate_focus_pending = False
         self.busy = False; self.update_state(); self.status.setText(message)
 
     def select_index(self):

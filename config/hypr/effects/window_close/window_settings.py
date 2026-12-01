@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A themed editor with temporary previews on the actual target window."""
 import argparse
+import json
 import os
 from pathlib import Path
 import secrets
@@ -14,12 +15,13 @@ from effects.window_close import model, rules, controller
 from workspaces import model as workspace_model, controller as workspace_controller
 from effects.window_close.drag_page import DragSettings
 from effects.window_close.snap_settings import SnapSettings
+import monitor_preferences
 from window_rules.page import RulesPage
 from PyQt6.QtCore import Qt, QTimer, QProcess, QObject, pyqtSignal
 from PyQt6.QtGui import QColor, QIcon, QImage, QPixmap
 from PyQt6.QtWidgets import (QApplication,QDialog,QVBoxLayout,QHBoxLayout,QLabel,QComboBox,
                             QSpinBox,QSlider,QFormLayout,QPushButton,QDialogButtonBox,QWidget,
-                            QColorDialog,QScrollArea,QFrame,QTabWidget,QCheckBox)
+                            QColorDialog,QScrollArea,QFrame,QTabWidget,QCheckBox,QMessageBox)
 
 
 class DesktopPicker(QObject):
@@ -464,9 +466,65 @@ class RuleDialog(QDialog):
         self.end_preview();super().done(result)
 
 
+class WorkspaceModeDialog(QDialog):
+    def __init__(self):
+        super().__init__()
+        cursor = json.loads(controller.hypr('-j', 'cursorpos'))
+        monitors = json.loads(controller.hypr('-j', 'monitors'))
+        monitor = monitor_preferences.select(monitors, 'pointer', pointer=cursor)
+        if monitor is None: raise ValueError('No connected displays.')
+        self.workspace = workspace_model.identity(monitor['activeWorkspace']['id'])
+        face = workspace_controller.display_number(self.workspace)
+        self.setWindowTitle('Window mode')
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(f"Workspace {face} · {monitor['name']}"))
+        self.choices = QComboBox()
+        self.choices.setAccessibleName('Window mode')
+        for key, title in workspace_model.LAYOUTS.items(): self.choices.addItem(title, key)
+        layout.addWidget(self.choices)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.apply)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.load()
+
+    def load(self):
+        document, self.token = workspace_model.load()
+        self.current = workspace_model.effective(document, self.workspace)['layout']
+        self.choices.setCurrentIndex(self.choices.findData(self.current))
+
+    def apply(self):
+        choice = self.choices.currentData()
+        if choice != self.current:
+            try:
+                workspace_controller.save(self.workspace, layout=choice, token=self.token)
+            except Exception as error:
+                self.status.setText(str(error))
+                try: self.load()
+                except (OSError, ValueError): pass
+                return
+        self.accept()
+
+
+def snap_dialog():
+    dialog = QDialog()
+    dialog.setWindowTitle('Snap layouts')
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(SnapSettings(dialog))
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+    return dialog
+
+
 def main():
     parser=argparse.ArgumentParser();target=parser.add_mutually_exclusive_group(required=True)
-    target.add_argument('--window-id');target.add_argument('--workspace');args=parser.parse_args()
+    target.add_argument('--window-id');target.add_argument('--workspace')
+    target.add_argument('--workspace-mode', action='store_true');target.add_argument('--snap-layouts', action='store_true')
+    args=parser.parse_args()
     import runtime as theme_runtime
     os.environ.update(theme_runtime.environment())
     app=QApplication(sys.argv[:1]);app.setDesktopFileName('fusion-window-buttons')
@@ -475,11 +533,16 @@ def main():
         session=controller.instance_dir()
         from compat.hypr_compat import prepare_session_ipc
         prepare_session_ipc()
-        dialog=RuleDialog(args.window_id,workspace=args.workspace)
+        if args.workspace_mode: dialog=WorkspaceModeDialog()
+        elif args.snap_layouts: dialog=snap_dialog()
+        else:
+            dialog=RuleDialog(args.window_id,workspace=args.workspace)
+            app.aboutToQuit.connect(dialog.end_preview)
     except Exception as error:
+        if args.workspace_mode or args.snap_layouts:
+            QMessageBox.warning(None, 'Window mode' if args.workspace_mode else 'Snap layouts', str(error))
         print(str(error),file=sys.stderr);return 1
     timer=QTimer(app);timer.setInterval(1500);timer.timeout.connect(lambda:app.quit() if not (session/'.socket.sock').exists() else None);timer.start()
-    app.aboutToQuit.connect(dialog.end_preview)
     dialog.show();return app.exec()
 
 

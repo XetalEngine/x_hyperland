@@ -11,11 +11,23 @@ class DesktopPreview:
     def __init__(self):
         self.paths=None
         self.visibility=runtime.launcher_background_visibility();self.labels=runtime.launcher_labels()
-        self.theme_wallpapers={design:QPixmap(str(paths[1 if design in ('porcelainink','obsidianforge','candycloud','shadowedge','hollowgrove', 'gildedhollow') and len(paths)>1 else 0])) for design,paths in wallpaper_sets.catalog(runtime.ROOT.parent/'wallpaper').items()}
+        alternate = {'porcelainink', 'obsidianforge', 'candycloud', 'shadowedge', 'hollowgrove', 'gildedhollow'}
+        self.art_paths = {design: paths[1 if design in alternate and len(paths) > 1 else 0]
+                          for design, paths in wallpaper_sets.catalog(runtime.ROOT.parent/'wallpaper').items()}
+        self.preview_design = None
+        self.preview_wallpaper = QPixmap()
         self.icons=[QIcon.fromTheme(name).pixmap(48,48) for name in (
             'system-file-manager','internet-web-browser','utilities-terminal',
             'applications-multimedia','preferences-system','accessories-calculator')]
         self.refresh()
+
+    def theme_wallpaper(self, design):
+        if design not in self.art_paths:
+            return self.wallpaper
+        if design != self.preview_design:
+            self.preview_wallpaper = QPixmap(str(self.art_paths[design]))
+            self.preview_design = design
+        return self.preview_wallpaper
 
     def refresh(self,avatar=None,background=None,enabled=None):
         self.show_background=runtime.launcher_wallpaper() if enabled is None else enabled
@@ -54,7 +66,7 @@ class DesktopPreview:
             p.setPen(QColor(colors.get(color,color)));p.drawText(QRectF(x,y,w,h),Qt.AlignmentFlag.AlignVCenter,value)
 
         panel(0,0,720,240,'Base')
-        wallpaper=self.theme_wallpapers.get(design,self.wallpaper)
+        wallpaper=self.theme_wallpaper(design)
         if wallpaper.isNull():wallpaper=self.wallpaper
         self.picture(p,wallpaper,QRectF(0,0,720,240))
         p.fillRect(QRectF(0,0,720,240),QColor(8,17,28,0 if design in ('porcelainink','obsidianforge','candycloud','shadowedge','hollowgrove', 'gildedhollow','hyperfusionblue','midnighttransit','blackwood','atomicafterglow','mycelium','platform95','mystery98','midnightrun','infernalencore','prisonbreak','polaris','leviathan','hp4','integra','amazon','ghostbusters', 'killerinstinct', 'kitemple', 'kiprimal', 'kifireice', 'starcraft', 'mortalkombat2', 'facadasexu') else 15 if design=='tidalglass' else 80))

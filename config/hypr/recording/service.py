@@ -30,20 +30,28 @@ def instance_dir():
     return instance
 
 
-def exchange(path, message, timeout):
-    with socket.socket(socket.AF_UNIX) as client:
-        client.settimeout(timeout)
-        client.connect(str(path))
-        client.sendall(json.dumps(message).encode()+b'\n')
-        pending = b''
-        while b'\n' not in pending:
-            chunk = client.recv(65536)
-            if not chunk: raise RuntimeError('The recording controller disconnected.')
-            pending += chunk
-            if len(pending) > 131072: raise RuntimeError('Invalid recording response.')
-    result = json.loads(pending.split(b'\n', 1)[0])
-    if 'failure' in result: raise RuntimeError(result['failure'])
-    return result
+def connect_controller(start, timeout):
+    path = instance_dir()/'recorder.sock'
+    def connect():
+        client = socket.socket(socket.AF_UNIX)
+        try:
+            client.settimeout(timeout)
+            client.connect(str(path))
+            return client
+        except OSError:
+            client.close()
+            raise
+    try:
+        return connect()
+    except (FileNotFoundError, ConnectionRefusedError):
+        if not start: raise
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--serve'],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    until = time.monotonic()+5
+    while time.monotonic() < until:
+        try: return connect()
+        except (FileNotFoundError, ConnectionRefusedError): time.sleep(.05)
+    raise RuntimeError('The recording controller could not start.')
 
 
 def request(action, monitor=None):
@@ -51,18 +59,41 @@ def request(action, monitor=None):
     if action == 'toggle' and monitor is None:
         try: monitor = backend.pointer_monitor()
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError): pass
-    path = instance_dir()/'recorder.sock'
-    message = dict(action=action, monitor=monitor)
-    try: return exchange(path, message, 25 if action == 'toggle' else 2)
+    try:
+        with connect_controller(action == 'toggle', 25 if action == 'toggle' else 2) as client:
+            client.sendall(json.dumps(dict(action=action, monitor=monitor)).encode()+b'\n')
+            with client.makefile('rb') as stream:
+                packet = stream.readline(131073)
     except (FileNotFoundError, ConnectionRefusedError):
         if action != 'toggle': return {'phase': 'idle'}
-    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--serve'],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    until = time.monotonic()+5
-    while time.monotonic() < until:
-        try: return exchange(path, message, 25)
-        except (FileNotFoundError, ConnectionRefusedError): time.sleep(.05)
-    raise RuntimeError('The recording controller could not start.')
+        raise
+    if not packet.endswith(b'\n') or len(packet) > 131072:
+        raise RuntimeError('Invalid recording response.')
+    result = json.loads(packet)
+    if 'failure' in result: raise RuntimeError(result['failure'])
+    return result
+
+
+def watch_bar():
+    with connect_controller(True, 25) as client:
+        client.sendall(b'{"action":"watch-bar"}\n')
+        # Read only the handshake before handing the stream to a tiny pipe
+        # reader. No Python interpreter or polling timer stays in each bar.
+        with client.makefile('rb', buffering=0) as stream:
+            first = stream.readline(131073)
+        snapshot = json.loads(first)
+        if 'failure' in snapshot:
+            # An older controller can still own an in-progress recording.
+            old_socket = (instance_dir()/'recorder.sock').stat()
+            while os.path.samestat(old_socket, (instance_dir()/'recorder.sock').stat()):
+                print(json.dumps(bar_status(request('status'))), flush=True)
+                time.sleep(1)
+            return
+        sys.stdout.buffer.write(first)
+        sys.stdout.buffer.flush()
+        client.setblocking(True)
+        os.dup2(client.fileno(), 0)
+        os.execv('/usr/bin/cat', ['cat'])
 
 
 def elapsed(state):
@@ -105,18 +136,26 @@ def serve():
         except BlockingIOError: return
         recorder = backend.Recorder()
         stopping = False
-        def stop(*_):
-            nonlocal stopping
-            stopping = True
-        for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(number, stop)
         with socket.socket(socket.AF_UNIX) as events, socket.socket(socket.AF_UNIX) as server:
             events.connect(str(instance/'.socket2.sock'))
+            def stop(*_):
+                nonlocal stopping
+                stopping = True
+                try: events.shutdown(socket.SHUT_RD)
+                except OSError: pass  # The compositor may already have disconnected.
+            for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(number, stop)
             path.unlink(missing_ok=True)
             server.bind(str(path)); path.chmod(0o600); server.listen(8)
             pending = b''
+            subscribers = set()
+            last_status = None
             try:
                 while not stopping:
-                    readable = select.select([events, server], [], [], .15)[0]
+                    readable = select.select([events, server, *subscribers], [], [], .15 if recorder.busy else None)[0]
+                    new_subscriber = None
+                    for peer in subscribers.intersection(readable):
+                        subscribers.remove(peer)
+                        peer.close()
                     if events in readable:
                         chunk = events.recv(65536)
                         if not chunk: break
@@ -139,15 +178,34 @@ def serve():
                                     data += chunk
                                 message = json.loads(data.split(b'\n', 1)[0])
                                 if not isinstance(message, dict): raise ValueError('Invalid recording request.')
-                                response = dispatch(recorder, message)
+                                if message.get('action') == 'watch-bar':
+                                    new_subscriber = client.dup()
+                                    new_subscriber.setblocking(False)
+                                    subscribers.add(new_subscriber)
+                                    response = None
+                                else:
+                                    response = dispatch(recorder, message)
                             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                                 response = {'failure': str(error)}
-                            try: client.sendall(json.dumps(response).encode()+b'\n')
-                            except OSError: pass  # A closed settings page does not stop recording.
+                            if response is not None:
+                                try: client.sendall(json.dumps(response).encode()+b'\n')
+                                except OSError: pass  # A closed settings page does not stop recording.
                     try: recorder.tick()
                     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                         recorder.abort(str(error))
+                    if subscribers:
+                        status = bar_status(recorder.state)
+                        changed = status != last_status
+                        if changed or new_subscriber is not None:
+                            packet = json.dumps(status).encode()+b'\n'
+                            for peer in tuple(subscribers) if changed else (new_subscriber,):
+                                try: peer.sendall(packet)
+                                except OSError:
+                                    subscribers.remove(peer)
+                                    peer.close()
+                            last_status = status
             finally:
+                for peer in subscribers: peer.close()
                 recorder.shutdown()
                 path.unlink(missing_ok=True)
 
@@ -155,15 +213,16 @@ def serve():
 def main():
     parser = argparse.ArgumentParser(description='Hyper Fusion screen recorder')
     group = parser.add_mutually_exclusive_group(required=True)
-    for option in ('toggle', 'stop', 'status', 'bar', 'serve'): group.add_argument('--'+option, action='store_true')
+    for option in ('toggle', 'stop', 'status', 'bar', 'watch-bar', 'serve'): group.add_argument('--'+option, action='store_true')
     args = parser.parse_args()
     try:
         if args.serve: serve(); return 0
+        if args.watch_bar: watch_bar(); return 0
         state = request('toggle' if args.toggle else 'stop' if args.stop else 'status')
         print(json.dumps(bar_status(state) if args.bar else state))
         return 0
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-        if args.bar: print(json.dumps({'text': ''})); return 0
+        if args.bar or args.watch_bar: print(json.dumps({'text': ''})); return 0
         if args.toggle or args.stop: backend.notify('Screen recording', str(error))
         print(str(error), file=sys.stderr)
         return 1

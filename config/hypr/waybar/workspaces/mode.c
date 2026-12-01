@@ -6,11 +6,12 @@
 #include <pango/pangocairo.h>
 #include <string.h>
 #include "../options/workspace_state.h"
+#include "../options/menu.h"
 
 const size_t wbcffi_version = 2;
 
 typedef struct {
-    GtkWidget *root, *drawing;
+    GtkWidget *root, *drawing, *menu;
     GFileMonitor *monitor;
     char *path;
     guint timer;
@@ -76,14 +77,13 @@ static gboolean refresh(gpointer data) {
     if (known && workspace > 0) known = workspace_modes(mode->path, workspace, &modes);
     mode->workspace = workspace; mode->display = display;
     mode->known = known; mode->layout = known ? modes.layout : 0; mode->dirty = FALSE;
-    const char *names[] = {"Individual", "Force tiling", "Force floating", "KDE mode"};
     char *tip = !known ? g_strdup("Workspace mode is unavailable") : display > 0
-        ? g_strdup_printf("Workspace %d · %s", display, names[mode->layout])
-        : g_strdup(names[mode->layout]);
+        ? g_strdup_printf("Workspace %d · %s", display, layout_names[mode->layout])
+        : g_strdup(layout_names[mode->layout]);
     if (known && workspace > 0) {
         char *old = tip;
-        tip = g_strdup_printf("%s\n%s%s", old, mode->saving ? "Applying…" : "Left-click → ",
-            mode->saving ? "" : names[(mode->layout + 1) % G_N_ELEMENTS(names)]);
+        tip = g_strdup_printf("%s\n%s%s\nRight-click to choose a mode", old, mode->saving ? "Applying…" : "Left-click → ",
+            mode->saving ? "" : layout_names[(mode->layout + 1) % G_N_ELEMENTS(layout_names)]);
         g_free(old);
     }
     gtk_widget_set_tooltip_text(mode->root, tip);
@@ -118,16 +118,13 @@ static void saved(GObject *source, GAsyncResult *result, gpointer data) {
     g_free(output); g_free(errors); g_clear_error(&error); release(mode);
 }
 
-static void cycle(Mode *mode) {
-    if (!mode->alive || mode->saving) return;
-    /* Resolve again at click time: focus can move between timer updates. */
-    mode->dirty = TRUE; refresh(mode);
-    if (!mode->known || mode->workspace < 1) return;
-    char number[24]; g_snprintf(number, sizeof number, "%d", mode->workspace);
+static void save_layout(Mode *mode, int workspace, const char *choice) {
+    if (!mode->alive || mode->saving || workspace < 1) return;
+    char number[24]; g_snprintf(number, sizeof number, "%d", workspace);
     char *script = g_build_filename(g_get_home_dir(), ".config/hypr/workspaces/controller.py", NULL);
     GError *error = NULL;
     GSubprocess *process = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE,
-        &error, "python3", script, "--workspace", number, "--cycle-layout", NULL);
+        &error, "python3", script, "--workspace", number, choice ? "--layout" : "--cycle-layout", choice, NULL);
     g_free(script);
     if (!process) { failure(mode, error->message); g_clear_error(&error); return; }
     mode->saving = TRUE; mode->refs++; mode->dirty = TRUE; refresh(mode);
@@ -135,12 +132,55 @@ static void cycle(Mode *mode) {
     g_object_unref(process);
 }
 
+static void cycle(Mode *mode) {
+    mode->dirty = TRUE; refresh(mode);
+    if (mode->known) save_layout(mode, mode->workspace, NULL);
+}
+
+static void choose(GtkCheckMenuItem *item, gpointer data) {
+    if (gtk_check_menu_item_get_active(item))
+        save_layout(data, GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "workspace")),
+                    g_object_get_data(G_OBJECT(item), "workspace-choice"));
+}
+
+static void menu_closed(GtkWidget *menu, gpointer data) {
+    Mode *mode = data;
+    mode->menu = NULL;
+    gtk_widget_destroy(menu);
+}
+
+static void show_choices(Mode *mode, const GdkEvent *event) {
+    if (mode->menu) return;
+    mode->dirty = TRUE; refresh(mode);
+    GtkWidget *menu = mode->menu = gtk_menu_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(menu), "xetal-bar-options");
+    gboolean numbered = mode->known && mode->workspace > 0;
+    char *title = numbered ? g_strdup_printf("Workspace %d", mode->display > 0 ? mode->display : mode->workspace)
+                           : g_strdup("Workspace mode unavailable");
+    GtkWidget *heading = gtk_menu_item_new_with_label(title);
+    g_free(title);
+    gtk_widget_set_sensitive(heading, FALSE);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), heading);
+    if (numbered)
+        append_workspace_choices(menu, mode->workspace, FALSE, mode->layout, !mode->saving, G_CALLBACK(choose), mode);
+    xetal_append_bar_options(menu, mode->root, TRUE);
+    g_signal_connect(menu, "selection-done", G_CALLBACK(menu_closed), mode);
+    gtk_widget_show_all(menu);
+    gtk_menu_popup_at_widget(GTK_MENU(menu), mode->root, GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, event);
+}
+
 static gboolean clicked(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+    if (event->button == 3 && event->type == GDK_BUTTON_PRESS) {
+        show_choices(data, (GdkEvent *)event); return TRUE;
+    }
     if (event->button != 1 || event->type != GDK_BUTTON_PRESS) return FALSE;
     gtk_widget_grab_focus(widget); cycle(data); return TRUE;
 }
 
 static gboolean key_pressed(GtkWidget *widget, GdkEventKey *event, gpointer data) {
+    if (event->keyval == GDK_KEY_Menu || (event->keyval == GDK_KEY_F10 && (event->state & GDK_SHIFT_MASK))) {
+        show_choices(data, (GdkEvent *)event); return TRUE;
+    }
     if (event->keyval != GDK_KEY_Return && event->keyval != GDK_KEY_space) return FALSE;
     cycle(data); return TRUE;
 }
@@ -268,6 +308,10 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
 void wbcffi_deinit(void *instance) {
     Mode *mode = instance;
     mode->alive = FALSE;
+    if (mode->menu) {
+        g_signal_handlers_disconnect_by_data(mode->menu, mode);
+        gtk_widget_destroy(mode->menu);
+    }
     if (mode->timer) g_source_remove(mode->timer);
     if (mode->clock) {
         g_signal_handler_disconnect(mode->clock,mode->paint_handler); g_object_unref(mode->clock);

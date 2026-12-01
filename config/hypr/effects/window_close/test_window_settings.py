@@ -1,4 +1,5 @@
 from contextlib import ExitStack
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -6,6 +7,39 @@ from unittest.mock import patch
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QColor
 import window_settings as ui
+
+
+class SearchDialogTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls): cls.app=QApplication.instance() or QApplication([])
+
+    def test_workspace_chooser_displays_local_face_and_saves_real_id_only_on_confirmation(self):
+        monitors = [dict(name='left', x=-1920, y=0, width=1920, height=1080, focused=True, activeWorkspace={'id': 1}),
+                    dict(name='center', x=0, y=0, width=2560, height=1440, scale=1.5, activeWorkspace={'id': 203})]
+        replies = {'cursorpos': {'x': 512, 'y': 50}, 'monitors': monitors}
+        data = {'version': 1, 'default_layout': 'kde', 'workspaces': {}}
+        with patch.object(ui.controller, 'hypr', side_effect=lambda _, key: json.dumps(replies[key])), \
+             patch.object(ui.workspace_controller, 'display_number', return_value='3'), \
+             patch.object(ui.workspace_model, 'load', return_value=(data, 'token')), \
+             patch.object(ui.workspace_controller, 'save') as save:
+            dialog = ui.WorkspaceModeDialog()
+            self.assertIn('Workspace 3 · center', [label.text() for label in dialog.findChildren(ui.QLabel)])
+            self.assertEqual(dialog.choices.currentData(), 'kde')
+            dialog.choices.setCurrentIndex(dialog.choices.findData('tile'))
+            dialog.reject()
+            save.assert_not_called()
+            dialog = ui.WorkspaceModeDialog()
+            dialog.choices.setCurrentIndex(dialog.choices.findData('floating'))
+            dialog.apply()
+            save.assert_called_once_with('203', layout='floating', token='token')
+
+    def test_snap_search_opens_the_existing_settings_without_writing(self):
+        from effects.window_close import snap_settings
+        with patch.object(snap_settings, 'load', return_value=(True, 'token')), patch.object(snap_settings, 'save') as save:
+            dialog = ui.snap_dialog()
+            self.assertTrue(dialog.findChild(ui.SnapSettings).enabled.isChecked())
+            dialog.reject()
+            save.assert_not_called()
 
 
 class EditorTests(unittest.TestCase):

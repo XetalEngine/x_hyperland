@@ -1,5 +1,5 @@
 """Fusion Settings controls for resident desktop applications."""
-from PyQt6.QtCore import QSignalBlocker, Qt
+from PyQt6.QtCore import QSignalBlocker, Qt, pyqtSignal
 from PyQt6.QtWidgets import QCheckBox, QGridLayout, QGroupBox, QLabel, QVBoxLayout, QWidget
 
 from session_ui import ram_cache
@@ -10,15 +10,19 @@ REFERENCE = {
     'apps': ('200 ms', '500 ms', '65 MiB'),
     'panel': ('50 ms', '650 ms', '71 MiB'),
     'kvm': ('50 ms', '2.1 s', '74 MiB'),
-    'settings': ('180 ms', '4.4 s', '348 MiB'),
+    'settings': ('180 ms', '4.5 s', '295 MiB'),
 }
+SETTINGS_ON_DEMAND_ARTWORK = ('180 ms', '3.1 s', '139 MiB')
 
 
 class RamCachePage(QWidget):
+    artworkCacheChanged = pyqtSignal(bool)
+
     def __init__(self, root=ram_cache.ROOT):
         super().__init__()
         self.root = root
         self.checkboxes = {}
+        self.artwork_enabled = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 16)
         intro = QLabel('Keep the apps you use often ready in memory. Uncheck an app to free its RAM after its window closes and pending work finishes.')
@@ -35,14 +39,30 @@ class RamCachePage(QWidget):
             heading.setObjectName('muted')
             grid.addWidget(heading, 0, column)
             if column: grid.setColumnStretch(column, 1)
-        for row, (name, title) in enumerate(ram_cache.APPS.items(), 1):
-            checkbox = QCheckBox(title)
+        for name, title in ram_cache.APPS.items():
+            row = grid.rowCount()
+            if name == 'settings':
+                grid.addWidget(QLabel(title), row, 0, 1, 4)
+                row += 1
+            checkbox = QCheckBox('Cache Settings' if name == 'settings' else title)
             checkbox.setAccessibleName('Keep ' + title + ' in RAM')
             checkbox.toggled.connect(lambda checked, key=name: self.save(key, checked))
             grid.addWidget(checkbox, row, 0)
             self.checkboxes[name] = checkbox
-            for column, estimate in enumerate(REFERENCE[name], 1):
-                grid.addWidget(QLabel(estimate), row, column)
+            estimates = [QLabel(value) for value in REFERENCE[name]]
+            for column, estimate in enumerate(estimates, 1):
+                grid.addWidget(estimate, row, column)
+            if name == 'settings':
+                self.settings_estimates = estimates
+        artwork = QCheckBox('Cache Artwork')
+        artwork.setAccessibleName('Cache Fusion Settings theme preview artwork')
+        artwork.toggled.connect(lambda checked: self.save('artwork', checked))
+        self.checkboxes['artwork'] = artwork
+        row = grid.rowCount()
+        grid.addWidget(artwork, row, 0)
+        hint = QLabel('Preload theme covers when Settings starts. Turn off to load artwork as you browse and release it when it leaves view.')
+        hint.setWordWrap(True)
+        grid.addWidget(hint, row, 1, 1, 3)
         layout.addWidget(group)
 
         note = QLabel('Rounded medians from five launches per mode on a Ryzen 9 7950X3D, timed until the window appeared. '
@@ -64,13 +84,26 @@ class RamCachePage(QWidget):
         for name, checkbox in self.checkboxes.items():
             with QSignalBlocker(checkbox):
                 checkbox.setChecked(ram_cache.enabled(name, self.root))
+        self.update_artwork()
+
+    def update_artwork(self):
+        enabled = self.checkboxes['artwork'].isChecked()
+        if enabled == self.artwork_enabled: return
+        self.artwork_enabled = enabled
+        values = REFERENCE['settings'] if enabled else SETTINGS_ON_DEMAND_ARTWORK
+        for label, value in zip(self.settings_estimates, values):
+            label.setText(value)
+        self.artworkCacheChanged.emit(enabled)
 
     def save(self, name, checked):
         try:
             ram_cache.set_enabled(name, checked, self.root)
         except OSError as error:
             self.refresh()
-            self.status.setText(f'Could not save the cache preference for {ram_cache.APPS[name]}. {error.strerror}')
+            title = ram_cache.APPS.get(name, 'theme artwork')
+            self.status.setText(f'Could not save the cache preference for {title}. {error.strerror}')
             self.status.show()
         else:
             self.status.hide()
+            if name == 'artwork':
+                self.update_artwork()

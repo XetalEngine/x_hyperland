@@ -61,6 +61,15 @@ class SearchFocusTests(unittest.TestCase):
         QTest.qWait(150)
         self.assertIs(QT.focusWidget(),selected)
 
+    def test_window_and_display_queries_select_their_editor_first(self):
+        from search_catalog import entries
+        with patch.object(catalog,'applications',return_value=entries(catalog.ROOT,shortcuts.Entry)):
+            window = self.open()
+            for query, destination in (('window mode','workspace-mode'), ('snap layouts','snap-layouts'),
+                                       ('refresh rate','refresh-rate')):
+                window.search.setText(query)
+                self.assertEqual(window.grid.item(0).data(Qt.ItemDataRole.UserRole), 'fusion-settings:'+destination)
+
     def test_showing_again_starts_in_search_after_previous_tile_focus(self):
         window=self.open();window.favorites_board.focus_selected();window.hide()
         window.show();QT.setActiveWindow(window);QT.processEvents()

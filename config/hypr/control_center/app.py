@@ -1155,6 +1155,7 @@ class Window(QMainWindow):
         for name, page in self.pages.items():
             self.tabs.addTab(page, page_title(name))
         self.pages['theme'].systemAudioRequested.connect(self.open_system_audio)
+        self.pages['ram-cache'].artworkCacheChanged.connect(self.pages['theme'].design_page.set_artwork_cached)
         self.tabs.currentChanged.connect(self.changed)
         self.refresh_timer=QTimer(self);self.refresh_timer.setSingleShot(True)
         self.refresh_timer.timeout.connect(self.refresh_current)
@@ -1269,7 +1270,8 @@ class Window(QMainWindow):
 
     def request(self, request):
         if request.get('preload'):return
-        name=request.get('tab','hotkeys')
+        destination=request.get('tab','hotkeys')
+        name='displays' if destination=='refresh-rate' else destination
         if name not in self.pages and name not in ('home','window-hints','remote-desktop'):return
         filename=request.get('wallpaper','')
         if filename and isinstance(filename,str):
@@ -1277,6 +1279,10 @@ class Window(QMainWindow):
             page.tabs.setCurrentWidget(page.wallpapers)
             if page.wallpapers.models:page.wallpapers.filename='';page.wallpapers.stage_image(filename)
         self.switch(name)
+        if destination=='refresh-rate':
+            self.refresh_timer.stop()
+            self.refresh_current()
+            self.pages['displays'].focus_refresh_rate()
         if name=='audio' and request.get('system_audio') is True:self.pages['audio'].open_system_audio()
         if name not in ('window-hints','remote-desktop') and QApplication.platformName()!='offscreen':
             if hasattr(self,'activation'):self.activation.cancel();self.activation.deleteLater()
@@ -1388,7 +1394,7 @@ class Window(QMainWindow):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--tab', choices=['home', 'hotkeys', 'audio', 'network', 'bluetooth', 'displays', 'input', 'theme', 'context-menu', 'default-apps', 'calendar', 'capture', 'system', 'remote-desktop', 'phone', 'power', 'terminal', 'ram-cache', 'default-settings'], default='hotkeys')
+    parser.add_argument('--tab', choices=['home', 'hotkeys', 'audio', 'network', 'bluetooth', 'displays', 'refresh-rate', 'input', 'theme', 'context-menu', 'default-apps', 'calendar', 'capture', 'system', 'remote-desktop', 'phone', 'power', 'terminal', 'ram-cache', 'default-settings'], default='hotkeys')
     parser.add_argument('--preview', help='Render the initial window to a PNG and exit')
     parser.add_argument('--window-hints', action='store_true')
     parser.add_argument('--preload', action='store_true', help=argparse.SUPPRESS)

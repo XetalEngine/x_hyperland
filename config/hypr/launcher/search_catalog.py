@@ -9,6 +9,7 @@ PAGES = [
     ('network','Network','Wi-Fi and network connections','network-wireless','wifi wireless ethernet internet'),
     ('bluetooth','Bluetooth','Pair and manage Bluetooth devices','preferences-system-bluetooth','pair headphones wireless'),
     ('displays','Displays','Monitor arrangement, brightness, color and HDR','video-display','monitor screen resolution scaling rotation brightness colour color hdr'),
+    ('refresh-rate','Refresh rate','Choose a refresh rate for a connected display','video-display','monitor display hertz hz refresh rate'),
     ('input','Input','Mouse, keyboard and touchpad preferences','input-keyboard','mouse keyboard touchpad repeat sensitivity'),
     ('theme','Theme & wallpaper','Themes, wallpapers and window effects','preferences-desktop-theme','appearance wallpaper video pictures colors focus cursor icons titlebar protection window behavior offscreen'),
     ('context-menu','Context Menu','Desktop and file context menus','view-list-details','right click menu'),
@@ -19,7 +20,7 @@ PAGES = [
     ('power','Power settings','Persistent CPU, battery and laptop policies','battery','cpu governor boost energy laptop lid battery charge idle suspend'),
     ('phone','Phone','Pair a phone, send files and open messages','smartphone','kde connect sms whatsapp messages android phone share'),
     ('terminal','Terminal','Kitty, command colors, completion, history and welcome screen','utilities-terminal','shell terminal kitty bash autocomplete history scrollback fetch'),
-    ('ram-cache','RAM Cache','Preload apps and compare opening times','media-memory','ram memory cache preload start menu control panel kvm cached on demand benchmark'),
+    ('ram-cache','RAM Cache','Preload apps and compare opening times','media-memory','ram memory cache preload start menu control panel kvm settings artwork cached on demand benchmark'),
     ('default-settings','Default Settings','Save, load or reset the complete setup','document-save-all','backup restore reset factory defaults configuration settings packages governor grub title bars'),
 ]
 
@@ -39,6 +40,11 @@ def entries(root, entry_type):
     for ident,title,description,icon,keywords in PAGES:
         add('fusion-settings:'+ident,title,description,icon,keywords,
             [root/'scripts/control-center.sh','--tab',ident],'Fusion Settings')
+    editor=root/'effects/window_close/window_settings.py'
+    add('fusion-settings:workspace-mode','Window mode','Choose how windows open on this workspace','preferences-system-windows',
+        'workspace layout individual force tiling floating kde mode',['python3',editor,'--workspace-mode'],'Fusion Settings')
+    add('fusion-settings:snap-layouts','Snap layouts','Configure edge and corner snapping for KDE workspaces','preferences-system-windows',
+        'window snapping halves quarters thirds kde',['python3',editor,'--snap-layouts'],'Fusion Settings')
     try:
         groups=json.loads((root/'control_panel/tools.json').read_text())
         for group in groups:

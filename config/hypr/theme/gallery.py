@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QAbstractButton, QDialog, QFrame, QGridLayout, QHBo
 import runtime
 import wallpaper_sets
 import gallery_state
+from session_ui import ram_cache
 from wallpaper.hidden import HideButton, HiddenDock, ThumbnailFlight
 from wallpaper.tabs import TabNameDialog, DeleteTabDialog
 
@@ -100,13 +101,16 @@ class WallpaperReveal(QAbstractButton):
     def animate(self, value):
         self.amount = float(value); self.card.position_wallpapers(); self.update()
 
+    def load_pictures(self):
+        if self.pictures is None:
+            self.pictures = [picture(path, 540) for path in self.card.paths]
+
     def reveal(self):
         self.animation.stop()
         if not self.isVisible():
             self.animate(0.); return
         opened = self.hovered or self.hasFocus()
-        if opened and self.pictures is None:
-            self.pictures = [picture(path, 540) for path in self.card.paths]
+        if opened: self.load_pictures()
         self.animation.setStartValue(self.amount)
         self.animation.setEndValue(1. if opened else 0.); self.animation.start()
 
@@ -170,6 +174,7 @@ class WallpaperReveal(QAbstractButton):
                        f'{len(self.card.paths)} wallpapers   ↗')
         p.restore()
         if self.amount > 0:
+            self.load_pictures()
             p.save(); p.setOpacity(self.amount)
             p.fillPath(shape(QRectF(self.rect()),self.card.design),QColor(colors['Base']))
             p.setPen(QColor(colors['Link'])); p.setFont(QFont('Inter', 8, QFont.Weight.DemiBold))
@@ -230,6 +235,11 @@ class DesignCard(QAbstractButton):
         # The owner decides the selection after its component chooser is accepted.
         pass
 
+    def load_hero(self):
+        if self.hero is None:
+            index = min(1, len(self.paths)-1) if self.design not in ('tidalglass','hyperfusionblue','midnighttransit','blackwood','atomicafterglow','mycelium','platform95','mystery98','midnightrun','infernalencore','prisonbreak','polaris','leviathan','hp4','integra','amazon','ghostbusters', 'killerinstinct', 'kitemple', 'kiprimal', 'kifireice', 'starcraft', 'mortalkombat2', 'facadasexu') else 0
+            self.hero = picture(self.paths[index], 1440) if self.paths else QPixmap()
+
     def paintEvent(self, event):
         p = QPainter(self); p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         colors = runtime.colors(self.mode, self.design); box = QRectF(self.rect()).adjusted(2, 2, -2, -2)
@@ -244,9 +254,7 @@ class DesignCard(QAbstractButton):
         p.drawPath(shape(box, self.design))
         scene = box.adjusted(12, 12, -12, -54)
         art = scene if self.compact else QRectF(scene.left(), scene.top(), self.wallpapers.x()-scene.left()+50, scene.height())
-        if self.hero is None:
-            index = min(1, len(self.paths)-1) if self.design not in ('tidalglass','hyperfusionblue','midnighttransit','blackwood','atomicafterglow','mycelium','platform95','mystery98','midnightrun','infernalencore','prisonbreak','polaris','leviathan','hp4','integra','amazon','ghostbusters', 'killerinstinct', 'kitemple', 'kiprimal', 'kifireice', 'starcraft', 'mortalkombat2', 'facadasexu') else 0
-            self.hero = picture(self.paths[index], 1440) if self.paths else QPixmap()
+        self.load_hero()
         p.save(); p.setClipPath(shape(scene, self.design))
         p.fillRect(scene, QColor(colors['Base'])); cover(p, self.hero, art, FOCAL_TOP.get(self.design, .35))
         fade = QLinearGradient(art.right()-min(220, art.width()*.35), 0, art.right(), 0)
@@ -278,6 +286,7 @@ class ThemeThumbnail:
 class DesignPage(QWidget):
     def __init__(self, owner):
         super().__init__(); self.owner=owner;self.cards={};self.columns=0;self.visible_names=[];self.flight=None;self.dialog=None
+        self.cache_artwork = ram_cache.enabled('artwork')
         error=''
         try:self.options=gallery_state.read()
         except (OSError,ValueError) as problem:self.options=gallery_state.normalize(gallery_state.DEFAULTS);error=str(problem)
@@ -303,7 +312,26 @@ class DesignPage(QWidget):
         self.hidden_dock.tabRenamed.connect(self.rename_tab);self.hidden_dock.tabDeleted.connect(self.delete_tab);self.hidden_dock.moved.connect(self.move_preset)
         outer.addWidget(self.hidden_dock)
         self.status=QLabel(error);self.status.setWordWrap(True);self.status.setObjectName('muted');self.status.setVisible(bool(error));outer.addWidget(self.status)
-        self.search.textChanged.connect(lambda:self.filter());self.refresh_dock();self.filter()
+        self.search.textChanged.connect(lambda:self.filter());self.filter()
+        self.scroll.verticalScrollBar().valueChanged.connect(self.release_offscreen_artwork)
+        self.set_artwork_cached(self.cache_artwork)
+
+    def set_artwork_cached(self, enabled):
+        self.cache_artwork = enabled
+        if enabled:
+            for card in self.cards.values(): card.load_hero()
+        else:
+            self.release_offscreen_artwork()
+            if not self.isVisible(): self.hidden_dock.thumbnails.cache.clear()
+        self.refresh_dock()
+
+    def release_offscreen_artwork(self):
+        if self.cache_artwork: return
+        visible = self.scroll.viewport().rect().translated(-self.scroll.widget().pos())
+        for card in self.cards.values():
+            if not card.isVisible() or not visible.intersects(card.geometry()):
+                card.hero = None
+                card.wallpapers.pictures = None
 
     def message(self,text):self.status.setText(text);self.status.setVisible(bool(text))
 
@@ -317,7 +345,9 @@ class DesignPage(QWidget):
 
     def reflow(self,force=False):
         columns=2 if self.scroll.viewport().width()>=800 else 1
-        if columns==self.columns and not force:return
+        if columns==self.columns and not force:
+            self.release_offscreen_artwork()
+            return
         previous=self.scroll.verticalScrollBar().value();self.columns=columns
         while self.rows.count():self.rows.takeAt(0)
         for row in range(self.rows.rowCount()):self.rows.setRowStretch(row,0)
@@ -326,6 +356,7 @@ class DesignPage(QWidget):
         self.rows.addWidget(self.empty,0,0,1,columns);self.empty.setVisible(not self.visible_names)
         self.rows.setRowStretch((len(self.visible_names)+columns-1)//columns+1,1)
         self.rows.activate();self.scroll.verticalScrollBar().setValue(previous)
+        self.release_offscreen_artwork()
 
     def filter(self,reset=True):
         words=self.search.text().casefold().split();hidden=set(self.options['hidden']);self.visible_names=[]
@@ -345,7 +376,7 @@ class DesignPage(QWidget):
         items=[]
         for name in gallery_state.hidden_tab(self.options)['paths']:
             title=runtime.DESIGNS.get(name,name);items.append(ThemeThumbnail(name,title));card=self.cards.get(name)
-            if name not in self.hidden_dock.thumbnails.cache:
+            if (self.cache_artwork or self.isVisible()) and name not in self.hidden_dock.thumbnails.cache:
                 pixmap=picture(card.paths[0],280) if card and card.paths else QPixmap(160,90)
                 if not card or not card.paths:pixmap.fill(QColor(runtime.colors()['Base']))
                 self.hidden_dock.thumbnails.cache[name]=pixmap
@@ -420,8 +451,17 @@ class DesignPage(QWidget):
             self.rows.activate();self.scroll.ensureWidgetVisible(self.cards[name],0,12)
             self.fly(pixmap,source,lambda:self.card_rect(name),name)
 
+    def showEvent(self,event):
+        if not self.cache_artwork: self.refresh_dock()
+        super().showEvent(event)
+
     def hideEvent(self,event):
         self.stop_flight();self.hidden_dock.stop();super().hideEvent(event)
+        if not self.cache_artwork:
+            for card in self.cards.values():
+                card.hero = None
+                card.wallpapers.pictures = None
+            self.hidden_dock.thumbnails.cache.clear()
 
     def refresh(self):
         try:

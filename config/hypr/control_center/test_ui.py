@@ -29,17 +29,25 @@ class RamCachePageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             page = app.RamCachePage(root)
-            self.assertEqual(list(page.checkboxes), ['apps', 'panel', 'kvm', 'settings'])
+            self.assertEqual(list(page.checkboxes), ['apps', 'panel', 'kvm', 'settings', 'artwork'])
             self.assertTrue(all(box.isChecked() for box in page.checkboxes.values()))
             page.checkboxes['kvm'].click()
             page.checkboxes['apps'].click()
             page.checkboxes['settings'].click()
             reopened = app.RamCachePage(root)
-            self.assertEqual([box.isChecked() for box in reopened.checkboxes.values()], [False, True, False, False])
+            self.assertEqual([box.isChecked() for box in reopened.checkboxes.values()], [False, True, False, False, True])
             reopened.checkboxes['kvm'].click()
             reopened.checkboxes['settings'].click()
+            changes = []
+            reopened.artworkCacheChanged.connect(changes.append)
+            reopened.checkboxes['artwork'].click()
+            self.assertEqual(changes, [False])
             page.refresh()
-            self.assertEqual([box.isChecked() for box in page.checkboxes.values()], [False, True, True, True])
+            self.assertEqual([box.isChecked() for box in page.checkboxes.values()], [False, True, True, True, False])
+            self.assertEqual([label.text() for label in page.settings_estimates], ['180 ms', '3.1 s', '139 MiB'])
+            reopened.checkboxes['artwork'].click()
+            self.assertEqual(changes, [False, True])
+            self.assertEqual(reopened.settings_estimates[-1].text(), '295 MiB')
 
     def test_save_error_restores_the_actual_choice(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -50,6 +58,11 @@ class RamCachePageTests(unittest.TestCase):
             self.assertTrue(page.checkboxes['panel'].isChecked())
             self.assertFalse(page.status.isHidden())
             self.assertIn('Control Panel', page.status.text())
+            changes = []
+            page.artworkCacheChanged.connect(changes.append)
+            page.checkboxes['artwork'].click()
+            self.assertTrue(page.checkboxes['artwork'].isChecked())
+            self.assertEqual(changes, [])
 
     def test_cache_release_distinguishes_embedded_previews_from_open_windows(self):
         window = app.QMainWindow()

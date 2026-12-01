@@ -14,6 +14,24 @@ from test_desktop import monitors
 from switcher import placement
 
 class MonitorTests(unittest.TestCase):
+    def test_refresh_rate_route_focus_survives_asynchronous_monitor_discovery(self):
+        from PyQt6.QtWidgets import QApplication
+        from display_page import DisplaysPage
+        app = QApplication.instance() or QApplication([])
+        queued = []
+        page = DisplaysPage(lambda fn, done, failed: queued.append(done))
+        page.show(); app.processEvents()
+        with patch.object(page.picture, 'select'):
+            page.refresh()
+            page.focus_refresh_rate()
+            self.assertFalse(page.panel.isEnabled())
+            loaded = queued.pop()
+            loaded((settings.display_models(monitors()), 'sample'))
+            app.processEvents()
+            self.assertIs(app.focusWidget(), page.rate)
+            self.assertFalse(page.dirty)
+        page.close()
+
     def test_primary_is_saved_with_display_layout_and_does_not_follow_focus(self):
         data=monitors();data[1]['focused']=True
         with patch.object(prefs,'primary_name',return_value='DP-1'):

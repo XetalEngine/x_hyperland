@@ -11,7 +11,7 @@ def run():
     with tempfile.TemporaryDirectory(prefix='workspace-mode-') as temporary:
         binary = Path(temporary)/'test'
         flags = shlex.split(subprocess.check_output(
-            ['pkg-config', '--cflags', '--libs', 'gtk+-3.0', 'json-glib-1.0'], text=True))
+            ['pkg-config', '--cflags', '--libs', 'gtk+-3.0', 'json-glib-1.0', 'xtst', 'x11'], text=True))
         subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
                         str(root/'test-mode.c'), '-o', str(binary), *flags], check=True)
         subprocess.run([str(binary), temporary], check=True,

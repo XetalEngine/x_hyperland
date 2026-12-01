@@ -14,8 +14,10 @@ defaults and saved choices; legacy profiles retain Individual for unset workspac
 Between **Keys** and **Update**, each taskbar shows its active workspace's layout:
 one window for Individual (layout forcing Off), four equal panes for Force tiling,
 three overlapping windows for Force floating, and **KDE** text for KDE mode.
-Left-click cycles **Individual → Force tiling → Force floating → KDE mode**;
-hover shows the current mode and next choice. All four indicators use the same-sized
+Left-click cycles **Individual → Force tiling → Force floating → KDE mode**.
+Right-click to see the workspace number and choose a mode. The current one is checked.
+Start Menu search for **Window mode** opens the chooser for the workspace under the pointer.
+Hover shows the current mode and next choice. All four indicators use the same-sized
 button and follow the bar's text color. Workspace
 switches and saved mode changes update the indicator automatically, including
 Cube's local face numbering. It can be hidden in the taskbar's Options menu.

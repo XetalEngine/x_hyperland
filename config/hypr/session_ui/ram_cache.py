@@ -11,7 +11,7 @@ APPS = {
 
 
 def opt_out(name, root):
-    if name not in APPS:
+    if name not in APPS and name != 'artwork':
         raise ValueError(f'Unknown cached application: {name}')
     return root / 'control_center/state/ram-cache' / (name + '.off')
 

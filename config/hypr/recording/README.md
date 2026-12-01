@@ -14,6 +14,6 @@ Automatic encoding probes available NVIDIA NVENC and VA-API encoders before usin
 
 The recorder uses `wf-recorder` and FFmpeg, installed by the Arch, Fedora and Debian setup recipes. Video is captured into a private `.fusion-recording-*` directory inside the destination folder, then copied into an MP4 container without re-encoding. Only a successfully checked MP4 is published under its final name. If capture or saving fails, the temporary capture and `capture.log` remain in the recovery directory shown in the notification and settings. They can be removed after recovering the video. Saving temporarily needs space for both copies.
 
-The controller starts on demand and follows the current Hyprland IPC connection. It finalizes an active recording when that session ends, and owns only its own child processes. There is no persistent user service or shared portal/audio configuration change.
+The taskbars subscribe to one controller for the current Hyprland session. Each gets an initial snapshot and subsequent state changes. The elapsed timer updates during recording. Idle bars wait on the connection. The controller finalizes an active recording when the compositor session ends.
 
 Implementation references: [wf-recorder](https://github.com/ammen99/wf-recorder), [FFmpeg MP4 muxer](https://ffmpeg.org/ffmpeg-formats.html#mov_002c-mp4_002c-ismv).

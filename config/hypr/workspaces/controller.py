@@ -19,7 +19,7 @@ def display_number(workspace):
         if lines and lines[0]=='enabled':
             for line in lines[1:]:
                 fields=line.split('\t',1)[0].split()
-                if len(fields)==2 and fields[0]==key and fields[1] in ('1','2','3','4'):return fields[1]
+                if len(fields)==2 and fields[0]==key and fields[1] in ('1','2','3','4','5','6','7','8','9','10'):return fields[1]
     except (OSError,RuntimeError):pass
     return key
 

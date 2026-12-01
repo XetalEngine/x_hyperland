@@ -234,7 +234,7 @@ The defaults are **64 FPS · MP4 · desktop audio · high quality · your Videos
 
 ### Four window modes
 
-Each workspace remembers its own mode. **Left-click the mode indicator between Keys and Update** to cycle **Individual → Force tiling → Force floating → KDE mode**. Or right-click a numbered workspace and choose **Force window layout**. Different workspaces and monitors can use different modes at the same time.
+Each workspace remembers its own mode. **Left-click the mode indicator between Keys and Update** to cycle **Individual → Force tiling → Force floating → KDE mode**. Right-click the indicator to see the workspace number and choose a mode directly. You can also right-click a numbered workspace and choose **Force window layout**. Different workspaces and monitors can use different modes at the same time.
 
 **Fresh installs default to KDE mode on every workspace**, including new workspaces and Cube faces added later on any monitor. Per-workspace choices override that default. Updates keep existing users' workspace settings.
 
@@ -551,7 +551,7 @@ Hosting starts disabled and bound to the local computer, with automatic startup 
 
 Workspaces, running apps, draggable pins and your chosen status modules stay close to the screen where you work. **Right-click → Options** moves the bar to the top or bottom and shows/hides individual modules. **Hide Update Ready** hides the ready/restart notice while updates keep checking normally. The clock opens a calendar **only when clicked**, without an overlapping hover calendar. Power opens a compact system dashboard with access to Power settings. Clipboard history uses a taller popup, bounded to the display. A session helper restores the bar if it exits unexpectedly.
 
-The indicator between **Keys** and **Update** shows that display's active workspace mode: one window for Individual, four panes for Force tiling, three overlapping windows for Force floating, or **KDE** text. Click it to cycle all four modes, or right-click a workspace number to choose its layout directly. [Compare the modes and their controls above.](#four-window-modes)
+The indicator between **Keys** and **Update** shows that display's active workspace mode with one window for Individual, four panes for Force tiling, three overlapping windows for Force floating, or **KDE** text. Click to cycle or right-click to see all four choices. Start Menu search also opens **Window mode**, **Snap layouts** and the **Refresh rate** control. [Compare the modes and their controls above.](#four-window-modes)
 
 Every theme has its own taskbar materials and details. **Theme → Mix & match → Taskbar variation** offers **Full** (one continuous bar), **Partial** (floating sections) and **Centered** (workspaces in the middle). Combine any taskbar design and variation with any desktop palette. Workspace context menus and their overrides remain available in every layout.
 

@@ -62,6 +62,8 @@ class SessionCacheTests(unittest.TestCase):
             (['kvm', '--preload'], kvm, {'preload': True}),
             (['settings', '--tab', 'ram-cache'], settings,
              {'tab': 'ram-cache', 'wallpaper': '', 'preload': False}),
+            (['settings', '--tab', 'refresh-rate'], settings,
+             {'tab': 'refresh-rate', 'wallpaper': '', 'preload': False}),
             (['theme', '/tmp/a wallpaper.png'], settings,
              {'tab': 'theme', 'wallpaper': '/tmp/a wallpaper.png', 'preload': False}),
             (['settings', '--window-hints'], settings,
