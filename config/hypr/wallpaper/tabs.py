@@ -1,12 +1,13 @@
 """Named hidden-wallpaper tabs, explicit transfer dialogs and native drop targets."""
 import json
 
-from PyQt6.QtCore import Qt, QRectF, QTimer, QVariantAnimation, QEasingCurve, pyqtSignal
+from PyQt6.QtCore import Qt, QRectF, QTimer, QEasingCurve, pyqtSignal
 from PyQt6.QtGui import QPainter, QPen
 from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QLabel, QLineEdit,
     QMenu, QTabBar, QToolButton, QVBoxLayout)
 
 from wallpaper import library
+from wallpaper.motion import FrameAnimation
 from wallpaper.carousel import color
 
 MIME = 'application/x-hyperfusion-hidden-wallpaper'
@@ -30,7 +31,7 @@ class HiddenTabs(QTabBar):
             'QTabBar::tab:selected {border-color:'+color('Accent').name()+'; color:'+color('Text').name()+'; background:'+color('Button').name()+';}'
             'QTabBar::tab:hover {border-color:'+color('Accent').name()+';}'
             'QTabBar QToolButton {min-width:0; min-height:0; padding:0; margin:0; border-radius:4px; background:'+color('Window').name()+';}')
-        self.animation = QVariantAnimation(self); self.animation.setDuration(150)
+        self.animation = FrameAnimation(self); self.animation.setDuration(150)
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self.animate)
         self.scroll_button = None; self.scroll_timer = QTimer(self); self.scroll_timer.setInterval(240)

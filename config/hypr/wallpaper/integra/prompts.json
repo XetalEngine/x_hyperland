@@ -68,6 +68,15 @@
         941
       ],
       "sha256": "d1b43c02cf4d527005991dbcaee260e7a57c86a31db573b4a4e7a7a8339194fd"
+    },
+    {
+      "file": "moonlit-barn-find.png",
+      "source": "User-supplied artwork, unchanged",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sha256": "a062b758a0b6adcb853e7ad10d96bd5ad2764c6881aa45536f76fa60eca03576"
     }
   ]
 }

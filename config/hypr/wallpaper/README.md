@@ -1,8 +1,10 @@
 # Picture and video wallpapers
 
 Press **Super+W** to open or close the wallpaper ribbon. Scroll, drag, or use
-Left/Right to browse. Choose **Pictures** or **Videos** from the dropdown; the
-last choice is saved across openings and selector styles. Click a card or press
+Left/Right to browse. The ribbon and hidden shelf animate in sync with the
+refresh rate of the display hosting the selector. Choose **Pictures** or
+**Videos** from the dropdown. The selector remembers your choice across
+openings and styles. Click a card or press
 Enter to select it. Search and collection filters help find a wallpaper;
 **Slideshow** previews the collection without changing your desktop until you
 choose one.

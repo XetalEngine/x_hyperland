@@ -12,11 +12,12 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT),str(ROOT/'theme'),str(ROOT/'control_center')]
 from wallpaper import library, transitions
 from wallpaper.browser import Browser, ScreenPicker, sample_monitors
+from wallpaper.carousel import color, ui_font
 from wallpaper.page import SelectorSettings
 from PyQt6.QtWidgets import QApplication, QDialog, QLineEdit
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtTest import QTest
-from PyQt6.QtCore import Qt, QPoint
+from PyQt6.QtCore import Qt, QPoint, QEvent, QObject, pyqtSignal
 
 
 class LibraryTests(unittest.TestCase):
@@ -124,6 +125,48 @@ class BrowserTests(unittest.TestCase):
     def tearDown(self):
         self.window.hide(); self.window.shutdown()
         self.app.processEvents(); self.window.deleteLater(); self.app.processEvents(); self.scan.stop(); self.prefs.stop()
+
+    def test_card_repaints_reuse_the_palette_until_the_live_theme_changes(self):
+        import runtime
+        class LiveTheme(QObject):
+            changed = pyqtSignal()
+        theme = LiveTheme()
+        with patch.object(self.app, 'hypr_theme', theme, create=True), \
+             patch.object(runtime, 'colors', return_value=runtime.colors()) as palette, \
+             patch.object(runtime, 'ui_font', return_value='Inter') as family:
+            self.window.grab()
+            self.window.grab()
+            self.assertEqual((palette.call_count, family.call_count), (1, 1))
+            palette.return_value = {**palette.return_value, 'Accent': '#19bf90'}
+            family.return_value = 'Noto Serif'
+            theme.changed.emit()
+            self.window.grab()
+            self.assertEqual((color('Accent').name(), ui_font()), ('#19bf90', 'Noto Serif'))
+            self.assertEqual((palette.call_count, family.call_count), (2, 2))
+
+    def test_window_frames_advance_and_retarget_motion_then_go_idle(self):
+        stage = self.window.carousel
+        self.window.reduced_motion = True  # Exercise just the ribbon, with a static backdrop.
+        finished = Mock()
+        stage.animation.finished.connect(finished)
+        handle = self.window.windowHandle()
+        with patch('wallpaper.motion.QGuiApplication.platformName', return_value='wayland'), \
+             patch.object(stage.animation, 'elapsed') as elapsed:
+            stage.step(1)
+            elapsed.elapsed.return_value = 7
+            self.app.sendEvent(handle, QEvent(QEvent.Type.UpdateRequest))
+            self.assertGreater(stage.position, 0)
+            self.assertLess(stage.position, 1)
+            position = stage.position
+            stage.step(-1)
+            self.assertAlmostEqual(stage.position, position)
+            self.app.sendEvent(handle, QEvent(QEvent.Type.UpdateRequest))
+            self.assertLess(stage.position, position)
+            elapsed.elapsed.return_value = stage.animation.duration()
+            self.app.sendEvent(handle, QEvent(QEvent.Type.UpdateRequest))
+            self.assertEqual(stage.position, 0)
+            finished.assert_called_once_with()
+            self.assertFalse(self.window.wallpaper_frames.pending)
 
     def test_single_display_applies_without_opening_picker(self):
         with patch.object(self.window,'begin_apply') as apply,patch('wallpaper.browser.ScreenPicker') as picker:

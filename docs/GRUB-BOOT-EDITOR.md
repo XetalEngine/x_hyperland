@@ -127,6 +127,10 @@ arcade cabinet wallpaper. It keeps the menu on the left so the cabinet stays
 visible, with matching purple accents and adjustable picture/menu shading.
 Select it from the theme thumbnails, then use **Review & apply…** to save it.
 
+**Integra · Moonlit Barn Find** pairs the moonlit garage picture with Integra's
+lilac and ivory menu colors. The picture is also available in the **Picture**
+tab for use with any boot theme.
+
 Published design folders are readable by the desktop and writable only by root,
 even when authentication uses a private file-creation mask. Loading the editor
 repairs older Fusion design folders created with mode `0700`, so their saved

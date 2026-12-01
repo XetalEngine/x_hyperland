@@ -43,6 +43,11 @@ EXTRA_PRESETS = {
         'background': 'killerinstinct/one-more-credit.png',
         'options': {'heading': 'KILLER INSTINCT', 'dimming': 12, 'contrast': 65},
     },
+    'integra-moonlit-barn-find': {
+        'theme': 'integra', 'name': 'Integra · Moonlit Barn Find',
+        'background': 'integra/moonlit-barn-find.png',
+        'options': {'heading': 'MOONLIT BARN FIND', 'dimming': 12, 'contrast': 65},
+    },
 }
 
 

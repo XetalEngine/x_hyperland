@@ -11,7 +11,7 @@ import signal
 import sys
 import threading
 
-from PyQt6.QtCore import Qt, QPoint, QPointF, QRectF, QTimer, QVariantAnimation, QEasingCurve, QCoreApplication, QEvent
+from PyQt6.QtCore import Qt, QPoint, QPointF, QRectF, QTimer, QEasingCurve, QCoreApplication, QEvent
 from PyQt6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QLinearGradient, QShortcut
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -24,10 +24,11 @@ import runtime
 import backend
 import desktop_settings as settings
 from wallpaper import library, transitions
-from wallpaper.carousel import Carousel, Thumbnails, color, cover
+from wallpaper.carousel import Carousel, Thumbnails, color, cover, ui_font
 from wallpaper.hidden import HiddenDock, ThumbnailFlight
 from wallpaper.tabs import TabNameDialog, DeleteTabDialog
 from wallpaper.jobs import Jobs
+from wallpaper.motion import FrameAnimation, WindowFrames
 
 
 def label(text, name=''):
@@ -92,9 +93,9 @@ class ScreenButton(QAbstractButton):
         active = self.underMouse() or self.hasFocus(); image = self.choice.path if active else self.current.get('path', '')
         p.save(); p.setClipPath(path); p.fillRect(rect, color('Base')); cover(p, rect, self.thumbnails.get(image))
         shade = QLinearGradient(0, rect.top(), 0, rect.bottom()); shade.setColorAt(0, QColor(0,0,0,40)); shade.setColorAt(.55, QColor(0,0,0,0)); shade.setColorAt(1, QColor(0,0,0,210)); p.fillRect(rect, shade)
-        p.setPen(QColor('#ffffff')); p.setFont(QFont(runtime.ui_font(), 18, QFont.Weight.Bold))
+        p.setPen(QColor('#ffffff')); p.setFont(QFont(ui_font(), 18, QFont.Weight.Bold))
         p.drawText(rect.adjusted(16, 10, -12, -12), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, str(self.model['number']))
-        p.setFont(QFont(runtime.ui_font(), 11, QFont.Weight.DemiBold))
+        p.setFont(QFont(ui_font(), 11, QFont.Weight.DemiBold))
         p.drawText(rect.adjusted(10, 0, -10, -14), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom, self.model['name'])
         if active and rect.width()>140 and rect.height()>100:
             p.drawText(rect, Qt.AlignmentFlag.AlignCenter, 'Apply here')
@@ -151,19 +152,22 @@ class Browser(QWidget):
             self.options = library.normalize(library.DEFAULTS); self.error_options = True; error = str(problem)
         self.style = style or self.options['style']; self.floating = self.style == 'overlay'
         self.setWindowTitle('Wallpapers · Floating cards' if self.floating else 'Wallpapers')
+        self.wallpaper_frames = WindowFrames(self)
         self.setObjectName('wallpaperBrowser'); self.setProperty('xetalOverlay', True)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint); self.resize(1440, 850)
         if self.floating:
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.NoDropShadowWindowHint)
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground); self.setAutoFillBackground(False)
             self.setStyleSheet('QWidget#wallpaperBrowser {background:transparent; border:none;}')
-        self.jobs = Jobs(self); self.thumbnails = Thumbnails(self); self.thumbnails.changed.connect(lambda _: self.update())
+        self.jobs = Jobs(self); self.thumbnails = Thumbnails(self)
+        if not self.floating:
+            self.thumbnails.changed.connect(lambda _: self.update())
         self.hidden_dock = HiddenDock(self); self.hidden_dock.restored.connect(self.restore_picture)
         self.hidden_dock.tabChosen.connect(self.switch_hidden_tab); self.hidden_dock.tabAdded.connect(self.create_hidden_tab)
         self.hidden_dock.tabRenamed.connect(self.rename_hidden_tab); self.hidden_dock.tabDeleted.connect(self.delete_hidden_tab)
         self.hidden_dock.moved.connect(self.move_hidden_picture)
         self.hidden_dock.setMaximumWidth(1200)
-        self.background_animation = QVariantAnimation(self); self.background_animation.setDuration(500); self.background_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.background_animation = FrameAnimation(self); self.background_animation.setDuration(500); self.background_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.background_animation.valueChanged.connect(self.blend_background)
         self.media=QComboBox();self.media.setAccessibleName('Wallpaper type')
         self.media.addItem('Pictures','pictures');self.media.addItem('Videos','videos')
@@ -426,8 +430,12 @@ class Browser(QWidget):
 
     def selected(self, picture):
         self.title.setText(picture.title); self.title.setToolTip(picture.path); self.meta.setText(f'{picture.collection}  ·  {self.carousel.index%len(self.carousel.pictures)+1:02d} / {len(self.carousel.pictures):02d}')
-        if self.presentation: self.presentation.selected(picture)
-        if not self.floating and picture!=self.background:
+        if self.presentation:
+            self.presentation.selected(picture)
+            if picture != self.background:
+                self.background = picture
+                self.update()
+        elif not self.floating and picture!=self.background:
             self.previous_background=self.background; self.background=picture; self.background_animation.stop()
             self.background_animation.setStartValue(0.); self.background_animation.setEndValue(1.)
             if self.reduced_motion: self.background_mix=1.; self.update()

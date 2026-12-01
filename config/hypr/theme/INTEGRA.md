@@ -31,7 +31,7 @@ Native cursor and minimize-dock support is built for the installed compositor
 and becomes available on the next desktop login. Existing loaded plugins are
 left running during installation.
 
-## Seven wallpapers
+## Eight wallpapers
 
 | Ivory Midnight | Midnight Garage | Xetal Auto Tuning |
 | --- | --- | --- |
@@ -45,11 +45,17 @@ left running during installation.
 
 ![A weathered white sports car, purple Integra and BMW in a moonlit garage](../wallpaper/integra/midnight-revival.png)
 
-Midnight Garage, Xetal Auto Tuning and Midnight Revival preserve the supplied originals.
+### Moonlit Barn Find
+
+![A white Nissan 300ZX in a timber garage with fallen leaves on its hood](../wallpaper/integra/moonlit-barn-find.png)
+
+The GRUB Boot Editor also offers **Integra · Moonlit Barn Find** in its Appearance tab.
+
+Midnight Garage, Xetal Auto Tuning, Midnight Revival and Moonlit Barn Find preserve the supplied originals.
 Ivory Midnight is a clean wallpaper derived from the desktop concept, with the
 baked-in windows, panels, icons and title removed. The three new companion
 scenes and the clean wallpaper were made with the built-in image generation
-tool. All seven PNGs are **1672 × 941**. Their [prompts, provenance and SHA-256
+tool. All eight PNGs are **1672 × 941**. Their [prompts, provenance and SHA-256
 hashes](../wallpaper/integra/prompts.json) are included beside the images.
 
 ## Palette previews

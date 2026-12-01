@@ -3,15 +3,33 @@ from collections import OrderedDict
 import math
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QPointF, QRectF, QSize, QVariantAnimation, QEasingCurve, pyqtSignal
+from PyQt6.QtCore import Qt, QPointF, QRectF, QSize, QEasingCurve, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QImageReader, QPainter, QPainterPath, QPen, QPixmap, QLinearGradient, QRadialGradient
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QApplication, QWidget
 from wallpaper.jobs import Jobs
+from wallpaper.motion import FrameAnimation
 import runtime
 
 
+def paint_theme():
+    app = QApplication.instance()
+    theme = getattr(app, 'hypr_theme', app)
+    if not hasattr(theme, 'wallpaper_paint_theme'):
+        def refresh():
+            design = runtime.design()
+            theme.wallpaper_paint_theme = runtime.colors(style=design), runtime.ui_font(design)
+        refresh()
+        if theme is not app:
+            theme.changed.connect(refresh)
+    return theme.wallpaper_paint_theme
+
+
 def color(key, alpha=255):
-    result = QColor(runtime.colors()[key]); result.setAlpha(alpha); return result
+    result = QColor(paint_theme()[0][key]); result.setAlpha(alpha); return result
+
+
+def ui_font():
+    return paint_theme()[1]
 
 
 def cover(painter, rect, pixmap, opacity=1):
@@ -67,12 +85,16 @@ class Carousel(QWidget):
         self.press = None; self.dragged = False; self.start_position = 0.; self.reduced_motion = False; self.backdrop = True
         self.setMinimumHeight(250); self.setFocusPolicy(Qt.FocusPolicy.StrongFocus); self.setMouseTracking(True)
         self.setAccessibleName('Wallpaper carousel'); self.setAccessibleDescription('Use Left and Right to browse. Enter selects a wallpaper; H hides it. Scroll or drag to browse.')
-        self.animation = QVariantAnimation(self); self.animation.setDuration(430); self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.animation = FrameAnimation(self); self.animation.setDuration(430); self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self.animate); self.animation.finished.connect(self.settled)
         self.hide_buttons = []; self.card_positions = {}; self.layout_offsets = {}; self.layout_mix = 0.; self.omitted = set()
-        self.reflow = QVariantAnimation(self); self.reflow.setDuration(390); self.reflow.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.reflow = FrameAnimation(self); self.reflow.setDuration(390); self.reflow.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.reflow.valueChanged.connect(self.animate_layout)
-        self.thumbnails.changed.connect(lambda _: self.update())
+        self.thumbnails.changed.connect(self.thumbnail_ready)
+
+    def thumbnail_ready(self, _path):
+        if self.animation.state() == self.animation.State.Stopped and self.reflow.state() == self.reflow.State.Stopped:
+            self.update()
 
     def populate(self, pictures, selected='', animate=False):
         previous = self.card_positions.copy()
@@ -122,9 +144,11 @@ class Carousel(QWidget):
             self.hide_buttons.append(widget)
         for i, widget in enumerate(self.hide_buttons):
             if i>=len(placements): widget.hide(); continue
-            picture,x,y = placements[i]; widget.picture = picture; widget.reduced_motion = self.reduced_motion
-            widget.setAccessibleName('Hide '+picture.title); widget.setToolTip('Hide '+picture.title+' · Restore it from the strip below')
-            widget.move(x,y); widget.show(); widget.raise_()
+            picture,x,y = placements[i]; widget.reduced_motion = self.reduced_motion
+            if widget.picture != picture:
+                widget.picture = picture
+                widget.setAccessibleName('Hide '+picture.title); widget.setToolTip('Hide '+picture.title+' · Restore it from the strip below')
+            widget.move(x,y); widget.show()
 
     def current(self):
         return self.pictures[self.index % len(self.pictures)] if self.pictures else None
@@ -153,7 +177,7 @@ class Carousel(QWidget):
         self.boxes = []; self.card_positions = {}
         if not self.pictures:
             self.sync_hide_buttons()
-            painter.setPen(color('Disabled')); painter.setFont(QFont(runtime.ui_font(), 14))
+            painter.setPen(color('Disabled')); painter.setFont(QFont(ui_font(), 14))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, 'No wallpapers here yet\nAdd a folder or clear your search.'); return
         w, h = self.width(), self.height()
         hero = min(640., w*.47); small = min(190., w*.145); height = min(h*.79, hero*.74)
@@ -179,7 +203,8 @@ class Carousel(QWidget):
         for distance, i, rect, path, weight in sorted(cards, reverse=True):
             picture = self.pictures[i % len(self.pictures)]; pixmap = self.thumbnails.get(picture.path)
             self.boxes.append((i, path))
-            if picture.path in self.omitted: continue
+            bounds = path.boundingRect()
+            if picture.path in self.omitted or bounds.right() < -2 or bounds.left() > w+2: continue
             painter.save(); painter.translate(0, 12); painter.fillPath(path, QColor(0, 0, 0, 90)); painter.restore()
             painter.save(); painter.setClipPath(path); painter.fillRect(path.boundingRect(), color('Base'))
             if not pixmap.isNull(): cover(painter, path.boundingRect(), pixmap)
@@ -189,7 +214,7 @@ class Carousel(QWidget):
             shade = QLinearGradient(0, rect.bottom()-95, 0, rect.bottom()); shade.setColorAt(0, QColor(0, 0, 0, 0)); shade.setColorAt(1, QColor(0, 0, 0, 175))
             painter.fillRect(path.boundingRect(), shade)
             if weight > .6:
-                painter.setPen(QColor('#ffffff')); painter.setFont(QFont(runtime.ui_font(), 11, QFont.Weight.DemiBold))
+                painter.setPen(QColor('#ffffff')); painter.setFont(QFont(ui_font(), 11, QFont.Weight.DemiBold))
                 painter.drawText(rect.adjusted(24, 0, -38, -18), Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft, picture.collection)
             painter.restore()
             painter.setPen(QPen(color('Accent', round(90+150*weight)), 1+weight)); painter.setBrush(Qt.BrushStyle.NoBrush); painter.drawPath(path)

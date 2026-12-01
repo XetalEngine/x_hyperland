@@ -3,13 +3,13 @@ import math
 import json
 import uuid
 
-from PyQt6.QtCore import Qt, QPoint, QPointF, QRectF, QSize, QMimeData, QVariantAnimation, QEasingCurve, pyqtSignal
+from PyQt6.QtCore import Qt, QPoint, QPointF, QRectF, QSize, QMimeData, QEasingCurve, pyqtSignal
 from PyQt6.QtGui import QColor, QDrag, QFont, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QApplication, QAbstractButton, QHBoxLayout, QMenu, QScrollBar, QSizePolicy, QToolButton, QToolTip, QWidget
 
-import runtime
-from wallpaper.carousel import Thumbnails, color, cover
+from wallpaper.carousel import Thumbnails, color, cover, ui_font
 from wallpaper.tabs import HiddenTabs, MIME
+from wallpaper.motion import FrameAnimation
 
 
 class HideButton(QAbstractButton):
@@ -20,7 +20,7 @@ class HideButton(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFixedSize(78, 32)
-        self.animation = QVariantAnimation(self); self.animation.setDuration(160)
+        self.animation = FrameAnimation(self); self.animation.setDuration(160)
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self.animate)
 
@@ -43,7 +43,7 @@ class HideButton(QAbstractButton):
         y = 11 + self.amount*3
         p.drawLine(QPointF(17, y-3), QPointF(17, y+6))
         p.drawLine(QPointF(13, y+2), QPointF(17, y+6)); p.drawLine(QPointF(17, y+6), QPointF(21, y+2))
-        p.setFont(QFont(runtime.ui_font(), 10, QFont.Weight.DemiBold))
+        p.setFont(QFont(ui_font(), 10, QFont.Weight.DemiBold))
         p.drawText(rect.adjusted(28, 0, -5, 0), Qt.AlignmentFlag.AlignCenter, 'Hide')
 
 
@@ -53,7 +53,7 @@ class DockFoldButton(QAbstractButton):
         super().__init__(parent); self.item_label=item_label; self.angle=0.
         self.setFixedSize(36,28); self.setCheckable(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus); self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.animation=QVariantAnimation(self); self.animation.setDuration(330)
+        self.animation=FrameAnimation(self); self.animation.setDuration(330)
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self.animate); self.set_collapsed(False)
 
@@ -135,12 +135,12 @@ class HiddenDock(QWidget):
             'QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal {width:0;}'
             'QScrollBar::add-page:horizontal,QScrollBar::sub-page:horizontal {background:transparent;}')
         self.scroll.valueChanged.connect(self.update)
-        self.height_animation = QVariantAnimation(self); self.height_animation.setDuration(330)
+        self.height_animation = FrameAnimation(self); self.height_animation.setDuration(330)
         self.height_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.height_animation.valueChanged.connect(lambda value: self.setFixedHeight(round(value)))
-        self.reflow = QVariantAnimation(self); self.reflow.setDuration(360); self.reflow.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.reflow = FrameAnimation(self); self.reflow.setDuration(360); self.reflow.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.reflow.valueChanged.connect(self.animate)
-        self.scrolling = QVariantAnimation(self); self.scrolling.setDuration(240); self.scrolling.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.scrolling = FrameAnimation(self); self.scrolling.setDuration(240); self.scrolling.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.scrolling.valueChanged.connect(lambda value: self.scroll.setValue(round(value)))
         self.thumbnails.changed.connect(lambda _: self.update())
 
@@ -252,7 +252,7 @@ class HiddenDock(QWidget):
             amount=max(0.,min(1.,(self.height()-46)/(self.expanded_height()-46)))
             if amount<=0:return
             p.setOpacity(amount)
-        p.setFont(QFont(runtime.ui_font(), 9)); p.setPen(color('Text', 190))
+        p.setFont(QFont(ui_font(), 9)); p.setPen(color('Text', 190))
         if not self.pictures:
             p.drawText(QRectF(18, 44, self.width()-36, 21), Qt.AlignmentFlag.AlignVCenter, 'Hide '+self.item_label+' into this tab, or drag thumbnails here from another tab.'); return
         p.setClipRect(QRectF(10, 44, self.width()-20, self.height()-58))
@@ -272,10 +272,10 @@ class HiddenDock(QWidget):
                     p.setPen(color('Text', 170)); p.drawText(rect, Qt.AlignmentFlag.AlignCenter, 'No preview' if picture.path in self.thumbnails.failed else '…')
                 if active:
                     p.fillRect(rect, QColor(0, 0, 0, 110)); p.setPen(QColor('#ffffff'))
-                    p.setFont(QFont(runtime.ui_font(), 10, QFont.Weight.DemiBold)); p.drawText(rect, Qt.AlignmentFlag.AlignCenter, '↑ Restore')
+                    p.setFont(QFont(ui_font(), 10, QFont.Weight.DemiBold)); p.drawText(rect, Qt.AlignmentFlag.AlignCenter, '↑ Restore')
                 elif self.show_titles:
                     caption=QRectF(rect.left(),rect.bottom()-18,rect.width(),18)
-                    p.fillRect(caption,QColor(8,10,18,205));p.setPen(QColor('#ffffff'));p.setFont(QFont(runtime.ui_font(),8))
+                    p.fillRect(caption,QColor(8,10,18,205));p.setPen(QColor('#ffffff'));p.setFont(QFont(ui_font(),8))
                     title=p.fontMetrics().elidedText(picture.title,Qt.TextElideMode.ElideRight,round(rect.width()-8))
                     p.drawText(caption.adjusted(4,0,-4,0),Qt.AlignmentFlag.AlignCenter,title)
             p.restore(); p.setBrush(Qt.BrushStyle.NoBrush)
@@ -355,7 +355,7 @@ class HiddenDock(QWidget):
         if self.collapsed:event.ignore();return
         delta = event.pixelDelta().x() or event.pixelDelta().y()
         if not delta: delta = (event.angleDelta().x() or event.angleDelta().y())*.9
-        target = self.scrolling.endValue() if self.scrolling.state() == QVariantAnimation.State.Running else self.scroll.value()
+        target = self.scrolling.endValue() if self.scrolling.state() != FrameAnimation.State.Stopped else self.scroll.value()
         self.scroll_to(float(target)-delta); event.accept()
 
     def keyPressEvent(self, event):
@@ -386,7 +386,7 @@ class ThumbnailFlight(QWidget):
         self.source_skew = source_skew; self.destination_skew = destination_skew
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setGeometry(parent.rect()); self.show(); self.raise_()
-        self.animation = QVariantAnimation(self); self.animation.setDuration(440)
+        self.animation = FrameAnimation(self); self.animation.setDuration(440)
         self.animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self.animation.valueChanged.connect(self.animate); self.animation.finished.connect(self.finished)
 
