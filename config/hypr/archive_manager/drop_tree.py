@@ -1,5 +1,5 @@
 """Archive member tree with local file drops and explicit destination feedback."""
-from PyQt6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QItemSelection, QItemSelectionModel, QModelIndex, QPersistentModelIndex, QPoint, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import QAbstractItemView, QTreeView
 
@@ -11,6 +11,9 @@ class ArchiveTree(QTreeView):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.expanded_paths = set()
+        self.expanded.connect(lambda index: self.expanded_paths.add(self.model().path_for_index(index)))
+        self.collapsed.connect(lambda index: self.expanded_paths.discard(self.model().path_for_index(index)))
         self.drop_folder = None
         self.drop_index = QPersistentModelIndex()
         self.drag_position = None
@@ -27,6 +30,54 @@ class ArchiveTree(QTreeView):
         if self.model(): self.model().modelAboutToBeReset.disconnect(self.clear_drop)
         super().setModel(model)
         if model: model.modelAboutToBeReset.connect(self.clear_drop)
+
+    def reset(self):
+        self.expanded_paths.clear()
+        super().reset()
+
+    def expand_matches(self):
+        for index in self.model().matching_folders():
+            self.expand(index)
+
+    def open_listing(self, database, query):
+        model = self.model()
+        if model.db is None or query != model.query:
+            model.open(database, query)
+            self.expand_matches()
+            return
+
+        # Every listing assigns fresh row IDs. Only member paths survive an edit.
+        expanded = sorted(self.expanded_paths)
+        selection = self.selectionModel()
+        selected = [model.path_for_index(index) for index in selection.selectedRows()]
+        current = selection.currentIndex()
+        current_path, current_column = model.path_for_index(current), current.column()
+        top = self.indexAt(QPoint(0, 0))
+        top_path = model.path_for_index(top)
+        top_offset = self.visualRect(top).top()
+        vertical = self.verticalScrollBar().value()
+        horizontal = self.horizontalScrollBar().value()
+
+        model.open(database, query)
+        for path in expanded:
+            self.expand(model.index_for_path(path))
+        restored = QItemSelection()
+        for path in selected:
+            index = model.index_for_path(path)
+            if index.isValid():
+                restored.select(index, index)
+        selection.select(restored, QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+        selection.setCurrentIndex(model.index_for_path(current_path, current_column), QItemSelectionModel.SelectionFlag.NoUpdate)
+        self.doItemsLayout()
+        anchor = model.index_for_path(top_path)
+        if anchor.isValid():
+            self.scrollTo(anchor, self.ScrollHint.PositionAtTop)
+            if self.verticalScrollMode() == self.ScrollMode.ScrollPerPixel:
+                bar = self.verticalScrollBar()
+                bar.setValue(bar.value() - top_offset)
+        else:
+            self.verticalScrollBar().setValue(vertical)
+        self.horizontalScrollBar().setValue(horizontal)
 
     def startDrag(self, _actions):
         self.dragRequested.emit()

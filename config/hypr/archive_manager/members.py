@@ -27,12 +27,13 @@ class MemberModel(QAbstractItemModel):
         if len(cache)>limit: cache.popitem(last=False)
         return value
 
-    def open(self, path):
+    def open(self, path, query=''):
         self.beginResetModel()
         if self.db: self.db.close()
         self.db = sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro',uri=True)
         self.count = self.db.execute('SELECT COUNT(*) FROM members').fetchone()[0]
-        self.query = ''; self.clear_cache(); self.endResetModel()
+        self._set_filter(query)
+        self.endResetModel()
 
     def close(self):
         self.beginResetModel()
@@ -40,7 +41,12 @@ class MemberModel(QAbstractItemModel):
         self.db = None; self.count = 0; self.clear_cache(); self.endResetModel()
 
     def filter(self, text):
-        self.beginResetModel(); self.query=text; self.clear_cache()
+        self.beginResetModel()
+        self._set_filter(text)
+        self.endResetModel()
+
+    def _set_filter(self, text):
+        self.query=text; self.clear_cache()
         if self.db:
             self.db.execute('DROP TABLE IF EXISTS temp.matches')
             if text:
@@ -49,7 +55,6 @@ class MemberModel(QAbstractItemModel):
                     SELECT id,parent FROM tree WHERE instr(lower(path),lower(?))>0
                     UNION SELECT t.id,t.parent FROM tree t JOIN visible v ON t.id=v.parent
                     ) SELECT id FROM visible''',(text,))
-        self.endResetModel()
 
     def condition(self):
         return ' AND t.id IN (SELECT id FROM temp.matches)' if self.query else ''
@@ -98,6 +103,18 @@ class MemberModel(QAbstractItemModel):
     def index(self, row, column, parent=QModelIndex()):
         if not self.hasIndex(row,column,parent): return QModelIndex()
         return self.createIndex(row,column,self.entry(row,parent)['id'])
+
+    def path_for_index(self, index):
+        return self.node(index.internalId())['path'] if index.isValid() else None
+
+    def index_for_path(self, path, column=0):
+        if self.db and path is not None:
+            row = self.db.execute('SELECT id FROM tree WHERE path=?', (path,)).fetchone()
+            if row:
+                item = self.node(row[0])
+                if item:
+                    return self.createIndex(item['row'], column, item['id'])
+        return QModelIndex()
 
     def parent(self, index):
         if not index.isValid() or not self.db: return QModelIndex()

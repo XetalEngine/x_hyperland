@@ -284,6 +284,7 @@ class ArchiveBrowser(QWidget):
     launch = pyqtSignal(dict)
     def __init__(self, archive, parent=None):
         super().__init__(parent); self.archive = Path(archive); self.password=None; self.reader=None; self.pending_drops={}; self.dragging=False
+        self.reload_pending = False
         self.storage = tempfile.TemporaryDirectory(prefix='fusion-archive-browser-')
         self.setWindowTitle(self.archive.name+' · 7-Zip · Fusion'); self.resize(1000,680)
         layout = QVBoxLayout(self); layout.setContentsMargins(18,18,18,18); layout.setSpacing(10)
@@ -319,8 +320,10 @@ class ArchiveBrowser(QWidget):
 
     def selected(self): return self.model.selection(self.table.selectionModel().selectedRows())
     def filter_members(self):
-        self.model.filter(self.search.text())
-        for index in self.model.matching_folders(): self.table.expand(index)
+        query = self.search.text()
+        if query != self.model.query:
+            self.model.filter(query)
+            self.table.expand_matches()
     def activate_member(self,index):
         item=self.model.node(index.internalId())
         if item and not item['directory']: self.extract()
@@ -351,17 +354,29 @@ class ArchiveBrowser(QWidget):
             self.status.setText(str(error))
     def submit(self,operation,**extra): self.launch.emit(dict(operation=operation,sources=[str(self.archive)],password=self.password,**extra))
     def reload(self):
-        if self.reader and self.reader.isRunning(): return
+        if self.reader and self.reader.isRunning():
+            self.reload_pending = True
+            return
+        self.reload_pending = False
         database=Path(self.storage.name)/(str(time.time_ns())+'.sqlite')
-        self.reader=Task(dict(operation='list',sources=[str(self.archive)],index=str(database),password=self.password),self)
-        self.reader.message.connect(self.read_event)
+        reader=Task(dict(operation='list',sources=[str(self.archive)],index=str(database),password=self.password),self)
+        self.reader=reader
+        reader.message.connect(self.read_event)
         def finished(result):
+            if reader is not self.reader or self.reload_pending:
+                return
             if result.get('ok'):
-                self.model.open(database); self.filter_members()
+                self.timer.stop()
+                self.table.open_listing(database, self.search.text())
                 self.ready_text=f'{self.model.count:,} entries · 7-Zip 26.06 · Drop onto a folder or background to add · Drag into Fusion Files to extract'
             else: self.ready_text=result.get('error','Canceled')
             self.status.setText(self.ready_text)
-        self.reader.outcome.connect(finished); self.reader.start()
+        reader.outcome.connect(finished)
+        reader.finished.connect(self.read_finished)
+        reader.start()
+    def read_finished(self):
+        if self.sender() is self.reader and self.reload_pending:
+            self.reload()
     def read_event(self,event):
         if event['event']=='password':
             value, ok=QInputDialog.getText(self,'Archive password','Enter the archive password:',QLineEdit.EchoMode.Password)
@@ -389,7 +404,9 @@ class ArchiveBrowser(QWidget):
         if ok and name and name!=members[0]:self.submit('rename',members=members,new_name=name)
     def closeEvent(self,event):
         if self.dragging: event.ignore(); return
+        self.reload_pending = False
         if self.reader and self.reader.isRunning():
             self.reader.command({'command':'cancel'}); event.ignore(); self.reader.finished.connect(self.close); return
+        self.reader = None
         self.model.close()
         self.password=None;self.storage.cleanup();super().closeEvent(event)

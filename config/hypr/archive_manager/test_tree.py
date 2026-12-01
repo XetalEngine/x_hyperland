@@ -5,6 +5,7 @@ os.environ['DBUS_SESSION_BUS_ADDRESS']='unix:path=/nonexistent/fusion-archive-tr
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock,patch
 import zipfile
@@ -68,6 +69,9 @@ class TreeAndDrops(unittest.TestCase):
 
     def test_delete_key_confirms_and_removes_selected_files_and_folders(self):
         browser=self.browser();requests=[];browser.launch.connect(requests.append)
+        for path in ('odd','web','web/src','web/src/components','web/public'):
+            browser.table.expand(self.find(browser.model,path))
+        browser.table.collapse(self.find(browser.model,'web'))
         for path in ('web/src','web/src/main.ts','odd/a*?\n雪.txt'):
             browser.table.selectionModel().select(self.find(browser.model,path),
                 QItemSelectionModel.SelectionFlag.Select|QItemSelectionModel.SelectionFlag.Rows)
@@ -88,6 +92,82 @@ class TreeAndDrops(unittest.TestCase):
                        if not path.startswith('web/src/') and path!='odd/a*?\n雪.txt'}
             self.assertEqual(set(archive.namelist()),set(remaining))
             for path,data in remaining.items():self.assertEqual(archive.read(path),data.encode())
+
+        previous=browser.model.db
+        browser.reload()
+        self.assertTrue(until(lambda:browser.model.db is not previous))
+        self.assertTrue(browser.table.isExpanded(self.find(browser.model,'odd')))
+        web=self.find(browser.model,'web')
+        self.assertFalse(browser.table.isExpanded(web))
+        browser.table.expand(web)
+        self.assertTrue(browser.table.isExpanded(self.find(browser.model,'web/public')))
+        self.assertEqual({browser.model.index(row,0,web).data() for row in range(browser.model.rowCount(web))},
+                         {'public','empty'})
+
+    def test_delete_while_searching_keeps_closed_folders_and_scroll_position(self):
+        with zipfile.ZipFile(self.archive,'a') as archive:
+            for number in range(90):
+                archive.writestr(f'web/src/{number:03}.txt',str(number))
+        browser=self.browser()
+        tree=browser.table
+        browser.search.setText('web')
+        self.assertTrue(until(lambda:browser.model.query=='web'))
+        tree.collapse(self.find(browser.model,'web/public'))
+        target=self.find(browser.model,'web/src/036.txt')
+        tree.setCurrentIndex(target)
+        tree.scrollTo(self.find(browser.model,'web/src/030.txt'),tree.ScrollHint.PositionAtTop)
+        top=tree.indexAt(QPoint(5,0)).data()
+        self.assertEqual(top,'030.txt')
+
+        requests=[]
+        browser.launch.connect(requests.append)
+        with patch.object(ui.QMessageBox,'question',return_value=ui.QMessageBox.StandardButton.Yes):
+            browser.remove()
+        self.assertEqual(requests[0]['members'],['web/src/036.txt'])
+        self.assertTrue(self.task(requests[0])['ok'])
+        previous=browser.model.db
+        browser.reload()
+        self.assertTrue(until(lambda:browser.model.db is not previous))
+        self.assertEqual(browser.model.query,'web')
+        for path in ('web','web/src','web/src/components'):
+            self.assertTrue(tree.isExpanded(self.find(browser.model,path)),path)
+        self.assertFalse(tree.isExpanded(self.find(browser.model,'web/public')))
+        self.assertEqual(tree.indexAt(QPoint(5,0)).data(),top)
+        src=self.find(browser.model,'web/src')
+        self.assertNotIn('036.txt', {browser.model.index(row,0,src).data() for row in range(browser.model.rowCount(src))})
+
+    def test_edit_during_another_reload_keeps_latest_contents_and_view(self):
+        browser=self.browser()
+        tree=browser.table
+        tree.expand(self.find(browser.model,'web'))
+        indexed=threading.Event()
+        resume=threading.Event()
+        build_tree=Index.build_tree
+        def pause_first_listing(index,control=None):
+            build_tree(index,control)
+            if not indexed.is_set():
+                indexed.set()
+                resume.wait(5)
+
+        with patch.object(Index,'build_tree',pause_first_listing):
+            browser.reload()
+            try:
+                self.assertTrue(until(indexed.is_set))
+                tree.expand(self.find(browser.model,'web/src'))
+                tree.setCurrentIndex(self.find(browser.model,'web/src/main.ts').siblingAtColumn(1))
+                tree.selectionModel().select(self.find(browser.model,'README.md'),
+                    QItemSelectionModel.SelectionFlag.Select|QItemSelectionModel.SelectionFlag.Rows)
+                result=self.task(dict(operation='delete',sources=[str(self.archive)],members=['odd/another.txt']))
+                self.assertTrue(result['ok'],result)
+                browser.reload()
+            finally:
+                resume.set()
+            self.assertTrue(until(lambda:browser.model.count==len(self.entries)-1,seconds=3))
+        self.assertTrue(tree.isExpanded(self.find(browser.model,'web/src')))
+        self.assertFalse(tree.isExpanded(self.find(browser.model,'web/public')))
+        self.assertEqual(set(browser.selected()),{'web/src/main.ts','README.md'})
+        self.assertEqual(tree.currentIndex().siblingAtColumn(0).data(),'main.ts')
+        self.assertEqual(tree.currentIndex().column(),1)
 
     def test_delete_key_leaves_search_empty_selection_and_key_repeat_alone(self):
         browser=self.browser();requests=[];browser.launch.connect(requests.append)
