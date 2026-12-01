@@ -1,7 +1,9 @@
 """Real child processes and a disposable session socket; never the live desktop."""
+import fcntl
 import json
 import os
 from pathlib import Path
+import select
 import socket
 import subprocess
 import sys
@@ -16,6 +18,94 @@ import update_engine as engine
 
 
 class LifecycleTests(unittest.TestCase):
+    def test_displays_share_live_badge_through_reconnects_and_worker_handover(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='xetal-bar-')))
+        instance = root/'hypr/fixture'
+        instance.mkdir(parents=True)
+        compositor = self.enterContext(socket.socket(socket.AF_UNIX))
+        compositor.bind(str(instance/'.socket2.sock'))
+        compositor.listen()
+        compositor.settimeout(5)
+        state = root/'state'
+        state.mkdir()
+        env = {**os.environ, 'HOME':str(root), 'XDG_RUNTIME_DIR':str(root),
+               'HYPRLAND_INSTANCE_SIGNATURE':'fixture'}
+        current, latest = '1'*40, '2'*40
+        inventory = {'version':1, 'repository':engine.REPOSITORY, 'files':{}, 'revision':current}
+        engine.write_json(root/engine.META, inventory)
+        status = {'phase':'available', 'current':current, 'latest':latest,
+                  'github':{'base':current, 'relation':'ahead'}}
+        engine.write_json(state/'status.json', status)
+        # Exercise the real CLI, including recovery when a bar starts before the daemon.
+        launcher = root/'fixture.py'
+        launcher.write_text(f"""import sys
+sys.path.insert(0, {str(Path(service.__file__).parent)!r})
+import service
+from pathlib import Path
+service.__file__ = __file__
+service.ROOT = Path(__file__).parent
+service.STATE = service.ROOT/'state'
+service.random.uniform = lambda *_: 3600
+sys.exit(service.main())
+""")
+        def display():
+            proc = subprocess.Popen([sys.executable, str(launcher), '--watch-bar'], env=env,
+                                    stdout=subprocess.PIPE, bufsize=0)
+            def close():
+                if proc.poll() is None: proc.terminate()
+                proc.communicate(timeout=5)
+            self.addCleanup(close)
+            return proc
+
+        def read(proc):
+            self.assertTrue(select.select([proc.stdout], [], [], 5)[0], 'missing Waybar frame')
+            return json.loads(proc.stdout.readline())
+
+        def frames(displays, phase):
+            values = [read(proc) for proc in displays]
+            self.assertEqual(values, [values[0]]*len(displays))
+            self.assertEqual(values[0]['class'], phase)
+            return values[0]['text']
+
+        # The previous desktop service may still own the worker during an upgrade.
+        previous = self.enterContext((state/'daemon.lock').open('a'))
+        fcntl.flock(previous, fcntl.LOCK_EX)
+        engine.write_json(state/'request.json', {'action':'check', 'time':time.time()})
+        displays = [display() for _ in range(3)]
+        events = self.enterContext(compositor.accept()[0])
+        self.assertTrue(frames(displays, 'available'))
+        for proc in displays:
+            self.assertEqual(Path(f'/proc/{proc.pid}/exe').resolve().name, 'cat')
+            self.assertFalse(Path(f'/proc/{proc.pid}/task/{proc.pid}/children').read_text().strip())
+        one_shot = subprocess.check_output([sys.executable, str(launcher), '--status'], env=env, timeout=5)
+        self.assertEqual(json.loads(one_shot)['class'], 'available')
+        self.assertFalse(select.select([p.stdout for p in displays], [], [], 1.2)[0])
+        self.assertTrue((state/'request.json').is_file())
+        (state/'request.json').unlink()
+        engine.write_json(state/'status.json', dict(status, active_request={'action':'prepare'}))
+        fcntl.flock(previous, fcntl.LOCK_UN)
+        self.assertTrue(frames(displays, 'attention'))  # New owner recovers the interrupted request.
+
+        stage = state/'prepared'
+        engine.write_json(stage/'plan.json', {'revision':latest})
+        engine.write_json(state/'pending.json', {'revision':latest, 'stage':str(stage)})
+        engine.write_json(state/'status.json', dict(status, phase='ready', prepared=latest))
+        self.assertTrue(frames(displays, 'ready'))
+        displays.pop().terminate()
+        engine.write_json(root/'waybar/options.json', {'version':1, 'hidden':['custom/updates#ready']})
+        self.assertEqual(frames(displays, 'ready'), '')
+        displays.append(display())
+        self.assertEqual(read(displays[-1])['text'], '')
+        (state/'pending.json').unlink()
+        self.assertTrue(frames(displays, 'available'))
+        engine.write_json(root/engine.META, dict(inventory, revision=latest))
+        self.assertEqual(frames(displays, 'current'), '')
+
+        events.close()
+        for proc in displays:
+            self.assertEqual(proc.wait(timeout=5), 0)
+        self.assertFalse((instance/service.badge_stream.SOCKET_NAME).exists())
+
     def test_unpublished_developer_revision_does_not_offer_an_old_remote_release(self):
         with tempfile.TemporaryDirectory(prefix='xetal-unpublished-test-') as directory:
             root=Path(directory);origin=root/'origin';origin.mkdir()

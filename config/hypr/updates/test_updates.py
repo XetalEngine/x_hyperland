@@ -89,20 +89,36 @@ class UpdateTests(unittest.TestCase):
         result = json.loads(engine.merge_file(name, None, json.dumps(bars).encode(), config(release)))
         self.assertEqual(result, [{'custom/recording': release}, {'custom/recording': custom}])
 
+    def test_updates_stream_preserves_per_display_badge_choices_and_custom_commands(self):
+        name = 'waybar/config.json'
+        release = json.loads((service.ROOT/name).read_text())['custom/updates']
+        old = {'exec':'python3 $HOME/.config/hypr/updates/service.py --status', 'interval':5}
+        bars = [{'custom/updates':dict(old, tooltip=False)},
+                {'custom/updates':{'exec':'my-updates', 'interval':30}}]
+        incoming = json.dumps({'custom/updates':release}).encode()
+        previous = json.dumps({'custom/updates':old}).encode()
+        for base in (None, {'sha256':engine.sha(previous), 'text':previous.decode()}):
+            migrated = json.loads(engine.merge_file(name, base, json.dumps(bars).encode(), incoming))
+            self.assertEqual(migrated[0]['custom/updates']['exec'], release['exec'])
+            self.assertNotIn('interval', migrated[0]['custom/updates'])
+            self.assertEqual(migrated[0]['custom/updates']['restart-interval'], 2)
+            self.assertFalse(migrated[0]['custom/updates']['exec-on-event'])
+            self.assertFalse(migrated[0]['custom/updates']['tooltip'])
+            self.assertEqual(migrated[1], bars[1])
+
     def serve_ticks(self, count, start, step=lambda _index: None, delay=3600):
         """Drive the real request loop without networking or installer children."""
         with patch.object(service, 'STATE', self.state), patch.object(service, 'ROOT', self.live), \
              patch.dict(os.environ, {'HYPRLAND_INSTANCE_SIGNATURE':'test-session', 'XDG_RUNTIME_DIR':str(self.root)}), \
              patch.object(service.random, 'uniform', return_value=delay), \
-             patch.object(service.signal, 'signal'), patch.object(service.socket, 'socket') as sockets, \
-             patch.object(service.select, 'select') as select_socket, \
+             patch.object(service.signal, 'signal'), patch.object(service.socket, 'socket'), \
+             patch.object(service.badge_stream, 'listen') as listen, \
              patch.object(service.subprocess, 'Popen', side_effect=start) as popen, patch.object(service, 'stop_worker'):
-            session = sockets.return_value.__enter__.return_value; session.recv.return_value = b''
             ticks = iter(range(count+1))
             def advance(*_args):
                 index = next(ticks); step(index)
-                return ([], [], []) if index < count else ([session], [], [])
-            select_socket.side_effect = advance
+                return index < count
+            listen.return_value.__enter__.return_value.wait.side_effect = advance
             service.serve()
         return popen
 

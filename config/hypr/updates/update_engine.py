@@ -224,17 +224,15 @@ def merge_json(base, local, remote):
     return local
 
 
-def merge_recording_schedule(local, merged, remote):
+def merge_bar_schedule(local, merged, remote, name, legacy, stream):
     """Keep a custom command's schedule, or migrate the bundled probe to streaming."""
-    legacy = 'python3 ~/.config/hypr/recording/service.py --bar'
-    stream = 'python3 ~/.config/hypr/recording/service.py --watch-bar'
-    template = remote.get('custom/recording', {}) if isinstance(remote, dict) else {}
+    template = remote.get(name, {}) if isinstance(remote, dict) else {}
     if not isinstance(template, dict) or template.get('exec') != stream: return
     originals = local if isinstance(local, list) else [local]
     bars = merged if isinstance(merged, list) else [merged]
     for original, bar in zip(originals, bars):
         if not isinstance(original, dict) or not isinstance(bar, dict): continue
-        old, module = original.get('custom/recording'), bar.get('custom/recording')
+        old, module = original.get(name), bar.get(name)
         if not isinstance(old, dict) or not isinstance(module, dict): continue
         if old.get('exec') in (legacy, stream):
             module['exec'] = stream
@@ -286,7 +284,12 @@ def merge_file(name, base, local, remote):
                 {} if isinstance(remote_json, dict) else [] if isinstance(remote_json, list) else None)
             merged = merge_json(original, local_json, remote_json)
             if name == 'waybar/config.json':
-                merge_recording_schedule(local_json, merged, remote_json)
+                merge_bar_schedule(local_json, merged, remote_json, 'custom/recording',
+                                   'python3 ~/.config/hypr/recording/service.py --bar',
+                                   'python3 ~/.config/hypr/recording/service.py --watch-bar')
+                merge_bar_schedule(local_json, merged, remote_json, 'custom/updates',
+                                   'python3 $HOME/.config/hypr/updates/service.py --status',
+                                   'python3 "$HOME/.config/hypr/updates/service.py" --watch-bar')
             return (json.dumps(merged, indent=2)+'\n').encode()
         if ancestor is not None:
             with tempfile.TemporaryDirectory(prefix='xetal-merge-') as temp:

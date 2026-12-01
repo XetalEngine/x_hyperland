@@ -57,6 +57,12 @@ class UpdateUiTests(unittest.TestCase):
         self.assertIn('1'*40,window.version.toolTip())
         self.assertIn('2'*40,window.version.toolTip())
 
+    def test_window_and_floating_rule_share_the_default_reading_size(self):
+        window = self.window()
+        self.assertEqual((window.width(), window.height()), (772, 758))
+        rules = (service.ROOT/'hyprland.conf').read_text()
+        self.assertIn('match:class ^(xetal-updates)$, float on, size 772 758, center on', rules)
+
     def test_all_commit_notes_start_at_the_top_and_keep_the_reading_position(self):
         commits = [{'sha':f'{i:040x}', 'date':'2026-11-19T20:00:00Z',
                     'message':f'Change {i}\n\nDetailed notes for change {i}.\nSecond paragraph.'}

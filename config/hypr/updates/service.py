@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 import random
-import select
 import signal
 import socket
 import subprocess
@@ -18,6 +17,7 @@ import tempfile
 import time
 import uuid
 
+import badge_stream
 import github
 import update_engine as engine
 import release_version
@@ -369,12 +369,20 @@ def stop_worker(process):
 def serve():
     signature = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE', '')
     if not signature: return
-    runtime = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp'))/'hypr'/signature
+    runtime = badge_stream.instance_dir()
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (STATE/'daemon.lock').open('a') as lock, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as session:
-        try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError: return
-        session.connect(str(runtime/'.socket2.sock')); session.setblocking(False)
+    with badge_stream.listen(runtime) as bar, (STATE/'daemon.lock').open('a') as lock, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as session:
+        if bar is None: return
+        try: session.connect(str(runtime/'.socket2.sock'))
+        except (FileNotFoundError, ConnectionRefusedError): return
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                # Another login or an older updater owns the user's update worker.
+                bar.publish(badge(status()))
+                if not bar.wait(session): return
         process = None; log = None; running_revision = ''; role = ''; running_request = None
         next_check = time.time()+random.uniform(35, 70)
         after_check = None; check_started = 0
@@ -388,12 +396,8 @@ def serve():
         def stop(*_): raise KeyboardInterrupt
         signal.signal(signal.SIGTERM, stop); signal.signal(signal.SIGINT, stop)
         try:
-            while True:
-                ready, _, _ = select.select([session], [], [], 1)
-                if ready:
-                    try:
-                        if not session.recv(65536): break
-                    except BlockingIOError: pass
+            bar.publish(badge(status()))
+            while bar.wait(session):
                 settings = preferences(); verified_action = None
                 if process and process.poll() is not None:
                     code = process.returncode; process = None
@@ -424,6 +428,8 @@ def serve():
                                            failed_revision=running_revision)
                         else:
                             finish_request(phase='attention', message='Update preparation stopped. '+detail[-800:], failed_revision=running_revision)
+                value = status()
+                bar.publish(badge(value))
                 if process: continue
                 # Keep requests made while checking/building until the worker is idle.
                 request = verified_action or take_request(details=True)
@@ -433,7 +439,6 @@ def serve():
                     try: queue_rollback(); finish_request()
                     except Exception as error: finish_request(phase='attention', message=str(error))
                     continue
-                value = status()
                 if not verified_action and (action in ('check', 'prepare', 'setup') or time.time() >= next_check):
                     # Every explicit download gets a new head check, even if the
                     # window has been open since an earlier successful check.
@@ -478,12 +483,17 @@ def serve():
 def main():
     parser = argparse.ArgumentParser(); mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--serve', action='store_true'); mode.add_argument('--status', action='store_true')
+    mode.add_argument('--watch-bar', action='store_true')
     mode.add_argument('--activate', action='store_true'); mode.add_argument('--worker')
     mode.add_argument('--check', action='store_true'); parser.add_argument('--manual', action='store_true')
     parser.add_argument('--setup', action='store_true')
     args = parser.parse_args()
     try:
-        if args.status: print(json.dumps(badge(status()))); return 0
+        if args.status:
+            cached = badge_stream.snapshot()
+            print(json.dumps(cached if cached is not None else badge(status())))
+            return 0
+        if args.watch_bar: badge_stream.watch(Path(__file__)); return 0
         if args.serve: serve()
         elif args.activate: return 20 if activate() else 0
         elif args.worker: return worker(engine.revision(args.worker), args.manual, args.setup)
@@ -491,7 +501,8 @@ def main():
         return 0
     except Exception as error:
         print(str(error), file=sys.stderr)
-        if not args.status: publish(phase='attention', message=str(error))
+        if args.watch_bar: print(json.dumps({'text': ''}))
+        elif not args.status: publish(phase='attention', message=str(error))
         return 1
 
 

@@ -4,9 +4,9 @@ Hyper Fusion watches `XetalEngine/x_hyperland` on GitHub, branch **main**. Every
 
 ## What users see
 
-The update window starts at **420 × 780** pixels in a compact portrait layout,
-with scrollable release notes and the actions at the bottom. It remains resizable.
-The application and its Hyprland window rule use the same initial size.
+Desktop Updates opens at **772 × 758** pixels by default. You can resize the window and scroll through the release notes while keeping the actions in view.
+
+The session updater shares one cached badge across all monitors. Each Waybar receives the current badge when it opens and receives another when the text, appearance or tooltip changes.
 
 An animated **UPDATE** badge appears beside **Keys** when a newer commit is available. It stays completely hidden while the desktop is up to date or checking for updates, and remains visible while an update downloads or waits for the next login. Click it for installed/latest revisions, the commit message, a live update log, **Check now**, **Update!** and **Roll back**. Right-click the taskbar and check **Hide Update Ready** to hide the ready/restart notice across all monitors and future logins. New-update and error notices still appear, and update checks continue. Uncheck it to show the notice again. **Options → Desktop updates** hides all update notices; **Show all items** resets both choices. To manage updates while the badge is hidden, run `~/.config/hypr/scripts/desktop-updates.sh`.
 

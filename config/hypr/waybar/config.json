@@ -249,11 +249,12 @@
     "on-click": "$HOME/.config/hypr/scripts/control-center.sh --tab system"
   },
   "custom/updates": {
-    "exec": "python3 $HOME/.config/hypr/updates/service.py --status",
+    "exec": "python3 \"$HOME/.config/hypr/updates/service.py\" --watch-bar",
     "return-type": "json",
     "format": "{text}",
     "hide-empty-text": true,
-    "interval": 5,
+    "restart-interval": 2,
+    "exec-on-event": false,
     "tooltip": true,
     "on-click": "$HOME/.config/hypr/scripts/desktop-updates.sh"
   },
