@@ -75,7 +75,7 @@ def icon(name, color, size=24):
     elif name=='monitor':
         p.drawRoundedRect(QRectF(2,3,20,14),2,2);line(12,17,12,21);line(8,21,16,21)
         path=QPainterPath(QPointF(5,11));path.lineTo(8,11);path.lineTo(10,7);path.lineTo(13,14);path.lineTo(15,10);path.lineTo(19,10);p.drawPath(path)
-    elif name=='memory':
+    elif name in ('memory','ram-cache'):
         p.drawRoundedRect(QRectF(2,5,20,13),2,2)
         for x in (6,10,14,18):line(x,18,x,21)
         for x in (5,10,15):p.drawRect(QRectF(x,8,3,6))

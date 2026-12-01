@@ -104,6 +104,21 @@ with Shown/Hidden lists and arrows for choosing which tools or pages appear.
 The header Settings button stays available, and all choices are covered by
 **Default Settings**, including factory reset.
 
+**Fusion Settings → RAM Cache** lets you keep Start Menu, Control Panel, KVM
+Settings and Fusion Settings ready to open. All four are enabled on a fresh
+install. Unchecking an app releases its idle process. An open window or an
+active component install can finish normally. Checking it again prepares the
+app in the background.
+The Fusion Settings checkbox also controls shortcuts that open its Theme and Audio pages.
+KVM preloads the editor and waits until you open it to check component updates.
+
+The page compares estimated launch times and idle RAM for each choice. The
+figures are medians from five cached and five on-demand launches per app on a
+Ryzen 9 7950X3D under Hyprland at 2560 × 1440 and 120 Hz. Timing runs from
+invoking the normal launcher to the compositor mapping the window. On-demand
+runs start a new process with a warm filesystem cache. Idle RAM is proportional
+set size (PSS) before the first open, so shared libraries count proportionally.
+
 Outside KDE mode, the workspace's **Force modifier buttons** menu independently selects **Individual** (your app/window choices), **On** (shared, always-visible controls), or **Off** (hide all Fusion overlay buttons, including under Super). KDE temporarily uses its own settings and preserves that workspace choice for when you leave KDE mode.
 
 <details>

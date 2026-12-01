@@ -86,6 +86,22 @@ class SettingsTests(unittest.TestCase):
         archive.restore_files(empty,{},self.roots,[group],self.base/'reset')
         self.assertFalse(path.exists())
 
+    def test_ram_cache_choices_restore_and_factory_reset(self):
+        from session_ui import ram_cache
+        ram_cache.set_enabled('apps', False, self.profile)
+        ram_cache.set_enabled('settings', False, self.profile)
+        document, blobs = self.snapshot(['desktop'])
+        ram_cache.set_enabled('apps', True, self.profile)
+        ram_cache.set_enabled('settings', True, self.profile)
+        ram_cache.set_enabled('kvm', False, self.profile)
+        archive.restore_files(document, blobs, self.roots, ['desktop'], self.state)
+        self.assertFalse(ram_cache.enabled('apps', self.profile))
+        self.assertFalse(ram_cache.enabled('settings', self.profile))
+        self.assertTrue(ram_cache.enabled('kvm', self.profile))
+        fresh = archive.manifest(['desktop'], [], home=str(self.home), profile=str(self.profile), factory=True)
+        archive.restore_files(fresh, {}, self.roots, ['desktop'], self.base/'reset')
+        self.assertTrue(all(ram_cache.enabled(name, self.profile) for name in ram_cache.APPS))
+
     def test_checksum_damage_and_traversal_rejected(self):
         self.put('profile', 'sounds/settings.json', {'enabled': True}); doc, blobs = self.snapshot(['audio'])
         corrupt = copy.deepcopy(doc); corrupt['files'][0]['sha256'] = '0'*64

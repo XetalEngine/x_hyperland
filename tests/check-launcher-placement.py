@@ -29,7 +29,7 @@ def main():
     home = report_dir/'home'
     profile = home/'.config/hypr'
     profile.mkdir(parents=True)
-    for name in ('launcher', 'theme', 'compat', 'control_center', 'sounds',
+    for name in ('launcher', 'theme', 'compat', 'control_center', 'session_ui', 'sounds',
                  'icon_themes', 'window_rules', 'runtime', 'scripts', 'assets',
                  'waybar', 'desktop', 'visuals', 'effects', 'cursors'):
         shutil.copytree(SOURCE/name, profile/name,

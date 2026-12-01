@@ -4,22 +4,18 @@ import argparse
 import json
 import os
 from pathlib import Path
-import socket
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT))
+from session_ui.ipc import send
 
 
 def contact(endpoint, request):
     directory, signature = os.environ.get('XDG_RUNTIME_DIR'), os.environ.get('HYPRLAND_INSTANCE_SIGNATURE')
     if not directory or not signature: return False
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
-            peer.settimeout(.15)
-            peer.connect(str(Path(directory) / 'hypr' / signature / endpoint))
-            peer.sendall(json.dumps(request).encode() + b'\n')
-        return True
-    except OSError: return False
+    return send(Path(directory) / 'hypr' / signature / endpoint,
+                json.dumps(request).encode() + b'\n', confirm=True)
 
 
 def main():
@@ -35,7 +31,9 @@ def main():
         if not args.preview and not unknown and contact('.xpanel.sock', request): return 0
         command = [sys.executable, str(ROOT / 'control_panel/launch.py'), *arguments]
     elif kind == 'kvm':
-        if not arguments and contact('kvm-settings.sock', {}): return 0
+        if arguments in ([], ['--preload']):
+            request = {'preload': True} if arguments else {}
+            if contact('kvm-settings.sock', request): return 0
         command = [sys.executable, str(ROOT / 'theme/run.py'), sys.executable, str(ROOT / 'kvm/app.py'), *arguments]
     else:
         if kind == 'theme':

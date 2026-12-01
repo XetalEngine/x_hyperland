@@ -164,7 +164,7 @@ fi
 "$session_python" "$config_dir/control_panel/startup.py" --session >"$(session_log panel-startup.log)" 2>&1 9>&- &
 children+=("$!")
 
-# Preload Apps, Fusion Settings/Theme and Control Panel without mapping windows.
+# Keep the apps selected in RAM Cache ready without mapping windows.
 "$session_python" "$config_dir/session_ui/preload.py" >"$(session_log session-ui-preload.log)" 2>&1 9>&- &
 children+=("$!")
 

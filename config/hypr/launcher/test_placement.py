@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import os
 import socket
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from placement import bar_edge, bounds, selected_monitor,contact_existing,main
@@ -41,12 +42,15 @@ class PlacementTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory,patch.dict(os.environ,{'XDG_RUNTIME_DIR':directory,'HYPRLAND_INSTANCE_SIGNATURE':'test'}):
             path=Path(directory)/'hypr/test';path.mkdir(parents=True)
             self.assertFalse(contact_existing(['--from-bar']))
-            with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
+            with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server, ThreadPoolExecutor(1) as clients:
                 server.bind(str(path/'xetal-launcher.sock'));server.listen(2);server.settimeout(1)
                 for arguments,expected in [(['--from-bar'],b'toggle-bar\n'),([],b'toggle\n'),(['--preload'],b'preload\n'),(['--edit','test.desktop'],b'{"edit": "test.desktop"}\n')]:
-                    self.assertTrue(contact_existing(arguments))
+                    delivered = clients.submit(contact_existing, arguments)
                     peer,_=server.accept()
-                    with peer:self.assertEqual(peer.recv(1000),expected)
+                    with peer:
+                        self.assertEqual(peer.recv(1000),expected)
+                        peer.sendall(b'ok\n')
+                    self.assertTrue(delivered.result(timeout=2))
 
     def test_both_edges_reserve_bar_and_keep_saved_size(self):
         monitor = dict(x=4480, y=0, width=2560, height=1440, scale=1, reserved=[0, 38, 0, 0])

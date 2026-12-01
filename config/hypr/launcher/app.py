@@ -1183,11 +1183,7 @@ def main():
         instance = Path(os.environ['XDG_RUNTIME_DIR']) / 'hypr' / os.environ['HYPRLAND_INSTANCE_SIGNATURE']
         address = str(instance/'xetal-launcher.sock')
         start_lock=(instance/'xetal-launcher.startup-lock').open('a');fcntl.flock(start_lock,fcntl.LOCK_EX)
-        peer = QLocalSocket()
-        peer.connectToServer(address)
-        if peer.waitForConnected(100):
-            peer.write(b'preload\n' if args.preload else (json.dumps({'edit': args.edit}) + '\n').encode() if args.edit else b'toggle-bar\n' if args.from_bar else b'toggle\n')
-            peer.waitForBytesWritten(100)
+        if placement.contact_existing(sys.argv[1:]):
             return 0
         if args.from_bar and not args.edit and bar_toggle.consume():
             return 0
@@ -1202,15 +1198,23 @@ def main():
         window.setMinimumSize(*(min(base, value) for base, value in zip(geometry.MINIMUM, args.initial_size)))
         window.resize(*args.initial_size)
     if server:
-        def accept_request():
-            peer = server.nextPendingConnection()
+        def release_if_idle():
+            if not window.isVisible() and not window.dismissal_protected():
+                server.close()
+                app.quit()
+        def read_peer(peer):
             def receive():
                 if peer.bytesAvailable()>32768:peer.disconnectFromServer();return
                 if not peer.canReadLine():
                     return
                 message = bytes(peer.readLine()).strip()
+                if message != b'release-if-idle':
+                    peer.write(b'ok\n')
                 peer.disconnectFromServer()
                 peer.deleteLater()
+                if message == b'release-if-idle':
+                    QTimer.singleShot(100, release_if_idle)
+                    return
                 if message in (b'toggle',b'toggle-bar'):
                     if window.isVisible():window.close();bar_toggle.clear()
                     elif message!=b'toggle-bar' or not bar_toggle.consume():bar_toggle.clear();window.present()
@@ -1228,7 +1232,11 @@ def main():
             peer.readyRead.connect(receive)
             peer.disconnected.connect(peer.deleteLater)
             receive()
-        server.newConnection.connect(accept_request)
+        def accept_requests():
+            while server.hasPendingConnections():
+                read_peer(server.nextPendingConnection())
+        server.newConnection.connect(accept_requests)
+        QTimer.singleShot(0, accept_requests)
         watcher = QLocalSocket(app)
         watcher.connectToServer(str(instance/'.socket2.sock'))
         watcher.readyRead.connect(lambda: window.handle_compositor_events(watcher))

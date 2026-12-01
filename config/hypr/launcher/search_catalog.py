@@ -19,6 +19,7 @@ PAGES = [
     ('power','Power settings','Persistent CPU, battery and laptop policies','battery','cpu governor boost energy laptop lid battery charge idle suspend'),
     ('phone','Phone','Pair a phone, send files and open messages','smartphone','kde connect sms whatsapp messages android phone share'),
     ('terminal','Terminal','Kitty, command colors, completion, history and welcome screen','utilities-terminal','shell terminal kitty bash autocomplete history scrollback fetch'),
+    ('ram-cache','RAM Cache','Preload apps and compare opening times','media-memory','ram memory cache preload start menu control panel kvm cached on demand benchmark'),
     ('default-settings','Default Settings','Save, load or reset the complete setup','document-save-all','backup restore reset factory defaults configuration settings packages governor grub title bars'),
 ]
 

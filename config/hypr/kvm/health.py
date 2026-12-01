@@ -114,8 +114,9 @@ def refresh(window):
         item.setData(ISSUE_ROLE,bool(messages))
         item.setToolTip('\n'.join(messages) if messages else window.issue_tooltips.get(key,''))
     delegate=window.issue_delegate
-    if issues and not delegate.timer.isActive(): delegate.timer.start()
-    elif not issues:delegate.timer.stop()
+    if issues and window.isVisible():
+        if not delegate.timer.isActive(): delegate.timer.start()
+    else:delegate.timer.stop()
     nav.list.viewport().update()
     key=window.tabs.tabText(window.tabs.currentIndex())
     messages=[] if key=='TPM' else issues.get(key,[])  # TPM has its own status card.

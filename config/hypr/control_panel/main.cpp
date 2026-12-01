@@ -16,6 +16,24 @@
 #include <cstring>
 #include <memory>
 static volatile sig_atomic_t stopping = 0;
+
+static bool panelIdle(const QApplication &app) {
+  // A closed panel may still own an installer, transfer or remote viewer.
+  const auto windows = QApplication::topLevelWidgets();
+  for (auto *window : windows)
+    if (window->isVisible()) return false;
+  auto hasWork = [](const QObject &owner) {
+    for (auto *process : owner.findChildren<QProcess *>())
+      if (process->state() != QProcess::NotRunning) return true;
+    for (auto *thread : owner.findChildren<QThread *>())
+      if (thread->isRunning()) return true;
+    return false;
+  };
+  for (auto *window : windows)
+    if (hasWork(*window)) return false;
+  return !hasWork(app) && QThreadPool::globalInstance()->activeThreadCount() == 0;
+}
+
 int main(int argc, char **argv) {
   if (argc > 1 && (std::strcmp(argv[1], "--window-enum-x11") == 0 ||
                    std::strcmp(argv[1], "--window-enum-hyprland") == 0 ||
@@ -149,7 +167,14 @@ int main(int argc, char **argv) {
           return;
         const auto request =
             QJsonDocument::fromJson(peer->readLine(16384)).object();
-        if (!request["preload"].toBool()) {
+        if (request["release_if_idle"].toBool()) {
+          QTimer::singleShot(100, &app, [&] {
+            if (panelIdle(app)) {
+              commands.close();
+              app.quit();
+            }
+          });
+        } else if (!request["preload"].toBool()) {
           const auto section = request["section"].toString();
           openTool(section, request["deb_file"].toString());
           if (window.isMinimized()) window.showNormal(); else window.show();

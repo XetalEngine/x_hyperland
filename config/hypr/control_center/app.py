@@ -14,7 +14,7 @@ import subprocess
 import sys
 import uuid
 
-from PyQt6.QtCore import Qt, QTimer, QRunnable, QThreadPool, QObject, pyqtSignal, QPropertyAnimation, QEasingCurve, QFileSystemWatcher, QStandardPaths, QSize, QSignalBlocker
+from PyQt6.QtCore import Qt, QTimer, QRunnable, QThreadPool, QProcess, QObject, pyqtSignal, QPropertyAnimation, QEasingCurve, QFileSystemWatcher, QStandardPaths, QSize, QSignalBlocker
 from PyQt6.QtGui import QFont, QKeySequence, QShortcut, QColor, QPalette, QTextCharFormat
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (
@@ -45,6 +45,9 @@ from terminal_fetch.settings_page import TerminalPage
 from recording.page import CapturePage
 from default_apps_page import DefaultAppsPage
 from settings_profiles.page import DefaultSettingsPage
+from ram_cache_page import RamCachePage
+from session_ui import ram_cache
+from session_ui.ipc import send
 sys.path.insert(0, str(keys.ROOT))
 from desktop_services.phone_page import PhonePage
 from desktop_services.power_page import PowerPage
@@ -1105,6 +1108,10 @@ def hovered_window():
                bool(c.get('floating')), bool(c.get('fullscreen')), -c.get('focusHistoryID', 999)))
 
 
+def page_title(name):
+    return {'capture': 'Recorder', 'ram-cache': 'RAM Cache'}.get(name, name.replace('-', ' ').title())
+
+
 class Window(QMainWindow):
     def __init__(self, tab='hotkeys', visible=True):
         super().__init__()
@@ -1144,9 +1151,9 @@ class Window(QMainWindow):
                       'default-apps': DefaultAppsPage(async_run, launch),
                       'calendar': CalendarPage(), 'capture': CapturePage(async_run),
                       'system': SystemPage(async_run, launch, self.switch), 'phone': PhonePage(async_run), 'power': PowerPage(async_run), 'terminal': TerminalPage(async_run),
-                      'default-settings': DefaultSettingsPage(async_run)}
+                      'ram-cache': RamCachePage(), 'default-settings': DefaultSettingsPage(async_run)}
         for name, page in self.pages.items():
-            self.tabs.addTab(page, ('Recorder' if name == 'capture' else name.replace('-', ' ').title()))
+            self.tabs.addTab(page, page_title(name))
         self.pages['theme'].systemAudioRequested.connect(self.open_system_audio)
         self.tabs.currentChanged.connect(self.changed)
         self.refresh_timer=QTimer(self);self.refresh_timer.setSingleShot(True)
@@ -1157,7 +1164,7 @@ class Window(QMainWindow):
         self.rail_avatar=Avatar(46);self.rail_avatar.clicked.connect(lambda:self.switch('home'));rail.addWidget(self.rail_avatar)
         self.rail_buttons={}
         for name in ['home',*self.pages]:
-            caption=('Recorder' if name == 'capture' else name.replace('-',' ').title());control=QToolButton();control.setText(caption);control.setObjectName('railButton');control.setCheckable(True)
+            caption=page_title(name);control=QToolButton();control.setText(caption);control.setObjectName('railButton');control.setCheckable(True)
             control.setFixedSize(48,42);control.setIconSize(QSize(22,22));control.setToolTip(caption);control.setAccessibleName(caption)
             control.clicked.connect(lambda _,n=name:self.switch(n));rail.addWidget(control);self.rail_buttons[name]=control
         rail.addStretch()
@@ -1201,7 +1208,7 @@ class Window(QMainWindow):
         self.activateWindow()
 
     def open_interface_settings(self):
-        entries = [(name, 'Recorder' if name == 'capture' else name.replace('-', ' ').title(),
+        entries = [(name, page_title(name),
                     navigation_icon(name, theme_runtime.colors()['Accent']), '') for name in self.pages]
         InterfaceSettingsDialog('Fusion Settings', self.interface_path, entries,
                                 self.apply_interface_preferences, self,
@@ -1280,7 +1287,7 @@ class Window(QMainWindow):
     def update_navigation(self):
         modern=theme_runtime.layout()!='classic';current=self.tabs.currentWidget()
         name=next((name for name,page in self.pages.items() if page is current),'')
-        if modern:self.brand.setText(('Recorder' if name == 'capture' else name.replace('-',' ').title()) if name else 'Fusion Settings')
+        if modern:self.brand.setText(page_title(name) if name else 'Fusion Settings')
         for key,control in self.rail_buttons.items():
             selected=key==name;control.setChecked(selected)
             control.setIcon(navigation_icon(key,theme_runtime.colors()['HighlightedText' if selected else 'Accent']))
@@ -1305,7 +1312,7 @@ class Window(QMainWindow):
         else:self.rail_view.setFixedWidth(200 if sidebar else 82)
         self.rail_avatar.setVisible(not ribbon)
         for key,control in self.rail_buttons.items():
-            caption='Recorder' if key == 'capture' else key.replace('-',' ').title()
+            caption=page_title(key)
             control.setText(' '+caption if sidebar else 'Menus' if ribbon and key=='context-menu' else caption)
             control.setFixedSize(78 if ribbon else 166 if sidebar else 48,54 if ribbon else 40)
             control.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon if ribbon else Qt.ToolButtonStyle.ToolButtonTextBesideIcon if sidebar else Qt.ToolButtonStyle.ToolButtonIconOnly)
@@ -1345,6 +1352,18 @@ class Window(QMainWindow):
     def open_system_audio(self):
         self.switch('audio');self.pages['audio'].open_system_audio()
 
+    def cache_idle(self):
+        # Hints and dialogs are independent windows. The File Transfer sample
+        # reports itself visible inside its graphics scene even during preload.
+        if any(widget.isVisible() and widget.graphicsProxyWidget() is None
+               for widget in QApplication.topLevelWidgets()):
+            return False
+        if JOBS or QThreadPool.globalInstance().activeThreadCount():
+            return False
+        if any(getattr(page, 'busy', False) or getattr(page, 'dirty', False) for page in self.pages.values()):
+            return False
+        return all(process.state() == QProcess.ProcessState.NotRunning for process in self.findChildren(QProcess))
+
     def closeEvent(self, event):
         hotkeys = self.pages['hotkeys']
         if hotkeys.busy or (hotkeys.dirty and not hotkeys.confirm_discard()):
@@ -1353,7 +1372,7 @@ class Window(QMainWindow):
         if not self.pages['displays'].can_close() or any(self.pages[name].busy for name in ('input','theme','audio','context-menu','power','phone','default-settings')):
             event.ignore()
             return
-        unsaved = [('Recorder' if name == 'capture' else name.replace('-', ' ').title()) for name in ('displays','input','theme','audio','context-menu','terminal','capture') if self.pages[name].dirty]
+        unsaved = [page_title(name) for name in ('displays','input','theme','audio','context-menu','terminal','capture') if self.pages[name].dirty]
         if unsaved and QMessageBox.question(self, 'Discard unsaved changes?',
                 'Discard the draft in '+', '.join(unsaved)+' and close?',
                 QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
@@ -1369,7 +1388,7 @@ class Window(QMainWindow):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--tab', choices=['home', 'hotkeys', 'audio', 'network', 'bluetooth', 'displays', 'input', 'theme', 'context-menu', 'default-apps', 'calendar', 'capture', 'system', 'remote-desktop', 'phone', 'power', 'terminal', 'default-settings'], default='hotkeys')
+    parser.add_argument('--tab', choices=['home', 'hotkeys', 'audio', 'network', 'bluetooth', 'displays', 'input', 'theme', 'context-menu', 'default-apps', 'calendar', 'capture', 'system', 'remote-desktop', 'phone', 'power', 'terminal', 'ram-cache', 'default-settings'], default='hotkeys')
     parser.add_argument('--preview', help='Render the initial window to a PNG and exit')
     parser.add_argument('--window-hints', action='store_true')
     parser.add_argument('--preload', action='store_true', help=argparse.SUPPRESS)
@@ -1391,12 +1410,7 @@ def main():
             return 1
         address = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'hypr' / instance / 'control-center.sock')
         start_lock=Path(address+'.startup-lock').open('a');fcntl.flock(start_lock,fcntl.LOCK_EX)
-        connection = QLocalSocket()
-        connection.connectToServer(address)
-        if connection.waitForConnected(300):
-            connection.write(json.dumps(request).encode()+b'\n')
-            connection.waitForBytesWritten(500)
-            connection.disconnectFromServer()
+        if send(address, json.dumps(request).encode()+b'\n', confirm=True):
             return 0
     window = Window(args.tab, visible=False)
     server = QLocalServer()
@@ -1405,21 +1419,38 @@ def main():
         if not server.listen(address):
             raise RuntimeError(server.errorString())
         start_lock.close()
-        def incoming():
-            connection = server.nextPendingConnection()
+        app.aboutToQuit.connect(server.close)
+        def release_if_idle():
+            if not ram_cache.enabled('settings') and window.cache_idle():
+                server.close()
+                app.quit()
+
+        def read_peer(connection):
             def receive():
                 if connection.bytesAvailable()>32768:connection.disconnectFromServer();return
                 if not connection.canReadLine():return
                 try:
                     value=json.loads(bytes(connection.readLine()))
-                    if isinstance(value,dict):window.request(value)
-                except (ValueError,TypeError):pass
+                except (ValueError,TypeError):
+                    value=None
+                if not isinstance(value, dict):
+                    connection.disconnectFromServer()
+                    return
+                if value.get('release_if_idle'):
+                    connection.disconnectFromServer()
+                    QTimer.singleShot(100, release_if_idle)
+                    return
+                connection.write(b'ok\n')
                 connection.disconnectFromServer()
+                window.request(value)
             connection.readyRead.connect(receive)
             connection.disconnected.connect(connection.deleteLater)
-            if connection.bytesAvailable():
-                receive()
+            receive()
+        def incoming():
+            while server.hasPendingConnections():
+                read_peer(server.nextPendingConnection())
         server.newConnection.connect(incoming)
+        QTimer.singleShot(0, incoming)
         lifetime = QLocalSocket(app)
         lifetime.connectToServer(str(Path(address).parent / '.socket2.sock'))
         lifetime.readyRead.connect(lambda: lifetime.readAll())

@@ -374,6 +374,21 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(panel.store.edition,'stock')
         self.assertIn('save failed',panel.info.text())
 
+    def test_cached_editor_stops_polling_and_detects_setup_replaced_while_closed(self):
+        window = self.window
+        self.assertTrue(window.close())
+        timers = (window._dirty_timer, window._hist_timer, window.issue_timer,
+                  window.tab_virtual.timer, window.tab_dual.timer)
+        self.assertTrue(all(not timer.isActive() for timer in timers))
+        self.assertEqual(window.saved_setup, window.setup_revision())
+        session = window._paths().session
+        replacement = session.with_suffix('.new')
+        replacement.write_bytes(session.read_bytes())
+        replacement.replace(session)
+        self.assertNotEqual(window.saved_setup, window.setup_revision())
+        window.set_editor_polling(True)
+        self.assertTrue(all(timer.isActive() for timer in timers))
+
     def test_close_during_download_hides_then_allows_the_job_to_finish(self):
         gate=threading.Event();finished=[]
         panel=self.window.package_panel

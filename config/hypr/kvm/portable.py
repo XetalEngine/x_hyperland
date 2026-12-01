@@ -73,12 +73,12 @@ def _copy_new(source, target):
         os.unlink(temporary)
 
 
-def prepare():
+def prepare(*, runtime_assets=True):
     root = data_root()
     root.mkdir(parents=True,exist_ok=True,mode=0o700)
     from edition_migration import migrate
     migrate(root)
-    seed_assets()
+    if runtime_assets: seed_assets()
     for profile in ('windows','macos'):
         directory = root if profile=='windows' else root/'macos'
         for child in ('presets','run','firmware'):
@@ -89,7 +89,7 @@ def prepare():
         _refresh_default(directory/'settings_default.json', profile)
         _write_new(directory/'presets/smbios-default.json',configuration(profile)['smbios'])
         _write_new(directory/'settings_default.theme.json',dict(accent='',background='',text='',preset=0))
-    prepare_firmware()
+    if runtime_assets: prepare_firmware()
 
 
 def _refresh_default(path, profile):

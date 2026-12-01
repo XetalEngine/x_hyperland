@@ -8,7 +8,7 @@ from unittest.mock import patch
 from PyQt6.QtCore import Qt, QPoint, QPointF, QEvent, QTimer
 from PyQt6.QtGui import QWheelEvent, QEnterEvent
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QMessageBox, QScrollArea, QFileDialog
+from PyQt6.QtWidgets import QApplication, QMessageBox, QScrollArea, QFileDialog, QGraphicsScene
 
 import app
 import keys
@@ -22,6 +22,59 @@ def synchronous(fn, done, failed):
     try: result = fn()
     except Exception as exc: failed(str(exc))
     else: done(result)
+
+
+class RamCachePageTests(unittest.TestCase):
+    def test_new_profile_defaults_and_independent_persistent_choices(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            page = app.RamCachePage(root)
+            self.assertEqual(list(page.checkboxes), ['apps', 'panel', 'kvm', 'settings'])
+            self.assertTrue(all(box.isChecked() for box in page.checkboxes.values()))
+            page.checkboxes['kvm'].click()
+            page.checkboxes['apps'].click()
+            page.checkboxes['settings'].click()
+            reopened = app.RamCachePage(root)
+            self.assertEqual([box.isChecked() for box in reopened.checkboxes.values()], [False, True, False, False])
+            reopened.checkboxes['kvm'].click()
+            reopened.checkboxes['settings'].click()
+            page.refresh()
+            self.assertEqual([box.isChecked() for box in page.checkboxes.values()], [False, True, True, True])
+
+    def test_save_error_restores_the_actual_choice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'control_center').touch()
+            page = app.RamCachePage(root)
+            page.checkboxes['panel'].click()
+            self.assertTrue(page.checkboxes['panel'].isChecked())
+            self.assertFalse(page.status.isHidden())
+            self.assertIn('Control Panel', page.status.text())
+
+    def test_cache_release_distinguishes_embedded_previews_from_open_windows(self):
+        window = app.QMainWindow()
+        page = app.QWidget(window)
+        window.pages = {'theme': page}
+        scene = QGraphicsScene(window)
+        sample = app.QLabel('File transfer preview')
+        scene.addWidget(sample)
+        sample.show()
+        self.assertTrue(sample.isVisible())
+        self.assertIn(sample, QApplication.topLevelWidgets())
+        self.assertTrue(app.Window.cache_idle(window))
+        hints = app.QWidget()
+        hints.show()
+        self.assertFalse(app.Window.cache_idle(window))
+        hints.hide()
+        page.busy = True
+        self.assertFalse(app.Window.cache_idle(window))
+        page.busy = False
+        page.dirty = True
+        self.assertFalse(app.Window.cache_idle(window))
+        page.dirty = False
+        with patch.object(app, 'JOBS', {object()}):
+            self.assertFalse(app.Window.cache_idle(window))
+        self.assertTrue(app.Window.cache_idle(window))
 
 
 class EditorUITests(unittest.TestCase):

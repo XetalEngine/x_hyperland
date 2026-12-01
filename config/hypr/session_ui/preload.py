@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep three private UIs ready, and stop only our own children on logout."""
+"""Keep selected desktop UIs ready for the lifetime of this compositor."""
 import fcntl
 import os
 from pathlib import Path
@@ -11,16 +11,12 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT/'scripts'))
-from session_logging import log_path
+sys.path.append(str(ROOT))
+from scripts.session_logging import log_path
+from session_ui import ram_cache
+from session_ui.ipc import send
 
-
-def alive(path):
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
-            peer.settimeout(.1); peer.connect(str(path))
-        return True
-    except OSError: return False
+RELEASE_IF_IDLE = b'{"preload":true,"release_if_idle":true}\n'
 
 
 def main():
@@ -36,23 +32,49 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(sig, shutdown)
     tools = [('apps', 'xetal-launcher.sock', ROOT / 'scripts/launcher.sh'),
              ('settings', 'control-center.sock', ROOT / 'scripts/control-center.sh'),
-             ('panel', '.xpanel.sock', ROOT / 'scripts/control-panel.sh')]
+             ('panel', '.xpanel.sock', ROOT / 'scripts/control-panel.sh'),
+             ('kvm', 'kvm-settings.sock', ROOT / 'scripts/kvm-settings.sh')]
+    # Hidden windows should first appear on the workspace of the user's click.
+    environment = os.environ.copy()
+    environment.pop('HL_INITIAL_WORKSPACE_TOKEN', None)
     children, logs, retry = {}, {}, {}
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as lifetime:
             lifetime.connect(str(instance / '.socket2.sock'))
+            next_check = 0
             while not stop:
+                remaining = next_check - time.monotonic()
+                if remaining > 0:
+                    readable, _, _ = select.select([lifetime], [], [], remaining)
+                    if readable and not lifetime.recv(65536): break
+                    continue
+                next_check = time.monotonic() + 1
                 for name, endpoint, command in tools:
                     child = children.get(name)
-                    if child and child.poll() is None: continue
+                    if child and child.poll() is not None:
+                        del children[name]
+                        child = None
+                    address = instance / endpoint
+                    if not ram_cache.enabled(name, ROOT):
+                        retry.pop(name, None)
+                        if address.is_socket():
+                            # The application owns its windows and pending work.
+                            message = b'release-if-idle\n' if name == 'apps' else RELEASE_IF_IDLE
+                            send(address, message)
+                        continue
+                    if child: continue
                     if time.monotonic() < retry.get(name, 0): continue
                     retry[name] = time.monotonic() + 5
-                    if alive(instance / endpoint): continue
+                    if send(address): continue
                     if name not in logs: logs[name] = log_path(instance, 'cached-' + name + '.log').open('a')
-                    children[name] = subprocess.Popen([str(command), '--preload'], stdout=logs[name], stderr=logs[name])
-                readable, _, _ = select.select([lifetime], [], [], 1)
-                if readable and not lifetime.recv(65536): break
+                    children[name] = subprocess.Popen([str(command), '--preload'], env=environment,
+                                                      stdout=logs[name], stderr=logs[name])
     finally:
+        # KVM observes compositor disconnect itself, checkpoints an open editor
+        # and may need longer than the watchdog timeout to finish an install.
+        kvm = children.pop('kvm', None)
+        if kvm and kvm.poll() is None:
+            send(instance / 'kvm-settings.sock', RELEASE_IF_IDLE)
         for child in children.values():
             if child.poll() is None: child.terminate()
         for child in children.values():

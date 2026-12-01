@@ -32,6 +32,8 @@ from interface_settings import InterfaceSettingsDialog, read_preferences
 from package_ui import PackagesPanel
 from account_ui import AccountHeader
 from activity import supervisor_active
+sys.path.append(str(ROOT.parent))
+from session_ui.ipc import send
 
 
 class KVMSettings(VMStart2):
@@ -93,6 +95,7 @@ class KVMSettings(VMStart2):
         import health
         health.install(self)
         self.apply_interface_preferences()
+        self.saved_setup = self.setup_revision()
 
     def open_interface_settings(self):
         from navigation import PAGES
@@ -161,6 +164,24 @@ class KVMSettings(VMStart2):
 
     def show_for_session(self):
         self.showNormal()
+
+    def setup_revision(self):
+        profile = vmstart2.profiles.selected(portable.data_root())
+        paths = self._paths(profile)
+        path = paths.session if paths.session.is_file() else paths.template
+        try:
+            state = path.stat()
+            return path, state.st_ino, state.st_mtime_ns, state.st_size
+        except OSError:
+            return path, None
+
+    def set_editor_polling(self, active):
+        # The resident editor only needs these UI updates while it is open.
+        for timer in (self._dirty_timer, self._hist_timer, self.issue_timer,
+                      self.tab_virtual.timer, self.tab_dual.timer):
+            if active: timer.start()
+            else: timer.stop()
+        if not active: self.issue_delegate.timer.stop()
 
     def mouseDoubleClickEvent(self,event):
         if event.button()==Qt.MouseButton.LeftButton and event.position().y()<62:
@@ -649,21 +670,15 @@ class KVMSettings(VMStart2):
         if focus:focus.clearFocus()
         try:checkpoint.save(self)
         except Exception as error:checkpoint.recover(self,error)
-        # Close immediately; let an atomic install finish in the background.
-        # A new Apps click can reopen the same window while that job completes.
-        if self.package_panel.job:
-            application=QApplication.instance()
-            application.setQuitOnLastWindowClosed(False)
-            def finish():
-                if not self.isVisible():application.quit()
-                else:application.setQuitOnLastWindowClosed(True)
-            self.package_panel.job.finished.connect(finish)
+        self.saved_setup = self.setup_revision()
+        self.set_editor_polling(False)
         event.accept()
 
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--smoke-dir',type=Path)
+    parser.add_argument('--preload',action='store_true',help=argparse.SUPPRESS)
     args=parser.parse_args()
     if not args.smoke_dir and not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
         raise SystemExit('KVM Settings belongs to the Xetal Hyprland session.')
@@ -674,49 +689,91 @@ def main():
         # XETAL_KVM_DATA set by the fixture runner before importing this module.
         if Path(vmstart2.LAST_STATE).parent!=portable.data_root():
             os.execv(sys.executable,[sys.executable,__file__,*sys.argv[1:]])
-    portable.prepare()
     app=QApplication(sys.argv[:1]);app.setApplicationName('xetal-kvm-settings');app.setDesktopFileName('xetal-kvm-settings')
-    desktop_theme.install(app,backend_theme.build_stylesheet('#65d5cb'))
-    wheel_guard.install(app)
     server=None
     if not args.smoke_dir:
         session=Path(os.environ['XDG_RUNTIME_DIR'])/'hypr'/os.environ['HYPRLAND_INSTANCE_SIGNATURE']
         address=str(session/'kvm-settings.sock')
         start_lock=Path(address+'.startup-lock').open('a');fcntl.flock(start_lock,fcntl.LOCK_EX)
-        peer=QLocalSocket();peer.connectToServer(address)
-        if peer.waitForConnected(150):
-            peer.write(b'{}\n');peer.waitForBytesWritten(300);return 0
+        if send(address, b'{"preload":true}\n' if args.preload else b'{}\n', confirm=True):
+            return 0
+        lifetime=QLocalSocket(app);lifetime.connectToServer(str(session/'.socket2.sock'))
+        if not lifetime.waitForConnected(1000):return 1
+        lifetime.readyRead.connect(lambda:lifetime.readAll())
         QLocalServer.removeServer(address)
         server=QLocalServer(app);server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         if not server.listen(address):raise RuntimeError(server.errorString())
-    window=KVMSettings()
-    app.aboutToQuit.connect(window.package_panel.end_account_session)
+        app.setQuitOnLastWindowClosed(False)
+    portable.prepare(runtime_assets=not args.preload)
+    desktop_theme.install(app,backend_theme.build_stylesheet('#65d5cb'))
+    wheel_guard.install(app)
+    def new_editor():
+        editor = KVMSettings()
+        app.aboutToQuit.connect(editor.package_panel.end_account_session)
+        return editor
+    window=new_editor()
     if server:
         start_lock.close()
-        def incoming():
-            peer=server.nextPendingConnection()
+        window.set_editor_polling(False)
+        bootstrap = QTimer(app)
+        bootstrap.setSingleShot(True)
+        bootstrap.timeout.connect(lambda: window.package_panel.bootstrap() if window.isVisible() and not window.package_panel.job else None)
+
+        def reveal():
+            nonlocal window
+            if not window.isVisible():
+                if not window.package_panel.job and window.saved_setup != window.setup_revision():
+                    # A preset or an externally edited session changed during standby.
+                    window.deleteLater()
+                    window = new_editor()
+                window.set_editor_polling(True)
+                window.show_for_session()
+                bootstrap.start(100)
+            elif window.isMinimized():
+                window.showNormal()
+
+        def release_if_idle():
+            if not window.isVisible() and not window.package_panel.job and not app.activeModalWidget():
+                server.close()
+                app.quit()
+
+        def read_peer(peer):
             def receive():
                 if peer.bytesAvailable()>1024:peer.disconnectFromServer();return
                 if not peer.canReadLine():return
-                peer.readLine();peer.disconnectFromServer()
-                if not window.isVisible():window.show_for_session()
-                if window.isMinimized():window.showNormal()
+                line = bytes(peer.readLine())
+                peer.write(b'ok\n')
+                peer.disconnectFromServer()
+                try: request = json.loads(line)
+                except ValueError: return
+                if not isinstance(request, dict): return
+                if request.get('release_if_idle'):
+                    QTimer.singleShot(100,release_if_idle)
+                    return
+                if request.get('preload'): return
+                reveal()
                 window.raise_();window.activateWindow()
                 subprocess.Popen(['hyprctl','dispatch','focuswindow','class:^(xetal-kvm-settings)$'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             peer.readyRead.connect(receive);peer.disconnected.connect(peer.deleteLater)
-            if peer.bytesAvailable():receive()
+            receive()
+        def incoming():
+            while server.hasPendingConnections():
+                read_peer(server.nextPendingConnection())
         server.newConnection.connect(incoming)
-        lifetime=QLocalSocket(app);lifetime.connectToServer(str(session/'.socket2.sock'))
-        lifetime.readyRead.connect(lambda:lifetime.readAll())
+        QTimer.singleShot(0,incoming)
         def session_ended():
+            server.close()
             window.package_panel.end_account_session()
-            window.hide()
-            import checkpoint
-            try:checkpoint.save(window)
-            except Exception as error:checkpoint.recover(window,error)
+            if window.isVisible():
+                window.hide()
+                import checkpoint
+                try:checkpoint.save(window)
+                except Exception as error:checkpoint.recover(window,error)
             if window.package_panel.job:window.package_panel.job.finished.connect(app.quit)
             else:app.quit()
         lifetime.disconnected.connect(session_ended)
+        if lifetime.state()==QLocalSocket.LocalSocketState.UnconnectedState:
+            QTimer.singleShot(0,session_ended)
     if args.smoke_dir:
         window.resize(1700,980);window.show()
         def capture():
@@ -733,10 +790,12 @@ def main():
             (args.smoke_dir/'inventory.json').write_text(json.dumps(output,indent=2))
             app.quit()
         QTimer.singleShot(300,capture)
-    else:
-        window.show_for_session()
-        QTimer.singleShot(100,window.package_panel.bootstrap)
+    elif not args.preload:
+        reveal()
     result=app.exec()
+    if server:
+        lifetime.disconnected.disconnect(session_ended)
+        server.close()
     # Dispose Qt-owned children while the application and Python wrappers are
     # still alive (especially reparented component panels after profile changes).
     window.tabs.blockSignals(True)

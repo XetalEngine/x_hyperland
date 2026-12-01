@@ -2,10 +2,11 @@
 import json
 import os
 from pathlib import Path
-import socket
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT))
+from session_ui.ipc import send
 
 
 def bar_edge(path=None):
@@ -78,12 +79,7 @@ def contact_existing(arguments):
         if value=='--edit' and index+1<len(arguments):edit=arguments[index+1]
         elif value.startswith('--edit='):edit=value.partition('=')[2]
     message=b'preload\n' if '--preload' in arguments else (json.dumps({'edit':edit})+'\n').encode() if edit else b'toggle-bar\n' if '--from-bar' in arguments else b'toggle\n'
-    try:
-        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as peer:
-            peer.settimeout(.1);peer.connect(str(Path(runtime)/'hypr'/signature/'xetal-launcher.sock'))
-            peer.sendall(message)
-        return True
-    except OSError:return False
+    return send(Path(runtime)/'hypr'/signature/'xetal-launcher.sock', message, confirm=True)
 
 
 if __name__ == '__main__': raise SystemExit(main())
