@@ -30,10 +30,10 @@ def main():
         nonlocal stop
         stop = True
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(sig, shutdown)
-    tools = [('apps', 'xetal-launcher.sock', ROOT / 'scripts/launcher.sh'),
-             ('settings', 'control-center.sock', ROOT / 'scripts/control-center.sh'),
-             ('panel', '.xpanel.sock', ROOT / 'scripts/control-panel.sh'),
-             ('kvm', 'kvm-settings.sock', ROOT / 'scripts/kvm-settings.sh')]
+    # Clipboard collection always belongs to the login. Its existing owner
+    # loads/releases only the optional history interface as this choice changes.
+    tools = [(name, endpoint, ROOT/'scripts'/script)
+             for name, (endpoint, script) in ram_cache.TOOLS.items() if name != 'clipboard']
     # Hidden windows should first appear on the workspace of the user's click.
     environment = os.environ.copy()
     environment.pop('HL_INITIAL_WORKSPACE_TOKEN', None)
@@ -59,7 +59,7 @@ def main():
                         retry.pop(name, None)
                         if address.is_socket():
                             # The application owns its windows and pending work.
-                            message = b'release-if-idle\n' if name == 'apps' else RELEASE_IF_IDLE
+                            message = b'release-if-idle\n' if name in ('apps', 'wallpaper') else RELEASE_IF_IDLE
                             send(address, message)
                         continue
                     if child: continue
@@ -67,8 +67,11 @@ def main():
                     retry[name] = time.monotonic() + 5
                     if send(address): continue
                     if name not in logs: logs[name] = log_path(instance, 'cached-' + name + '.log').open('a')
-                    children[name] = subprocess.Popen([str(command), '--preload'], env=environment,
-                                                      stdout=logs[name], stderr=logs[name])
+                    try:
+                        children[name] = subprocess.Popen([str(command), '--preload'], env=environment,
+                                                          stdout=logs[name], stderr=logs[name])
+                    except OSError as error:
+                        print(f'Could not preload {name}: {error}', file=sys.stderr, flush=True)
     finally:
         # KVM observes compositor disconnect itself, checkpoints an open editor
         # and may need longer than the watchdog timeout to finish an install.

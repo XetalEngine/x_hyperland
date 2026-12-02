@@ -72,6 +72,7 @@ private slots:
     QCOMPARE(result(spy)["uris"].toArray().first().toString(), QUrl::fromLocalFile(folder+"/new image.png").toString(QUrl::FullyEncoded));
     QVERIFY(!QFileInfo::exists(folder+"/new image.png")); // Chooser never writes content.
     PickerWindow overwrite(input, settings(), false); prepare(overwrite);
+    QTRY_VERIFY(overwrite.isVisible());
     overwrite.findChild<QLineEdit *>("pickerName")->setText("photo");
     QSignalSpy cancelled(&overwrite, &PickerWindow::finished);
     QTimer::singleShot(30, [] { for (auto *widget : QApplication::topLevelWidgets())

@@ -1,0 +1,937 @@
+{
+  "cpu": "AMD Ryzen 9 7950X3D 16-Core Processor",
+  "compositor": "Hyprland 0.57.2 built from branch v0.57.2 at commit 11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947 clean (VERSION: bump to 0.57.2).\nDate: Mon Nov 9 11:05:46 2026\nTag: v0.57.2, commits: 8015\n\nLibraries:\nHyprgraphics: built against 0.6.0, system has 0.6.0\nHyprutils: built against 0.14.3, system has 0.14.4\nHyprcursor: built against 0.1.13, system has 0.1.14\nHyprlang: built against 0.6.8, system has 0.6.8\nAquamarine: built against 0.16.0, system has 0.16.0\n\nVersion ABI string: 11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947_aq_0.16_hu_0.14_hg_0.6_hc_0.1_hlg_0.6\nno flags were set",
+  "output": {
+    "width": 2560,
+    "height": 1440,
+    "refreshRate": 120.0,
+    "scale": 1
+  },
+  "theme": "Integra dark",
+  "method": "Normal launcher invocation to Hyprland openwindow event; warm filesystem cache; one discarded warmup per case/mode; five alternating measured pairs.",
+  "clipboard": "Collector already running in both modes; 20 pinned text entries and two 640x360 PNGs.",
+  "quick": "Pooled median of 20 samples per mode, five for each of Clock, Audio, Network and Power.",
+  "files_binary_sha256": "6d33a85bc861b095ba5025b08b2a21dff030af890f4338ab1671666d559e21f5",
+  "results": {
+    "files": {
+      "cached": {
+        "samples": 5,
+        "median_ms": 62.733,
+        "min_ms": 62.124,
+        "max_ms": 64.508
+      },
+      "on_demand": {
+        "samples": 5,
+        "median_ms": 232.459,
+        "min_ms": 228.207,
+        "max_ms": 235.683
+      }
+    },
+    "wallpaper": {
+      "cached": {
+        "samples": 5,
+        "median_ms": 150.92,
+        "min_ms": 148.231,
+        "max_ms": 152.807
+      },
+      "on_demand": {
+        "samples": 5,
+        "median_ms": 295.553,
+        "min_ms": 292.889,
+        "max_ms": 301.933
+      }
+    },
+    "quick": {
+      "cached": {
+        "samples": 20,
+        "median_ms": 146.096,
+        "min_ms": 137.903,
+        "max_ms": 169.089
+      },
+      "on_demand": {
+        "samples": 20,
+        "median_ms": 325.057,
+        "min_ms": 315.212,
+        "max_ms": 343.919
+      },
+      "panels": {
+        "clock": {
+          "cached": 144.151,
+          "on_demand": 324.592
+        },
+        "audio": {
+          "cached": 143.132,
+          "on_demand": 325.521
+        },
+        "network": {
+          "cached": 162.967,
+          "on_demand": 342.483
+        },
+        "power": {
+          "cached": 149.142,
+          "on_demand": 319.045
+        }
+      }
+    },
+    "clipboard": {
+      "cached": {
+        "samples": 5,
+        "median_ms": 137.74,
+        "min_ms": 135.536,
+        "max_ms": 140.626
+      },
+      "on_demand": {
+        "samples": 5,
+        "median_ms": 159.079,
+        "min_ms": 157.378,
+        "max_ms": 163.691
+      }
+    }
+  },
+  "samples": [
+    {
+      "app": "files",
+      "panel": null,
+      "cached": true,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 71.014,
+      "pid": 120915,
+      "resident_backend": true
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": false,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 232.82,
+      "pid": 121047,
+      "resident_backend": false
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": false,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 233.583,
+      "pid": 121088,
+      "resident_backend": false
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": true,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 63.724,
+      "pid": 121109,
+      "resident_backend": true
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": true,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 62.185,
+      "pid": 121170,
+      "resident_backend": true
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": false,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 232.459,
+      "pid": 121217,
+      "resident_backend": false
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": false,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 230.059,
+      "pid": 121237,
+      "resident_backend": false
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": true,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 62.124,
+      "pid": 121296,
+      "resident_backend": true
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": true,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 62.733,
+      "pid": 121351,
+      "resident_backend": true
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": false,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 235.683,
+      "pid": 121467,
+      "resident_backend": false
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": false,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 228.207,
+      "pid": 121499,
+      "resident_backend": false
+    },
+    {
+      "app": "files",
+      "panel": null,
+      "cached": true,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 64.508,
+      "pid": 121521,
+      "resident_backend": true
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": true,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 149.903,
+      "pid": 121566,
+      "resident_backend": true
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": false,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 299.335,
+      "pid": 121651,
+      "resident_backend": false
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": false,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 295.553,
+      "pid": 121704,
+      "resident_backend": false
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": true,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 150.92,
+      "pid": 121758,
+      "resident_backend": true
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": true,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 148.393,
+      "pid": 121850,
+      "resident_backend": true
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": false,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 293.875,
+      "pid": 121943,
+      "resident_backend": false
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": false,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 292.889,
+      "pid": 121985,
+      "resident_backend": false
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": true,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 148.231,
+      "pid": 122054,
+      "resident_backend": true
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": true,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 151.635,
+      "pid": 122212,
+      "resident_backend": true
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": false,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 301.933,
+      "pid": 122327,
+      "resident_backend": false
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": false,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 300.976,
+      "pid": 122362,
+      "resident_backend": false
+    },
+    {
+      "app": "wallpaper",
+      "panel": null,
+      "cached": true,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 152.807,
+      "pid": 122397,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": true,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 142.771,
+      "pid": 122470,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": false,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 328.288,
+      "pid": 122545,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": false,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 329.79,
+      "pid": 122592,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": true,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 137.903,
+      "pid": 122622,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": true,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 145.706,
+      "pid": 122691,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": false,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 324.582,
+      "pid": 122775,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": false,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 324.592,
+      "pid": 122806,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": true,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 143.606,
+      "pid": 122840,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": true,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 144.151,
+      "pid": 122925,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": false,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 333.854,
+      "pid": 122977,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": false,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 319.47,
+      "pid": 123007,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "clock",
+      "cached": true,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 145.821,
+      "pid": 123070,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": true,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 145.832,
+      "pid": 123125,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": false,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 329.005,
+      "pid": 123205,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": false,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 320.127,
+      "pid": 123248,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": true,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 146.048,
+      "pid": 123298,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": true,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 140.587,
+      "pid": 123379,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": false,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 324.405,
+      "pid": 123491,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": false,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 328.37,
+      "pid": 123559,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": true,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 143.132,
+      "pid": 123593,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": true,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 140.256,
+      "pid": 123654,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": false,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 329.285,
+      "pid": 123733,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": false,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 325.521,
+      "pid": 123782,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "audio",
+      "cached": true,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 145.077,
+      "pid": 123818,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": true,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 168.224,
+      "pid": 123895,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": false,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 342.628,
+      "pid": 124002,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": false,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 343.509,
+      "pid": 124056,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": true,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 169.089,
+      "pid": 124116,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": true,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 162.114,
+      "pid": 124223,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": false,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 336.946,
+      "pid": 124299,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": false,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 343.919,
+      "pid": 124355,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": true,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 161.207,
+      "pid": 124452,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": true,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 165.305,
+      "pid": 124534,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": false,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 342.483,
+      "pid": 124629,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": false,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 338.224,
+      "pid": 124684,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "network",
+      "cached": true,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 162.967,
+      "pid": 124756,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": true,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 147.318,
+      "pid": 124846,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": false,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 323.897,
+      "pid": 124915,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": false,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 319.045,
+      "pid": 124955,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": true,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 150.257,
+      "pid": 125040,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": true,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 149.142,
+      "pid": 125103,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": false,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 323.476,
+      "pid": 125182,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": false,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 316.056,
+      "pid": 125244,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": true,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 146.145,
+      "pid": 125340,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": true,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 153.741,
+      "pid": 125461,
+      "resident_backend": true
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": false,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 321.501,
+      "pid": 125575,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": false,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 315.212,
+      "pid": 125663,
+      "resident_backend": false
+    },
+    {
+      "app": "quick",
+      "panel": "power",
+      "cached": true,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 148.046,
+      "pid": 125714,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": true,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 136.67,
+      "pid": 125788,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": false,
+      "iteration": 0,
+      "warmup": true,
+      "elapsed_ms": 155.646,
+      "pid": 125865,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": false,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 159.079,
+      "pid": 125979,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": true,
+      "iteration": 1,
+      "warmup": false,
+      "elapsed_ms": 135.536,
+      "pid": 126048,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": true,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 137.839,
+      "pid": 126178,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": false,
+      "iteration": 2,
+      "warmup": false,
+      "elapsed_ms": 159.384,
+      "pid": 126271,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": false,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 157.378,
+      "pid": 126372,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": true,
+      "iteration": 3,
+      "warmup": false,
+      "elapsed_ms": 140.626,
+      "pid": 126476,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": true,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 135.956,
+      "pid": 126550,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": false,
+      "iteration": 4,
+      "warmup": false,
+      "elapsed_ms": 158.915,
+      "pid": 126701,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": false,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 163.691,
+      "pid": 126874,
+      "resident_backend": true
+    },
+    {
+      "app": "clipboard",
+      "panel": null,
+      "cached": true,
+      "iteration": 5,
+      "warmup": false,
+      "elapsed_ms": 137.74,
+      "pid": 126964,
+      "resident_backend": true
+    }
+  ],
+  "measured_at_utc": "2026-12-02T23:14:24.292439+00:00",
+  "animations_enabled": false,
+  "isolation": "Disposable Hyprland login, private home/runtime/D-Bus, one headless output, no physical seat access.",
+  "scope": "Window mapping, not completion of asynchronous thumbnail or device-data loading. Older table entries retain their previous benchmarks."
+}

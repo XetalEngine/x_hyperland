@@ -19,6 +19,7 @@ public:
   void openLocation(const QUrl &url, bool newTab = false);
   void reveal(const QUrl &url);
   void runAction(const QString &id);
+  void setVisible(bool visible) override;
   Fusion::Preferences preferences;
   Drives *drives;
 signals:
@@ -50,6 +51,7 @@ private:
       *undoAction, *emptyTrashAction;
   QAction *windowControlsAction, *windowControlsSeparator;
   Fusion::Appearance *appearance = nullptr;
+  bool showWhenStyled = false;
   QJsonArray themeChoices;
   QHash<QString, QAction *> shortcuts;
   void addTab(const QUrl &url);

@@ -168,7 +168,8 @@ private slots:
   void reopenClosedTabWithKeyboardRestoresHistoryAndSelection() {
     const auto a = folder("closed-a"), b = folder("closed-b");
     FilesWindow window(Fusion::computerUrl(), false, temporary.path() + "/closed.ini");
-    window.setAttribute(Qt::WA_DeleteOnClose, false); window.show(); window.activateWindow();
+    window.setAttribute(Qt::WA_DeleteOnClose, false); window.show();
+    QTRY_VERIFY(window.isVisible()); window.activateWindow();
     window.openLocation(a, true); listed(window.browser());
     window.browser()->setView(4); select(window.browser(), {file(a, 85)});
     window.openLocation(b); listed(window.browser());
@@ -191,6 +192,7 @@ private slots:
     const QUrl a("computer:/?preview=a"), b("computer:/?preview=b");
     FilesWindow window(a, false, temporary.path() + "/preview.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false); window.show();
+    QTRY_VERIFY(window.isVisible());
     auto *pane = window.findChild<QStackedWidget *>("previewStack");
     auto *split = qobject_cast<QSplitter *>(pane->parentWidget());
     auto sizes = split->sizes(); sizes[2] = 340; split->setSizes(sizes);
@@ -230,7 +232,7 @@ private slots:
     FilesWindow window(Fusion::computerUrl(), false, temporary.path() + "/drive-preview.ini");
     window.browser()->findChild<QToolButton *>("computerShelfView")->click();
     window.setAttribute(Qt::WA_DeleteOnClose, false);
-    window.resize(1500, 920); window.show();
+    window.resize(1500, 920); window.show(); QTRY_VERIFY(window.isVisible());
     if (!window.browser()->previewVisible) window.runAction("preview");
     constexpr quint64 gib = 1024ULL * 1024 * 1024;
     Volume mounted;
@@ -348,6 +350,7 @@ private slots:
     {
       FilesWindow window(Fusion::computerUrl(), false, path);
       window.setAttribute(Qt::WA_DeleteOnClose, false); window.show();
+      QTRY_VERIFY(window.isVisible());
       auto *tree = window.findChild<QTreeWidget *>("places");
       auto *split = qobject_cast<QSplitter *>(tree->parentWidget());
       auto sizes = split->sizes(); sizes[0] = 275; sizes[2] = 335;
@@ -358,6 +361,7 @@ private slots:
     }
     FilesWindow reopened(Fusion::computerUrl(), false, path);
     reopened.setAttribute(Qt::WA_DeleteOnClose, false); reopened.show();
+    QTRY_VERIFY(reopened.isVisible());
     auto *tree = reopened.findChild<QTreeWidget *>("places");
     QTRY_VERIFY(qAbs(tree->width() - sidebarWidth) <= 3);
     QTRY_VERIFY(qAbs(reopened.findChild<QStackedWidget *>("previewStack")->width() - previewWidth) <= 3);

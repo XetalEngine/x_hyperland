@@ -9,7 +9,7 @@ from unittest.mock import Mock,patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PyQt6.QtCore import Qt,QByteArray,QBuffer,QIODevice
-from PyQt6.QtGui import QImage,QColor
+from PyQt6.QtGui import QImage,QColor,QShortcut
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 from clipboard import app as ui
@@ -29,6 +29,44 @@ class ClipboardFixture(unittest.TestCase):
         self.addCleanup(self.window.deleteLater);self.addCleanup(self.window.stop)
 
 class ClipboardUI(ClipboardFixture):
+    def test_releasing_popup_preserves_capture_history_and_clipboard_owners(self):
+        self.store.add('text/plain;charset=utf-8',b'keep my copy')
+        self.window.populate(); self.window.toggle_pin()
+        collector=Mock(); keeper=Mock(); owner=Mock()
+        self.window.collector=collector; self.window.keeper=keeper; self.window.owners.add(owner)
+        count=len(self.window.findChildren(QShortcut))
+        with patch.object(ui.ram_cache,'enabled',return_value=False):
+            self.window.sync_cache()
+            self.assertFalse(self.window.ui_ready)
+            self.assertIsNone(self.window.layout())
+            self.assertFalse(self.window.cache)
+            collector.kill.assert_not_called(); keeper.kill.assert_not_called(); owner.kill.assert_not_called()
+            self.assertTrue(self.store.items[0].pinned)
+            self.store.add('text/plain;charset=utf-8',b'captured while closed')
+            self.window.populate()  # Capture does not need any popup widgets.
+            for _ in range(3):
+                self.window.prepare_ui()
+                self.assertEqual(self.window.list.count(),2)
+                self.assertEqual(len(self.window.findChildren(QShortcut)),count)
+                self.window.show(); self.window.sync_cache()
+                self.assertTrue(self.window.ui_ready)  # Never tear down an open popup.
+                self.window.hide(); self.window.sync_cache()
+                self.assertFalse(self.window.ui_ready)
+        with patch.object(ui.ram_cache,'enabled',return_value=True):
+            self.window.sync_cache()
+            self.assertTrue(self.window.ui_ready)
+            self.assertFalse(self.window.isVisible())
+        self.window.collector=None; self.window.keeper=None; self.window.owners.clear()
+
+    def test_cold_history_starts_capture_without_building_a_popup(self):
+        window=ui.History(self.store,Path('/unused'),preload=False)
+        self.addCleanup(window.deleteLater); self.addCleanup(window.stop)
+        self.assertFalse(window.ui_ready)
+        self.assertIsNone(window.layout())
+        self.store.add('text/plain;charset=utf-8',b'first copy')
+        window.prepare_ui()
+        self.assertEqual(window.list.count(),1)
+
     def test_search_and_keyboard_choose_exactly_once(self):
         self.store.add('text/plain;charset=utf-8',b'First item');self.store.add('text/plain;charset=utf-8','café second'.encode())
         self.window.populate();self.assertEqual(self.window.list.count(),2)

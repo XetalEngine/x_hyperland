@@ -119,7 +119,10 @@ while True:
         for script, name, endpoint in [('launcher.sh', 'apps', 'xetal-launcher.sock'),
                                        ('control-center.sh', 'settings', 'control-center.sock'),
                                        ('control-panel.sh', 'panel', '.xpanel.sock'),
-                                       ('kvm-settings.sh', 'kvm', 'kvm-settings.sock')]:
+                                       ('kvm-settings.sh', 'kvm', 'kvm-settings.sock'),
+                                       ('files.sh', 'files', 'fusion-files.sock'),
+                                       ('wallpaper-browser.sh', 'wallpaper', 'wallpaper.sock'),
+                                       ('quick-panel.sh', 'quick', 'fusion-quick-panel.sock')]:
             path = scripts / script
             path.write_text('#!' + sys.executable + '\nimport os\nos.execv(' +
                             repr(sys.executable) + ',' +
@@ -147,6 +150,7 @@ while True:
             self.fail(name + ' was not preloaded/recovered')
 
         apps = wait_pid('apps')
+        extra = [wait_pid(name) for name in ('files', 'wallpaper', 'quick')]
         self.assertFalse((self.root / 'kvm.pid').exists(), 'Preloaded an opted-out app at login')
         self.assertFalse((self.root / 'panel.pid').exists(), 'Existing panel was duplicated')
         self.assertFalse((self.root / 'settings.pid').exists(), 'Preloaded Fusion Settings despite its opt-out')
@@ -176,7 +180,7 @@ while True:
         stdout, stderr = owner.communicate(timeout=5)
         self.assertEqual(owner.returncode, 0, stderr)
         wait_file(self.root / f'{recovered_kvm}.stopped')
-        for pid in (apps, recovered_apps, settings):
+        for pid in (apps, recovered_apps, settings, *extra):
             self.assertTrue((self.root / (str(pid) + '.stopped')).exists(), 'Owned UI survived logout')
         self.assertFalse((self.root / 'panel.pid').exists())
         self.assertGreaterEqual(existing_panel.fileno(), 0, 'Unowned endpoint was closed')

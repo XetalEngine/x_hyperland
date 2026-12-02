@@ -29,6 +29,7 @@ from wallpaper.hidden import HiddenDock, ThumbnailFlight
 from wallpaper.tabs import TabNameDialog, DeleteTabDialog
 from wallpaper.jobs import Jobs
 from wallpaper.motion import FrameAnimation, WindowFrames
+from session_ui import ram_cache
 
 
 def label(text, name=''):
@@ -513,7 +514,7 @@ class Browser(QWidget):
         self.jobs.run(lambda:transitions.commit(overlay,lambda:backend.apply_wallpapers({monitor['name']:choice},current)),lambda _:self.applied(),self.failure)
 
     def applied(self):
-        self.busy=False; self.cancel_scan.set(); QApplication.instance().quit()
+        self.set_busy(False); self.close()
 
     def failure(self, message):
         self.set_busy(False); self.status.setText(message); self.status.setToolTip(message)
@@ -537,7 +538,14 @@ class Browser(QWidget):
     def closeEvent(self, event):
         if self.busy: event.ignore(); return
         self.finish_flight(); self.hidden_dock.stop(); self.carousel.reflow.stop()
-        self.cancel_scan.set(); self.pause(); self.background_animation.stop(); self.carousel.animation.stop(); event.accept(); QApplication.instance().quit()
+        self.pause(); self.background_animation.stop(); self.carousel.animation.stop(); event.accept()
+        if self.preview or not ram_cache.enabled('wallpaper'):
+            self.cancel_scan.set(); QApplication.instance().quit()
+
+    def release_if_idle(self):
+        if self.isVisible() or self.busy or self.dialog or QApplication.activeModalWidget(): return
+        self.cancel_scan.set()
+        QApplication.instance().quit()
 
     def shutdown(self):
         QApplication.instance().removeEventFilter(self)
@@ -606,6 +614,7 @@ def show_browser(window):
 
 def main():
     parser=argparse.ArgumentParser(); parser.add_argument('--preview'); parser.add_argument('--preview-monitors',action='store_true')
+    parser.add_argument('--preload', action='store_true')
     parser.add_argument('--preview-style', choices=library.STYLES); parser.add_argument('--show', action='store_true'); args=parser.parse_args()
     if args.preview_style and not args.preview: parser.error('--preview-style requires --preview')
     app=QApplication(sys.argv[:1]); app.setApplicationName('xetal-wallpaper-browser'); app.setDesktopFileName('xetal-wallpaper-browser'); app.setQuitOnLastWindowClosed(False)
@@ -615,13 +624,20 @@ def main():
         if not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'): raise SystemExit('Open Wallpapers inside the Hyper Fusion session.')
         instance=Path(os.environ['XDG_RUNTIME_DIR'])/'hypr'/os.environ['HYPRLAND_INSTANCE_SIGNATURE']
         lock=(instance/'wallpaper-browser.lock').open('a')
-        try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except BlockingIOError: return 0
+        # Serialize startup only. A click arriving during login preload must
+        # reach the prepared window instead of disappearing behind its lock.
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        peer=QLocalSocket(); peer.connectToServer(str(instance/'wallpaper.sock'))
+        if peer.waitForConnected(150):
+            command=b'preload\n' if args.preload else b'show\n' if args.show else b'toggle\n'
+            peer.write(command); peer.waitForBytesWritten(1000); return 0
     window=Browser(bool(args.preview), args.preview_style)
     if not args.preview:
         place(window)
         endpoint=str(instance/'wallpaper.sock'); QLocalServer.removeServer(endpoint); server=QLocalServer(app)
+        server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         if not server.listen(endpoint): raise RuntimeError(server.errorString())
+        lock.close(); lock=None
         def present():
             nonlocal window
             if window.busy: return
@@ -651,16 +667,21 @@ def main():
                 def read(peer=peer):
                     if not peer.canReadLine(): return
                     command = bytes(peer.readLine()).strip()
+                    peer.write(b'ok\n'); peer.flush()
                     if command == b'show': present()
-                    elif command == b'toggle' and not window.busy: window.close()
+                    elif command == b'toggle' and not window.busy:
+                        if window.isVisible(): window.close()
+                        else: present()
+                    elif command == b'release-if-idle': window.release_if_idle()
                     peer.disconnectFromServer()
                 peer.readyRead.connect(read); peer.disconnected.connect(peer.deleteLater)
                 if peer.bytesAvailable(): read()
         server.newConnection.connect(incoming)
         lifetime=QLocalSocket(app); lifetime.connectToServer(str(instance/'.socket2.sock')); lifetime.readyRead.connect(lambda:lifetime.readAll()); lifetime.disconnected.connect(app.quit)
         signal.signal(signal.SIGTERM,lambda *_:app.quit()); signal.signal(signal.SIGINT,lambda *_:app.quit())
-        heartbeat=QTimer(app); heartbeat.timeout.connect(lambda:None); heartbeat.start(500)
-    window.show(); window.carousel.setFocus()
+        heartbeat=QTimer(app); heartbeat.timeout.connect(lambda: window.release_if_idle() if not ram_cache.enabled('wallpaper') else None); heartbeat.start(500)
+    if not args.preload:
+        window.show(); window.carousel.setFocus()
     if args.preview:
         def capture():
             if args.preview_monitors:

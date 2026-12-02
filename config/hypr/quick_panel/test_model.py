@@ -13,6 +13,8 @@ class Models(unittest.TestCase):
         self.assertIsNone(request.feed(b''));self.assertIsNone(request.feed(b'{"kind":"clock"}\n'))
         with self.assertRaises(ValueError):Request().feed(b'x'*4097)
         with self.assertRaises(ValueError):Request().feed(b'[]\n')
+        self.assertEqual(Request().feed(b'{"preload":true}\n'),{'preload':True})
+        self.assertEqual(Request().feed(b'{"preload":true,"release_if_idle":true}\n'),{'preload':True,'release_if_idle':True})
     def test_leap_month_and_year_navigation(self):
         days=model.month_days(2024,2);self.assertEqual(len(days),42);self.assertIn(date(2024,2,29),days)
         self.assertEqual(days[0].weekday(),0)

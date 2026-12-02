@@ -10,6 +10,7 @@ public:
   explicit Appearance(const QString &settingsPath = {}, QObject *parent = nullptr);
   ~Appearance() override;
   void reload();
+  bool isInitialized() const { return initialComplete; }
 signals:
   void changed(const QJsonObject &value);
   void initialized();

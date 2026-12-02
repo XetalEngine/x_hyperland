@@ -1,5 +1,7 @@
 """Per-user opt-outs for the desktop UI preloader."""
 from pathlib import Path
+import os
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = {
@@ -7,6 +9,20 @@ APPS = {
     'panel': 'Control Panel',
     'kvm': 'KVM Settings',
     'settings': 'Fusion Settings',
+    'files': 'Fusion Files',
+    'wallpaper': 'Wallpaper Switcher',
+    'quick': 'Taskbar Quick Panels',
+    'clipboard': 'Clipboard History',
+}
+TOOLS = {
+    'apps': ('xetal-launcher.sock', 'launcher.sh'),
+    'settings': ('control-center.sock', 'control-center.sh'),
+    'panel': ('.xpanel.sock', 'control-panel.sh'),
+    'kvm': ('kvm-settings.sock', 'kvm-settings.sh'),
+    'files': ('fusion-files.sock', 'files.sh'),
+    'wallpaper': ('wallpaper.sock', 'wallpaper-browser.sh'),
+    'quick': ('fusion-quick-panel.sock', 'quick-panel.sh'),
+    'clipboard': ('.clip.sock', 'clipboard-history.sh'),
 }
 
 
@@ -17,15 +33,30 @@ def opt_out(name, root):
 
 
 def enabled(name, root=ROOT):
-    return not opt_out(name, root).exists()
+    path = opt_out(name, root)
+    if path.exists(): return False
+    return path.with_suffix('.on').exists() or name != 'clipboard'
 
 
 def set_enabled(name, value, root=ROOT):
     # Independent files allow simultaneous changes and make an empty or reset
     # profile use the same defaults as a fresh installation.
     path = opt_out(name, root)
-    if value:
-        path.unlink(missing_ok=True)
-    else:
+    selected = path.with_suffix('.on') if value else path
+    if bool(value) != (name != 'clipboard'):
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        path.touch(mode=0o600, exist_ok=True)
+        selected.touch(mode=0o600, exist_ok=True)
+    else:
+        selected.unlink(missing_ok=True)
+    (path if value else path.with_suffix('.on')).unlink(missing_ok=True)
+
+
+def warm(name, root=ROOT):
+    """Also honor a checkbox immediately in an already-running login."""
+    if not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'): return
+    command = Path(root)/'scripts'/TOOLS[name][1]
+    try:
+        subprocess.Popen([str(command), '--preload'], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass  # The login supervisor will retry an unavailable app.

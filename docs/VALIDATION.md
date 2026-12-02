@@ -1,5 +1,77 @@
 # Validation
 
+## Opening benchmarks and live-only RAM — 2 December 2026
+
+The RAM Cache table now has four columns: Keep in RAM, Cached opening, On demand
+and Live RAM. The static idle estimate column was removed. Existing launch
+benchmarks and the artwork-dependent Settings times are retained.
+
+The four new entries were measured using the normal installed launchers in an
+isolated Hyprland 0.57.2 session on the Ryzen 9 7950X3D, with the Integra dark
+theme and a 2560 × 1440 headless output at 120 Hz. No physical login seat or
+user clipboard was used. Timing starts immediately before invoking the launcher
+and ends at the compositor's matching `openwindow` event. It excludes subsequent
+asynchronous thumbnail/device loading. Filesystem/font caches are warm; one
+warm-up per case and mode is discarded, followed by five alternating measured
+pairs. Assertions verify the output, process reuse with caching enabled, and
+fresh app processes on demand. Clipboard keeps its collector running in both
+modes, using 20 synthetic text entries and two 640 × 360 PNGs.
+
+All 70 measured openings and 14 warm-ups completed. Median cached/on-demand
+times, rounded to the nearest 10 ms for the UI:
+
+| Application | Cached | On demand |
+| --- | ---: | ---: |
+| Fusion Files | 60 ms | 230 ms |
+| Wallpaper Switcher | 150 ms | 300 ms |
+| Taskbar Quick Panels | 150 ms | 330 ms |
+| Clipboard History | 140 ms | 160 ms |
+
+Quick Panels pools 20 samples per mode: five each for Clock/Calendar, Audio,
+Network and Power. Hovering its timing cells shows each panel's results.
+Exact medians, ranges, all samples, environment and the Files executable hash
+are saved in [the benchmark record](benchmarks/ram-cache-2026-12-02.json).
+Reproduce with `python3 tests/check-ram-cache.py REPORT_DIRECTORY BUILT_FILES_BINARY --benchmark`.
+All five RAM Cache UI checks passed, including artwork-dependent opening
+times, preference persistence, live totals and small-window scrolling. The
+displayed numbers were checked against the recorded medians, and the new
+four-column layout was visually inspected. The installed page was updated and
+Settings refreshed without restarting clipboard capture.
+
+## Expanded RAM Cache and stable Files startup — 2 December 2026
+
+Fusion Files now waits for its initial theme, polishing and layout before
+mapping the window. A delayed-renderer regression verifies that the first
+visible toolbar already has its final height. Cancellation of a pending show
+and renderer failure are covered too. Navigation and file-picker tests pass
+with the asynchronous first-show contract, including the existing theme,
+sidebar, preview, selection and save-confirmation checks.
+
+RAM Cache adds Fusion Files, Wallpaper Switcher, Taskbar Quick Panels and
+Clipboard History. The first three default on and preload at login; clipboard
+popup caching defaults off while capture, pinned/recent history and clipboard
+ownership remain active. Defaults and opt-ins survive settings backup/restore
+and factory reset. Live per-app and total proportional memory refresh only
+while the page is visible. Missing measurements remain unavailable rather than
+being reported as zero, and small windows scroll without collapsing controls.
+
+All 18 native checks in `tests/check-ram-cache.py` passed in a disposable
+Hyprland 0.57.2 login with a private home, runtime directory and D-Bus session,
+without physical seat access. They cover hidden startup, real RAM readings,
+opening the requested folder in the prepared process, repeated show/hide,
+disabling caches while windows are open, idle retirement, a wallpaper click
+during startup, and clipboard capture/copy preservation across popup release.
+Qt checks also cover reusable wallpaper controls after applying and rebuilding
+the clipboard UI without losing history or accumulating shortcuts. The RAM
+Cache page and Files toolbar were visually inspected. Existing session-owner,
+wallpaper, quick-panel, clipboard and settings-profile checks passed.
+
+The source and live profile are updated, with the previous files backed up.
+Files, wallpaper and quick panels were prepared in the running login, and
+Settings was refreshed through its guarded idle-release path. The existing
+clipboard collector is retained to preserve this login's unpinned history;
+the new clipboard popup cache lifecycle begins at the next login.
+
 ## Start menu on Super release and click dismissal — 2 December 2026
 
 The default Start shortcut now toggles on release of either Super key. The

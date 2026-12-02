@@ -126,6 +126,21 @@ class BrowserTests(unittest.TestCase):
         self.window.hide(); self.window.shutdown()
         self.app.processEvents(); self.window.deleteLater(); self.app.processEvents(); self.scan.stop(); self.prefs.stop()
 
+    def test_applied_wallpaper_remains_reusable_when_cached(self):
+        from wallpaper import browser
+        self.window.preview=False
+        with patch.object(browser.ram_cache,'enabled',return_value=True), patch.object(self.app,'quit') as quit:
+            self.window.set_busy(True)
+            self.window.applied()
+            self.assertFalse(self.window.isVisible())
+            self.assertFalse(self.window.busy)
+            self.assertTrue(self.window.search.isEnabled())
+            quit.assert_not_called()
+            browser.show_browser(self.window)
+            self.assertTrue(self.window.isVisible())
+            self.window.release_if_idle(); quit.assert_not_called()
+            self.window.close(); self.window.release_if_idle(); quit.assert_called_once()
+
     def test_card_repaints_reuse_the_palette_until_the_live_theme_changes(self):
         import runtime
         class LiveTheme(QObject):

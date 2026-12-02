@@ -2,6 +2,7 @@
 #include "picker.h"
 #include "desktop_actions.h"
 #include "properties.h"
+#include "cache.h"
 #include "../theme/icon_theme.hpp"
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
@@ -83,6 +84,8 @@ int main(int argc, char **argv) {
   parser.addOption({"external", "Open a centered floating folder window for another application."});
   parser.addOption({"from-desktop", "Treat locations supplied by a desktop association as external requests."});
   parser.addOption({"service", "Activate the desktop file-manager service."});
+  parser.addOption({"preload", "Prepare a hidden browser for this session."});
+  parser.addOption({"cached", "Open using this session's prepared browser."});
   parser.addOption({"properties", "Show Properties for the specified file URLs."});
   parser.addOption({"picker", "Open a file chooser using a JSON request on standard input."});
   parser.addPositionalArgument("locations", "Paths or URLs to open.",
@@ -90,6 +93,8 @@ int main(int argc, char **argv) {
   parser.process(app);
   if (parser.isSet("picker")) return runPicker(app);
   if (parser.isSet("properties")) return Fusion::runProperties(app, parser.positionalArguments());
+  if (parser.isSet("preload") || parser.isSet("cached"))
+    return runCachedFiles(app, parser.positionalArguments(), parser.isSet("this-pc"), parser.isSet("preload"));
   // Establish the role before any native window is created. The compositor
   // applies its floating/centering rule on the first map, never after showing.
   if (parser.isSet("external") || parser.isSet("select") || parser.isSet("service") ||

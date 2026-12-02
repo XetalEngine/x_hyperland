@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (QApplication, QWidget, QFrame, QLabel, QPushButton,
     QVBoxLayout, QHBoxLayout, QGridLayout, QScrollArea, QSlider, QMessageBox, QSizePolicy)
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT))
 sys.path.insert(0, str(ROOT / 'theme')); sys.path.append(str(ROOT / 'launcher'))
 import runtime
 from sounds.actions import before_power
@@ -34,6 +35,7 @@ import model
 import network_status
 from protocol import Request
 from placement import prepare,resize_mapped
+from session_ui import ram_cache
 
 
 class Signals(QObject):
@@ -422,6 +424,11 @@ class NetworkPage(QWidget):
 
 
 class Popup(QWidget):
+    def release_if_idle(self):
+        if (self.isVisible() or self.dismissal_protected()
+                or QThreadPool.globalInstance().activeThreadCount()): return
+        QApplication.instance().quit()
+
     def __init__(self, kind='clock', preview=False):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
         self.setObjectName('quickPanel'); self.setWindowTitle('Hyper Fusion quick panel'); self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -629,15 +636,18 @@ class Popup(QWidget):
 
 def main():
     parser = argparse.ArgumentParser(); parser.add_argument('--kind', choices=list(model.PANEL_SIZES), default='clock')
+    parser.add_argument('--preload', action='store_true')
     parser.add_argument('--request', default='{}'); parser.add_argument('--preview'); parser.add_argument('--design', choices=list(runtime.DESIGNS))
     args = parser.parse_args()
     if args.design and args.preview: runtime.design = lambda: args.design
     app = QApplication(sys.argv[:1]); app.setApplicationName('fusion-quick-panel'); app.setDesktopFileName('fusion-quick-panel')
     app.setQuitOnLastWindowClosed(False); runtime.install(app); wheel_guard.install(app)
     request = json.loads(args.request); request['kind'] = args.kind
+    if args.preload: request['preload'] = True
     width, height = model.PANEL_SIZES[args.kind]
     request.setdefault('width', width); request.setdefault('height', height)
     server = QLocalServer(app)
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     if not args.preview:
         signature = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'); directory = os.environ.get('XDG_RUNTIME_DIR')
         if not signature or not directory: return 1
@@ -647,18 +657,28 @@ def main():
         if peer.waitForConnected(150):
             peer.write(json.dumps(request).encode() + b'\n'); peer.waitForBytesWritten(300); return 0
         QLocalServer.removeServer(address)
-        if not server.listen(address): return 1
+        if not server.listen(address): raise RuntimeError(server.errorString())
         start_lock.close()
         lifetime = QLocalSocket(app); lifetime.connectToServer(str(instance / '.socket2.sock'))
         lifetime.disconnected.connect(app.quit)
-    window = Popup(args.kind, bool(args.preview)); app.aboutToQuit.connect(window.deleteLater); window.present(request)
+    window = Popup(args.kind, bool(args.preview)); app.aboutToQuit.connect(window.deleteLater)
+    if args.preload:
+        window.change_kind('audio'); window.change_kind(args.kind)
+    else: window.present(request)
+    def handle(value):
+        if value.get('release_if_idle'): window.release_if_idle()
+        elif not value.get('preload'): window.present(value)
+    retire = QTimer(app)
+    retire.timeout.connect(lambda: window.release_if_idle() if not args.preview and not ram_cache.enabled('quick') else None)
+    retire.start(500)
     if not args.preview:lifetime.readyRead.connect(lambda:window.compositor_events(lifetime))
     def incoming():
         connection = server.nextPendingConnection(); message=Request()
         def receive():
             try:
                 value=message.feed(bytes(connection.readAll()))
-                if value is not None:window.present(value)
+                if value is not None:
+                    connection.write(b'ok\n'); connection.flush(); handle(value)
             except (ValueError, TypeError, AttributeError):message.done=True
             if message.done:connection.disconnectFromServer()
         connection.readyRead.connect(receive); connection.disconnected.connect(connection.deleteLater)

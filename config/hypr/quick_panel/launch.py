@@ -4,16 +4,24 @@ import argparse
 import json
 import os
 from pathlib import Path
-import socket
 import subprocess
 import sys
 import model
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from session_ui.ipc import send
 
 
 def main():
-    parser = argparse.ArgumentParser(); parser.add_argument('kind', choices=list(model.PANEL_SIZES)); args = parser.parse_args()
+    parser = argparse.ArgumentParser(); parser.add_argument('kind', nargs='?', default='clock', choices=list(model.PANEL_SIZES))
+    parser.add_argument('--preload', action='store_true'); args = parser.parse_args()
+    if args.preload:
+        signature = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'); directory = os.environ.get('XDG_RUNTIME_DIR')
+        if not signature or not directory: return 1
+        if send(Path(directory)/'hypr'/signature/'fusion-quick-panel.sock', b'{"preload":true}\n', confirm=True): return 0
+        command = [sys.executable, str(ROOT/'theme/run.py'), sys.executable, str(ROOT/'quick_panel/app.py'), '--preload']
+        os.execv(command[0], command)
     request = {'kind': args.kind}
     app_count = None
     if args.kind == 'audio':
@@ -33,10 +41,7 @@ def main():
     signature = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'); directory = os.environ.get('XDG_RUNTIME_DIR')
     if not signature or not directory: return 1
     address = Path(directory) / 'hypr' / signature / 'fusion-quick-panel.sock'
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
-            peer.settimeout(.15); peer.connect(str(address)); peer.sendall(json.dumps(request).encode() + b'\n'); return 0
-    except OSError: pass
+    if send(address, json.dumps(request).encode()+b'\n', confirm=True): return 0
     command = ['python3', str(ROOT / 'theme/run.py'), 'python3', str(ROOT / 'quick_panel/app.py'), '--kind', args.kind, '--request', json.dumps(request)]
     os.execvp(command[0], command)
 

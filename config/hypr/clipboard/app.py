@@ -21,6 +21,8 @@ from clipboard import appearance
 from clipboard.placement import prepare_popup
 from launcher.activation import BarActivation
 from launcher.outside_click import CLICK_EVENT, check_pointer
+from session_ui import ram_cache
+from PyQt6 import sip
 from PyQt6.QtCore import Qt, QTimer, QProcess, QEvent, QSize, QByteArray, QBuffer, QIODevice
 from PyQt6.QtGui import QIcon, QImageReader, QPixmap, QShortcut, QKeySequence
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
@@ -44,11 +46,24 @@ def image_preview(mime,data):
     return QIcon(QPixmap.fromImage(image)),f'Image · {size.width()} × {size.height()}'
 
 class History(QWidget):
-    def __init__(self,store,collector):
+    def __init__(self,store,collector,*,preload=True):
         super().__init__(); self.store=store; self.collector_path=collector; self.collector=None; self.owners=set()
         self.keeper=None; self.keeper_failures=0
         self.frames=Frames(); self.previous=''; self.cache={}; self.stopping=False; self.failure_count=0
         self.generation=0; self.opened_at=0.; self.dismissed_at=-1.; self.activation=None
+        self.ui_ready=False
+        try: paused=json.loads((STATE/'preferences.json').read_text()).get('paused') is True
+        except (OSError,ValueError,AttributeError): paused=False
+        self.store.paused=paused
+        if preload: self.prepare_ui()
+        if hasattr(QApplication.instance(),'hypr_theme'):
+            QApplication.instance().hypr_theme.changed.connect(lambda: appearance.refresh(self) if self.ui_ready else None)
+        self.start_keeper()
+        if not paused: self.start_collector()
+
+    def prepare_ui(self):
+        if self.ui_ready: return
+        self.ui_ready=True
         # A normal frameless toplevel unmaps through the compositor's Burn
         # effect, just like Power. Qt.Popup would use a different Wayland role.
         self.setWindowTitle('Clipboard history'); self.setWindowFlags(Qt.WindowType.Tool|Qt.WindowType.FramelessWindowHint)
@@ -92,13 +107,21 @@ class History(QWidget):
         QShortcut(QKeySequence('Escape'),self,activated=self.dismiss)
         QShortcut(QKeySequence('Ctrl+F'),self,activated=self.search.setFocus)
         appearance.refresh(self)
-        if hasattr(QApplication.instance(),'hypr_theme'):
-            QApplication.instance().hypr_theme.changed.connect(lambda:appearance.refresh(self))
-        try:paused=json.loads((STATE/'preferences.json').read_text()).get('paused') is True
-        except (OSError,ValueError,AttributeError):paused=False
-        self.store.paused=paused; self.pause.blockSignals(True); self.pause.setChecked(paused); self.pause.blockSignals(False); self.populate()
-        self.start_keeper()
-        if not paused:self.start_collector()
+        self.pause.blockSignals(True); self.pause.setChecked(self.store.paused); self.pause.blockSignals(False); self.populate()
+
+    def sync_cache(self):
+        if ram_cache.enabled('clipboard'):
+            self.prepare_ui()
+        elif self.ui_ready and not self.isVisible() and not self.dismissal_protected():
+            # The collector, history data and clipboard owners belong to this
+            # session, not the disposable popup or its decoded previews.
+            self.ui_ready=False
+            self.cache.clear()
+            for child in self.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly):
+                sip.delete(child)
+            for shortcut in self.findChildren(QShortcut, options=Qt.FindChildOption.FindDirectChildrenOnly):
+                sip.delete(shortcut)
+            if self.layout(): sip.delete(self.layout())
 
     def start_keeper(self):
         if self.stopping or self.keeper:return
@@ -132,7 +155,8 @@ class History(QWidget):
         if self.collector is not process:return
         self.collector=None; process.deleteLater()
         if self.stopping or self.store.paused:return
-        self.failure_count+=1; self.status.setText('Clipboard capture is unavailable. Retrying…')
+        self.failure_count+=1
+        if self.ui_ready: self.status.setText('Clipboard capture is unavailable. Retrying…')
         QTimer.singleShot(min(30000,1000*2**min(self.failure_count,5)),self.start_collector)
 
     def receive(self,process):
@@ -149,6 +173,7 @@ class History(QWidget):
             self.failure_count=0; self.populate()
 
     def populate(self):
+        if not self.ui_ready: return
         current=self.selected(); query=self.search.text().casefold(); self.list.clear()
         retained={i.key for i in self.store.items}; self.cache={k:v for k,v in self.cache.items() if k in retained}
         for item in sorted(self.store.items,key=lambda i:not i.pinned):
@@ -233,6 +258,7 @@ class History(QWidget):
         if self.isVisible():self.dismiss();return
         # The same bar click can arrive after its outside-click notification.
         if from_bar and time.monotonic()-self.dismissed_at<.35:return
+        self.prepare_ui()
         try:size=prepare_popup(from_bar=from_bar)
         except (OSError,ValueError,TypeError,KeyError,RuntimeError,subprocess.SubprocessError):
             # Never flash a centered window when compositor placement failed.
@@ -277,7 +303,8 @@ class History(QWidget):
         if self.activation:self.activation.cancel()
         super().hideEvent(event)
 
-    def paintEvent(self,event):appearance.paint_panel(self)
+    def paintEvent(self,event):
+        if self.ui_ready: appearance.paint_panel(self)
 
     def eventFilter(self,obj,event):
         if event.type()==QEvent.Type.KeyPress:
@@ -325,7 +352,7 @@ def main():
         except (OSError,ValueError,KeyError,TypeError):
             store=Store(STATE/'pins.json',load=False);store.pins_unavailable=True
         theme_runtime.install(app)
-        window=History(store,collector); server=QLocalServer();server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+        window=History(store,collector,preload=ram_cache.enabled('clipboard')); server=QLocalServer();server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         QLocalServer.removeServer(str(address))
         if not server.listen(str(address)):raise RuntimeError('Cannot start clipboard history.')
         connections=set()
@@ -335,14 +362,16 @@ def main():
                 def read(peer=peer):
                     if peer.canReadLine():
                         command=bytes(peer.readLine(32)).strip()
+                        peer.write(b'ok\n'); peer.flush()
                         if command in (b'show',b'bar'):window.reveal(from_bar=command==b'bar')
+                        elif command==b'preload': window.sync_cache()
                         peer.disconnectFromServer()
                 peer.readyRead.connect(read);peer.disconnected.connect(lambda peer=peer:(connections.discard(peer),peer.deleteLater()));read()
         server.newConnection.connect(connected)
         # Socket EOF, including a compositor crash, ends capture and its owners.
         session=QLocalSocket();session.connectToServer(str(directory/'.socket2.sock'))
         session.disconnected.connect(app.quit);session.errorOccurred.connect(lambda *_:app.quit());session.readyRead.connect(lambda:window.compositor_events(session))
-        timer=QTimer();timer.timeout.connect(lambda:None);timer.start(500)
+        timer=QTimer();timer.timeout.connect(window.sync_cache);timer.start(500)
         for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,lambda *_:app.quit())
         app.aboutToQuit.connect(window.stop)
         if args.show:QTimer.singleShot(0,lambda:window.reveal(from_bar=args.from_bar))

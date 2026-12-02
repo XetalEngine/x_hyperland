@@ -104,22 +104,36 @@ with Shown/Hidden lists and arrows for choosing which tools or pages appear.
 The header Settings button stays available, and all choices are covered by
 **Default Settings**, including factory reset.
 
-**Fusion Settings → RAM Cache** lets you keep Start Menu, Control Panel, KVM
-Settings and Fusion Settings ready to open. All four are enabled on a fresh
-install. Unchecking an app releases its idle process. An open window or an
-active component install can finish normally. Checking it again prepares the
-app in the background.
+**Fusion Settings → RAM Cache** keeps Start Menu, Control Panel, KVM Settings,
+Fusion Settings, Fusion Files, Wallpaper Switcher and Taskbar Quick Panels ready
+to open. Enabled apps preload at login; all seven default on. Clipboard History
+caching defaults off: history capture and the current copy continue, while the
+closed popup and its image previews are released. Checking it prepares that
+interface without showing it. Quick Panels includes Audio, Network,
+Clock/Calendar and Power.
+
+Unchecking an app releases its idle interface after open windows and pending
+work finish. Checking it again prepares the app in the background. The required
+Files folder-routing service remains available with browser caching off. Files
+waits for its theme and final toolbar metrics before showing the first frame.
 Under **Fusion Settings**, **Cache Settings** also controls shortcuts that open its Theme and Audio pages.
 **Cache Artwork** independently preloads the theme gallery covers when Settings starts. Both default on.
 With Cache Artwork off, Settings loads gallery artwork as you browse and releases covers and wallpaper previews that leave view.
 KVM preloads the editor and waits until you open it to check component updates.
 
-The page compares estimated launch times and idle RAM for each choice. The
-figures are medians from five cached and five on-demand launches per app on a
-Ryzen 9 7950X3D under Hyprland at 2560 × 1440 and 120 Hz. Timing runs from
-invoking the normal launcher to the compositor mapping the window. On-demand
-runs start a new process with a warm filesystem cache. Idle RAM is proportional
-set size (PSS) before the first open, so shared libraries count proportionally.
+The page shows live proportional RAM per app and a total, refreshed every two
+seconds while visible. This includes open windows and required background
+services, so a disabled cache can still show RAM usage. The table compares
+cached and on-demand opening benchmarks alongside live RAM; there is no static
+idle memory estimate. Opening figures are rounded medians from five runs per
+mode on a Ryzen 9 7950X3D. Quick Panels combines five runs each for Audio,
+Network, Clock/Calendar and Power; hover its timing cells for the breakdown.
+Timing runs from invoking the normal launcher to the compositor mapping the
+window, with the filesystem cache warm. On-demand opens a fresh app process,
+except Clipboard History, whose collector stays running while its interface is
+built on demand. These are reference-machine measurements, not guarantees for
+every computer. Live RAM uses proportional set size (PSS), so shared libraries
+count proportionally.
 
 Outside KDE mode, the workspace's **Force modifier buttons** menu independently selects **Individual** (your app/window choices), **On** (shared, always-visible controls), or **Off** (hide all Fusion overlay buttons, including under Super). KDE temporarily uses its own settings and preserves that workspace choice for when you leave KDE mode.
 

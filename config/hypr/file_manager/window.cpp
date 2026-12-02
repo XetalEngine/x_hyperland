@@ -505,6 +505,9 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   connect(watcher, &QFileSystemWatcher::directoryChanged, this, preferenceChanged);
   connect(watcher, &QFileSystemWatcher::fileChanged, this, preferenceChanged);
   appearance = new Fusion::Appearance(preferencesPath, this);
+  connect(appearance, &Fusion::Appearance::initialized, this, [this] {
+    if (showWhenStyled) setVisible(true);
+  });
   connect(appearance, &Fusion::Appearance::changed, this,
           [this](const QJsonObject &value) {
             themeChoices = value["themeChoices"].toArray();
@@ -844,6 +847,11 @@ void FilesWindow::track(KJob *job) {
   // Keep copies alive after the last browser window closes. The existing
   // Fusion JobView service continues to show progress and cancellation.
   auto locker = std::make_shared<QEventLoopLocker>();
+  qApp->setProperty("fusionActiveJobs", qApp->property("fusionActiveJobs").toInt()+1);
+  // Quietly cancelled jobs can be destroyed without a result signal.
+  connect(job, &QObject::destroyed, qApp, [] {
+    qApp->setProperty("fusionActiveJobs", qMax(0, qApp->property("fusionActiveJobs").toInt()-1));
+  });
   connect(job, &KJob::result, qApp, [locker](KJob *) {});
   connect(job, &KJob::result, this, [this](KJob *result) {
     if (result->error() && result->error() != KIO::ERR_USER_CANCELED) {
@@ -1597,6 +1605,18 @@ void FilesWindow::message(const QString &text) {
     browser()->notice->setText(text);
     browser()->notice->show();
   }
+}
+void FilesWindow::setVisible(bool visible) {
+  showWhenStyled = visible;
+  // Apply the final stylesheet and its layout metrics before mapping. In
+  // particular, toolbar padding must never arrive one visible frame later.
+  if (visible && appearance && !appearance->isInitialized()) return;
+  if (visible) {
+    ensurePolished();
+    for (auto *child : findChildren<QWidget *>()) child->ensurePolished();
+    if (layout()) layout()->activate();
+  }
+  QMainWindow::setVisible(visible);
 }
 void FilesWindow::showEvent(QShowEvent *event) {
   QMainWindow::showEvent(event);

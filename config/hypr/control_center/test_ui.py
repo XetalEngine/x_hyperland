@@ -1,6 +1,7 @@
 """Interaction regressions with temporary bindings and no live config changes."""
 from pathlib import Path
 import copy
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -25,17 +26,44 @@ def synchronous(fn, done, failed):
 
 
 class RamCachePageTests(unittest.TestCase):
+    def test_small_window_scrolls_instead_of_collapsing_all_controls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page=app.RamCachePage(Path(directory))
+            with patch.object(page,'sample_memory'):
+                page.resize(920,350); page.show(); QT.processEvents()
+                scroll=page.findChild(QScrollArea)
+                self.assertGreater(scroll.verticalScrollBar().maximum(),0)
+                self.assertTrue(all(box.height()>=box.sizeHint().height() for box in page.checkboxes.values()))
+                self.assertTrue(page.memory_timer.isActive())
+                page.hide(); self.assertFalse(page.memory_timer.isActive())
+            page.deleteLater()
+
+    def test_live_total_reports_partial_measurements_without_inventing_zeroes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page=app.RamCachePage(Path(directory))
+            values={key:{'bytes':0,'processes':0} for key in page.memory_labels}
+            values['files']={'bytes':12582912,'processes':2}
+            values['clipboard']={'bytes':4194304,'processes':3}
+            values['quick']={'bytes':None,'processes':0}
+            with patch.object(page.memory_process,'readAllStandardOutput',return_value=json.dumps(values).encode()):
+                page.memory_ready(0)
+            self.assertEqual(page.memory_labels['files'].text(),'12.0 MiB')
+            self.assertEqual(page.memory_labels['clipboard'].text(),'4.0 MiB')
+            self.assertEqual(page.memory_labels['quick'].text(),'Unavailable')
+            self.assertEqual(page.memory_labels['wallpaper'].text(),'Not running')
+            self.assertEqual(page.memory_total.text(),'Live RAM · 16.0 MiB measured')
+
     def test_new_profile_defaults_and_independent_persistent_choices(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             page = app.RamCachePage(root)
-            self.assertEqual(list(page.checkboxes), ['apps', 'panel', 'kvm', 'settings', 'artwork'])
-            self.assertTrue(all(box.isChecked() for box in page.checkboxes.values()))
+            self.assertEqual(list(page.checkboxes), ['apps', 'panel', 'kvm', 'settings', 'files', 'wallpaper', 'quick', 'clipboard', 'artwork'])
+            self.assertTrue(all(box.isChecked() == (name != 'clipboard') for name, box in page.checkboxes.items()))
             page.checkboxes['kvm'].click()
             page.checkboxes['apps'].click()
             page.checkboxes['settings'].click()
             reopened = app.RamCachePage(root)
-            self.assertEqual([box.isChecked() for box in reopened.checkboxes.values()], [False, True, False, False, True])
+            self.assertEqual([box.isChecked() for box in reopened.checkboxes.values()], [False, True, False, False, True, True, True, False, True])
             reopened.checkboxes['kvm'].click()
             reopened.checkboxes['settings'].click()
             changes = []
@@ -43,11 +71,11 @@ class RamCachePageTests(unittest.TestCase):
             reopened.checkboxes['artwork'].click()
             self.assertEqual(changes, [False])
             page.refresh()
-            self.assertEqual([box.isChecked() for box in page.checkboxes.values()], [False, True, True, True, False])
-            self.assertEqual([label.text() for label in page.settings_estimates], ['180 ms', '3.1 s', '139 MiB'])
+            self.assertEqual([box.isChecked() for box in page.checkboxes.values()], [False, True, True, True, True, True, True, False, False])
+            self.assertEqual([label.text() for label in page.settings_estimates], ['180 ms', '3.1 s'])
             reopened.checkboxes['artwork'].click()
             self.assertEqual(changes, [False, True])
-            self.assertEqual(reopened.settings_estimates[-1].text(), '295 MiB')
+            self.assertEqual(reopened.settings_estimates[-1].text(), '4.5 s')
 
     def test_save_error_restores_the_actual_choice(self):
         with tempfile.TemporaryDirectory() as directory:
