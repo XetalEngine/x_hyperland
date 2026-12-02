@@ -509,7 +509,7 @@ Candy Cloud adds sculpted satin controls, pill-shaped navigation, a pearlescent 
 
 ### Apps, favorites and shortcuts
 
-Press **Super+Space** and start typing. Arrange favorites into named groups, drag them into place, and mix medium tiles with compact icons. Resize the menu without losing your layout. Right-click an app to pin it to Favorites or the taskbar, assign a global hotkey, edit its command/icon, or choose terminal and floating behavior.
+Press and release **Super** to open or close the Start menu, then start typing. Arrange favorites into named groups, drag them into place, and mix medium tiles with compact icons. Resize the menu without losing your layout. Right-click an app to pin it to Favorites or the taskbar, assign a global hotkey, edit its command/icon, or choose terminal and floating behavior.
 
 Search finds **installed apps, all 35 Control Panel tools and Fusion Settings pages** together. Results such as `grub`, `phone`, `governor` and `rdp` open the relevant tool or settings page directly. Settings destinations appear in search without filling the ordinary installed-app list.
 
@@ -768,7 +768,7 @@ Midnight Transit's animated transfer card shows progress, file counts, transferr
 
 | Shortcut | Action |
 | --- | --- |
-| **Super+Space / Super+R** | Open Apps and search |
+| **Super (release) / Super+R** | Open or close the Start menu and search |
 | **Super+K / Super+A** | Fusion Settings / audio mixer |
 | **Super+Q / Super+Enter** | Kitty |
 | **Super+E** | Fusion Files |

@@ -1,5 +1,32 @@
 # Validation
 
+## Start menu on Super release and click dismissal — 2 December 2026
+
+The default Start shortcut now toggles on release of either Super key. The
+Super+R alias remains available. The hotkey editor accepts the existing
+transparent switcher release observers alongside these bindings and displays
+the left/right release shortcuts explicitly. Fresh profiles, saved defaults,
+the tour and the taskbar hint use the new shortcut.
+
+Pointer movement and focus changes now leave the menu open. Outside dismissal
+requires a confirmed mouse click, including when clicking wallpaper does not
+deactivate the Wayland window. Editor and capture protection cancels pending
+clicks instead of dismissing when those interactions finish. The focus-loss
+regression reproduced the reported unwanted close before the fix.
+
+All 52 native integration checks passed in `tests/check-start-menu-key.py`
+against Hyprland 0.57.2 and the real preloaded menu. Coverage includes holding
+versus releasing either Super key, repeated open/close, bound and unbound key
+combinations in both release orders, additional modifiers, mouse gestures,
+unchanged Super+Tab event sequences and the hotkey-recording submap. The pointer
+checks cover hover focus onto another real window, inside/outside clicks, click
+delivery to that window, Super/Start toggles after focus leaves, avoiding reopen
+on a Start-button release, and wallpaper hover/clicks. Input was restricted to a
+disposable compositor without access to the login seat. All 90 targeted Qt menu,
+favorites, shortcut-editor, focus, activation and outside-click checks passed.
+The 18 hotkey editor, 5 tour and 19 compatibility checks also passed; the latter
+included all four native Lua validation checks using the installed compositor.
+
 ## Existing KWallet startup — 28 November 2026
 
 **53 targeted checks passed:** 21 wallet startup/handoff checks, 23 login setup

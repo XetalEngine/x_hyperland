@@ -72,11 +72,11 @@ lesson('welcome','start','Welcome to Hyper Fusion',
 lesson('apps','start','Find and launch your apps',
     'The Apps menu combines search, categories, favorites, and your own shortcuts. The icons and panels follow your selected designs.',
     'Taskbar → Apps',[
-    'Press Super + R or Super + Space, then type a name. Select a result to launch it. Use categories for browsing and Favorites for the things you open daily.',
+    'Press and release Super to open or close Apps, or use Super + R. Then type a name and select a result to launch it. Use categories for browsing and Favorites for the things you open daily.',
     'A normal Apps-menu launch requests tiling. Ctrl-click launches a floating window. A workspace that forces tiled or floating windows can override that request.',
     'Right-click an app for its shortcut menu. You can pin it, customize its icon, assign a hotkey, edit its properties, or create your own shortcut.',
     'Favorite groups organize your personal layout. Changes here belong to this Fusion menu; an edited shortcut does not replace the application itself.'],
-    keys='Super + R|Super + Space',tryit='Launch Fusion Files normally, then try Ctrl-clicking its entry on a workspace without a forced layout.',related='shortcuts-editor workspace-force file-browser',image='apps.webp',sources='launcher/app.py launcher/shortcuts.py runtime/window_memory/README.md')
+    keys='Super (release)|Super + R',tryit='Launch Fusion Files normally, then try Ctrl-clicking its entry on a workspace without a forced layout.',related='shortcuts-editor workspace-force file-browser',image='apps.webp',sources='launcher/app.py launcher/shortcuts.py runtime/window_memory/README.md')
 
 lesson('shortcuts-editor','start','Make a shortcut work your way',
     'Give an app a useful name, a recognizable icon, a working folder, and a keyboard shortcut. Optional administrator and terminal settings live in its properties.',
@@ -542,6 +542,8 @@ def content():
             mods,key=parts[0].strip().replace('$mainMod','SUPER'),parts[1].strip()
             key={'code:61':'/','mouse:272':'left mouse','mouse:273':'right mouse','Return':'Enter','mouse_down':'wheel down','mouse_up':'wheel up'}.get(key,key)
             combo=' + '.join([*(m.title() for m in mods.split()),key])
+            if mods == 'SUPER' and key in ('Super_L', 'Super_R'):
+                combo='Super ('+('left' if key == 'Super_L' else 'right')+', on release)'
             if not meta.get('protected') and not meta['label'].startswith(('exec ','Open selected application')):
                 shortcuts.append({'keys':combo,'title':meta['label'],'category':meta['category']})
             meta=None

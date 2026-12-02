@@ -283,7 +283,7 @@ class Scene:
             lines += ([centered(s,cols) for s in mascot(t,w,h)] if self.choice.view=='ascii' else ['']*h)
             lines += [centered(color(TEAL)+'X E T A L   /   S Y S T E M   C O M P A N I O N'+RESET,cols),
                       centered(color(MUTED)+self.choice.hint()+RESET,cols),
-                      centered(color(MUTED)+'Super + D  hide dashboard   ·   Super + Space  apps'+RESET,cols)]
+                      centered(color(MUTED)+'Super + D  hide dashboard   ·   Super  apps'+RESET,cols)]
             return lines
         if self.mode=='clock':
             return self.check_frame(cols,rows)

@@ -1,4 +1,4 @@
-"""Outside-focus dismissal with temporary popup/capture protection."""
+"""Only confirmed outside clicks dismiss, with popup/capture protection."""
 from pathlib import Path
 import tempfile
 import time
@@ -49,24 +49,39 @@ class DismissalTests(unittest.TestCase):
     def focus_changed(self):
         self.menu.changeEvent(QEvent(QEvent.Type.ActivationChange))
 
+    def outside_click(self):
+        with patch.object(app, 'check_pointer', side_effect=lambda parent, done: done(True)):
+            self.menu.pointer_clicked()
+
+    def test_pointer_leave_and_focus_loss_without_click_keep_menu_open(self):
+        QT.sendEvent(self.menu, QEvent(QEvent.Type.Leave))
+        self.focus_changed()
+        QTest.qWait(250)
+        self.assertTrue(self.menu.isVisible())
+        self.assertFalse(self.menu.dismiss_timer.isActive())
+        app.bar_toggle.remember.assert_not_called()
+
     def test_outside_click_during_opening_delay_is_retried(self):
         self.menu.started = time.monotonic()
         self.focus_changed()
+        self.outside_click()
         QTest.qWait(180)
         self.assertTrue(self.menu.isVisible())
         QTest.qWait(650)
         self.assertFalse(self.menu.isVisible())
 
-    def test_capture_end_rechecks_focus_without_another_activation_event(self):
+    def test_capture_end_keeps_menu_open_until_an_outside_click(self):
         self.capture = True
         self.focus_changed()
         QTest.qWait(180)
         self.assertTrue(self.menu.isVisible())
         self.capture = False
         QTest.qWait(250)
+        self.assertTrue(self.menu.isVisible())
+        self.outside_click()
         self.assertFalse(self.menu.isVisible())
 
-    def test_dialog_protection_does_not_permanently_disable_dismissal(self):
+    def test_dialog_end_keeps_menu_open_until_an_outside_click(self):
         self.menu.interaction_depth = 1
         self.focus_changed()
         QTest.qWait(180)
@@ -74,9 +89,11 @@ class DismissalTests(unittest.TestCase):
         self.menu.interaction_depth = 0
         self.menu.started = time.monotonic()
         QTest.qWait(800)
+        self.assertTrue(self.menu.isVisible())
+        self.outside_click()
         self.assertFalse(self.menu.isVisible())
 
-    def test_returning_focus_cancels_pending_dismissal(self):
+    def test_focus_changes_alone_never_dismiss(self):
         self.menu.started = time.monotonic()
         self.focus_changed()
         QTest.qWait(150)
@@ -87,7 +104,22 @@ class DismissalTests(unittest.TestCase):
         self.focused = False
         self.focus_changed()
         QTest.qWait(200)
+        self.assertTrue(self.menu.isVisible())
+
+    def test_hovering_back_does_not_cancel_a_confirmed_outside_click(self):
+        self.menu.started = time.monotonic()
+        self.outside_click()
+        self.focused = True
+        self.focus_changed()
+        QTest.qWait(750)
         self.assertFalse(self.menu.isVisible())
+
+    def test_unknown_pointer_location_does_not_fall_back_to_focus_loss(self):
+        self.focus_changed()
+        with patch.object(app, 'check_pointer', side_effect=lambda parent, done: done(None)):
+            self.menu.pointer_clicked()
+        QTest.qWait(250)
+        self.assertTrue(self.menu.isVisible())
 
     def test_wallpaper_click_closes_even_while_qt_remains_active(self):
         self.focused = True
@@ -150,6 +182,15 @@ class DismissalTests(unittest.TestCase):
         replies[0](True)
         self.assertTrue(self.menu.isVisible())
         self.menu.interaction_depth = 0
+
+    def test_dialog_opened_during_delay_cancels_confirmed_click(self):
+        self.menu.started = time.monotonic()
+        self.outside_click()
+        self.menu.interaction_depth = 1
+        QTest.qWait(750)
+        self.menu.interaction_depth = 0
+        QTest.qWait(250)
+        self.assertTrue(self.menu.isVisible())
 
 
 if __name__ == '__main__':unittest.main()

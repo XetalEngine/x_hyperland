@@ -120,6 +120,9 @@ class Binding:
 
     def shortcut(self, values=None):
         mods = expand(self.mods, values or {'mainMod': 'SUPER'})
+        if mods.upper() == 'SUPER' and self.key.lower() in ('super_l', 'super_r'):
+            side = 'left' if self.key.lower() == 'super_l' else 'right'
+            return 'Super ('+side+(', on release' if 'r' in self.flags else '')+')'
         display_key = {'code:61': '/', 'mouse:272': 'Left drag', 'mouse:273': 'Right drag',
                        'mouse_down': 'Wheel down', 'mouse_up': 'Wheel up'}.get(self.key, self.key)
         return ' + '.join([*mods.split(), display_key])
@@ -211,6 +214,12 @@ def conflicts(bindings: list[Binding], values: dict[str, str]) -> list[str]:
     seen, errors = {}, []
     for b in bindings:
         if not b.enabled:
+            continue
+        # The switcher's transparent, non-consuming release listener observes
+        # every Super release, including the end of Super+Tab. It is not an
+        # exclusive shortcut and can coexist with the normal bare-Super action.
+        if (b.dispatcher == 'event' and b.args == 'xetal-switcher:commit'
+                and b.key.lower() in ('super_l', 'super_r') and set('rnit') <= set(b.flags)):
             continue
         key = trigger(b, values)
         if key in seen:

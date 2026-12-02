@@ -430,7 +430,7 @@ class BoardTests(unittest.TestCase):
                 self.assertEqual(actions[-1], 'edit')
             menu.deleteLater()
 
-    def test_screenshot_focus_loss_keeps_menu_until_capture_lock_is_released(self):
+    def test_screenshot_focus_loss_does_not_dismiss_after_capture(self):
         runtime = self.root / 'runtime'
         path = runtime / 'hypr' / 'test' / 'screenshot-active.lock'
         path.parent.mkdir(parents=True)
@@ -444,6 +444,9 @@ class BoardTests(unittest.TestCase):
             close.assert_not_called()
             fcntl.flock(guard, fcntl.LOCK_UN)
             self.menu.close_if_outside()
+            close.assert_not_called()
+            with patch.object(app, 'check_pointer', side_effect=lambda parent, done: done(True)):
+                self.menu.pointer_clicked()
             close.assert_called_once_with()
         self.menu.preview = True
 

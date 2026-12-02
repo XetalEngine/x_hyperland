@@ -1094,16 +1094,6 @@ class Menu(QWidget):
             return True
         return super().eventFilter(watched, event)
 
-    def changeEvent(self, event):
-        if event.type() == QEvent.Type.ActivationChange and hasattr(self, 'dismiss_timer'):
-            if self.isActiveWindow() or self.preview:
-                self.pending_outside_click = False
-                self.pointer_generation += 1
-                self.dismiss_timer.stop()
-            else:
-                self.dismiss_timer.start(120)
-        super().changeEvent(event)
-
     def handle_compositor_events(self, watcher):
         while watcher.canReadLine():
             if bytes(watcher.readLine()).strip() == CLICK_EVENT:
@@ -1118,6 +1108,7 @@ class Menu(QWidget):
         self.pointer_generation += 1
         generation = self.pointer_generation
         self.pending_outside_click = False
+        self.dismiss_timer.stop()
         if self.preview or not self.isVisible() or self.dismissal_protected():
             return
 
@@ -1134,13 +1125,13 @@ class Menu(QWidget):
     def close_if_outside(self):
         self.dismiss_timer.stop()
         if (self.preview or not self.isVisible()
-                or (self.isActiveWindow() and not self.pending_outside_click)):
+                or not self.pending_outside_click):
             return
-        # Focus may already be elsewhere when capture or an editor finishes;
-        # there may be no second activation event to trigger dismissal.
+        # Follow-mouse focus and pointer movement are not dismiss actions.
+        # Only a confirmed outside click can reach this timer; opening an
+        # editor or a capture cancels that click rather than deferring it.
         if self.dismissal_protected():
             self.pending_outside_click = False
-            self.dismiss_timer.start(120)
             return
         remaining = .6 - (time.monotonic() - self.started)
         if remaining > 0:

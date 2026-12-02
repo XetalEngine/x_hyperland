@@ -38,7 +38,7 @@
   },
   "custom/launcher": {
     "format": "\udb82\udcc7  Apps",
-    "tooltip-format": "Application launcher \u00b7 Super + Space",
+    "tooltip-format": "Start menu \u00b7 Super (release)",
     "on-click": "~/.config/hypr/scripts/launcher.sh --from-bar",
     "on-click-right": "$HOME/.config/hypr/scripts/control-center.sh --tab system"
   },

@@ -51,6 +51,20 @@ class StorageTests(unittest.TestCase):
         extra.enabled = False
         self.assertFalse(keys.conflicts(self.bindings + [extra], {'mainMod': 'SUPER'}))
 
+    def test_start_menu_release_can_coexist_with_switcher_observer(self):
+        records = keys.parse('bindr = $mainMod, Super_L, exec, $menu\n'
+                             'bindr = $mainMod, Super_R, exec, $menu\n'
+                             'bindrnit = SUPER, Super_L, event, xetal-switcher:commit\n'
+                             'bindrnit = SUPER, Super_R, event, xetal-switcher:commit\n')
+        self.assertFalse(keys.conflicts(records, {'mainMod': 'SUPER'}))
+        keys.protect_typing(records, {'mainMod': 'SUPER'})
+        self.assertEqual(records[0].shortcut(), 'Super (left, on release)')
+        self.assertEqual(records[1].shortcut(), 'Super (right, on release)')
+        duplicate = copy.deepcopy(records[0]); duplicate.id = 'duplicate-menu'
+        self.assertTrue(keys.conflicts([*records, duplicate], {'mainMod': 'SUPER'}))
+        records[2].flags = 'r'  # An ordinary consuming binding remains a conflict.
+        self.assertTrue(keys.conflicts(records, {'mainMod': 'SUPER'}))
+
     def test_typing_shortcuts_require_super_outside_capture_map(self):
         for mods, key in [('SHIFT', 'code:61'), ('CTRL', 'C'), ('', 'space')]:
             binding = copy.deepcopy(self.bindings[0])
