@@ -1,5 +1,75 @@
 # Validation
 
+## Capture notifications open their saved folder — 2 December 2026
+
+Reproduced the recorder's exact `file-manager.sh --select` request: the native
+Files process exited with status 0 before mapping any window. These external
+selection requests bypass the prepared browser. The recent first-frame theme
+gate left the initial window hidden while a directory job could release the
+last application quit lock, ending the process before appearance initialization.
+
+A pending first show now holds a temporary application quit lock until the
+window is actually shown or the request is hidden/cancelled. This preserves the
+finished toolbar on the first frame without disabling normal job/close lifetime
+handling. Three real-event-loop regressions failed before the change and passed
+after it: delayed theme, failed renderer and a cancelled pending show. All eight
+first-frame cases, 19 navigation cases and 43 picker cases passed, as did the
+seven capture-notification and two cache-routing Python checks.
+
+The `--capture-actions` mode of `tests/check-ram-cache.py` passed all 14 checks
+in a disposable Hyprland login with private D-Bus and no physical seat access.
+A test notification service receives the real broker's notifications and emits
+history-expiry/action signals. Screenshot Show in folder, recording Show in
+folder and the recording's default action each open the correct external Files
+window with caching enabled and disabled, then exit normally on close. Literal
+spaces, percent signs, shell-like characters and ampersands remain in the paths.
+Captured windows were inspected to confirm the requested recording is selected.
+
+The corrected sources and native executable were backed up and installed.
+Repeating the originally failing request opened the user's Videos folder in the
+running desktop; existing cached Files and folder-routing services were retained.
+No logout was required. Reproduce the isolated integration check with:
+
+```sh
+python3 tests/check-ram-cache.py REPORT_DIRECTORY BUILT_FILES_BINARY --capture-actions
+```
+
+## Reachable Start-menu favorite columns — 2 December 2026
+
+Reproduced the reported disappearing favorites using the actual group context
+action in a 780-pixel-wide menu. Moving the only group from column 0 to column 1
+left all ten tiles in the saved JSON but hid every tile: the board suppressed
+columns beyond its viewport, disabled its horizontal scrollbar, and reset any
+horizontal scroll position to zero. Column 1 is valid saved data; moving it
+back to 0 was a workaround for the presentation bug.
+
+A subsequent tester screenshot also showed "The saved favorite layout is not
+supported." That is a separate format error: column 1 alone passes validation.
+An unsupported-version fixture reproduced the warning and the temporary
+single-column fallback with all ten pinned apps, while preserving the original
+file and disabling layout writes. The tester's actual JSON is needed to identify
+which format field was changed; the column fix does not overwrite invalid state.
+
+Overflow columns now remain in the scrollable board. Group moves reveal their
+header, keyboard navigation reveals off-screen tiles, and dragging near either
+horizontal edge scrolls and updates the drop target. Reopening an existing
+off-screen layout reveals an occupied column without rewriting saved favorites.
+Resizing retains group coordinates and tile placement. Empty groups explicitly
+moved right remain visible too.
+
+All 80 targeted checks passed across favorite layout/persistence, favorites,
+search focus, shortcut editing, outside clicks and dismissal. New coverage
+includes the context-menu move in both directions, existing columns 1 and 63,
+resize persistence, empty groups, keyboard activation across columns, drops into
+scrolled columns and drag-edge scrolling. A separate private Xvfb check dragged
+the real scrollbar in both directions, verified all ten tiles remained present,
+and captured the corrected menu for visual inspection. Tests used temporary
+favorite state; no personal pins or layout files were changed.
+
+The two production launcher files were backed up and installed in the live
+profile. Its cached menu was refreshed through the guarded idle-release path;
+no logout or desktop restart was required.
+
 ## Opening benchmarks and live-only RAM — 2 December 2026
 
 The RAM Cache table now has four columns: Keep in RAM, Cached opening, On demand

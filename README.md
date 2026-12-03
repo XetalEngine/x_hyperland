@@ -511,6 +511,11 @@ Candy Cloud adds sculpted satin controls, pill-shaped navigation, a pearlescent 
 
 Press and release **Super** to open or close the Start menu, then start typing. Arrange favorites into named groups, drag them into place, and mix medium tiles with compact icons. Resize the menu without losing your layout. Right-click an app to pin it to Favorites or the taskbar, assign a global hotkey, edit its command/icon, or choose terminal and floating behavior.
 
+Favorite columns remain reachable in narrow menus through a horizontal scrollbar.
+Moving a group brings it into view, and keyboard navigation or dragging near the
+left/right edge scrolls across columns. Existing layouts with groups saved off
+screen recover without moving or rewriting their favorites.
+
 Search finds **installed apps, all 35 Control Panel tools and Fusion Settings pages** together. Results such as `grub`, `phone`, `governor` and `rdp` open the relevant tool or settings page directly. Settings destinations appear in search without filling the ordinary installed-app list.
 
 The refresh icon beside **Favorites** (or **F5**) reloads installed applications while keeping your search and pins. Apps also refreshes whenever you open the menu and watches for new application folders created by installers. Newly installed applications are not automatically pinned.

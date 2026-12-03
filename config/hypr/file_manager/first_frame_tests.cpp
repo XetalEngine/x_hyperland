@@ -1,6 +1,8 @@
 #include "window.h"
 #include "appearance.h"
 #include <QtTest>
+#include <QEventLoopLocker>
+#include <memory>
 
 class FirstFrameTests : public QObject {
   Q_OBJECT
@@ -51,6 +53,49 @@ private slots:
     FilesWindow window(Fusion::computerUrl(), false, profile.path()+"/failure.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false); window.show();
     QTRY_VERIFY(window.isVisible());
+  }
+  void pendingFirstShowSurvivesFinishingJobs_data() {
+    QTest::addColumn<bool>("failedTheme");
+    QTest::addColumn<bool>("cancelShow");
+    QTest::newRow("slow-theme") << false << false;
+    QTest::newRow("failed-theme") << true << false;
+    QTest::newRow("cancelled-show") << false << true;
+  }
+  void pendingFirstShowSurvivesFinishingJobs() {
+    QFETCH(bool, failedTheme);
+    QFETCH(bool, cancelShow);
+    if (failedTheme) renderer("import time\ntime.sleep(.2)\nraise SystemExit(1)\n");
+    FilesWindow window(Fusion::computerUrl(), false, profile.path()+"/lifetime.ini");
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    qApp->setQuitOnLastWindowClosed(true);
+    qApp->setQuitLockEnabled(true);
+    const auto restore = qScopeGuard([] { qApp->setQuitOnLastWindowClosed(false); });
+    // Directory jobs release their application quit locks before a slow theme
+    // finishes. Exercise app.exec(), which qWait-only tests cannot cover.
+    auto directoryJob = std::make_unique<QEventLoopLocker>();
+    QTimer jobFinished, observer, deadline, cancellation;
+    jobFinished.setSingleShot(true);
+    connect(&jobFinished, &QTimer::timeout, this, [&] { directoryJob.reset(); });
+    bool shown = false, cancelled = false, timedOut = false;
+    connect(&observer, &QTimer::timeout, this, [&] {
+      if (!window.isVisible()) return;
+      shown = true;
+      observer.stop();
+      window.close();
+    });
+    cancellation.setSingleShot(true);
+    connect(&cancellation, &QTimer::timeout, this, [&] { cancelled = true; window.hide(); });
+    deadline.setSingleShot(true);
+    connect(&deadline, &QTimer::timeout, this, [&] { timedOut = true; qApp->quit(); });
+    window.show();
+    jobFinished.start(20);
+    observer.start(10);
+    if (cancelShow) cancellation.start(60);
+    deadline.start(2000);
+    QCOMPARE(qApp->exec(), 0);
+    QVERIFY2(!timedOut, "Closing/cancelling the window must still release the application.");
+    QVERIFY2(cancelShow ? cancelled && !shown : shown,
+             "The application exited before completing the requested first show.");
   }
 };
 QTEST_MAIN(FirstFrameTests)

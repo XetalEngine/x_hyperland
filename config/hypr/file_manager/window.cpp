@@ -1610,13 +1610,21 @@ void FilesWindow::setVisible(bool visible) {
   showWhenStyled = visible;
   // Apply the final stylesheet and its layout metrics before mapping. In
   // particular, toolbar padding must never arrive one visible frame later.
-  if (visible && appearance && !appearance->isInitialized()) return;
+  if (visible && appearance && !appearance->isInitialized()) {
+    // A fast directory job can finish while the first window is still hidden.
+    // Its last quit lock must not end the process before the theme is ready.
+    if (!pendingShowLock) pendingShowLock = std::make_unique<QEventLoopLocker>();
+    return;
+  }
   if (visible) {
     ensurePolished();
     for (auto *child : findChildren<QWidget *>()) child->ensurePolished();
     if (layout()) layout()->activate();
   }
   QMainWindow::setVisible(visible);
+  // A mapped window now keeps the application alive. Hiding a pending show
+  // cancels that request and must also release its temporary lifetime guard.
+  pendingShowLock.reset();
 }
 void FilesWindow::showEvent(QShowEvent *event) {
   QMainWindow::showEvent(event);

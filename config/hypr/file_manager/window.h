@@ -1,5 +1,7 @@
 #pragma once
 #include "browser.h"
+#include <QEventLoopLocker>
+#include <memory>
 namespace Fusion { class Appearance; }
 namespace XetalPreview {
 class Pane;
@@ -52,6 +54,7 @@ private:
   QAction *windowControlsAction, *windowControlsSeparator;
   Fusion::Appearance *appearance = nullptr;
   bool showWhenStyled = false;
+  std::unique_ptr<QEventLoopLocker> pendingShowLock;
   QJsonArray themeChoices;
   QHash<QString, QAction *> shortcuts;
   void addTab(const QUrl &url);

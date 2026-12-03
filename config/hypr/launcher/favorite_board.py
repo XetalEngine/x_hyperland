@@ -182,7 +182,7 @@ class Canvas(QWidget):
             painter.setPen(text)
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, '+  Add a group\nDrop a tile or group here')
         for group in self.board.regions:
-            if group['empty'] and group['column'] < self.board.visible_columns:
+            if group['empty']:
                 painter.setPen(QPen(outline, 1, Qt.PenStyle.DashLine))
                 painter.drawRoundedRect(QRectF(group['body']).adjusted(5, 4, -5, -4), 10, 10)
                 painter.setPen(text)
@@ -336,14 +336,19 @@ class Board(QScrollArea):
         self.drag_kind = self.drag_id = self.pending_unpin = None
         self.pending_drop = self.drop_hint = self.drag_payload = None
         self.visible_columns = 1
+        self.column_count = 1
+        self.visibility_timer = QTimer(self)
+        self.visibility_timer.setSingleShot(True)
+        self.visibility_timer.timeout.connect(self.keep_column_visible)
         self.canvas = Canvas(self)
         self.setWidget(self.canvas)
         self.setWidgetResizable(False)
         self.setFrameShape(QScrollArea.Shape.NoFrame)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setStyleSheet('QScrollArea {background:transparent; border:0;}')
-        self.horizontalScrollBar().valueChanged.connect(lambda value: self.horizontalScrollBar().setValue(0) if value else None)
+        self.horizontalScrollBar().setAccessibleName('Favorite group columns')
+        self.horizontalScrollBar().setSingleStep(36)
         self.scroll_timer = QTimer(self)
         self.scroll_timer.setInterval(40)
         self.scroll_timer.timeout.connect(self.auto_scroll)
@@ -420,6 +425,35 @@ class Board(QScrollArea):
             target.setFocus()
             self.ensureWidgetVisible(target, 0, 12)
 
+    def reveal_group(self, ident):
+        header = self.headers.get(ident)
+        if header is not None:
+            self.selected_group = ident
+            self.ensureWidgetVisible(header, 8, 12)
+
+    def keep_column_visible(self):
+        """Recover narrow/reopened layouts without changing saved columns."""
+        if self.dragging:
+            return
+        populated = [region for region in self.regions
+                     if not region['empty'] or region['id'] == self.selected_group]
+        candidates = populated or self.regions
+        if not candidates:
+            return
+        bar = self.horizontalScrollBar()
+        left, width = bar.value(), self.viewport().width()
+        if any(region['header'].left() >= left and
+               region['header'].left() + min(layout.COLUMN_WIDTH, width) <= left + width
+               for region in candidates):
+            return
+        selected = self.selected_group
+        if selected not in {region['id'] for region in candidates} and self.selected in self.tiles:
+            selected = layout.find_tile(self.data, self.selected)[0]['id']
+        region = next((region for region in candidates if region['id'] == selected),
+                      min(candidates, key=lambda region: region['column']))
+        # Preserve vertical browsing; only an explicit group move reveals its title.
+        bar.setValue(region['header'].left())
+
     def navigate(self, ident, key):
         origin = self.tiles[ident].geometry().center()
         horizontal = key in (Qt.Key.Key_Left, Qt.Key.Key_Right)
@@ -444,6 +478,7 @@ class Board(QScrollArea):
     def relayout(self):
         self.visible_columns = max(1, (self.viewport().width() + layout.COLUMN_GAP) // STRIDE)
         columns = max(self.visible_columns, max((g['column'] + 1 for g in self.data['groups']), default=1))
+        self.column_count = columns
         y_positions = [0] * columns
         self.regions, self.empty_columns = [], {}
         for group in self.data['groups']:
@@ -456,19 +491,19 @@ class Board(QScrollArea):
             self.regions.append({'id': ident, 'column': column, 'header': header, 'body': body, 'empty': not placed})
             self.headers[ident].setGeometry(x, y, layout.COLUMN_WIDTH, HEADER)
             self.menus[ident].setGeometry(layout.COLUMN_WIDTH - 34, 2, 28, HEADER - 4)
-            visible = column < self.visible_columns
-            self.headers[ident].setVisible(visible)
-            self.menus[ident].setVisible(visible)
+            self.headers[ident].show()
+            self.menus[ident].show()
             for app, left, top, width, tile_height in placed:
                 self.tiles[app].setGeometry(x + left, y + HEADER + top, width, tile_height)
-                self.tiles[app].setVisible(visible)
+                self.tiles[app].show()
             y_positions[column] = body.bottom() + 1 + GROUP_GAP
-        for column in range(self.visible_columns):
+        for column in range(columns):
             if y_positions[column] == 0:
                 self.empty_columns[column] = QRect(column * STRIDE, 4, layout.COLUMN_WIDTH, HEADER + layout.MEDIUM_HEIGHT)
         height = max(self.viewport().height(), max(y_positions, default=0), HEADER + layout.MEDIUM_HEIGHT)
         self.canvas.resize(max(self.viewport().width(), columns * STRIDE - layout.COLUMN_GAP), height)
         self.canvas.update()
+        self.visibility_timer.start(0)
 
     def mime(self, kind, ident):
         mime = QMimeData()
@@ -487,7 +522,7 @@ class Board(QScrollArea):
 
     def drop_target(self, payload, point):
         column = point.x() // STRIDE
-        if column < 0 or column >= self.visible_columns or point.y() < 0:
+        if column < 0 or column >= self.column_count or point.y() < 0:
             return None
         groups = [g for g in self.regions if g['column'] == column]
         if payload['kind'] == 'group':
@@ -552,10 +587,14 @@ class Board(QScrollArea):
 
     def auto_scroll(self):
         point = self.viewport().mapFromGlobal(QCursor.pos())
-        if not 0 <= point.x() < self.viewport().width():
+        if not self.viewport().rect().contains(point):
             return
-        delta = -18 if point.y() < 30 else 18 if point.y() > self.viewport().height() - 30 else 0
-        if delta:
-            self.verticalScrollBar().setValue(self.verticalScrollBar().value() + delta)
-            if self.drag_payload:
-                self.hover_drop(self.drag_payload, self.canvas.mapFromGlobal(QCursor.pos()))
+        changed = False
+        for bar, position, extent in ((self.horizontalScrollBar(), point.x(), self.viewport().width()),
+                                      (self.verticalScrollBar(), point.y(), self.viewport().height())):
+            delta = -18 if position < 30 else 18 if position > extent - 30 else 0
+            previous = bar.value()
+            bar.setValue(previous + delta)
+            changed |= bar.value() != previous
+        if changed and self.drag_payload:
+            self.hover_drop(self.drag_payload, self.canvas.mapFromGlobal(QCursor.pos()))

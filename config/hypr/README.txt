@@ -183,9 +183,12 @@ destination; an occupied cell makes room without repacking unrelated tiles.
 New shortcut is available on empty space and beside New group in the header,
 not on an app's menu. The page title replaces the greeting above the slim search
 field. Permanent navigation/drag hints and the footer have been removed.
-Each column is three medium tiles wide. Widen the menu to reveal more columns;
-shrinking hides columns without moving their contents. Drop a tile or group in
-an empty column to use it. Order, titles, sizes and columns save automatically
+Each column is three medium tiles wide. Widen the menu to show more columns at
+once, or use the horizontal scrollbar to reach columns in a narrow menu. Moving
+a group brings its title into view; keyboard navigation and dragging near the
+left/right edges scroll too. Reopening an off-screen layout reveals an occupied
+column without changing the saved arrangement. Drop a tile or group in an empty
+column to use it. Order, titles, sizes and columns save automatically
 in launcher/favorite-layout.json, separate from KDE settings. Search and other
 categories continue to show the alphabetical app grid.
 Medium favorite tiles show their enabled launch hotkey below the app name. A +N badge

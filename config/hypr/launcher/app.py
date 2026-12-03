@@ -58,6 +58,10 @@ QScrollBar:vertical { width: 5px; background: transparent; margin: 4px 0; }
 QScrollBar::handle:vertical { background: #41566e; border-radius: 2px; min-height: 30px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+QScrollBar:horizontal { height: 8px; background: transparent; margin: 0 4px; }
+QScrollBar::handle:horizontal { background: #41566e; border-radius: 3px; min-width: 30px; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
 QMenu { background: #192435; border: 1px solid #42576e; border-radius: 8px; padding: 6px; }
 QMenu::item { padding: 9px 32px; border-radius: 4px; }
 QMenu::item:selected { background: #2a4a55; }
@@ -772,7 +776,7 @@ class Menu(QWidget):
             self.layout_token = None
             self.layout_error = 'Could not read saved layout: ' + str(exc)
 
-    def change_layout(self, change, selected=None):
+    def change_layout(self, change, selected=None, reveal_group=None):
         try:
             if self.layout_token is None:
                 raise ValueError(self.layout_error or 'Reload Favorites before editing its layout.')
@@ -783,6 +787,8 @@ class Menu(QWidget):
             self.layout_token = self.layout_store.save(data, self.layout_token)
             self.favorite_layout = data
             self.favorites_board.set_layout(data, self.favorite_items(), selected or self.favorites_board.selected)
+            if reveal_group is not None:
+                self.favorites_board.reveal_group(reveal_group)
             self.report()
         except (OSError, ValueError, StopIteration) as exc:
             self.report('Could not save layout: ' + str(exc))
@@ -832,7 +838,8 @@ class Menu(QWidget):
                     data['groups'].append(group)
                     ident = group['id']
                 favorite_layout.place_tile(data, payload['id'], ident, target['cell'])
-        self.change_layout(change, payload['id'] if payload['kind'] == 'tile' else None)
+        self.change_layout(change, payload['id'] if payload['kind'] == 'tile' else None,
+                           payload['id'] if payload['kind'] == 'group' else None)
 
     def group_context_at(self, ident, position):
         group = favorite_layout.find_group(self.favorite_layout, ident)
@@ -851,7 +858,7 @@ class Menu(QWidget):
                 elif action.data() == 'remove': self.change_layout(lambda data: favorite_layout.remove_group(data, ident))
                 else:
                     column = group['column'] + (-1 if action.data() == 'left' else 1)
-                    self.change_layout(lambda data: favorite_layout.move_group(data, ident, column))
+                    self.change_layout(lambda data: favorite_layout.move_group(data, ident, column), reveal_group=ident)
         finally:
             menu.deleteLater()
             self.interaction_depth -= 1

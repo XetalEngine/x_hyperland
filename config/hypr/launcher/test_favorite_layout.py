@@ -10,7 +10,7 @@ from unittest.mock import patch, MagicMock
 from PyQt6.QtCore import Qt, QPoint, QPointF, QRect, QEvent
 from PyQt6.QtGui import QDragEnterEvent, QDropEvent, QMouseEvent, QImage, QPainter, QIcon, QPixmap, QMovie
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QMenu
 
 import app
 import catalog
@@ -250,7 +250,65 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(self.menu.favorite_layout['groups'][0]['id'], created['id'])
         self.assertEqual(self.menu.favorite_layout['groups'][0]['column'], 0)
 
-    def test_resize_hides_columns_without_repositioning_or_saving(self):
+    def assert_group_in_view(self, ident):
+        board = self.menu.favorites_board
+        header = board.headers[ident]
+        self.assertFalse(header.isHidden())
+        left = board.horizontalScrollBar().value()
+        self.assertGreaterEqual(header.x(), left)
+        self.assertLessEqual(header.geometry().right(), left + board.viewport().width())
+
+    def move_group_from_menu(self, ident, direction):
+        with patch.object(QMenu, 'exec', lambda menu, position:
+                          next(action for action in menu.actions() if action.data() == direction)):
+            self.menu.group_context_at(ident, QPoint(10, 10))
+        QTest.qWait(20)
+
+    def test_move_group_right_in_narrow_menu_keeps_apps_reachable(self):
+        self.menu.resize(780, 700)
+        QTest.qWait(20)
+        board = self.menu.favorites_board
+        group = copy.deepcopy(self.menu.favorite_layout['groups'][0])
+        self.move_group_from_menu(group['id'], 'right')
+        saved = json.loads(layout.STATE.read_text())['groups'][0]
+        self.assertEqual(saved, {**group, 'column': 1})
+        self.assertTrue(board.horizontalScrollBar().isVisible())
+        self.assertGreater(board.horizontalScrollBar().value(), 0)
+        self.assert_group_in_view(group['id'])
+        self.assertTrue(all(not tile.isHidden() for tile in board.tiles.values()))
+        self.assertEqual(self.calls, [])
+        self.move_group_from_menu(group['id'], 'left')
+        self.assertEqual(json.loads(layout.STATE.read_text())['groups'][0], group)
+        self.assert_group_in_view(group['id'])
+        self.assertEqual(board.horizontalScrollBar().value(), 0)
+
+    def test_saved_offscreen_group_recovers_without_rewriting_layout(self):
+        self.menu.resize(780, 700)
+        QTest.qWait(20)
+        board = self.menu.favorites_board
+        group = self.menu.favorite_layout['groups'][0]['id']
+        for column in (1, 63):
+            with self.subTest(column=column):
+                self.menu.change_layout(lambda data: layout.move_group(data, group, column))
+                saved = layout.STATE.read_bytes()
+                board.horizontalScrollBar().setValue(0)
+                self.menu.hide()
+                self.menu.populate()
+                self.menu.show()
+                QTest.qWait(30)
+                self.assert_group_in_view(group)
+                self.assertEqual(layout.STATE.read_bytes(), saved)
+                self.assertEqual(len(board.tiles), len(self.ids))
+
+    def test_move_unselected_empty_group_into_overflow_reveals_its_header(self):
+        second = self.add_group(column=0)
+        self.menu.resize(780, 700)
+        QTest.qWait(20)
+        self.menu.favorites_board.select(self.ids[0])
+        self.move_group_from_menu(second, 'right')
+        self.assert_group_in_view(second)
+
+    def test_resize_keeps_columns_scrollable_without_repositioning_or_saving(self):
         second = self.add_group()
         self.menu.perform('tile-group:' + second, self.ids[0])
         board = self.menu.favorites_board
@@ -258,13 +316,72 @@ class BoardTests(unittest.TestCase):
         saved = layout.STATE.read_bytes()
         self.menu.resize(780, 700)
         QTest.qWait(20)
-        self.assertTrue(board.tiles[self.ids[0]].isHidden())
+        self.assertFalse(board.tiles[self.ids[0]].isHidden())
+        self.assertTrue(board.horizontalScrollBar().isVisible())
+        board.reveal_group(second)
+        self.assert_group_in_view(second)
         self.assertEqual(board.tiles[self.ids[0]].geometry(), original)
         self.menu.resize(1400, 900)
         QTest.qWait(20)
         self.assertFalse(board.tiles[self.ids[0]].isHidden())
+        self.assertFalse(board.horizontalScrollBar().isVisible())
         self.assertEqual(board.tiles[self.ids[0]].geometry(), original)
         self.assertEqual(layout.STATE.read_bytes(), saved)
+
+    def test_keyboard_moves_to_offscreen_column_and_launches_selected_tile(self):
+        second = self.add_group()
+        self.menu.perform('tile-group:' + second, self.ids[1])
+        self.menu.resize(780, 700)
+        QTest.qWait(20)
+        board = self.menu.favorites_board
+        board.tiles[self.ids[3]].setFocus()
+        QTest.keyClick(board.tiles[self.ids[3]], Qt.Key.Key_Right)
+        self.assertEqual(board.selected, self.ids[1])
+        self.assertGreater(board.horizontalScrollBar().value(), 0)
+        QTest.keyClick(board.tiles[self.ids[1]], Qt.Key.Key_Return)
+        self.assertEqual(self.calls, [(self.ids[1],)])
+
+    def test_drop_into_scrolled_column_keeps_destination_and_never_launches(self):
+        second = self.add_group(column=2)
+        self.menu.resize(780, 700)
+        QTest.qWait(20)
+        board = self.menu.favorites_board
+        board.reveal_group(second)
+        region = next(group for group in board.regions if group['id'] == second)
+        self.drop('tile', self.ids[0], region['body'].center())
+        self.assertEqual(layout.find_tile(self.menu.favorite_layout, self.ids[0])[0]['id'], second)
+        self.assertEqual(layout.find_group(self.menu.favorite_layout, second)['column'], 2)
+        self.assertEqual(self.calls, [])
+
+    def test_drag_scrolls_horizontally_and_updates_drop_hint(self):
+        self.add_group(column=2)
+        self.menu.resize(780, 700)
+        QTest.qWait(20)
+        board = self.menu.favorites_board
+        board.horizontalScrollBar().setValue(0)
+        board.begin_drag('tile', self.ids[0])
+        board.drag_payload = board.payload(board.mime('tile', self.ids[0]))
+        try:
+            right = board.viewport().mapToGlobal(QPoint(board.viewport().width() - 3, 65))
+            with patch.object(favorite_board.QCursor, 'pos', return_value=right):
+                for _ in range(25):
+                    board.auto_scroll()
+            self.assertGreater(board.horizontalScrollBar().value(), 400)
+            self.assertIsNotNone(board.drop_hint)
+            target = board.drop_target(board.drag_payload, board.canvas.mapFromGlobal(right))
+            self.assertEqual(target['column'], 2)
+            previous = board.horizontalScrollBar().value()
+            left = board.viewport().mapToGlobal(QPoint(3, 65))
+            with patch.object(favorite_board.QCursor, 'pos', return_value=left):
+                board.auto_scroll()
+            self.assertLess(board.horizontalScrollBar().value(), previous)
+            previous = board.horizontalScrollBar().value()
+            outside = board.viewport().mapToGlobal(QPoint(-10, 65))
+            with patch.object(favorite_board.QCursor, 'pos', return_value=outside):
+                board.auto_scroll()
+            self.assertEqual(board.horizontalScrollBar().value(), previous)
+        finally:
+            board.end_drag()
 
     def test_size_menu_persists_quarter_area_and_small_tile_omits_text(self):
         for ident in self.ids[:4]:self.menu.perform('tile-size:small', ident)

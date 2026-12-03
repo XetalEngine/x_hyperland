@@ -3,6 +3,7 @@
 
 Usage: python3 tests/check-ram-cache.py REPORT_DIRECTORY BUILT_FILES_BINARY
 Add --benchmark to measure cached/on-demand launch times instead of integration checks.
+Add --capture-actions to check recording/screenshot notifications and Files startup.
 """
 from nested_session import nested_environment, assert_seat_isolated
 import json
@@ -104,6 +105,11 @@ hl.window_rule({name="fusion-clipboard",match={class="^(fusion-clipboard)$"},flo
         bus = subprocess.Popen(['dbus-daemon','--session','--nofork','--print-address=1'],env=env,
                                stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
         children.append(bus); env['DBUS_SESSION_BUS_ADDRESS'] = bus.stdout.readline().strip()
+        if '--capture-actions' in sys.argv[3:]:
+            from capture_actions_check import check_capture_actions
+            check_capture_actions(profile, home, env, report, spawn, run, ctl, wait, owner, record)
+            result['passed'] = True
+            return 0
         if '--benchmark' in sys.argv[3:]:
             from ram_cache_benchmark import benchmark
             result['benchmarks'] = benchmark(profile, env, instance, report, spawn, run, ctl, wait, owner)
