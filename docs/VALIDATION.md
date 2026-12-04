@@ -1,5 +1,91 @@
 # Validation
 
+## Network credentials and Help launching — 4 December 2026
+
+The Network page now has Saved Credentials beside its connection/scan controls.
+The dialog shows network login metadata from KWallet, removes only the selected
+username's pair, compacts remaining KIO login entries and reports storage errors.
+It also clears matching KPasswdServer authentication entries. A separate action
+forgets temporary session logins, with SMB alias handling and no dependency on
+a saved wallet entry. Already-open connections can remain authenticated until
+Files is restarted; the dialog explains this.
+
+Help now starts `xdg-open` asynchronously with the complete encoded local URI
+and section. It reports missing files, a missing launcher and unsuccessful
+launches, and removes stale cached activation/workspace tokens. The same helper
+is compiled into Files and Control Panel. Both Windows and Linux sections
+opened successfully in the actual default browser through the new helper.
+
+Seven focused CTest suites passed: network, saved computers, credentials,
+private-bus session removal, first-frame startup, navigation and file pickers.
+Credential checks cover KIO key parsing, unrelated-secret exclusion, selected
+username removal, preservation/renumbering of other users, concurrent additions,
+read/write/removal errors and dialog routing. The D-Bus check runs with its own
+password-service fixture, verifies the host/protocol/user arguments and aliases,
+and exercises missing-service and error responses. The tests use disposable
+credentials and do not remove existing user logins.
+
+Native themed previews of the credentials dialog and Network page passed.
+Help tests check actual opener arguments (including spaces, `#` and the Linux
+section) and the visible failure message. Artifacts and the real-browser check
+are in `~/.cache/hyperfusion/network-credentials-20261204/`.
+
+Eight update-dependency checks passed. The installer suite passed 42 checks
+initially and found a hardcoded `/home/xetal` example in the new sharing guide.
+Replacing it with `/home/yourname` made the remaining portability check pass.
+Arch, Fedora and Debian package sets now explicitly include KWallet development
+support required by the credential backend.
+
+The complete feature record is [Changes since 0.0.0.352](CHANGES-SINCE-0.0.0.352.md),
+linked from the repository README. Calendar features belong to 0.0.0.353; the
+subsequent network work is also included in that record.
+
+Matching sources, guide assets and rebuilt Files/Control Panel binaries were
+backed up and installed. The cached Files and Control Panel processes and the
+resident file-manager router now use the new binaries. RAM Cache preferences
+were preserved, installed hashes matched source, and the application log was
+empty. The running Network page was visually checked with the new credentials
+button, saved offline computer, expanded sidebar and complete connection rows.
+
+## Network discovery and correct Back history — 4 December 2026
+
+Network now starts asynchronous KIO SMB discovery directly on its landing
+page. Computers arrive as cards, with filter, scan/stop controls, a manual
+connection action and a separate section for existing connection types.
+The scan has a 30-second limit and is cancelled when hidden or left. URL
+validation rejects executable/local targets and password-bearing discovery
+URLs; host aliases are deduplicated without replacing the working target URL.
+No shares are opened or authenticated during discovery.
+
+Network shortcuts previously added an alias and then its redirect as separate
+history visits. Back reopened the alias and immediately redirected forward
+again. Redirects now replace the current visit, retain its state and Forward
+branch, and ignore stale signals after navigation. The folder error page's
+Back button also uses the correct history bound.
+
+The network suite passed nine checks, with two optional live/visual checks
+skipped in the isolated run. Navigation passed 19 checks (the separate pinned
+theme fixture was skipped), first-frame startup passed eight, and file pickers
+passed all 43. The optional live scan and themed captures also passed. Tests
+cover Windows/Linux-style discovery records, invalid replies, alias merging,
+keyboard/middle-click routing, every existing connection type, scan lifecycle,
+and restoring selection after asynchronous results. Layouts were inspected at
+1170×760 and 650×580.
+
+The actual KIO scan completed in approximately ten seconds with all five
+connection categories and no advertised computers at that moment. The Windows
+host from the user's screenshot resolved and accepted a TCP connection on port
+445; no SMB login or file access was attempted. This distinguishes reachable
+file sharing from discovery. Avahi was installed but inactive, so DNS-SD-only
+Linux/NAS discovery additionally depends on enabling that system service.
+No firewall, guest-access policy or remote sharing settings were changed.
+
+The sources and rebuilt executable were backed up and installed. A new Network
+window opened in the running desktop with its final theme and no startup errors.
+Existing Files windows were retained. A session-bound helper waits for the old
+cached process's windows to close before using its guarded idle-release path;
+it preserves the user's cache preference and leaves active transfers alone.
+
 ## Editable calendar days and persistent reminders — 3 December 2026
 
 The calendar now uses native editable day cells, a fixed 28-pixel weekday header
@@ -1241,3 +1327,50 @@ native view check passed and its current-theme capture shows a clean tab edge.
 - The existing ISO's offline package set already contains Arch AppStream data,
   and its installer enables multilib. This catalog change updates the desktop
   source and live profile; it does not rebuild the previously produced ISO files.
+
+## Network sharing help and home sharing — 2026-12-04
+
+- Added the same offline HTML guide to Files (Other Connections → Help) and
+  Control Panel (Network Shares → Help, opening the Linux section). Twelve
+  original user screenshots cover Windows profiles, sharing, accounts,
+  permissions, discovery and sign-in, plus the Linux sharing page.
+- Browser checks passed for Windows, Linux and troubleshooting sections at
+  1440, 760 and 390 px widths: all images loaded, no horizontal page overflow,
+  correct navigation, image enlargement/Escape and copy buttons. Sources and
+  screenshots are local; only optional documentation links use the network.
+- `fusion-network`, `network_share_paths` and `network_page` passed. The share
+  checks cover `/home`, the personal home, tilde expansion, invalid input and
+  protected system paths, including aliases. Mount-point protection is unchanged.
+- A native Control Panel probe clicked the real Help control and My home button,
+  checked the Linux help URL and generated form values, then cancelled. Both the
+  page and expanded dialog fit their content. No share was created for testing.
+- Installed both binaries and guide assets atomically with backups. A final
+  read-only live scan found `WIN-CSOK1P1RK4G` via WS-Discovery. Browser/native
+  artifacts are under `~/.cache/hyperfusion/network-help-20261204/`.
+
+## Saved network computers and connection layout — 2026-12-04
+
+- Discovered SMB computers persist between sessions in a private, atomically
+  written `file_manager/state/network-computers.json`. Windows/processes merge
+  changes and observe each other. Transient WSD aliases, credentials and online
+  status are not persisted. A corrupt state file is preserved and reported.
+- Network retains saved computers after scans and shows them under the sidebar’s
+  expanded-by-default Network section. Offline entries have red indicators;
+  bounded asynchronous SMB-port checks distinguish a missed discovery reply
+  from an unavailable service. Context menus offer Forget computer.
+- Other connections measures theme padding and reserves two complete rows.
+  Additional rows scroll; resizing back to two rows removes the scrollbar.
+- Five focused CTest suites passed: network, saved computers, first frame,
+  navigation and picker (90 QtTest passes; 3 optional checks skipped). The saved
+  computer tests exercise restarts, cross-instance updates, forget, offline and
+  reconnect transitions, invalid state preservation and a real loopback TCP
+  connection that sends no application data.
+- A separate native themed preview passed at wide and narrow sizes, explicitly
+  checking complete two-row visibility and a scrollbar for three rows. Captures
+  and logs are in `~/.cache/hyperfusion/network-saved-20261204/`.
+- The sharing guide now addresses all users, without the personal “missing
+  step” callout, and explains saved computers and their offline indicator.
+- Installed sources, guide and binary match the repository. Cached Files and
+  the desktop service were retired gracefully and restarted with the new binary;
+  RAM caching remains enabled. The Windows computer positively discovered in
+  the previous check was retained and appeared in the expanded sidebar.

@@ -1,5 +1,74 @@
 # Fusion Files
 
+## Network discovery
+
+**Network** scans for nearby Windows, Linux/Samba and NAS computers and shows
+them directly under **Computers & shared folders**. Results appear as they
+arrive, without first opening Shared Folders (SMB). **Scan again**, the toolbar's
+Refresh button, or clicking Network again starts a new scan; **Stop scan**
+cancels it. **Connect to computer…** accepts a name/IP URL when a server is
+reachable but does not advertise itself. Bluetooth, Apple, MTP, KDE Connect,
+SMB workgroups and the full SMB browser remain under **Other connections**.
+That list sizes itself for up to two complete rows, including theme padding;
+only additional rows scroll.
+
+Discovered computers are saved in `state/network-computers.json`. They remain
+in the upper list and as computer-icon children of the sidebar's **Network**
+section, which starts expanded and remembers later collapse choices. Green
+indicates online; a red badge/tint and **Offline** label indicate that the file
+sharing service did not answer the latest connection check. **Forget computer**
+removes an entry through either context menu. Availability is checked on scans,
+when a window opens, and every 45 seconds while a Files window is visible.
+Checks are bounded asynchronous TCP connections to the saved SMB endpoint,
+without sending credentials or opening shares. A missed discovery reply alone
+does not remove a computer or mark it offline.
+
+The atomic, owner-only state file contains names, canonical SMB root URLs and
+last-discovered times, without passwords, transient WSD aliases or persisted
+online status. Changes merge across processes; tabs and windows share updates.
+
+**Saved Credentials** opens the configured KWallet network password folder and
+lists only file-sharing logins (SMB, SFTP/FTP, WebDAV and related network file
+protocols). The UI contains location/username metadata, never password values.
+**Forget selected** re-reads and removes that username's login/password pair,
+compacts the remaining KIO map entries and preserves other usernames. It also
+calls KPasswdServer's `removeAuthInfo` for the host and applicable SMB aliases.
+**Forget session login…** clears temporary logins for an entered/saved computer
+even without a wallet entry. Errors stay visible, and an already-established
+connection can remain signed in until Files is restarted. Network wallet
+entries may be shared with other KDE file applications.
+The backend follows [KIO's password-map and cache format](https://invent.kde.org/frameworks/kio/-/blob/master/src/kpasswdserver/kpasswdserver.cpp)
+and uses the [KWallet API](https://api.kde.org/kwallet-wallet.html).
+
+Help uses an asynchronous `xdg-open` process with the complete encoded URI and
+section, reports missing files/launch failures, and discards stale workspace
+and activation tokens inherited by a cached application. Both Files and Control
+Panel use `network_help/guide.h`.
+
+Discovery uses the installed KIO SMB worker's WS-Discovery, DNS-SD and Samba
+browsing, with a 30-second limit. Windows needs network discovery enabled on
+its private network. Linux/NAS servers must advertise their SMB service; DNS-SD
+also requires an active Avahi service on the client. A direct `smb://host/share`
+connection can work without discovery. No credentials are requested while
+scanning; opening a protected computer/share uses the existing authentication
+flow. Discovery doesn't change the server's access permissions or enable guest
+access. Scans stop when leaving/hiding the page; revisiting it scans again.
+
+Host aliases from multiple discovery methods are deduplicated while retaining
+their resolvable URL. Filters and selection survive Back/Forward. Network
+shortcuts open inside the same tab; middle-click and the context menu open a
+new tab. Worker redirects replace the current history visit, preventing Back
+from looping through an alias to the same destination. Stale redirects from
+cancelled listings cannot move the current tab.
+
+`network-tests` covers discovery entries, duplicates, filtering, cancellation,
+keyboard/middle-click activation, all connection destinations, navigation and
+selection restoration, sidebar persistence and themed two-row sizing with an
+injected scanner. `network-computers-tests` covers persistence, merged updates,
+offline/reconnect transitions, invalid state preservation, alias handling and
+real loopback reachability without sending application data. The opt-in `liveDiscovery`
+case uses the actual installed workers without opening shares or authenticating.
+
 Desktop **Properties** and the `FileManager1.ShowItemProperties` action open
 the same native property tabs as Files, with Files' selected theme, colors,
 icons and live appearance updates. Their `--properties` process loads the
@@ -437,3 +506,9 @@ on the home filesystem so the real Trash and mounted-volume checks work.
 and at the top right of **Configure Fusion Files…**. The shared Xetal Engine
 About dialog fits the logo, desktop version, author, contacts and credits without
 scrollbars. Opening and closing About keeps unsaved Configure choices intact.
+
+**Network → Other Connections → Help** opens the bundled illustrated sharing
+guide in your browser. It includes Windows Private-profile setup, accounts and
+permissions, Linux Samba/Avahi/WS-Discovery setup, home sharing and troubleshooting.
+All twelve supplied screenshots can be enlarged; the page works offline.
+Control Panel → Network Shares opens the same guide at the Linux section.

@@ -154,6 +154,11 @@ The Compiz grouping includes the entire Burn, Cube, Wobbly, Minimize and switche
 
 ## Recent desktop updates
 
+The [changes since 0.0.0.352](docs/CHANGES-SINCE-0.0.0.352.md) cover editable
+calendar notes and persistent reminders, Fusion Files network discovery and
+saved computers, network credential management, illustrated sharing Help and
+Control Panel home sharing.
+
 The November 22–25, 2026 updates bring more everyday settings into the desktop and refine the existing tools.
 
 | Area | What's new |
@@ -817,6 +822,7 @@ Your hotkeys, monitor arrangement, chosen wallpapers, private Dolphin Places and
 
 | Guide | Details |
 | --- | --- |
+| [Changes since 0.0.0.352](docs/CHANGES-SINCE-0.0.0.352.md) | Calendar notes/reminders, Network discovery and saved computers, credentials, sharing Help and home sharing |
 | [Recent desktop changes and remaining work](docs/DESKTOP-ROADMAP.md) | November integrations, UI fixes, completed checks, deferred features and ISO rebuild status |
 | [Default Settings](docs/DEFAULT_SETTINGS.md) | Save/Load categories, complete value inventory, packages and system settings, factory baseline, recovery and activation timing |
 | [Illustrated feature guide](config/hypr/FEATURES.md) | The Fusion Files redesign, recording, window modes, per-monitor cubes and the file engine; also available in the installed profile |

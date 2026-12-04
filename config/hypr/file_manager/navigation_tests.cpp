@@ -81,6 +81,27 @@ private slots:
     QCOMPARE(prefs.folderView(QUrl("sftp://alice:changed@host/path")).value("view").toInt(), 1);
     for (const auto &key : prefs.settings.allKeys()) QVERIFY(!key.contains("secret") && !key.contains("alice"));
   }
+  void networkRedirectReplacesVisitAndPreservesForwardHistory() {
+    class QuietDiscovery : public NetworkDiscovery { public: void start() override {} void stop() override {} } discovery;
+    Fusion::Preferences prefs(temporary.path()+"/network-redirect.ini");
+    Drives drives(nullptr,false); Browser tab(&prefs,&drives,nullptr,&discovery);
+    const QUrl root("remote:/"), alias("remote:/smb-network"), server("smb://");
+    tab.navigate(root); tab.model->dirLister()->stop();
+    tab.navigate(alias); tab.model->dirLister()->stop();
+    const auto count=tab.navigator->historySize();
+    emit tab.model->dirLister()->redirection(alias,server);
+    QCOMPARE(tab.location(),server);
+    QCOMPARE(tab.navigator->historySize(),count);
+    QVERIFY(tab.navigator->goBack()); tab.model->dirLister()->stop();
+    QCOMPARE(tab.location(),root);
+    // A late redirect from a cancelled listing must not take us away again.
+    emit tab.model->dirLister()->redirection(alias,server);
+    QCOMPARE(tab.location(),root);
+    QVERIFY(tab.navigator->goForward()); tab.model->dirLister()->stop();
+    QCOMPARE(tab.location(),server);
+    QVERIFY(tab.navigator->goBack()); tab.model->dirLister()->stop();
+    QCOMPARE(tab.location(),root);
+  }
   void backAndForwardRestoreAfterTheWholeListing_data() {
     QTest::addColumn<int>("mode");
     for (int mode = 0; mode < 5; ++mode) QTest::newRow(qPrintable(QString::number(mode))) << mode;

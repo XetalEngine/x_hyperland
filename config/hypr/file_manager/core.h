@@ -6,6 +6,7 @@ namespace Fusion {
 QString root();
 QUrl computerUrl();
 bool isComputer(const QUrl &url);
+bool isNetwork(const QUrl &url);
 QUrl userUrl(const QString &text, const QUrl &base = QUrl());
 QString displayPath(const QUrl &url);
 QString title(const QUrl &url);

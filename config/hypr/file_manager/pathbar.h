@@ -11,6 +11,7 @@ public:
   explicit PathBar(QWidget *parent = nullptr);
   QUrl locationUrl() const;
   void setLocationUrl(const QUrl &url);
+  bool redirectLocationUrl(const QUrl &from, const QUrl &to);
   void setSelectedFileUrl(const QUrl &url);
   QUrl displayedUrl() const;
   bool goBack();

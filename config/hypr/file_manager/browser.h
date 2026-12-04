@@ -4,6 +4,7 @@
 #include "drive_shelf.h"
 #include "pathbar.h"
 #include "search.h"
+#include "network_view.h"
 #include <KDirModel>
 #include <KDirSortFilterProxyModel>
 #include <KFileItem>
@@ -17,7 +18,7 @@ class Browser : public QWidget {
   Q_OBJECT
 public:
   Browser(Fusion::Preferences *preferences, Drives *drives,
-          QWidget *parent = nullptr);
+          QWidget *parent = nullptr, NetworkDiscovery *networkDiscovery = nullptr, NetworkComputers *savedComputers = nullptr);
   ~Browser() override;
   PathBar *navigator;
   KDirModel *model;
@@ -25,6 +26,7 @@ public:
   QListView *icons = nullptr;
   QTreeView *details = nullptr;
   QLineEdit *filter;
+  NetworkView *network;
   SearchPane *search = nullptr;
   QLabel *notice;
   QStackedWidget *stack;
@@ -65,6 +67,7 @@ signals:
   void statusChanged(const QString &text);
   void hiddenFilesRequested();
   void viewSettingsChanged();
+  void connectNetworkRequested();
 
 protected:
   bool eventFilter(QObject *watched, QEvent *event) override;

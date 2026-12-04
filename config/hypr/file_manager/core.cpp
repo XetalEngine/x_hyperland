@@ -14,6 +14,10 @@ QString root() {
 }
 QUrl computerUrl() { return QUrl("computer:/"); }
 bool isComputer(const QUrl &url) { return url.scheme() == "computer"; }
+bool isNetwork(const QUrl &url) {
+  return (url.scheme() == "remote" || url.scheme() == "network") && url.host().isEmpty() &&
+         (url.path().isEmpty() || url.path() == "/");
+}
 QUrl userUrl(const QString &text, const QUrl &base) {
   if (text.compare("This PC", Qt::CaseInsensitive) == 0 ||
       text.compare("My Computer", Qt::CaseInsensitive) == 0)

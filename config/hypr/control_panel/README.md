@@ -46,6 +46,13 @@ display helpers. Native checks use `-DBUILD_NETWORK_PAGE_TESTS=ON` and
 `ctest -R '^network_page$'`; test fixtures exercise the original button dispatch,
 selection restoration, empty states and responsive layout without network changes.
 
+**Shared folders → Help** opens the bundled illustrated Windows/Linux sharing
+guide in the browser. **Share a Folder → My home** selects the signed-in user's
+home; typed `~` and `~/…` are expanded, and `/home` is also permitted as a share
+root. Authenticated, read-only defaults and Linux file permissions still apply.
+The protection against mounting over `/home` is unchanged. Path regression tests
+use `-DBUILD_NETWORK_SHARE_TESTS=ON` and `ctest -R '^network_share_paths$'`.
+
 System Overview's legacy language selector and restart callback are commented
 out. Sensors & Power links to **System Tweaks → Performance** between the power
 controls and Fan control. **Users & Groups** has a searchable account list and

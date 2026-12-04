@@ -247,7 +247,7 @@ Three sub-tabs, from "read this first" to "click and done":
 <tr>
 <td width="50%">
 <img src="images/net-shares.png" alt="Network Shares">
-<sub><b>Network Shares</b> — mDNS + NetBIOS discovery finds the NAS, double-click a share to mount it. Boot-time mounts get <code>x-systemd.automount</code> and a root-only credentials file; the password is typed into the terminal, never into a dialog. It also shares <i>your</i> folders over Samba — and flatly refuses to export <code>/</code>, <code>/home</code>, <code>/etc</code> or your <code>.ssh</code>.</sub>
+<sub><b>Network Shares</b> — mDNS + NetBIOS discovery finds the NAS, double-click a share to mount it. Boot-time mounts get <code>x-systemd.automount</code> and a root-only credentials file; the password is typed into the terminal, never into a dialog. Share folders, your own home, or <code>/home</code> through Samba; access follows the selected accounts and Linux permissions. <b>My home</b> and typed <code>~</code> select your home directory. <b>Help</b> opens the illustrated Windows/Linux sharing guide. System roots such as <code>/</code>, <code>/etc</code> and direct credential directories remain protected.</sub>
 </td>
 <td width="50%">
 <img src="images/tab-autostart.png" alt="Autostart">

@@ -14,6 +14,9 @@
 #include <QDialogButtonBox>
 #include <QSpinBox>
 #include "script_helpers.h"
+#include "network_share_paths.h"
+#include "../native.h"
+#include "../../network_help/guide.h"
 
 // Mount points we refuse to bury a network share under.
 static bool isProtectedMountPoint(const QString &path) {
@@ -23,21 +26,6 @@ static bool isProtectedMountPoint(const QString &path) {
         "/bin", "/sbin", "/lib", "/lib64", "/opt", "/srv", "/proc", "/sys", "/dev", "/run"
     };
     return forbidden.contains(p) || p == QDir::homePath();
-}
-
-// Folders that must never be exported to the network.
-static bool isProtectedSharePath(const QString &path) {
-    const QString p = QDir::cleanPath(path);
-    const QString home = QDir::homePath();
-    static const QStringList forbidden = {
-        "/", "/etc", "/boot", "/boot/efi", "/usr", "/var", "/root", "/home",
-        "/bin", "/sbin", "/lib", "/lib64", "/proc", "/sys", "/dev", "/run"
-    };
-    if (forbidden.contains(p)) return true;
-    if (p == home) return true;
-    for (const QString &sub : {"/.ssh", "/.gnupg", "/.config", "/.local/share/keyrings"})
-        if (p == home + sub) return true;
-    return false;
 }
 
 bool MainWindow::networkSharesVisible() const {
@@ -52,6 +40,17 @@ void MainWindow::setupNetworkSharesTab() {
     sharesSubTab = new QWidget();
     sharesSubTab->setObjectName("networkSharesSubTab");
     QVBoxLayout *root = new QVBoxLayout(sharesSubTab);
+    auto *guideBar = new QHBoxLayout();
+    auto *guideText = new QLabel(tr("Share with Windows, Linux and NAS computers."), sharesSubTab);
+    guideText->setWordWrap(true);
+    auto *guideButton = new QPushButton(QIcon::fromTheme("help-about"), tr("Help"), sharesSubTab);
+    guideButton->setObjectName("networkSharesHelp");
+    guideButton->setToolTip(tr("Illustrated Windows and Linux sharing guide · works offline"));
+    guideBar->addWidget(guideText, 1); guideBar->addWidget(guideButton);
+    root->addLayout(guideBar);
+    connect(guideButton, &QPushButton::clicked, this, [this] {
+        FusionNetworkHelp::open(this, HyperPanel::root(), "linux");
+    });
 
     // ---------- mounted ----------
     QGroupBox *mountedBox = new QGroupBox(tr("Mounted network shares"), sharesSubTab);
@@ -805,6 +804,7 @@ fi
 void MainWindow::showAddSambaShareDialog() {
     QDialog dlg(this);
     dlg.setWindowTitle(tr("Share a Folder"));
+    dlg.setMinimumWidth(540);
     QFormLayout *form = new QFormLayout(&dlg);
 
     QLineEdit *nameEdit = new QLineEdit(&dlg);
@@ -817,8 +817,27 @@ void MainWindow::showAddSambaShareDialog() {
     QPushButton *browseBtn = new QPushButton(tr("📁"), &dlg);
     browseBtn->setFixedWidth(36);
     pathLay->addWidget(pathEdit, 1);
+    auto *homeBtn = new QPushButton(QIcon::fromTheme("user-home"), tr("My home"), &dlg);
+    homeBtn->setObjectName("shareMyHome");
+    homeBtn->setToolTip(QDir::homePath());
+    pathLay->addWidget(homeBtn);
     pathLay->addWidget(browseBtn);
+    connect(homeBtn, &QPushButton::clicked, &dlg, [pathEdit] { pathEdit->setText(QDir::homePath()); });
     form->addRow(tr("Folder:"), pathLay);
+    auto *homeInfo = new QLabel(&dlg);
+    homeInfo->setWordWrap(true);
+    form->addRow(homeInfo);
+    connect(pathEdit, &QLineEdit::textChanged, &dlg, [homeInfo, &dlg](const QString &text) {
+        const auto path = NetworkSharePaths::expanded(text);
+        if (path == QDir::homePath())
+            homeInfo->setText(tr("Home sharing includes hidden files and subfolders. Access follows the allowed users and Linux folder permissions."));
+        else if (path == "/home")
+            homeInfo->setText(tr("This shares the parent of all users' home folders. Each connected user's Linux folder permissions still apply."));
+        else homeInfo->clear();
+        homeInfo->setVisible(!homeInfo->text().isEmpty());
+        QTimer::singleShot(0, &dlg, [&dlg] { dlg.adjustSize(); });
+    });
+    homeInfo->hide();
 
     QCheckBox *writableCheck = new QCheckBox(tr("Allow writing (otherwise read-only)"), &dlg);
     form->addRow(QString(), writableCheck);
@@ -860,7 +879,7 @@ void MainWindow::showAddSambaShareDialog() {
     // Name the share after the folder unless the user typed something themselves
     connect(pathEdit, &QLineEdit::textChanged, &dlg, [nameEdit](const QString &p) {
         if (nameEdit->text().isEmpty() || nameEdit->property("auto").toBool()) {
-            QString base = QDir(p).dirName();
+            QString base = QDir(NetworkSharePaths::expanded(p)).dirName();
             base.remove(QRegularExpression("[^A-Za-z0-9_-]"));
             nameEdit->setText(base);
             nameEdit->setProperty("auto", true);
@@ -877,7 +896,7 @@ void MainWindow::showAddSambaShareDialog() {
     if (dlg.exec() != QDialog::Accepted) return;
 
     const QString name = nameEdit->text().trimmed();
-    const QString path = QDir::cleanPath(pathEdit->text().trimmed());
+    const QString path = NetworkSharePaths::expanded(pathEdit->text());
     const QString users = usersEdit->text().trimmed();
 
     if (!QRegularExpression("^[A-Za-z0-9_-]{1,64}$").match(name).hasMatch()) {
@@ -886,10 +905,10 @@ void MainWindow::showAddSambaShareDialog() {
         return;
     }
     if (path.isEmpty() || !QDir(path).exists()) {
-        QMessageBox::warning(this, tr("No Such Folder"), tr("Pick a folder that exists."));
+        QMessageBox::warning(this, tr("No Such Folder"), tr("Choose an existing folder, or enter its full path. You can use ~ for your home folder."));
         return;
     }
-    if (isProtectedSharePath(path)) {
+    if (NetworkSharePaths::protectedShare(path)) {
         QMessageBox::warning(this, tr("Refusing to Share That"),
             tr("%1 holds system or credential data — exporting it to the network would hand out "
                "keys, configs or the whole filesystem.\n\nShare a specific folder inside your home instead.").arg(path));

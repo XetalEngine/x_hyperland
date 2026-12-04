@@ -68,6 +68,19 @@ void PathBar::setLocationUrl(const QUrl &url) {
   } else
     render();
 }
+bool PathBar::redirectLocationUrl(const QUrl &from, const QUrl &to) {
+  if (!from.matches(locationUrl(), QUrl::StripTrailingSlash) || !to.isValid() || to.isEmpty()) return false;
+  auto destination = to.adjusted(QUrl::NormalizePathSegments);
+  if (destination.path().size() > 1 && destination.path().endsWith('/'))
+    destination.setPath(destination.path().chopped(1));
+  // A worker redirect finishes the current visit. Adding another visit would
+  // send Back to the alias, which immediately redirects forward again.
+  history[position] = destination;
+  selectedFile.clear();
+  render();
+  emit historyChanged();
+  return true; // The worker is already loading it; do not emit urlChanged.
+}
 bool PathBar::goBack() {
   if (position + 1 >= history.size())
     return false;

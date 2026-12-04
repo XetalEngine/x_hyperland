@@ -256,7 +256,7 @@ void Browser::setPickerFilter(const QJsonArray &patterns, bool directoriesOnly) 
 }
 
 Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
-                 QWidget *parent)
+                 QWidget *parent, NetworkDiscovery *networkDiscovery, NetworkComputers *savedComputers)
     : QWidget(parent), preferences(settings), drives(volumes) {
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
@@ -344,7 +344,7 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   stack->addWidget(folderMessage);
   connect(back, &QPushButton::clicked, navigator, &PathBar::goBack);
   connect(navigator, &PathBar::historyChanged, this, [this, back] {
-    back->setEnabled(navigator->historyIndex() > 0);
+    back->setEnabled(navigator->historyIndex() + 1 < navigator->historySize());
   });
   connect(folderAction, &QPushButton::clicked, this, [this] {
     switch (currentFolderAction) {
@@ -385,6 +385,19 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
       QMessageBox::warning(this, "Control Panel", "Could not open Control Panel. Please try again from the Apps menu.");
   });
   stack->addWidget(computer);
+  network = new NetworkView(nullptr,networkDiscovery,savedComputers ? savedComputers : NetworkComputers::forSettings(preferences->settings.fileName()));
+  stack->addWidget(network);
+  connect(network,&NetworkView::locationRequested,this,[this](const QUrl &url,bool newTab) {
+    if (newTab) emit openRequested(KFileItem(url,"inode/directory",S_IFDIR),true);
+    else navigate(url);
+  });
+  connect(network,&NetworkView::connectRequested,this,&Browser::connectNetworkRequested);
+  connect(network,&NetworkView::backRequested,navigator,&PathBar::goBack);
+  connect(network,&NetworkView::forwardRequested,navigator,&PathBar::goForward);
+  connect(network,&NetworkView::selectionChanged,this,&Browser::selectionChanged);
+  connect(network,&NetworkView::statusChanged,this,[this](const QString &text) {
+    if (Fusion::isNetwork(location())) emit statusChanged(text);
+  });
   model = new KDirModel(this);
   model->setDropsAllowed(KDirModel::DropOnDirectory);
   model->dirLister()->setAutoErrorHandlingEnabled(false);
@@ -502,6 +515,7 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   connect(filter, &QLineEdit::textChanged, this, [this](const QString &text) {
     if (searchActive()) { closeSearch(); filter->setFocus(); }
     proxy->setFilterFixedString(text);
+    if (Fusion::isNetwork(location())) network->setFilter(text);
     updateStatus();
   });
   connect(navigator, &PathBar::urlChanged, this, &Browser::load);
@@ -515,6 +529,7 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   });
   connect(model->dirLister(), &KDirLister::started, this,
           [this] {
+            if (Fusion::isComputer(location()) || Fusion::isNetwork(location())) return;
             listingBusy = true;
             ++accessGeneration;
             listingFailed = privateFolder = false;
@@ -537,10 +552,8 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   });
   connect(model->dirLister(), &KDirLister::jobError, this, &Browser::handleListingError);
   connect(model->dirLister(), &KDirLister::redirection, this,
-          [this](const QUrl &, const QUrl &to) {
-            if (to != location()) {
-              QSignalBlocker blocker(navigator);
-              navigator->setLocationUrl(to);
+          [this](const QUrl &from, const QUrl &to) {
+            if (from.matches(loadedUrl, QUrl::StripTrailingSlash) && navigator->redirectLocationUrl(from, to)) {
               loadedUrl = to;
               emit locationChanged(to);
             }
@@ -559,6 +572,7 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
 QUrl Browser::location() const { return navigator->locationUrl(); }
 Browser::~Browser() {
   saveView();
+  network->stop();
   disconnect(drives, nullptr, this, nullptr);
   for (auto *child : findChildren<QObject *>())
     disconnect(child, nullptr, this, nullptr);
@@ -577,6 +591,7 @@ void Browser::navigate(const QUrl &url) {
   navigator->setLocationUrl(url);
 }
 void Browser::load(const QUrl &url) {
+  network->stop();
   iconDrop->clear(); detailDrop->clear();
   saveView();
   loadedUrl = url;
@@ -588,7 +603,7 @@ void Browser::load(const QUrl &url) {
   notice->hide();
   applyFolderView(url);
   filter->setText(pendingPlace.value("filter").toString());
-  listingBusy = !Fusion::isComputer(url);
+  listingBusy = !Fusion::isComputer(url) && !Fusion::isNetwork(url);
   ++accessGeneration;
   listingFailed = privateFolder = false;
   listingError.clear();
@@ -603,6 +618,14 @@ void Browser::load(const QUrl &url) {
       const auto generation = placeGeneration;
       QTimer::singleShot(0, this, [this, generation] { if (generation == placeGeneration) restorePlace(); });
     }
+  } else if (Fusion::isNetwork(url)) {
+    model->dirLister()->stop();
+    stack->setCurrentWidget(network);
+    filter->setEnabled(true);
+    network->setFilter(filter->text());
+    network->restorePlace(pendingPlace); restoringPlace=false; pendingPlace.clear();
+    network->scan();
+    updateStatus();
   } else {
     filter->setEnabled(true);
     stack->setCurrentWidget(viewMode == 4 ? static_cast<QWidget *>(details)
@@ -619,6 +642,7 @@ void Browser::refresh() {
   }
   if (Fusion::isComputer(location()))
     drives->refresh();
+  else if (Fusion::isNetwork(location())) network->scan();
   else {
     notice->hide();
     if (listingFailed) {
@@ -634,6 +658,7 @@ void Browser::refreshIcons() {
   previews->updateIcons();
   icons->viewport()->update();
   details->viewport()->update();
+  network->refreshIcons();
 }
 void Browser::setView(int mode) {
   if (iconDrop) iconDrop->clear();
@@ -708,6 +733,9 @@ void Browser::setPreview(bool visible, int width) {
 }
 void Browser::rememberPlace() {
   if (restoringPlace || loadedUrl.isEmpty()) return;
+  if (Fusion::isNetwork(loadedUrl)) {
+    auto state=network->place(); state.insert("filter",filter->text()); navigator->setVisitState(state); return;
+  }
   QVariantList selected;
   // Keep the folder's own selection even when a search is displayed over it.
   for (const auto &index : view()->selectionModel()->selectedRows())
@@ -723,6 +751,7 @@ void Browser::restorePlace() {
   const auto state = pendingPlace;
   pendingPlace.clear(); restoringPlace = false;
   if (Fusion::isComputer(loadedUrl)) { computer->restorePlace(state); return; }
+  if (Fusion::isNetwork(loadedUrl)) { network->restorePlace(state); return; }
   QItemSelection selection;
   for (const auto &url : state.value("selected").toList()) {
     const auto index = proxy->mapFromSource(model->indexForUrl(url.toUrl()));
@@ -744,6 +773,7 @@ void Browser::editAddress() {
 }
 bool Browser::searchActive() const { return search && !search->isHidden(); }
 void Browser::beginSearch() {
+  if (Fusion::isNetwork(location())) { filter->setFocus(); return; }
   if (!search) {
     search = new SearchPane(this);
     static_cast<QVBoxLayout *>(layout())->addWidget(search, 1);
@@ -775,6 +805,7 @@ void Browser::closeSearch() {
   updateStatus();
 }
 QAbstractItemView *Browser::view() const {
+  if (Fusion::isNetwork(location())) return network->itemView();
   return viewMode == 4 ? static_cast<QAbstractItemView *>(details) : icons;
 }
 KFileItemList Browser::selectedItems() const {
@@ -785,6 +816,7 @@ KFileItemList Browser::selectedItems() const {
   }
   if (Fusion::isComputer(location()))
     return items;
+  if (Fusion::isNetwork(location())) return network->selectedItems();
   // Icon/list views select the name cell, while Details selects whole rows.
   // selectedRows() requires every model column to be selected, so an ordinary
   // icon click used to look like an empty selection to every file action.
@@ -809,7 +841,7 @@ void Browser::selectAll() {
 }
 void Browser::renameSelected() {
   const auto items = selectedItems();
-  if (items.size() != 1 || Fusion::isComputer(location())) return;
+  if (items.size() != 1 || Fusion::isComputer(location()) || Fusion::isNetwork(location())) return;
   const auto index = proxy->mapFromSource(model->indexForUrl(items.first().url()));
   if (!index.isValid()) return;
   view()->setCurrentIndex(index); view()->scrollTo(index); view()->setFocus();
@@ -837,6 +869,7 @@ void Browser::updateCards() {
   if (Fusion::isComputer(location())) updateStatus();
 }
 void Browser::updateStatus() {
+  if (Fusion::isNetwork(location())) { emit statusChanged(network->statusText()); return; }
   if (Fusion::isComputer(location())) {
     const int mounted =
         std::count_if(drives->volumes.cbegin(), drives->volumes.cend(),
@@ -870,7 +903,7 @@ void Browser::updateStatus() {
                                .arg(QLocale().formattedDataSize(size)));
 }
 void Browser::handleListingError(KIO::Job *job) {
-  if (Fusion::isComputer(location())) return;
+  if (Fusion::isComputer(location()) || Fusion::isNetwork(location())) return;
   if (auto *simple = qobject_cast<KIO::SimpleJob *>(job))
     if (!simple->url().matches(location(), QUrl::StripTrailingSlash)) return;
   listingBusy = false;
@@ -903,7 +936,7 @@ void Browser::handleListingError(KIO::Job *job) {
   }
 }
 void Browser::updateFolderMessage() {
-  if (Fusion::isComputer(location())) return;
+  if (Fusion::isComputer(location()) || Fusion::isNetwork(location())) return;
   currentFolderAction = FolderAction::None;
   if (listingFailed) {
     if (privateFolder) {

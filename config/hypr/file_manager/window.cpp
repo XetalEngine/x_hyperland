@@ -41,7 +41,7 @@
 #include <memory>
 
 namespace {
-enum PlaceRole { UrlRole = Qt::UserRole, PinRole, VolumeRole, SectionRole };
+enum PlaceRole { UrlRole = Qt::UserRole, PinRole, VolumeRole, SectionRole, NetworkComputerRole };
 class PlacesTree : public QTreeWidget {
 public:
   explicit PlacesTree(QWidget *parent = nullptr) : QTreeWidget(parent) {
@@ -488,6 +488,8 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
                           {"filter", "Ctrl+Shift+F"},
                           {"copyPath", "Ctrl+Shift+C"}})
     bind(binding[0], binding[1]);
+  networkComputers = NetworkComputers::forSettings(preferences.settings.fileName());
+  connect(networkComputers,&NetworkComputers::changed,this,&FilesWindow::rebuildPlaces);
   addTab(initial);
   rebuildPlaces();
   auto *watcher = new QFileSystemWatcher(this);
@@ -565,6 +567,7 @@ void FilesWindow::addTab(const QUrl &url) {
   connect(tab, &Browser::computerContextRequested, this,
           &FilesWindow::computerMenu);
   connect(tab, &Browser::openRequested, this, &FilesWindow::openItem);
+  connect(tab, &Browser::connectNetworkRequested, this, [this] { runAction("connect"); });
   connect(tab, &Browser::jobStarted, this, &FilesWindow::track);
   connect(tab, &Browser::hiddenFilesRequested, this, [this] {
     hiddenAction->setChecked(true);
@@ -625,7 +628,7 @@ void FilesWindow::updateCurrent() {
   }
   emptyTrashAction->setVisible(url.scheme() == "trash");
   setWindowTitle(Fusion::title(url) + " — Fusion Files");
-  views->setEnabled(!Fusion::isComputer(url));
+  views->setEnabled(!Fusion::isComputer(url) && !Fusion::isNetwork(url));
   auto *viewAction=viewActions->actions().at(browser()->viewMode);viewAction->setChecked(true);
   views->setProperty("fusionIcon",viewAction->property("fusionIcon"));views->setIcon(viewAction->icon());
   views->setToolTip(Fusion::isComputer(url) ? "Folder view · open a folder to change its layout" : "Folder view · "+viewAction->text());
@@ -733,7 +736,16 @@ void FilesWindow::rebuildPlaces() {
     item->setFlags(item->flags() | Qt::ItemIsDragEnabled |
                    Qt::ItemIsDropEnabled);
   }
-  add(nullptr, "Network", "network-workgroup", QUrl("remote:/"));
+  auto *networkRoot = add(nullptr, "Network", "network-workgroup", QUrl("remote:/"));
+  networkRoot->setData(0, SectionRole, "network");
+  for (const auto &entry : networkComputers->entries()) {
+    auto *item=add(networkRoot,entry.name,"computer",entry.url);
+    item->setData(0,NetworkComputerRole,entry.key);
+    item->setIcon(0,NetworkComputers::icon(entry,21));
+    item->setToolTip(0,NetworkComputers::tooltip(entry));
+    if (entry.state==NetworkState::Offline) item->setForeground(0,QColor("#df8e9c"));
+  }
+  networkRoot->setExpanded(preferences.settings.value("sidebar/network",true).toBool());
   add(nullptr, "Trash", "user-trash", QUrl("trash:/"));
   for (const auto &kind : {QString("wine-prefix"), QString("steam-prefix")}) {
     QTreeWidgetItem *prefixes = nullptr;
@@ -793,6 +805,10 @@ void FilesWindow::placeMenu(const QPoint &point) {
   if (url.isValid())
     menu.addAction(Fusion::menuIcon("tab-new"), "Open in new tab", this,
                    [this, url] { openLocation(url, true); });
+  if (item->data(0,NetworkComputerRole).isValid()) {
+    const auto key=item->data(0,NetworkComputerRole).toString();
+    menu.addAction("Forget computer",this,[this,key] { networkComputers->forget(key); });
+  }
   if (item->data(0, PinRole).isValid()) {
     const int index = item->data(0, PinRole).toInt();
     menu.addAction(Fusion::menuIcon("edit-rename"), "Rename shortcut…", this, [this, index] {
@@ -1059,6 +1075,8 @@ void FilesWindow::runAction(const QString &id) {
           pin(item.url());
     return;
   }
+  // Discovery entries are destinations, not files to rename/delete/copy.
+  if (Fusion::isNetwork(location)) return;
   if (id == "properties") {
     if (places->hasFocus() && places->currentItem() &&
         places->currentItem()->data(0, VolumeRole).isValid()) {
@@ -1628,6 +1646,7 @@ void FilesWindow::setVisible(bool visible) {
 }
 void FilesWindow::showEvent(QShowEvent *event) {
   QMainWindow::showEvent(event);
+  networkComputers->refreshAvailability(false);
   if (auto *brand = findChild<QAction *>("filesBrandAction")) brand->setVisible(width() >= 960);
   updateCurrent();
 }

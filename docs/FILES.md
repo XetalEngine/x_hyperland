@@ -114,6 +114,37 @@ names. Back, Forward and Up work across folder and This PC navigation. Network
 locations accept URLs such as `smb://server/share` and `sftp://host/path`, using
 the installed KIO protocol workers and their authentication dialogs.
 
+**Network** automatically searches for Windows, Linux/Samba and NAS computers,
+showing them directly on the page. Double-click a computer to browse its shared
+folders. **Scan again** refreshes the list; **Stop scan** cancels the current
+search. **Connect to computer…** lets you enter `smb://COMPUTER/` or
+`smb://192.168.1.50/Share` if the computer isn't advertised. Phones, Bluetooth
+and the full SMB browser remain available under **Other connections**. These
+destinations preserve Back/Forward history, including when a worker redirects
+a shortcut to its actual address.
+
+Discovered computers stay saved between sessions, including when offline.
+They also appear below **Network** in the sidebar, expanded by default. A red
+indicator and **Offline** label mean the file-sharing service did not answer
+the latest check; **Scan again** refreshes discovery and availability. Right-click
+a computer and select **Forget computer** to remove it. Other connections fit
+two complete rows before adding a scrollbar.
+
+**Saved Credentials** lists remembered network usernames. Select a login and
+choose **Forget selected** to remove its saved username/password; other saved
+users remain. **Forget session login…** clears a computer's temporary login.
+Your wallet may ask to be unlocked. Passwords are never displayed, and an
+already-open connection may remain signed in until Files is restarted.
+**Help** beside Other connections opens the illustrated Windows/Linux sharing
+guide in your default browser, including offline screenshots.
+
+The computers must be on a reachable local network with sharing and discovery
+enabled. Windows uses SMB too; enabling a share does not automatically make it
+anonymous. Fusion Files may ask for an account on the sharing computer when
+you open a protected share. Linux/NAS discovery uses the server's Samba/WS-D
+or DNS-SD advertisements; DNS-SD requires Avahi running on the Linux client.
+Browsing the Network page does not change share permissions.
+
 Back and Forward restore each visit's selected files, current item, folder
 filter and horizontal/vertical scroll position after the folder finishes
 loading. Removed files are ignored, and an explicit **Show in folder** selection

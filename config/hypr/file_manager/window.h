@@ -53,6 +53,7 @@ private:
       *undoAction, *emptyTrashAction;
   QAction *windowControlsAction, *windowControlsSeparator;
   Fusion::Appearance *appearance = nullptr;
+  NetworkComputers *networkComputers = nullptr;
   bool showWhenStyled = false;
   std::unique_ptr<QEventLoopLocker> pendingShowLock;
   QJsonArray themeChoices;
