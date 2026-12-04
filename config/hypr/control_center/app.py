@@ -47,6 +47,7 @@ from default_apps_page import DefaultAppsPage
 from settings_profiles.page import DefaultSettingsPage
 from ram_cache_page import RamCachePage
 from session_ui import ram_cache
+from calendar_notes.widget import NoteCalendar
 from session_ui.ipc import send
 sys.path.insert(0, str(keys.ROOT))
 from desktop_services.phone_page import PhonePage
@@ -938,59 +939,56 @@ class BluetoothPage(ControlPage):
 
 
 class CalendarPage(ControlPage):
-    def __init__(self):
-        super().__init__('Clock & calendar', 'Local time and a browsable month calendar.')
+    def __init__(self, store=None):
+        super().__init__('Clock & calendar', 'Write notes inside each day. Today’s reminders stay in Notifications until you close them.')
+        self.dirty = False
         self.clock = label('', 'metric')
         self.layout.addWidget(self.clock)
-        self.calendar = QCalendarWidget()
-        palette = self.calendar.palette()
-        for role, color in {
-            QPalette.ColorRole.Window: '#202b38', QPalette.ColorRole.WindowText: '#c4d4e5',
-            QPalette.ColorRole.Base: '#141920', QPalette.ColorRole.AlternateBase: '#1b2430',
-            QPalette.ColorRole.Text: '#d8e0ec', QPalette.ColorRole.Button: '#202b38',
-            QPalette.ColorRole.ButtonText: '#d8e0ec', QPalette.ColorRole.Highlight: '#356a70',
-            QPalette.ColorRole.HighlightedText: '#ffffff', QPalette.ColorRole.Light: '#344658',
-            QPalette.ColorRole.Midlight: '#2a3746', QPalette.ColorRole.Mid: '#263343',
-            QPalette.ColorRole.Dark: '#0d1219', QPalette.ColorRole.Shadow: '#080d13',
-        }.items():
-            palette.setColor(role, QColor(color))
-        self.calendar.setPalette(palette)
-        header_format = QTextCharFormat()
-        header_format.setBackground(QColor('#202b38'))
-        header_format.setForeground(QColor('#9eb4cc'))
-        self.calendar.setHeaderTextFormat(header_format)
-        for day in Qt.DayOfWeek:
-            fmt = QTextCharFormat()
-            fmt.setForeground(QColor('#e5a3b4' if day in (Qt.DayOfWeek.Saturday, Qt.DayOfWeek.Sunday) else '#d8e0ec'))
-            self.calendar.setWeekdayTextFormat(day, fmt)
-        self.calendar.setGridVisible(False)
-        theme_runtime.style_calendar(self.calendar)
-        self.calendar.setMinimumHeight(380)
+        self.calendar = NoteCalendar(store)
+        self.calendar.editing.connect(lambda dirty: setattr(self, 'dirty', dirty))
+        self.calendar.failed.connect(self.status.setText)
+        self.calendar.saved.connect(lambda day: self.status.setText('Saved · '+day))
         self.layout.addWidget(self.calendar, 1)
-        self.selected = label('', 'status')
+        self.selected = label('', 'muted')
         self.calendar.selectionChanged.connect(self.selection)
         self.layout.addWidget(self.selected)
         actions = QHBoxLayout()
         actions.addWidget(button('Today', self.today))
+        actions.addWidget(button('Edit note', lambda: self.calendar.table.edit(self.calendar.table.currentIndex())))
         actions.addStretch()
+        actions.addWidget(label('Double-click or type · Click away / Ctrl+Enter to save · Esc to cancel', 'muted'))
         self.layout.addLayout(actions)
+        self.status.setText('Your notes are saved separately from desktop settings.')
+        self.layout.addWidget(self.status)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(1000)
         self.tick()
         self.selection()
+        self.refresh()
 
     def tick(self):
         from datetime import datetime
         self.clock.setText(datetime.now().astimezone().strftime('%A, %d %B  ·  %H:%M:%S %Z'))
+        if self.isVisible(): self.calendar.refresh()
+
+    def refresh(self): self.calendar.refresh()
 
     def selection(self):
         self.selected.setText(self.calendar.selectedDate().toString('dddd, MMMM d, yyyy'))
 
-    def today(self):
+    def today(self): self.calendar.showToday()
+
+    def open_date(self, day):
         from PyQt6.QtCore import QDate
-        self.calendar.setSelectedDate(QDate.currentDate())
-        self.calendar.showToday()
+        from calendar_notes.store import day_key
+        try:
+            selected = QDate.fromString(day_key(day), 'yyyy-MM-dd')
+        except (ValueError, TypeError):
+            return
+        self.calendar.setSelectedDate(selected)
+
+    def finish(self): return self.calendar.finish()
 
 
 class HintOverlay(QWidget):
@@ -1283,6 +1281,7 @@ class Window(QMainWindow):
             self.refresh_timer.stop()
             self.refresh_current()
             self.pages['displays'].focus_refresh_rate()
+        if name=='calendar' and request.get('calendar_date'):self.pages['calendar'].open_date(request['calendar_date'])
         if name=='audio' and request.get('system_audio') is True:self.pages['audio'].open_system_audio()
         if name not in ('window-hints','remote-desktop') and QApplication.platformName()!='offscreen':
             if hasattr(self,'activation'):self.activation.cancel();self.activation.deleteLater()
@@ -1371,6 +1370,8 @@ class Window(QMainWindow):
         return all(process.state() == QProcess.ProcessState.NotRunning for process in self.findChildren(QProcess))
 
     def closeEvent(self, event):
+        if not self.pages['calendar'].finish():
+            event.ignore(); return
         hotkeys = self.pages['hotkeys']
         if hotkeys.busy or (hotkeys.dirty and not hotkeys.confirm_discard()):
             event.ignore()
@@ -1400,6 +1401,7 @@ def main():
     parser.add_argument('--preload', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--wallpaper', default='', help=argparse.SUPPRESS)
     parser.add_argument('--system-audio', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--calendar-date', default='', help=argparse.SUPPRESS)
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName('hypr-control')
@@ -1407,6 +1409,7 @@ def main():
     theme_runtime.install(app, STYLE)
     app.setQuitOnLastWindowClosed(False)
     request={'tab':'window-hints' if args.window_hints else args.tab,'wallpaper':args.wallpaper,'preload':args.preload}
+    if args.calendar_date:request.update(tab='calendar',calendar_date=args.calendar_date)
     if args.system_audio:request.update(tab='audio',system_audio=True)
     address = None
     if not args.preview:

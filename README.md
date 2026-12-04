@@ -530,6 +530,13 @@ Fresh installs start with **My Computer**, **Kitty** and the bundled **Calculato
 
 **Super+K** opens Fusion Settings: editable hotkeys with validation and recovery, per-application audio routing, network/Bluetooth controls, keyboard/mouse/touchpad options, phone integration, power preferences, calendar, session controls and display arrangement with timed **Keep/Revert** protection.
 
+**Calendar** has compact weekday and week-number headers and editable day notes.
+Double-click a day or select it and type; click away or press **Ctrl+Enter** to
+save, **Enter** for another line, and **Esc** to cancel. Notes remind you when
+their date arrives or you log in that day. The themed popup stays until closed;
+**Open calendar** returns to that date. Dismissal is remembered, while changing
+today’s note creates a fresh reminder. Notes survive desktop preference resets.
+
 **Start → Themes → Presets** lets you choose a theme, then select which components to apply. Reselect a preset to restore its chosen components; unchecked components keep their current appearance. If an apply fails, a dialog explains the error and your choices remain available to retry in the same window.
 
 You can select another preset while the desktop is changing. Click **Apply theme** and its component chooser opens as soon as the current change finishes.

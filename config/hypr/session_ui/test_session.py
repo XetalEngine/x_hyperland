@@ -64,6 +64,8 @@ class SessionCacheTests(unittest.TestCase):
              {'tab': 'ram-cache', 'wallpaper': '', 'preload': False}),
             (['settings', '--tab', 'refresh-rate'], settings,
              {'tab': 'refresh-rate', 'wallpaper': '', 'preload': False}),
+            (['settings', '--tab', 'calendar', '--calendar-date', '2026-12-03'], settings,
+             {'tab': 'calendar', 'wallpaper': '', 'preload': False, 'calendar_date': '2026-12-03'}),
             (['theme', '/tmp/a wallpaper.png'], settings,
              {'tab': 'theme', 'wallpaper': '/tmp/a wallpaper.png', 'preload': False}),
             (['settings', '--window-hints'], settings,

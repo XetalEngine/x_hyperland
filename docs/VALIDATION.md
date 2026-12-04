@@ -1,5 +1,48 @@
 # Validation
 
+## Editable calendar days and persistent reminders — 3 December 2026
+
+The calendar now uses native editable day cells, a fixed 28-pixel weekday header
+and a 36-pixel ISO week-number column. Multiline notes save on focus loss or
+Ctrl+Enter; Escape cancels. A private SQLite store in XDG_DATA_HOME keeps content
+separate from desktop preferences. Concurrent edits use revision checks;
+failed saves keep the draft and block changing the day/month or closing Settings.
+
+The session reminder helper operates independently of Settings and RAM Cache.
+It checks on login, note edits, notification-server changes and every 30 seconds
+for date/resume changes. Today's notes trigger a compact notification through
+the same server and 400-pixel layout as captures. Dismissals persist across
+restarts, opening the calendar preserves the reminder, editing replaces it,
+and clearing a note removes it. Previously shown reminders remain pending until
+dismissed; old journal notes never shown do not become a backlog.
+
+SwayNC 0.12.6 substitutes its normal timeout for a requested zero timeout.
+Calendar reminders therefore use its persistent critical priority, for which
+this profile sets timeout-critical to zero, together with resident=true and
+expire_timeout=0. Other applications' notification settings are unchanged.
+See the [upstream timeout implementation](https://github.com/ErikReider/SwayNotificationCenter/blob/v0.12.6/src/notification/notification.vala#L713).
+
+All 23 storage, reminder and Qt editor checks passed, including privacy,
+conflicting edits, disk errors, multiline input, header geometry, leap days,
+midnight, delivery failures, expiry and restart/dismissal behavior. Three
+session-client checks passed, including calendar-date routing to cached Settings.
+The themed calendar was also inspected at desktop size.
+
+`tests/check-calendar-notes.py REPORT_DIRECTORY` passed all ten integration
+checks in a private Hyprland login and D-Bus with no physical input seat. It
+uses the real SwayNC daemon: the popup remained visible beyond the capture
+timeout, its action reused preloaded Settings, closing it persisted dismissal,
+restarting the helper did not reshow it, changing today's note showed a new
+reminder, clearing it removed it, and logout ended the helper. Screenshots of
+the popup and the calendar it opened were inspected.
+
+Production files were backed up and installed in the active profile, preserving
+its existing session-script customizations. The cached Settings and Quick Panels
+were released through their guarded idle paths, their cache choices retained,
+and the updated Calendar opened successfully. The reminder helper is running
+in the current login; no logout was needed. Disposable test profile copies
+were removed after their processes exited; screenshots and results were retained.
+
 ## Capture notifications open their saved folder — 2 December 2026
 
 Reproduced the recorder's exact `file-manager.sh --select` request: the native

@@ -86,6 +86,11 @@ children+=("$!")
 "$session_python" "$config_dir/scripts/notification-session.py" --wait-ready \
     >>"$(session_log notification-session.log)" 2>&1 || true
 
+# Calendar reminders remain active independently of cached Settings windows.
+PYTHONPATH="$config_dir" "$session_python" -m calendar_notes.service \
+    >"$(session_log calendar-notes.log)" 2>&1 9>&- &
+children+=("$!")
+
 # Native effects start before slower artwork/theme helpers. Each loader waits
 # for compositor readiness, serializes builds/loads and retries startup failures.
 "$session_python" "$config_dir/effects/burn/controller.py" --session >"$(session_log burn.log)" 2>&1 9>&- &

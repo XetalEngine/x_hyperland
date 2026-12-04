@@ -628,7 +628,8 @@ class Popup(QWidget):
         else: super().keyPressEvent(event)
 
     def open_calendar(self):
-        self.hide(); subprocess.Popen([str(ROOT / 'scripts/control-center.sh'), '--tab', 'calendar'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.hide(); subprocess.Popen([str(ROOT / 'scripts/control-center.sh'), '--tab', 'calendar',
+            '--calendar-date', self.pages['clock'].selected.isoformat()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def open_audio(self):
         self.hide(); subprocess.Popen([str(ROOT / 'scripts/control-center.sh'), '--tab', 'audio'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

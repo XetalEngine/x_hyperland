@@ -97,6 +97,14 @@ external-edit detection, recovery key and rollback as the rest of the desktop.
 
 Fusion Settings has Hotkeys, Audio, Network, Bluetooth, Displays, Input, Theme,
 Context Menu, Calendar and System tabs.
+Calendar uses compact weekday/week-number headers and editable day cells.
+Double-click a day or select it and type. Click away or Ctrl+Enter saves; Enter
+adds a line and Esc cancels. Notes remind you when the date arrives or you log
+in that day, even with Settings closed. The capture-sized themed popup stays
+until dismissed and can open its calendar date. Dismissals survive relogin;
+editing today's note produces a new reminder and clearing it removes the popup.
+Personal notes are stored in ~/.local/share/hyperfusion/calendar/notes.sqlite3
+(or XDG_DATA_HOME), outside the desktop profile and Default Settings resets.
 Hotkey categories include Window hover, Applications, Workspaces, Media & Devices,
 and System. Live shows every binding loaded by the compositor, including runtime
 additions. History can load previous versions as drafts for review and restoration.

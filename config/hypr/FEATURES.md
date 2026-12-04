@@ -104,6 +104,17 @@ with Shown/Hidden lists and arrows for choosing which tools or pages appear.
 The header Settings button stays available, and all choices are covered by
 **Default Settings**, including factory reset.
 
+**Fusion Settings → Calendar** lets you write directly inside each day, with a
+slim weekday header and week-number column. Double-click or select a day and
+type; click away or press **Ctrl+Enter** to save, **Enter** for a new line, and
+**Esc** to cancel. Notes trigger a compact themed reminder when their date
+arrives or when you log in that day, even with Settings closed. Reminders stay
+until you close them; **Open calendar** opens the matching date without
+dismissing the reminder. Dismissal is remembered across logins. Editing today’s
+note creates a new reminder; clearing it removes the reminder. Previously shown,
+undismissed reminders stay pending across midnight. Notes live separately from
+desktop preferences and survive **Default Settings** resets.
+
 **Fusion Settings → RAM Cache** keeps Start Menu, Control Panel, KVM Settings,
 Fusion Settings, Fusion Files, Wallpaper Switcher and Taskbar Quick Panels ready
 to open. Enabled apps preload at login; all seven default on. Clipboard History
