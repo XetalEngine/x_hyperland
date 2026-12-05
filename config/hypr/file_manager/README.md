@@ -12,6 +12,18 @@ SMB workgroups and the full SMB browser remain under **Other connections**.
 That list sizes itself for up to two complete rows, including theme padding;
 only additional rows scroll.
 
+Network uses the same Explorer presentation as **This PC**, with collapsible
+sections, flat icon tiles and **ME, 7, 10, 11, MED, 7D, 10D and 11D** buttons.
+ME centers small icons above their captions and adds an information panel;
+7/10 use compact tiles and 11 uses more spacious tiles. Standard variants keep
+a white browsing surface; D variants follow Fusion Files' colors and background.
+The header wraps on narrow windows. Network's choice is saved separately at
+`network/viewMode`, initially following the selected Windows-style This PC
+view. Section expansion is remembered per Network style. Saved computers grow
+within the page's scroll area; Other connections retains its two-row limit.
+**Help** is an icon in Other connections. Double-click it or press Enter to open
+the illustrated offline sharing guide without leaving the Network page.
+
 Discovered computers are saved in `state/network-computers.json`. They remain
 in the upper list and as computer-icon children of the sidebar's **Network**
 section, which starts expanded and remembers later collapse choices. Green
@@ -23,9 +35,10 @@ Checks are bounded asynchronous TCP connections to the saved SMB endpoint,
 without sending credentials or opening shares. A missed discovery reply alone
 does not remove a computer or mark it offline.
 
-The atomic, owner-only state file contains names, canonical SMB root URLs and
-last-discovered times, without passwords, transient WSD aliases or persisted
-online status. Changes merge across processes; tabs and windows share updates.
+The atomic, owner-only state file contains names, canonical SMB root URLs,
+last-discovered times and an optional last NetBIOS IPv4 address, without
+passwords, transient WSD aliases or persisted online status. Changes merge
+across processes; tabs and windows share updates.
 
 **Saved Credentials** opens the configured KWallet network password folder and
 lists only file-sharing logins (SMB, SFTP/FTP, WebDAV and related network file
@@ -45,8 +58,19 @@ section, reports missing files/launch failures, and discards stale workspace
 and activation tokens inherited by a cached application. Both Files and Control
 Panel use `network_help/guide.h`.
 
-Discovery uses the installed KIO SMB worker's WS-Discovery, DNS-SD and Samba
-browsing, with a 30-second limit. Windows needs network discovery enabled on
+Discovery combines the installed KIO SMB worker's WS-Discovery, DNS-SD and Samba
+browsing with the local NetBIOS scan used by Control Panel. A bounded asynchronous
+`nmblookup -S '*'` finds older NAS/file servers that KIO's root listing can miss.
+Only active file-server names are accepted; workgroups and non-server names are
+excluded. Names deduplicate with KIO's host aliases. The returned IPv4 address
+supports online checks when a NetBIOS name does not resolve through DNS; a failed
+address check retries the stable name to handle address changes. Browsing keeps
+the hostname URL. The helper has a six-second limit, cancellation discards stale
+results, and the combined scan has a 30-second limit. A missing helper does not
+block KIO discovery. The installer includes its package on each supported distro.
+[NetBIOS name queries](https://www.samba.org/samba/docs/current/man-html/nmblookup.1.html)
+do not change SMB authentication or protocol settings.
+Windows needs network discovery enabled on
 its private network. Linux/NAS servers must advertise their SMB service; DNS-SD
 also requires an active Avahi service on the client. A direct `smb://host/share`
 connection can work without discovery. No credentials are requested while
@@ -63,11 +87,16 @@ cancelled listings cannot move the current tab.
 
 `network-tests` covers discovery entries, duplicates, filtering, cancellation,
 keyboard/middle-click activation, all connection destinations, navigation and
-selection restoration, sidebar persistence and themed two-row sizing with an
+selection restoration, sidebar persistence, all eight layouts, independent style
+preferences, section expansion, Help activation and themed two-row sizing with an
 injected scanner. `network-computers-tests` covers persistence, merged updates,
 offline/reconnect transitions, invalid state preservation, alias handling and
 real loopback reachability without sending application data. The opt-in `liveDiscovery`
 case uses the actual installed workers without opening shares or authenticating.
+`netbios-discovery-tests` covers NAS node-status replies, filtering, deduplication,
+literal process arguments, timeouts, cancellation/restart, and unavailable helpers.
+Saved-computer tests cover address persistence, alias merging and address/name
+fallback with loopback sockets that receive no application data.
 
 Desktop **Properties** and the `FileManager1.ShowItemProperties` action open
 the same native property tabs as Files, with Files' selected theme, colors,

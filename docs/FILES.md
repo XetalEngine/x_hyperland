@@ -123,6 +123,12 @@ and the full SMB browser remain available under **Other connections**. These
 destinations preserve Back/Forward history, including when a worker redirects
 a shortcut to its actual address.
 
+The page matches **This PC** with collapsible sections and flat icon tiles.
+Choose **ME, 7, 10 or 11** for the standard layouts, or **MED, 7D, 10D or 11D**
+to use Fusion Files' colors and background. ME includes an information panel;
+7 and 10 use compact tiles, while 11 provides more space. Network remembers
+its own style and collapsed sections separately from This PC.
+
 Discovered computers stay saved between sessions, including when offline.
 They also appear below **Network** in the sidebar, expanded by default. A red
 indicator and **Offline** label mean the file-sharing service did not answer
@@ -135,14 +141,17 @@ choose **Forget selected** to remove its saved username/password; other saved
 users remain. **Forget session login…** clears a computer's temporary login.
 Your wallet may ask to be unlocked. Passwords are never displayed, and an
 already-open connection may remain signed in until Files is restarted.
-**Help** beside Other connections opens the illustrated Windows/Linux sharing
-guide in your default browser, including offline screenshots.
+The **Help** icon in Other connections opens the illustrated Windows/Linux
+sharing guide in your default browser, including offline screenshots.
 
 The computers must be on a reachable local network with sharing and discovery
 enabled. Windows uses SMB too; enabling a share does not automatically make it
 anonymous. Fusion Files may ask for an account on the sharing computer when
 you open a protected share. Linux/NAS discovery uses the server's Samba/WS-D
 or DNS-SD advertisements; DNS-SD requires Avahi running on the Linux client.
+Fusion Files also scans NetBIOS names, allowing older NAS devices to appear even
+when the KIO discovery listing misses them. Discovered addresses help check their
+online status, while hostname URLs remain stable for browsing and saved logins.
 Browsing the Network page does not change share permissions.
 
 Back and Forward restore each visit's selected files, current item, folder

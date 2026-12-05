@@ -5,6 +5,7 @@
 #include <QPainter>
 #include <QTcpSocket>
 #include <QNetworkProxy>
+#include <QHostAddress>
 #include <algorithm>
 
 namespace {
@@ -36,10 +37,25 @@ void NetworkReachability::pump() {
     const auto entry = waiting.dequeue();
     auto *socket = new QTcpSocket(this); active.insert(entry.key, socket);
     socket->setProxy(QNetworkProxy::NoProxy);
+    auto *timeout = new QTimer(socket); timeout->setSingleShot(true); timeout->setInterval(2500);
+    const auto host = stableHost(entry.url.host());
+    const bool hasAddress = !entry.address.isEmpty() && entry.address != host;
+    socket->setProperty("tryHostAfterAddress", hasAddress);
+    auto failed = [this, socket, timeout, entry, host] {
+      if (active.value(entry.key) != socket) return;
+      if (!socket->property("tryHostAfterAddress").toBool()) { finish(entry.key, socket, false); return; }
+      // A saved address may have changed since discovery. Give the stable name
+      // its own bounded attempt before declaring the computer offline.
+      socket->setProperty("tryHostAfterAddress", false); socket->abort(); timeout->stop();
+      QTimer::singleShot(0, socket, [this, socket, timeout, entry, host] {
+        if (active.value(entry.key) != socket) return;
+        timeout->start(); socket->connectToHost(host, quint16(entry.url.port(445)));
+      });
+    };
     connect(socket, &QTcpSocket::connected, this, [this, socket, entry] { finish(entry.key, socket, true); });
-    connect(socket, &QTcpSocket::errorOccurred, this, [this, socket, entry] { finish(entry.key, socket, false); });
-    QTimer::singleShot(2500, socket, [this, socket, entry] { finish(entry.key, socket, false); });
-    socket->connectToHost(stableHost(entry.url.host()), quint16(entry.url.port(445)));
+    connect(socket, &QTcpSocket::errorOccurred, this, failed);
+    connect(timeout, &QTimer::timeout, this, failed); timeout->start();
+    socket->connectToHost(hasAddress ? entry.address : host, quint16(entry.url.port(445)));
   }
 }
 void NetworkReachability::finish(const QString &key, QTcpSocket *socket, bool online) {
@@ -84,9 +100,13 @@ std::optional<NetworkEntry> NetworkComputers::savedEntry(const NetworkEntry &ent
   if (!entry.computer || !url.isValid() || url.scheme() != "smb" || url.host().isEmpty() ||
       !url.password().isEmpty() || url.hasQuery() || url.hasFragment() ||
       (!url.path().isEmpty() && url.path() != "/") || url.port(445) <= 0) return {};
+  const QHostAddress address(entry.address);
+  if (!entry.address.isEmpty() && (address.protocol() != QAbstractSocket::IPv4Protocol || address.isNull() ||
+      address.isMulticast() || address == QHostAddress(QHostAddress::AnyIPv4) || address == QHostAddress(QHostAddress::Broadcast))) return {};
   // KIO's WSD suffix is a live discovery alias, not a persistent DNS name.
   url.setHost(stableHost(url.host())); url.setUserInfo({}); url.setPath("/");
   NetworkEntry saved = entry; saved.url = url; saved.key = key(url);
+  if (!entry.address.isEmpty()) saved.address = address.toString();
   saved.name = entry.name.left(200); if (saved.name.isEmpty()) saved.name = url.host();
   saved.icon = "computer"; saved.description = "Shared folders"; saved.state = NetworkState::Unknown;
   return saved;
@@ -139,6 +159,8 @@ bool NetworkComputers::read(QJsonObject &data) {
   for (auto it=data.begin(); it!=data.end(); ++it) {
     const auto value=it->toObject(); NetworkEntry entry;
     entry.computer=true; entry.name=value["name"].toString(); entry.url=QUrl(value["url"].toString());
+    if (value.contains("address") && !value["address"].isString()) return fail("Invalid saved computer address. The existing file was kept.");
+    entry.address=value["address"].toString();
     if (!savedEntry(entry) || key(entry.url)!=it.key()) return fail("Invalid saved computer address. The existing file was kept.");
   }
   return true;
@@ -149,6 +171,7 @@ bool NetworkComputers::reload() {
   for (auto it=data.begin(); it!=data.end(); ++it) {
     const auto value=it->toObject(); NetworkEntry entry;
     entry.computer=true; entry.name=value["name"].toString(); entry.url=QUrl(value["url"].toString());
+    entry.address=value["address"].toString();
     entry.lastSeen=qMax(qint64(0),value["lastSeen"].toInteger()); entry=*savedEntry(entry);
     if (computers.contains(entry.key)) { entry.state=computers[entry.key].state; entry.url=computers[entry.key].url; }
     next.insert(entry.key,entry);
@@ -160,7 +183,12 @@ bool NetworkComputers::edit(const QString &key, const std::optional<NetworkEntry
   QLockFile lock(path+".lock");
   if (!lock.tryLock(100)) return fail("The saved computer list is busy. Try Scan again.");
   QJsonObject data; if (!read(data)) return false;
-  if (entry) data[key]=QJsonObject{{"name",entry->name},{"url",entry->url.toString(QUrl::FullyEncoded)},{"lastSeen",entry->lastSeen}};
+  if (entry) {
+    QJsonObject record{{"name",entry->name},{"url",entry->url.toString(QUrl::FullyEncoded)},{"lastSeen",entry->lastSeen}};
+    const auto address=entry->address.isEmpty() ? data[key].toObject()["address"].toString() : entry->address;
+    if (!address.isEmpty()) record["address"]=address;
+    data[key]=record;
+  }
   else data.remove(key);
   if (data.size()>512) return fail("The saved computer list is full. Forget an unused computer first.");
   QSaveFile file(path); if (!file.open(QIODevice::WriteOnly)) return fail("Could not save computers: "+file.errorString());
@@ -175,6 +203,7 @@ bool NetworkComputers::remember(const NetworkEntry &entry) {
   const bool persisted=edit(saved->key,saved);
   // Keep a discovered computer usable even if its state cannot be saved.
   auto current=*saved; current.url=entry.url; current.url.setUserInfo({});
+  if (current.address.isEmpty()) current.address=computers.value(saved->key).address;
   current.state=NetworkState::Online; computers.insert(saved->key,current);
   discoveredDuringProbe.insert(saved->key);
   emit changed(); return persisted;

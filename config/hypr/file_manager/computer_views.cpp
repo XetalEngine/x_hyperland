@@ -1,17 +1,9 @@
 #include "computer_views.h"
+#include "explorer_style.h"
 #include <functional>
 
 namespace {
 QString bytes(quint64 value) { return QLocale().formattedDataSize(value); }
-QColor themeAccent() {
-  const auto accent = qApp->property("fusionAccent").value<QColor>();
-  return accent.isValid() ? accent : qApp->palette().color(QPalette::Highlight);
-}
-QFont explorerFont(const QString &mode, int size = 9) {
-  QFont result(mode == "winme" ? "Tahoma" : "Segoe UI", size);
-  result.setStyleHint(QFont::SansSerif);
-  return result;
-}
 void artwork(QPainter &painter, const QRectF &rect, const QString &kind,
              const QString &mode, const Volume &volume = {}) {
   painter.save(); painter.translate(rect.topLeft());
@@ -85,26 +77,6 @@ void artwork(QPainter &painter, const QRectF &rect, const QString &kind,
   }
   painter.restore();
 }
-
-class ExplorerHeading : public QAbstractButton {
-public:
-  bool themed = false;
-  explicit ExplorerHeading(QWidget *parent) : QAbstractButton(parent) {
-    setCheckable(true); setChecked(true); setFocusPolicy(Qt::StrongFocus); setFixedHeight(29);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  }
-protected:
-  void paintEvent(QPaintEvent *) override {
-    QPainter p(this); p.setRenderHint(QPainter::Antialiasing); p.setFont(explorerFont("win7", 10));
-    const auto colors = qApp->palette();
-    p.setPen(QPen(themed ? colors.color(QPalette::PlaceholderText) : QColor("#777777"), 1.2)); p.setBrush(Qt::NoBrush);
-    QPainterPath arrow; arrow.moveTo(4, isChecked() ? 11 : 9); arrow.lineTo(isChecked() ? 8 : 8, 15); arrow.lineTo(isChecked() ? 12 : 4, isChecked() ? 11 : 21); p.drawPath(arrow);
-    p.setPen(themed ? colors.color(QPalette::Text) : QColor("#1b4b86")); p.drawText(QRect(19, 0, width() - 22, height()), Qt::AlignVCenter, text());
-    const int left = 28 + p.fontMetrics().horizontalAdvance(text());
-    p.setPen(themed ? colors.color(QPalette::Midlight) : QColor("#dedede")); if (left < width()) p.drawLine(left, 15, width(), 15);
-    if (hasFocus()) { p.setPen(QPen(themed ? themeAccent() : QColor("#999999"), 1, Qt::DotLine)); p.drawRect(rect().adjusted(1, 1, -2, -2)); }
-  }
-};
 }
 
 class ComputerItem : public QAbstractButton {
@@ -126,7 +98,7 @@ public:
     setToolTip(title + "\n" + (volume.device.isEmpty() ? location.toDisplayString(QUrl::RemovePassword)
         : volume.driveModel + "\n" + volume.device + "\n" + detail()));
     setMinimumWidth(0); setMaximumWidth(QWIDGETSIZE_MAX);
-    setFixedHeight(mode == "winme" ? 96 : kind != "drive" ? 70 : mode == "win11" ? 92 : 78);
+    setFixedHeight(ExplorerStyle::rowHeight(mode, kind == "drive"));
     update();
   }
   QString detail() const {
@@ -138,36 +110,16 @@ public:
   }
 protected:
   void paintEvent(QPaintEvent *) override {
-    QPainter p(this); p.setRenderHint(QPainter::Antialiasing); p.setFont(explorerFont(mode));
+    QPainter p(this); p.setRenderHint(QPainter::Antialiasing); p.setFont(ExplorerStyle::font(mode));
     const bool classic = mode == "winme";
     const auto colors = qApp->palette();
     const auto textColor = colors.color(isChecked() ? QPalette::HighlightedText : QPalette::Text);
     const auto detailColor = colors.color(isChecked() ? QPalette::HighlightedText : QPalette::PlaceholderText);
-    if (!classic && (isChecked() || underMouse())) {
-      QLinearGradient shade(0, 0, 0, height()); shade.setColorAt(0, QColor(isChecked() ? "#e5f2ff" : "#f5faff")); shade.setColorAt(1, QColor(isChecked() ? "#cfe4fa" : "#e9f3fc"));
-      if (themed) {
-        const auto fill = colors.color(isChecked() ? QPalette::Highlight : QPalette::AlternateBase);
-        shade.setColorAt(0, fill); shade.setColorAt(1, fill);
-      }
-      p.setPen(themed ? themeAccent() : QColor(isChecked() ? "#7da6cf" : "#b9d5ef")); p.setBrush(shade);
-      p.drawRoundedRect(QRectF(rect()).adjusted(.5, .5, -.5, -.5), mode == "win11" ? 5 : 2, mode == "win11" ? 5 : 2);
-    }
+    ExplorerStyle::highlight(p, rect(), mode, themed, colors, isChecked(), underMouse());
     const auto icon = classic ? QRectF((width() - 34) / 2., 4, 34, 34) : QRectF(8, (height() - 52) / 2., 52, 52);
     artwork(p, icon, kind, mode, volume);
     if (classic) {
-      auto textRect = QRect(3, 42, width() - 6, 48);
-      const auto caption = p.fontMetrics().elidedText(title, Qt::ElideRight, 2 * textRect.width());
-      QTextLayout text(caption, p.font()); QTextOption option; option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere); option.setAlignment(Qt::AlignHCenter); text.setTextOption(option);
-      text.beginLayout(); qreal height = 0;
-      for (int row = 0; row < 2; ++row) {
-        auto line = text.createLine(); if (!line.isValid()) break;
-        line.setLineWidth(textRect.width()); line.setPosition(QPointF(0, height)); height += line.height();
-      }
-      text.endLayout(); textRect.setHeight(qCeil(height));
-      if (isChecked()) p.fillRect(textRect, themed ? colors.color(QPalette::Highlight) : QColor("#0a246a"));
-      p.setPen(themed ? textColor : QColor(isChecked() ? Qt::white : Qt::black));
-      text.draw(&p, textRect.topLeft());
-      if (hasFocus()) { p.setPen(QPen(themed ? textColor : QColor(isChecked() ? Qt::white : Qt::black), 1, Qt::DotLine)); p.setBrush(Qt::NoBrush); p.drawRect(textRect.adjusted(0, 0, -1, -1)); }
+      ExplorerStyle::caption(p, QRect(3, 42, width() - 6, 48), title, themed, colors, isChecked(), hasFocus());
       return;
     }
     const int x = 68, available = qMax(1, width() - x - 10);
@@ -184,7 +136,7 @@ protected:
       QLinearGradient fill(bar.topLeft(), bar.bottomLeft());
       fill.setColorAt(0, QColor(used > .9 ? "#ed6964" : mode == "win7" ? "#8ed5f1" : "#58bce8"));
       fill.setColorAt(1, QColor(used > .9 ? "#cc241c" : "#1596c8"));
-      if (themed && used <= .9) { fill.setColorAt(0, themeAccent()); fill.setColorAt(1, themeAccent().darker(115)); }
+      if (themed && used <= .9) { fill.setColorAt(0, ExplorerStyle::accent()); fill.setColorAt(1, ExplorerStyle::accent().darker(115)); }
       p.fillRect(QRectF(bar.x() + 1, bar.y() + 1, qMax(0., (bar.width() - 2) * used), bar.height() - 2), fill);
     }
     p.setPen(themed ? detailColor : QColor("#5c6369"));
@@ -195,7 +147,7 @@ protected:
       p.drawText(QRect(x, 50, available, 19), Qt::AlignVCenter,
                  volume.locked() ? "Encrypted" : volume.filesystem == "swap" ? "Swap" : volume.mounted() ? "Mounted" : "Not mounted");
     }
-    if (hasFocus()) { p.setPen(QPen(themed ? themeAccent() : QColor("#7c9bba"), 1, Qt::DotLine)); p.setBrush(Qt::NoBrush); p.drawRect(rect().adjusted(2, 2, -3, -3)); }
+    if (hasFocus()) { p.setPen(QPen(themed ? ExplorerStyle::accent() : QColor("#7c9bba"), 1, Qt::DotLine)); p.setBrush(Qt::NoBrush); p.drawRect(rect().adjusted(2, 2, -3, -3)); }
   }
   void mousePressEvent(QMouseEvent *event) override {
     if (event->button() == Qt::LeftButton || event->button() == Qt::RightButton) { setFocus(Qt::MouseFocusReason); if (chosen) chosen(); event->accept(); }
@@ -245,7 +197,7 @@ WindowsComputerView::WindowsComputerView(Fusion::Preferences *settings, QWidget 
   for (int category = 0; category <= 5; ++category) {
     Section section; section.body = new QWidget; section.body->setObjectName("explorerSection"); section.body->setProperty("category", category);
     auto *group = new QVBoxLayout(section.body); group->setContentsMargins(0, 0, 0, 0); group->setSpacing(2);
-    section.heading = new ExplorerHeading(section.body); section.heading->setObjectName("explorerSectionHeading"); group->addWidget(section.heading);
+    section.heading = new ExplorerStyle::Heading(section.body); section.heading->setObjectName("explorerSectionHeading"); group->addWidget(section.heading);
     section.items = new QWidget; section.items->setObjectName("explorerItems");
     section.grid = new QGridLayout(section.items); section.grid->setContentsMargins(0, 0, 0, 0); section.grid->setHorizontalSpacing(12); section.grid->setVerticalSpacing(4); section.grid->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     group->addWidget(section.items); groups->addWidget(section.body);
@@ -336,7 +288,7 @@ void WindowsComputerView::refresh(const QString &nextMode, const QList<Volume> &
       {2, "Devices with Removable Storage"}, {3, "Wine, Proton & Steam prefixes"}, {4, "Network locations"}, {5, "Unmounted devices"}};
   for (auto it = sections.begin(); it != sections.end(); ++it) {
     auto &section = it.value();
-    static_cast<ExplorerHeading *>(section.heading)->themed = themed;
+    static_cast<ExplorerStyle::Heading *>(section.heading)->themed = themed;
     section.heading->update();
     section.heading->setText(titles[it.key()] + QString(" (%1)").arg(section.keys.size()));
     section.heading->setVisible(!(mode == "winme" && it.key() == 1));
@@ -390,7 +342,7 @@ void WindowsComputerView::step(const QString &key, int direction) {
 void WindowsComputerView::relayout() {
   information->setVisible(mode == "winme" && viewport()->width() >= 490);
   const int width = qMax(80, viewport()->width() - 20 - (information->isHidden() ? 0 : 198));
-  const int ideal = mode == "winme" ? 100 : mode == "win11" ? 330 : 310;
+  const int ideal = ExplorerStyle::columnWidth(mode);
   const int columns = qMax(1, (width + 12) / (ideal + 12));
   const int itemWidth = qMin(ideal, width);
   for (auto &section : sections) {

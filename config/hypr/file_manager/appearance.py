@@ -329,7 +329,7 @@ def appearance(theme='follow'):
     # content prevents each row from restarting the material or covering it.
     style += f'''
     QTreeWidget#places, QTreeView#details, QListView#files, QListWidget#driveCards,
-    QWidget#computerPage, QWidget#folderMessage, QTreeView#searchResults,
+    QWidget#computerPage, QWidget#networkPage, QWidget#folderMessage, QTreeView#searchResults,
     QLabel#searchEmpty, QScrollArea#filePreview, QScrollArea#drivePreview {{background:{surface};}}
     QScrollArea#computerDrivesScroll, QWidget#computerDrivesViewport,
     QWidget#driveShelfBody, QWidget#driveSection,

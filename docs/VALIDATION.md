@@ -1,5 +1,66 @@
 # Validation
 
+## NAS discovery parity with Control Panel — 4 December 2026
+
+Control Panel's direct NetBIOS query found `LS220DC8E` at `192.168.1.237`, while
+Fusion Files' KIO listing missed it. Files now runs that query alongside KIO's
+existing discovery. The helper uses literal arguments, a six-second timeout,
+bounded output and cancellation that discards stale results. It accepts active
+file-server names, excludes workgroups and merges with KIO's canonical host keys.
+The discovered address is saved for online checks; a failed address check retries
+the stable hostname. Concurrent updates preserve a newer address from another
+instance. Browsing and saved logins retain their hostname URLs.
+
+Native checks passed: NetBIOS helper **6**, Network **15**, saved computers **10**,
+credentials **9**, navigation **20**, and first-frame startup **8**. The **43**
+installer tests passed. Fixtures cover actual NAS reply structure, duplicate and
+invalid names, missing/broken tools, literal arguments, timeout, cancellation,
+immediate stop, address persistence and address/name retry with data-free
+loopback sockets. The installer explicitly includes the distro's `nmblookup`
+package and checks for the command.
+
+The opt-in live discovery check also passed on the actual LAN: Fusion Files
+found `LS220DC8E`, saved `smb://ls220dc8e/` and its discovered address, and reported
+**1 online, 0 offline**. The NAS answered a TCP connection to port 445. No share
+was opened or authenticated to during this check. Results and the native preview
+are in `~/.cache/hyperfusion/nas-discovery-20261204/`.
+
+After installation, the refreshed cached Fusion Files process independently
+discovered and saved the NAS in the live profile. Its executable checksum
+matches the build, and RAM Cache remains enabled. The previous executable and
+changed files have a rollback backup under the manual-updates directory.
+
+## Network layouts matching This PC — 4 December 2026
+
+Network now shares This PC's section headings, tile dimensions, selection
+painting and ME captions. It offers ME, 7, 10, 11 and all four D variants, with
+its own saved style and per-style section expansion. Help is a permanent
+connection icon that opens the existing offline guide. The upper section grows
+with saved computers; the lower section fits two complete rows before adding
+its own scrollbar. Narrow headers wrap their connection and style controls.
+
+The Release executable built successfully. Native suites passed: Network
+**14**, saved computers **8**, credentials **9**, This PC presentations **21**,
+navigation **20**, and first-frame startup **8**. The four Python appearance
+tests passed too. Optional live-network discovery and browser-launch checks
+were skipped; Help activation was verified with an isolated opener, and password
+service operations used a private test bus.
+
+Network checks exercise every style, keyboard/middle-click destinations,
+selection restoration, collapsed sections, independent preferences, sidebar
+persistence, filtering and two-row resizing. Visual captures of all eight
+layouts caught and verified the fix for Qt's default item sizing clipping the
+tile contents. The MED label fits at the active theme's padding. Existing This
+PC palette checks passed in dark, light and high-contrast modes. Its reopened
+window test now waits for the asynchronous appearance renderer before asserting
+control visibility, matching the existing first-frame startup behavior.
+
+Sources and the executable were installed with a rollback backup. The cached
+Network window and idle folder router were refreshed; the running executable's
+checksum matches the new build, and the user's RAM Cache setting was preserved.
+Checks and layout captures are in
+`~/.cache/hyperfusion/network-layout-20261204/`.
+
 ## Network credentials and Help launching — 4 December 2026
 
 The Network page now has Saved Credentials beside its connection/scan controls.

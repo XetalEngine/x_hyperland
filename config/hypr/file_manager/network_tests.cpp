@@ -51,7 +51,12 @@ private slots:
     opener.write("#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$FUSION_HELP_TEST_OUTPUT\"\n"); opener.close();
     QVERIFY(opener.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
     qputenv("PATH",testPath.toUtf8()); qputenv("FUSION_HELP_TEST_OUTPUT",(testPath+"/opened-url").toUtf8());
-    view.findChild<QToolButton *>("networkHelp")->click();
+    view.resize(1100,720); view.show(); view.scan();
+    auto *connections=view.findChild<QListWidget *>("networkConnections");
+    QCOMPARE(connections->findItems("Help",Qt::MatchExactly).size(),1);
+    connections->setCurrentItem(connections->findItems("Help",Qt::MatchExactly).first()); connections->setFocus();
+    QTest::keyClick(connections,Qt::Key_Return);
+    QVERIFY(view.selectedItems().isEmpty());
     QTRY_VERIFY(QFileInfo::exists(testPath+"/opened-url"));
     QFile output(testPath+"/opened-url"); QVERIFY(output.open(QIODevice::ReadOnly));
     const QUrl openedHelp(QString::fromUtf8(output.readAll()).trimmed());
@@ -126,6 +131,14 @@ private slots:
     view.scan(); view.hide(); QCOMPARE(discovery.stops,2);
     view.show(); QCOMPARE(discovery.scans,3);
   }
+  void immediateCancellationDoesNotStartDiscoveryWork() {
+    NetworkDiscovery discovery;
+    QSignalSpy found(&discovery,&NetworkDiscovery::found), done(&discovery,&NetworkDiscovery::finished);
+    connect(&discovery,&NetworkDiscovery::started,&discovery,&NetworkDiscovery::stop);
+    discovery.start(); QCOMPARE(done.size(),1);
+    QCOMPARE(done.first().first().toString(),QString("Search stopped."));
+    QTest::qWait(50); QVERIFY(found.isEmpty()); QCOMPARE(done.size(),1);
+  }
   void browsingComputersAndAllConnectionsReturnsToNetwork() {
     FakeDiscovery discovery; Fusion::Preferences prefs(testPath+"/browser.ini");
     FakeReachability probe; NetworkComputers saved(testPath+"/network-computers.json",&probe);
@@ -157,10 +170,11 @@ private slots:
   }
   void twoRowsFitWithThemedPaddingAndMoreRowsCanScroll() {
     FakeReachability probe; NetworkComputers saved(testPath+"/computers.json",&probe);
-    FakeDiscovery discovery; NetworkView view(nullptr,&discovery,&saved);
+    Fusion::Preferences settings(testPath+"/style.ini"); settings.settings.setValue("network/viewMode","win11-themed");
+    FakeDiscovery discovery; NetworkView view(nullptr,&discovery,&saved,&settings);
     // Reproduce the padding that used to leave the second row clipped.
     qApp->setStyleSheet("QListWidget { padding: 14px; } QScrollBar:vertical { width: 12px; }");
-    view.resize(820,720); view.show(); view.scan();
+    view.resize(1100,720); view.show(); view.scan();
     for (const auto &pair : {qMakePair("Bluetooth","bluetooth:/"),qMakePair("Apple Devices","afc:/"),
          qMakePair("KDE Connect Devices","kdeconnect:/"),qMakePair("MTP Devices","mtp:/"),qMakePair("Shared Folders (SMB)","smb://")}) {
       auto value=server(pair.first,pair.second); value.fastInsert(KIO::UDSEntry::UDS_TARGET_URL,pair.second);
@@ -168,17 +182,65 @@ private slots:
     }
     emit discovery.finished("");
     auto *list=view.findChild<QListWidget *>("networkConnections");
-    QTRY_VERIFY(list->viewport()->height()>=196);
+    QTRY_VERIFY(list->viewport()->height()>=2*list->gridSize().height());
     QTRY_VERIFY(!list->verticalScrollBar()->isVisible());
     for (int i=0;i<list->count();++i) QVERIFY2(list->viewport()->rect().contains(list->visualItemRect(list->item(i))),"Both rows must fit fully");
-    view.resize(600,720);
+    view.resize(740,720);
     QTRY_VERIFY(list->verticalScrollBar()->isVisible());
     QVERIFY(list->verticalScrollBar()->maximum()>0);
-    view.resize(820,720);
+    view.resize(1100,720);
     QTRY_VERIFY(!list->verticalScrollBar()->isVisible());
-    QTRY_VERIFY(list->viewport()->rect().contains(list->visualItemRect(list->item(4))));
+    QTRY_VERIFY(list->viewport()->rect().contains(list->visualItemRect(list->item(5))));
     view.setFilter("Bluetooth"); QTRY_VERIFY(list->height()<170);
-    view.setFilter(""); QTRY_VERIFY(list->viewport()->height()>=196);
+    view.setFilter(""); QTRY_VERIFY(list->viewport()->height()>=2*list->gridSize().height());
+  }
+  void explorerLayoutsKeepSelectionActionsAndTheirOwnSavedPreference() {
+    FakeReachability probe; NetworkComputers saved(testPath+"/computers.json",&probe);
+    FakeDiscovery discovery; Fusion::Preferences settings(testPath+"/settings.ini");
+    settings.settings.setValue("computer/viewMode","win11-themed");
+    NetworkView view(nullptr,&discovery,&saved,&settings); view.resize(1100,720); view.show(); view.scan();
+    auto *choices=view.findChild<QWidget *>("networkViewButtons"); QVERIFY(choices);
+    QCOMPARE(choices->findChildren<QToolButton *>().size(),8);
+    QVERIFY(view.findChild<QToolButton *>("networkView_win11-themed")->isChecked());
+    emit discovery.found(computer("OFFICE-PC","smb://office-pc/"));
+    auto *list=view.findChild<QListWidget *>("networkComputers"); list->setCurrentRow(0);
+    QSignalSpy open(&view,&NetworkView::locationRequested);
+    for (auto *button : choices->findChildren<QToolButton *>()) {
+      const auto mode=button->property("viewMode").toString(); button->click();
+      QTRY_COMPARE(list->property("explorerMode").toString(),mode);
+      QCOMPARE(view.selectedItems().size(),1); QCOMPARE(view.selectedItems().first().url(),QUrl("smb://office-pc/"));
+      list->setFocus(); const auto before=open.size(); QTest::keyClick(list,Qt::Key_Return);
+      QCOMPARE(open.size(),before+1); QVERIFY(!open.last()[1].toBool());
+      QTest::mouseClick(list->viewport(),Qt::MiddleButton,Qt::NoModifier,list->visualItemRect(list->item(0)).center());
+      QCOMPARE(open.size(),before+2); QVERIFY(open.last()[1].toBool());
+      QCOMPARE(settings.settings.value("network/viewMode").toString(),mode);
+      QCOMPARE(settings.settings.value("computer/viewMode").toString(),QString("win11-themed"));
+      for (const auto size : {QSize(510,620),QSize(1100,720)}) {
+        view.resize(size); QTest::qWait(30); QCOMPARE(view.size(),size);
+        for (auto *choice : choices->findChildren<QToolButton *>())
+          QVERIFY2(view.rect().contains(QRect(choice->mapTo(&view,QPoint()),choice->size())),qPrintable(mode));
+        for (const auto &name : {"networkConnect","networkSavedCredentials","networkScan"}) {
+          const auto *action=view.findChild<QPushButton *>(name); QVERIFY(action);
+          QVERIFY(view.rect().contains(QRect(action->mapTo(&view,QPoint()),action->size())));
+        }
+        QCOMPARE(view.findChild<QScrollArea *>("networkBrowser")->horizontalScrollBar()->maximum(),0);
+      }
+    }
+    auto *computerGroup=view.findChild<QAbstractButton *>("networkSection_computers");
+    computerGroup->click(); QVERIFY(view.selectedItems().isEmpty());
+    view.findChild<QToolButton *>("networkView_win7-themed")->click(); list->setCurrentRow(0);
+    view.findChild<QToolButton *>("networkView_win11-themed")->click();
+    QVERIFY(!computerGroup->isChecked()); QVERIFY(view.selectedItems().isEmpty());
+    computerGroup->click();
+    view.findChild<QToolButton *>("networkView_win10-themed")->click();
+    auto *group=view.findChild<QAbstractButton *>("networkSection_connections"); QVERIFY(group); group->click();
+    QVERIFY(!view.findChild<QListWidget *>("networkConnections")->isVisible());
+    view.scan(); QCOMPARE(view.findChild<QListWidget *>("networkConnections")->findItems("Help",Qt::MatchExactly).size(),1);
+    NetworkView reopened(nullptr,&discovery,&saved,&settings); reopened.resize(1100,720); reopened.show();
+    QVERIFY(reopened.findChild<QToolButton *>("networkView_win10-themed")->isChecked());
+    QVERIFY(!reopened.findChild<QAbstractButton *>("networkSection_connections")->isChecked());
+    reopened.findChild<QAbstractButton *>("networkSection_connections")->click();
+    QVERIFY(reopened.findChild<QListWidget *>("networkConnections")->isVisible());
   }
   void sidebarShowsSavedComputersExpandedAndRemembersCollapse() {
     const auto settings=testPath+"/settings.ini";
@@ -220,13 +282,18 @@ private slots:
     }
     emit discovery.finished(""); QCoreApplication::processEvents();
     auto *shortcuts=view.findChild<QListWidget *>("networkConnections");
-    QTRY_VERIFY(shortcuts->viewport()->height()>=196);
+    QTRY_VERIFY(shortcuts->viewport()->height()>=2*shortcuts->gridSize().height());
     QTRY_VERIFY(!shortcuts->verticalScrollBar()->isVisible());
     for (int i=0;i<shortcuts->count();++i) QVERIFY(shortcuts->viewport()->rect().contains(shortcuts->visualItemRect(shortcuts->item(i))));
+    for (auto *button : view.findChild<QWidget *>("networkViewButtons")->findChildren<QToolButton *>()) {
+      button->click(); QCoreApplication::processEvents(); QTest::qWait(40);
+      const auto mode=button->property("viewMode").toString();
+      QVERIFY(view.grab().save(artifacts+"/network-"+mode+".png"));
+    }
     QVERIFY(view.grab().save(artifacts+"/network.png"));
     view.resize(650,580);
     QTRY_VERIFY(shortcuts->verticalScrollBar()->isVisible());
-    QTRY_VERIFY(shortcuts->viewport()->height()>=196);
+    QTRY_VERIFY(shortcuts->viewport()->height()>=2*shortcuts->gridSize().height());
     QVERIFY(view.grab().save(artifacts+"/network-small.png"));
   }
   void liveDiscovery() {
@@ -237,12 +304,19 @@ private slots:
     Fusion::Appearance appearance(temporary.path()+"/live.ini"); QSignalSpy ready(&appearance,&Fusion::Appearance::initialized);
     QTRY_VERIFY_WITH_TIMEOUT(!ready.isEmpty(),15000);
     QJsonArray found; connect(&discovery,&NetworkDiscovery::found,&view,[&](const NetworkEntry &entry) {
-      found.append(QJsonObject{{"name",entry.name},{"url",entry.url.toString()},{"computer",entry.computer}});
+      found.append(QJsonObject{{"name",entry.name},{"url",entry.url.toString()},{"computer",entry.computer},{"address",entry.address}});
     });
     QSignalSpy done(&discovery,&NetworkDiscovery::finished); view.show(); view.scan();
     QTRY_VERIFY_WITH_TIMEOUT(!done.isEmpty(),35000);
     QFile result(artifacts+"/discovery.json"); QVERIFY(result.open(QIODevice::WriteOnly));
     result.write(QJsonDocument(QJsonObject{{"entries",found},{"status",view.statusText()}}).toJson());
+    const auto expected=qEnvironmentVariable("XETAL_NETWORK_EXPECT_HOST");
+    if (!expected.isEmpty()) {
+      const auto entries=saved.entries();
+      QVERIFY(std::any_of(entries.begin(),entries.end(),[&](const NetworkEntry &entry) {
+        return entry.name.compare(expected,Qt::CaseInsensitive)==0 && entry.state==NetworkState::Online;
+      }));
+    }
     QVERIFY(view.grab().save(artifacts+"/network-live.png"));
     for (auto *widget : QApplication::topLevelWidgets()) QVERIFY(!qobject_cast<QDialog *>(widget));
   }

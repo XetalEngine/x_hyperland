@@ -385,7 +385,7 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
       QMessageBox::warning(this, "Control Panel", "Could not open Control Panel. Please try again from the Apps menu.");
   });
   stack->addWidget(computer);
-  network = new NetworkView(nullptr,networkDiscovery,savedComputers ? savedComputers : NetworkComputers::forSettings(preferences->settings.fileName()));
+  network = new NetworkView(nullptr,networkDiscovery,savedComputers ? savedComputers : NetworkComputers::forSettings(preferences->settings.fileName()),preferences);
   stack->addWidget(network);
   connect(network,&NetworkView::locationRequested,this,[this](const QUrl &url,bool newTab) {
     if (newTab) emit openRequested(KFileItem(url,"inode/directory",S_IFDIR),true);

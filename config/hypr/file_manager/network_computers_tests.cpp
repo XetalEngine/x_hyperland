@@ -91,6 +91,36 @@ private slots:
     QVERIFY(saved.remember(host("smb://office:1445/")));
     QCOMPARE(saved.entries().size(),2);
   }
+  void netbiosAddressPersistsAndSurvivesOtherDiscoveryMethods() {
+    TestReachability probe; NetworkComputers saved(path,&probe);
+    auto nas=host("smb://LS220DC8E/","LS220DC8E"); nas.address="192.168.1.237";
+    QVERIFY(saved.remember(nas));
+    QVERIFY(saved.remember(host("smb://ls220dc8e.local/","LS220DC8E")));
+    QCOMPARE(saved.entries().size(),1); QCOMPARE(saved.entries().first().address,nas.address);
+    NetworkComputers reopened(path,&probe);
+    QCOMPARE(reopened.entries().first().address,nas.address);
+    nas.address="192.168.1.238"; QVERIFY(reopened.remember(nas));
+    // A KIO reply without an address must not replace another process's newer
+    // NetBIOS address with the one still cached by this instance.
+    QVERIFY(saved.remember(host("smb://ls220dc8e.local/","LS220DC8E")));
+    QCOMPARE(saved.entries().first().address,nas.address);
+    const auto original=bytes(); nas.address="not-an-ip";
+    QVERIFY(!saved.remember(nas)); QCOMPARE(bytes(),original);
+  }
+  void reachabilityUsesTheDiscoveredAddressAndRetriesAChangedAddressByName() {
+    QTcpServer server; QVERIFY(server.listen(QHostAddress::LocalHost,0));
+    auto nas=host(QString("smb://nas-does-not-resolve.invalid:%1/").arg(server.serverPort()));
+    nas.address="127.0.0.1";
+    NetworkReachability probe; QSignalSpy checked(&probe,&NetworkReachability::checked);
+    probe.check({nas}); QTRY_COMPARE(checked.size(),1); QVERIFY(checked.first()[1].toBool());
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *first=server.nextPendingConnection(); QCOMPARE(first->bytesAvailable(),qint64(0)); first->deleteLater();
+    // The old address refuses the connection; the stable hostname still works.
+    nas=host(QString("smb://127.0.0.1:%1/").arg(server.serverPort())); nas.address="127.0.0.2";
+    checked.clear(); probe.check({nas}); QTRY_COMPARE(checked.size(),1); QVERIFY(checked.first()[1].toBool());
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *second=server.nextPendingConnection(); QCOMPARE(second->bytesAvailable(),qint64(0)); second->deleteLater();
+  }
   void actualProbeConnectsWithoutSendingDataAndReportsAnUnavailablePort() {
     QTcpServer server; QVERIFY(server.listen(QHostAddress::LocalHost,0));
     const auto pc=host(QString("smb://127.0.0.1:%1/").arg(server.serverPort()));

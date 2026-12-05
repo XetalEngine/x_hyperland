@@ -258,7 +258,8 @@ private slots:
     FilesWindow reopened(Fusion::computerUrl(), false, path);
     reopened.setAttribute(Qt::WA_DeleteOnClose, false); reopened.show();
     QVERIFY(reopened.findChild<QToolButton *>("computerWin7ThemedView")->isChecked());
-    QVERIFY(reopened.findChild<QToolButton *>("computerWin7ThemedView")->isVisible());
+    // First presentation waits for the asynchronous appearance renderer.
+    QTRY_VERIFY_WITH_TIMEOUT(reopened.findChild<QToolButton *>("computerWin7ThemedView")->isVisible(), 10000);
     QVERIFY(!reopened.findChild<QToolButton *>("computerWin7View")->isVisible());
     QVERIFY(!reopened.findChild<QCheckBox *>("showUnmountedDrives")->isVisible());
     reopened.close();

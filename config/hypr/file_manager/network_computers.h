@@ -7,6 +7,7 @@ enum class NetworkState { Unknown, Checking, Online, Offline };
 struct NetworkEntry {
   QUrl url;
   QString name, icon, description, key;
+  QString address; // Last IPv4 address supplied by a NetBIOS node-status reply.
   bool computer = false;
   NetworkState state = NetworkState::Unknown;
   qint64 lastSeen = 0;

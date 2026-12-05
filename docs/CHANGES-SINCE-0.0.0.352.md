@@ -25,11 +25,22 @@ It describes the source and installed desktop; it is not an ISO release manifest
 
 ## Fusion Files Network
 
+- Matched the Network layout to This PC, with shared collapsible headings and
+  flat icon tiles. Added ME, 7, 10 and 11 layouts plus all four D variants that
+  follow Fusion Files' theme colors and background. Network remembers its own
+  style and section expansion. Saved/discovered computers remain above the
+  connection icons; Help is now one of those icons. The controls wrap on narrow
+  windows and Other connections still fits two complete rows before scrolling.
 - Replaced the connection-shortcuts-only landing page with automatic discovery
   of advertised Windows, Linux/Samba and NAS computers. Computers appear
   directly under **Computers & shared folders**.
 - Added asynchronous, streaming discovery through KIO's WS-Discovery, DNS-SD
   and SMB browsing, with alias deduplication, filtering and a 30-second limit.
+- Added Control Panel's NetBIOS discovery method to Fusion Files so older NAS
+  devices also appear. The scan accepts active file servers, merges hostname
+  aliases and keeps a discovered address for online checks, with a hostname
+  retry if the address changes. Helper timeouts/cancellation are bounded and
+  the installer includes the required client tool.
 - Added **Connect to computer…**, **Scan again** and **Stop scan**. Scans stop
   when the page is hidden or left; returning to Network scans again.
 - Retained Apple Devices, Bluetooth, KDE Connect, MTP and the full SMB browser
@@ -55,7 +66,7 @@ It describes the source and installed desktop; it is not an ISO release manifest
 
 ## Sharing Help
 
-- Added **Help** beside Other Connections in Fusion Files and in Control Panel's
+- Added a **Help** icon in Other Connections in Fusion Files and a button in Control Panel's
   Network Shares page. Both open the same illustrated offline HTML guide at
   the relevant Windows or Linux section.
 - Bundled twelve screenshots covering Windows network profiles, discovery,

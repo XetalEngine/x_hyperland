@@ -1,6 +1,7 @@
 #include "network_view.h"
 #include "core.h"
 #include "network_credentials.h"
+#include "drive_shelf.h"
 #include "../network_help/guide.h"
 #include <KIO/ListJob>
 #include <KIO/Job>
@@ -9,34 +10,47 @@
 
 namespace {
 constexpr int EntryRole = Qt::UserRole + 1;
+const QString helpKey = "action:help";
+QStringList viewModes() {
+  QStringList result;
+  for (const auto &option : DriveShelf::viewOptions()) if (option.first.startsWith("win")) result << option.first;
+  return result;
+}
 class NetworkDelegate : public QStyledItemDelegate {
 public:
   using QStyledItemDelegate::QStyledItemDelegate;
+  QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
+    return qobject_cast<QListWidget *>(parent())->gridSize();
+  }
   void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
     const auto entry = index.data(EntryRole).value<NetworkEntry>();
     painter->save();
-    const auto card = option.rect.adjusted(4, 4, -4, -4);
+    const auto setting = parent()->property("explorerMode").toString();
+    const bool themed = setting.endsWith("-themed");
+    const auto mode = themed ? setting.chopped(7) : setting;
+    const bool classic = mode == "winme";
+    const auto card = option.rect.adjusted(0, 0, -12, -4);
     const bool selected = option.state & QStyle::State_Selected;
-    QColor fill = option.palette.color(selected ? QPalette::Highlight : QPalette::AlternateBase);
-    if (!selected) fill.setAlpha(option.state & QStyle::State_MouseOver ? 200 : 120);
+    const bool focused = option.state & QStyle::State_HasFocus;
+    painter->setRenderHint(QPainter::Antialiasing); painter->setFont(ExplorerStyle::font(mode));
+    ExplorerStyle::highlight(*painter,card,mode,themed,option.palette,selected,option.state & QStyle::State_MouseOver);
     const bool offline = entry.computer && entry.state == NetworkState::Offline;
-    if (offline && !selected) fill = QColor(158, 56, 73, 60);
-    painter->setPen(QPen(offline ? QColor("#a76370") : option.palette.color(selected ? QPalette::Highlight : QPalette::Mid), 1));
-    painter->setBrush(fill); painter->drawRoundedRect(card, 9, 9);
-    (entry.computer ? NetworkComputers::icon(entry) : Fusion::icon(entry.icon, "network-workgroup")).paint(
-        painter, QRect(card.left()+12,card.top()+23,40,40));
-    const auto color = option.palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
-    painter->setPen(color);
-    auto font = option.font; font.setBold(true); painter->setFont(font);
-    const QRect title(card.left()+64,card.top()+12,card.width()-74,42);
-    painter->drawText(title, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap,
-                      entry.name.left(100));
-    font.setBold(false); painter->setFont(font);
-    painter->drawText(QRect(title.left(),card.top()+61,title.width(),20), Qt::AlignLeft | Qt::AlignVCenter,
-        QFontMetrics(font).elidedText(entry.computer ? NetworkComputers::stateText(entry) : entry.description,Qt::ElideRight,title.width()));
-    if (option.state & QStyle::State_HasFocus) {
-      painter->setBrush(Qt::NoBrush); painter->setPen(QPen(color,1,Qt::DotLine));
-      painter->drawRoundedRect(card.adjusted(3,3,-3,-3),7,7);
+    const int iconSize = classic ? 34 : 52;
+    const auto icon = entry.computer ? NetworkComputers::icon(entry,iconSize) : Fusion::icon(entry.icon,"network-workgroup");
+    icon.paint(painter,classic ? QRect(card.left()+(card.width()-34)/2,card.top()+4,34,34)
+                              : QRect(card.left()+8,card.top()+(card.height()-52)/2,52,52));
+    if (classic) {
+      ExplorerStyle::caption(*painter,QRect(card.left()+3,card.top()+42,card.width()-6,48),entry.name,themed,option.palette,selected,focused);
+    } else {
+      const int x=card.left()+68, width=qMax(1,card.width()-78);
+      painter->setPen(themed ? option.palette.color(selected ? QPalette::HighlightedText : QPalette::Text) : QColor("#111111"));
+      painter->drawText(QRect(x,card.top()+8,width,22),Qt::AlignVCenter,painter->fontMetrics().elidedText(entry.name,Qt::ElideRight,width));
+      QColor detail = themed ? option.palette.color(selected ? QPalette::HighlightedText : QPalette::PlaceholderText) : QColor("#5c6369");
+      if (offline && !selected) detail = themed && option.palette.color(QPalette::Window).lightness()<128 ? QColor("#ef9aa8") : QColor("#ac354b");
+      painter->setPen(detail);
+      painter->drawText(QRect(x,card.top()+30,width,20),Qt::AlignVCenter,
+          painter->fontMetrics().elidedText(entry.computer ? NetworkComputers::stateText(entry) : entry.description,Qt::ElideRight,width));
+      if (focused) { painter->setBrush(Qt::NoBrush); painter->setPen(QPen(themed ? ExplorerStyle::accent() : QColor("#7c9bba"),1,Qt::DotLine)); painter->drawRect(card.adjusted(2,2,-3,-3)); }
     }
     painter->restore();
   }
@@ -44,6 +58,8 @@ public:
 }
 
 NetworkDiscovery::NetworkDiscovery(QObject *parent) : QObject(parent) {
+  connect(&netbios,&NetbiosDiscovery::found,this,&NetworkDiscovery::found);
+  connect(&netbios,&NetbiosDiscovery::finished,this,[this] { netbiosActive=false; finishIfIdle(); });
   deadline.setSingleShot(true); deadline.setInterval(30000);
   connect(&deadline,&QTimer::timeout,this,[this] {
     cancel(); emit finished("Search finished. Some computers may not have replied. Try Scan again.");
@@ -51,17 +67,19 @@ NetworkDiscovery::NetworkDiscovery(QObject *parent) : QObject(parent) {
 }
 NetworkDiscovery::~NetworkDiscovery() { cancel(); }
 void NetworkDiscovery::cancel() {
-  ++generation; deadline.stop();
+  ++generation; deadline.stop(); active=false; netbiosActive=false; netbios.cancel();
   const auto pending = jobs; jobs.clear();
   for (const auto &job : pending) if (job) { disconnect(job,nullptr,this,nullptr); job->kill(); }
 }
 void NetworkDiscovery::stop() {
-  const bool running = !jobs.isEmpty(); cancel();
+  const bool running = active; cancel();
   if (running) emit finished("Search stopped.");
 }
 void NetworkDiscovery::start() {
-  cancel(); error.clear(); emit started();
+  cancel(); error.clear(); active=true; netbiosActive=true;
   const auto current = generation;
+  emit started();
+  if (!active || current != generation) return;
   for (const auto &url : {QUrl("smb://"),QUrl("remote:/")}) {
     if (!KProtocolInfo::isKnownProtocol(url.scheme())) {
       if (url.scheme()=="smb") error="File sharing discovery needs the kio-extras package.";
@@ -82,10 +100,16 @@ void NetworkDiscovery::start() {
         QTextDocument text; text.setHtml(result->errorString());
         error="Could not finish discovery: "+text.toPlainText();
       }
-      if (jobs.isEmpty()) { deadline.stop(); emit finished(error); }
+      finishIfIdle();
     });
   }
-  if (jobs.isEmpty()) emit finished(error); else deadline.start();
+  netbios.start();
+  if (active) deadline.start();
+}
+void NetworkDiscovery::finishIfIdle() {
+  if (active && jobs.isEmpty() && !netbiosActive) {
+    active=false; deadline.stop(); emit finished(error);
+  }
 }
 std::optional<NetworkEntry> NetworkDiscovery::entry(const KIO::UDSEntry &value,const QUrl &source) {
   const auto rawName = value.stringValue(KIO::UDSEntry::UDS_NAME);
@@ -119,57 +143,95 @@ std::optional<NetworkEntry> NetworkDiscovery::entry(const KIO::UDSEntry &value,c
   return item;
 }
 
-NetworkView::NetworkView(QWidget *parent,NetworkDiscovery *scanner,NetworkComputers *saved) : QWidget(parent),
-    discovery(scanner ? scanner : new NetworkDiscovery(this)), known(saved ? saved : NetworkComputers::forSettings()) {
-  setObjectName("networkPage");
-  auto *layout=new QVBoxLayout(this); layout->setContentsMargins(16,14,16,12); layout->setSpacing(10);
-  auto *heading=new QHBoxLayout;
-  auto *title=new QLabel("Network"); auto font=title->font(); font.setPointSize(18); font.setBold(true); title->setFont(font);
-  heading->addWidget(title); heading->addStretch();
-  auto *connectButton=new QPushButton("Connect to computer…"); connectButton->setObjectName("networkConnect");
-  connect(connectButton,&QPushButton::clicked,this,&NetworkView::connectRequested); heading->addWidget(connectButton);
-  auto *credentials=new QPushButton("Saved Credentials"); credentials->setObjectName("networkSavedCredentials");
+NetworkView::NetworkView(QWidget *parent,NetworkDiscovery *scanner,NetworkComputers *saved,Fusion::Preferences *settings) : QWidget(parent),
+    preferences(settings ? settings->settings.fileName() : QString()),
+    discovery(scanner ? scanner : new NetworkDiscovery(this)), known(saved ? saved : NetworkComputers::forSettings(preferences.settings.fileName())) {
+  setObjectName("networkPage"); setAttribute(Qt::WA_StyledBackground);
+  auto *layout=new QVBoxLayout(this); layout->setContentsMargins(14,10,14,8); layout->setSpacing(8);
+  headerLayout=new QGridLayout; headerLayout->setContentsMargins(0,0,0,0); headerLayout->setHorizontalSpacing(12); headerLayout->setVerticalSpacing(6);
+  headingBody=new QWidget;
+  auto *identity=new QVBoxLayout(headingBody); identity->setContentsMargins(0,0,0,0); identity->setSpacing(2);
+  auto *title=new QLabel("Network"); title->setObjectName("networkHeading"); auto font=title->font(); font.setPixelSize(22); font.setBold(true); title->setFont(font);
+  identity->addWidget(title);
+  auto *subtitle=new QLabel("Computers and shared folders"); subtitle->setObjectName("networkSubtitle"); identity->addWidget(subtitle);
+  actions=new QWidget; actions->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+  actionsLayout=new QGridLayout(actions); actionsLayout->setContentsMargins(0,0,0,0); actionsLayout->setSpacing(6);
+  auto *connectButton=new QPushButton("Connect to computer…",actions); connectButton->setObjectName("networkConnect");
+  connect(connectButton,&QPushButton::clicked,this,&NetworkView::connectRequested);
+  auto *credentials=new QPushButton("Saved Credentials",actions); credentials->setObjectName("networkSavedCredentials");
   credentials->setIcon(Fusion::icon("dialog-password","preferences-desktop-user-password"));
-  credentials->setToolTip("Forget remembered network usernames and passwords"); heading->addWidget(credentials);
+  credentials->setToolTip("Forget remembered network usernames and passwords");
   connect(credentials,&QPushButton::clicked,this,[this] {
     auto *dialog=new NetworkCredentialsDialog(known,this); dialog->setAttribute(Qt::WA_DeleteOnClose); dialog->open();
   });
-  rescan=new QPushButton("Scan again"); rescan->setObjectName("networkScan"); heading->addWidget(rescan);
+  rescan=new QPushButton("Scan again",actions); rescan->setObjectName("networkScan");
   connect(rescan,&QPushButton::clicked,this,[this] { if (busy) stop(); else scan(); });
-  layout->addLayout(heading);
-  auto *description=new QLabel("Find Windows, Linux and NAS computers sharing folders on your local network.");
-  description->setWordWrap(true); layout->addWidget(description);
+  viewButtons=new QWidget; viewButtons->setObjectName("networkViewButtons"); viewButtons->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+  viewButtonsLayout=new QGridLayout(viewButtons); viewButtonsLayout->setContentsMargins(0,0,0,0); viewButtonsLayout->setSpacing(4);
+  viewChoices=new QButtonGroup(this); viewChoices->setExclusive(true);
+  for (const auto &[mode,label] : DriveShelf::viewOptions()) {
+    if (!mode.startsWith("win")) continue;
+    auto *button=new QToolButton(viewButtons); button->setObjectName("networkView_"+mode); button->setProperty("viewMode",mode);
+    button->setText(label); button->setCheckable(true); button->setFixedSize(mode=="winme-themed" ? 50 : mode.endsWith("-themed") ? 42 : 38,32);
+    const auto edition=mode.mid(3).section('-',0,0).toUpper();
+    button->setToolTip("Windows "+edition+(mode.endsWith("-themed") ? " · Fusion Files theme colors and background" : " · Original colors"));
+    button->setAccessibleName(button->toolTip()); viewChoices->addButton(button);
+    connect(button,&QToolButton::clicked,this,[this,mode] {
+      const auto savedPlace=place(); preferences.settings.setValue("network/viewMode",mode); applyView(); restorePlace(savedPlace);
+    });
+  }
+  layout->addLayout(headerLayout);
   status=new QLabel; status->setObjectName("networkStatus"); status->setTextFormat(Qt::PlainText); status->setWordWrap(true); layout->addWidget(status);
   progress=new QProgressBar; progress->setRange(0,0); progress->setTextVisible(false); progress->setFixedHeight(4); layout->addWidget(progress); progress->hide();
-  auto *label=new QLabel("COMPUTERS & SHARED FOLDERS"); layout->addWidget(label);
-  empty=new QLabel; empty->setObjectName("networkEmpty"); empty->setWordWrap(true); layout->addWidget(empty);
-  computers=makeList("networkComputers"); layout->addWidget(computers,1);
-  auto *connectionsHeading=new QHBoxLayout;
-  connectionsHeading->addWidget(new QLabel("OTHER CONNECTIONS"));
-  auto *helpButton=new QToolButton(this); helpButton->setObjectName("networkHelp");
-  helpButton->setIcon(Fusion::icon("help-about", "dialog-information")); helpButton->setText("Help");
-  helpButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  helpButton->setToolTip("Windows and Linux sharing setup · illustrated offline guide");
-  connect(helpButton,&QToolButton::clicked,this,[this] { FusionNetworkHelp::open(this,Fusion::root()); });
-  connectionsHeading->addWidget(helpButton); connectionsHeading->addStretch();
-  layout->addLayout(connectionsHeading);
-  connections=makeList("networkConnections"); connections->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); layout->addWidget(connections);
-  auto *help=new QLabel("Double-click a computer to browse its shares. The computer must have sharing and network discovery enabled.");
-  help->setWordWrap(true); layout->addWidget(help);
+  scroll=new QScrollArea; scroll->setObjectName("networkBrowser"); scroll->setFrameShape(QFrame::NoFrame); scroll->setWidgetResizable(true);
+  scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); scroll->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Ignored);
+  scroll->viewport()->setObjectName("networkViewport"); scroll->viewport()->installEventFilter(this);
+  auto *body=new QWidget; body->setObjectName("networkBody");
+  auto *columns=new QHBoxLayout(body); columns->setContentsMargins(10,8,10,16); columns->setSpacing(18);
+  information=new QWidget; information->setObjectName("networkInformation"); information->setFixedWidth(180);
+  auto *info=new QVBoxLayout(information); info->setContentsMargins(4,4,8,4); info->setSpacing(7);
+  auto *art=new QLabel; art->setObjectName("networkInfoIcon"); art->setPixmap(Fusion::icon("network-workgroup").pixmap(64,64)); info->addWidget(art);
+  infoName=new QLabel("Network"); infoName->setObjectName("networkInfoName"); infoName->setTextFormat(Qt::PlainText); infoName->setWordWrap(true); info->addWidget(infoName);
+  infoDetails=new QLabel; infoDetails->setObjectName("networkInfoDetails"); infoDetails->setTextFormat(Qt::PlainText); infoDetails->setWordWrap(true); info->addWidget(infoDetails); info->addStretch();
+  columns->addWidget(information);
+  auto *groups=new QWidget; groups->setObjectName("networkGroups");
+  auto *sections=new QVBoxLayout(groups); sections->setContentsMargins(0,0,0,0); sections->setSpacing(14);
+  auto section=[&](const QString &key,ExplorerStyle::Heading *&heading,QWidget *&contents) {
+    auto *box=new QWidget; box->setObjectName("networkSection");
+    auto *group=new QVBoxLayout(box); group->setContentsMargins(0,0,0,0); group->setSpacing(2);
+    heading=new ExplorerStyle::Heading; heading->setObjectName("networkSection_"+key); group->addWidget(heading);
+    contents=new QWidget; contents->setObjectName("networkSectionBody"); group->addWidget(contents); sections->addWidget(box);
+    connect(heading,&QAbstractButton::toggled,this,[this,key,contents](bool expanded) {
+      preferences.settings.setValue("network/groups/"+viewMode+'/'+key,expanded); contents->setVisible(expanded);
+      if (!expanded) { pendingPlace.clear(); (key=="computers" ? computers : connections)->clearSelection(); }
+      scheduleSizing();
+    });
+  };
+  section("computers",computerHeading,computerBody);
+  auto *upper=new QVBoxLayout(computerBody); upper->setContentsMargins(0,0,0,0); upper->setSpacing(0);
+  empty=new QLabel; empty->setObjectName("networkEmpty"); empty->setWordWrap(true); upper->addWidget(empty);
+  computers=makeList("networkComputers"); upper->addWidget(computers);
+  section("connections",connectionHeading,connectionBody);
+  auto *lower=new QVBoxLayout(connectionBody); lower->setContentsMargins(0,0,0,0); lower->setSpacing(0);
+  connections=makeList("networkConnections"); lower->addWidget(connections);
+  sections->addStretch(); columns->addWidget(groups,1); scroll->setWidget(body); layout->addWidget(scroll,1);
+  auto *hint=new QLabel("Double-click to open · Right-click for more options · Use Help for Windows and Linux sharing setup");
+  hint->setObjectName("networkHint"); hint->setWordWrap(true); layout->addWidget(hint);
   connect(discovery,&NetworkDiscovery::started,this,[this] {
     busy=true; resume=false; outcome.clear();
     if (pendingPlace.isEmpty()) pendingPlace=place();
     for (const auto &key : entries.keys())
-      if (!entries[key]->data(EntryRole).value<NetworkEntry>().computer) delete entries.take(key);
+      if (key!=helpKey && !entries[key]->data(EntryRole).value<NetworkEntry>().computer) delete entries.take(key);
     known->refreshAvailability(); scheduleSizing();
-    rescan->setText("Stop scan"); progress->show(); updateStatus(); emit selectionChanged();
+    rescan->setText("Stop scan"); progress->show(); updateStatus(); layoutHeader(); emit selectionChanged();
   });
   connect(discovery,&NetworkDiscovery::found,this,&NetworkView::addEntry);
   connect(discovery,&NetworkDiscovery::finished,this,[this](const QString &message) {
-    busy=false; outcome=message; progress->hide(); rescan->setText("Scan again"); applyPlace(); updateStatus();
+    busy=false; outcome=message; progress->hide(); rescan->setText("Scan again"); applyPlace(); updateStatus(); layoutHeader();
   });
   connect(known,&NetworkComputers::changed,this,&NetworkView::syncComputers);
-  syncComputers(); scheduleSizing();
+  NetworkEntry help; help.key=helpKey; help.name="Help"; help.description="Windows & Linux sharing"; help.icon="help-about";
+  updateEntry(help); syncComputers(); applyView(); updateInformation(); scheduleSizing();
 }
 QListWidget *NetworkView::makeList(const QString &name) {
   auto *list=new QListWidget; list->setObjectName(name); list->setViewMode(QListView::IconMode);
@@ -177,25 +239,30 @@ QListWidget *NetworkView::makeList(const QString &name) {
   list->setGridSize({248,98}); list->setSpacing(0); list->setMouseTracking(true);
   list->setSelectionMode(QAbstractItemView::SingleSelection); list->setDragDropMode(QAbstractItemView::NoDragDrop);
   list->setItemDelegate(new NetworkDelegate(list)); list->setFrameShape(QFrame::NoFrame);
-  list->setStyleSheet("QListWidget { background: transparent; border: none; }");
+  list->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+  list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  list->setStyleSheet("QListWidget { background: transparent; border: none; padding: 0; margin: 0; }");
+  list->viewport()->setAutoFillBackground(false);
   list->installEventFilter(this); list->viewport()->installEventFilter(this);
-  connect(list,&QListWidget::itemActivated,this,[this](QListWidgetItem *item) { emit locationRequested(item->data(EntryRole).value<NetworkEntry>().url,false); });
+  connect(list,&QListWidget::itemActivated,this,[this](QListWidgetItem *item) { activate(item->data(EntryRole).value<NetworkEntry>()); });
   connect(list,&QListWidget::itemSelectionChanged,this,[this,list] {
     if (!list->selectedItems().isEmpty()) {
       if (activeList && activeList!=list) { QSignalBlocker blocker(activeList); activeList->clearSelection(); }
       activeList=list; pendingPlace.clear();
     }
-    emit selectionChanged();
+    updateInformation(); emit selectionChanged();
   });
   list->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(list,&QListWidget::customContextMenuRequested,this,[this,list](const QPoint &point) {
     QMenu menu;
     if (auto *item=list->itemAt(point)) {
-      const auto url=item->data(EntryRole).value<NetworkEntry>().url;
-      menu.addAction("Open",this,[this,url] { emit locationRequested(url,false); });
-      menu.addAction("Open in new tab",this,[this,url] { emit locationRequested(url,true); });
-      menu.addAction("Copy address",this,[url] { QApplication::clipboard()->setText(Fusion::displayPath(url)); });
       const auto entry=item->data(EntryRole).value<NetworkEntry>();
+      list->setCurrentItem(item);
+      menu.addAction(entry.key==helpKey ? "Open help" : "Open",this,[this,entry] { activate(entry); });
+      if (entry.key!=helpKey) {
+        menu.addAction("Open in new tab",this,[this,entry] { activate(entry,true); });
+        menu.addAction("Copy address",this,[entry] { QApplication::clipboard()->setText(Fusion::displayPath(entry.url)); });
+      }
       if (entry.computer) menu.addAction("Forget computer",this,[this,entry] { known->forget(entry.key); });
       menu.addSeparator();
     }
@@ -206,8 +273,97 @@ QListWidget *NetworkView::makeList(const QString &name) {
 }
 void NetworkView::scan() { discovery->start(); }
 void NetworkView::stop() { discovery->stop(); }
+void NetworkView::activate(const NetworkEntry &entry,bool newTab) {
+  if (entry.key==helpKey) FusionNetworkHelp::open(this,Fusion::root());
+  else emit locationRequested(entry.url,newTab);
+}
 void NetworkView::hideEvent(QHideEvent *event) { resume=busy; stop(); QWidget::hideEvent(event); }
-void NetworkView::showEvent(QShowEvent *event) { QWidget::showEvent(event); if (resume) scan(); }
+void NetworkView::showEvent(QShowEvent *event) { QWidget::showEvent(event); applyView(); if (resume) scan(); }
+void NetworkView::resizeEvent(QResizeEvent *event) { QWidget::resizeEvent(event); layoutHeader(); scheduleSizing(); }
+void NetworkView::changeEvent(QEvent *event) {
+  QWidget::changeEvent(event);
+  if (event->type()==QEvent::StyleChange || event->type()==QEvent::PaletteChange || event->type()==QEvent::FontChange) scheduleSizing();
+}
+void NetworkView::layoutHeader() {
+  if (!headerLayout || !viewChoices) return;
+  QList<QWidget *> actionItems, choices;
+  for (auto *button : actions->findChildren<QPushButton *>(QString(),Qt::FindDirectChildrenOnly)) actionItems << button;
+  for (auto *button : viewButtons->findChildren<QToolButton *>(QString(),Qt::FindDirectChildrenOnly)) choices << button;
+  auto widthOf=[](const QList<QWidget *> &widgets,int gap) {
+    int width=0; for (const auto *widget : widgets) width+=widget->sizeHint().width();
+    return width+qMax(0,widgets.size()-1)*gap;
+  };
+  const int available=qMax(160,width()-28), identity=headingBody->sizeHint().width();
+  const bool beside=identity+12+qMax(widthOf(actionItems,6),widthOf(choices,4))<=available;
+  QString signature=QString::number(available)+':'+QString::number(identity);
+  for (auto *widget : actionItems) signature+=':'+QString::number(widget->sizeHint().width())+'x'+QString::number(widget->sizeHint().height());
+  if (signature==headerState) return;
+  headerState=signature;
+  auto arrange=[](QGridLayout *grid,const QList<QWidget *> &widgets,int available,int gap) {
+    while (auto *item=grid->takeAt(0)) delete item;
+    int row=0,column=0,width=0;
+    for (auto *widget : widgets) {
+      const int size=widget->minimumWidth()>0 ? widget->minimumWidth() : widget->sizeHint().width();
+      if (column && width+gap+size>available) { ++row; column=0; width=0; }
+      grid->addWidget(widget,row,column++,Qt::AlignRight); width+=(width ? gap : 0)+size;
+    }
+    grid->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  };
+  const int room=beside ? available-identity-12 : available;
+  arrange(actionsLayout,actionItems,room,6); arrange(viewButtonsLayout,choices,room,4);
+  while (auto *item=headerLayout->takeAt(0)) delete item;
+  if (beside) {
+    headerLayout->addWidget(headingBody,0,0,2,1);
+    headerLayout->addWidget(actions,0,1); headerLayout->addWidget(viewButtons,1,1);
+  } else {
+    headerLayout->addWidget(headingBody,0,0,1,2);
+    headerLayout->addWidget(actions,1,0,1,2); headerLayout->addWidget(viewButtons,2,0,1,2);
+  }
+  headerLayout->setColumnStretch(0,beside ? 0 : 1); headerLayout->setColumnStretch(1,beside ? 1 : 0);
+}
+void NetworkView::applyView() {
+  if (!viewChoices) return;
+  auto requested=preferences.settings.value("network/viewMode",preferences.settings.value("computer/viewMode","win7-themed")).toString();
+  if (!viewModes().contains(requested)) requested="win7-themed";
+  viewMode=requested;
+  const bool themed=viewMode.endsWith("-themed");
+  for (auto *button : viewChoices->buttons()) button->setChecked(button->property("viewMode").toString()==viewMode);
+  const QString foreground=themed ? "palette(text)" : "#202020";
+  QString style=QString(
+      "QScrollArea#networkBrowser, QWidget#networkViewport, QWidget#networkBody, QWidget#networkGroups, QWidget#networkSection, QWidget#networkSectionBody {background:transparent; border:none;}"
+      "QWidget#networkInformation {background:%1; border:none;}"
+      "QWidget#networkInformation QLabel {background:transparent; color:%2; font-family:Tahoma; font-size:12px; border:none;}"
+      "QWidget#networkInformation QLabel#networkInfoName {font-size:19px; font-weight:bold; padding-bottom:7px; border-bottom:2px solid %3;}"
+      "QWidget#networkInformation QLabel#networkInfoDetails {padding:6px 0;}"
+      "QLabel#networkHeading {color:palette(text); font-size:22px; font-weight:700; padding:0;}"
+      "QLabel#networkSubtitle, QLabel#networkStatus, QLabel#networkHint {color:palette(placeholder-text); background:transparent; padding:0;}"
+      "QLabel#networkEmpty {color:%2; background:transparent; padding:12px;}"
+      "QListWidget#networkComputers, QListWidget#networkConnections {background:transparent; border:none; padding:0; margin:0;}")
+      .arg(themed ? "transparent" : "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #eef6fa,stop:.3 #fff,stop:1 #fff)",foreground,themed ? "palette(midlight)" : "#739bd1");
+  if (!themed) style.append("QScrollArea#networkBrowser, QWidget#networkViewport, QWidget#networkBody {background:white;}");
+  if (styleSheet()!=style) setStyleSheet(style);
+  scroll->widget()->setAutoFillBackground(false); scroll->viewport()->setAutoFillBackground(false);
+  for (auto *list : {computers,connections}) { list->setProperty("explorerMode",viewMode); list->viewport()->update(); }
+  for (const auto &key : {QString("computers"),QString("connections")}) {
+    auto *heading=key=="computers" ? computerHeading : connectionHeading;
+    auto *body=key=="computers" ? computerBody : connectionBody;
+    heading->themed=themed; heading->update();
+    const bool expanded=preferences.settings.value("network/groups/"+viewMode+'/'+key,true).toBool();
+    { QSignalBlocker block(heading); heading->setChecked(expanded); } body->setVisible(expanded);
+    if (!expanded) (key=="computers" ? computers : connections)->clearSelection();
+  }
+  if (auto *art=findChild<QLabel *>("networkInfoIcon")) art->setPixmap(Fusion::icon("network-workgroup").pixmap(64,64));
+  layoutHeader(); scheduleSizing();
+}
+void NetworkView::updateInformation() {
+  if (!infoName) return;
+  const auto selected=activeList ? activeList->selectedItems() : QList<QListWidgetItem *>{};
+  const auto *item=selected.isEmpty() || selected.first()->isHidden() ? nullptr : selected.first();
+  const auto entry=item ? item->data(EntryRole).value<NetworkEntry>() : NetworkEntry{};
+  infoName->setText(item ? entry.name : "Network");
+  infoDetails->setText(item ? (entry.computer ? NetworkComputers::tooltip(entry).section('\n',1) : entry.description+"\n\nDouble-click to open.")
+                            : "Select a computer or connection to view its description.\n\nFind Windows, Linux and NAS computers sharing folders on your local network.");
+}
 void NetworkView::addEntry(const NetworkEntry &entry) {
   if (entry.computer) { known->remember(entry); return; }
   updateEntry(entry);
@@ -217,9 +373,9 @@ void NetworkView::updateEntry(const NetworkEntry &entry) {
   auto *item=entries.value(entry.key);
   if (!item) item=new QListWidgetItem(list);
   item->setText(entry.name); item->setData(EntryRole,QVariant::fromValue(entry));
-  item->setToolTip(entry.computer ? NetworkComputers::tooltip(entry) : entry.name+"\n"+Fusion::displayPath(entry.url));
+  item->setToolTip(entry.computer ? NetworkComputers::tooltip(entry) : entry.key==helpKey ? "Windows and Linux sharing setup · illustrated offline guide" : entry.name+"\n"+Fusion::displayPath(entry.url));
   item->setData(Qt::AccessibleTextRole,entry.name+" · "+(entry.computer ? NetworkComputers::stateText(entry) : entry.description));
-  item->setSizeHint({248,98}); entries.insert(entry.key,item);
+  entries.insert(entry.key,item);
   list->sortItems(); setFilter(filterText); applyPlace(); updateStatus(); scheduleSizing();
 }
 void NetworkView::syncComputers() {
@@ -227,26 +383,33 @@ void NetworkView::syncComputers() {
   for (const auto &entry : known->entries()) { saved.insert(entry.key); updateEntry(entry); }
   for (const auto &key : entries.keys())
     if (entries[key]->data(EntryRole).value<NetworkEntry>().computer && !saved.contains(key)) delete entries.take(key);
-  updateStatus();
+  updateStatus(); scheduleSizing(); updateInformation();
 }
 void NetworkView::scheduleSizing() {
   if (sizingPending) return;
   sizingPending=true;
-  QTimer::singleShot(0,this,[this] { sizingPending=false; sizeConnections(); });
+  QTimer::singleShot(0,this,[this] { sizingPending=false; sizeLists(); });
 }
-void NetworkView::sizeConnections() {
-  int visible=0;
-  for (int i=0;i<connections->count();++i) if (!connections->item(i)->isHidden()) ++visible;
-  // Account for themed padding and the scrollbar's current width. Reserve the
-  // full height of up to two rows; only additional rows need scrolling.
-  const int width=connections->viewport()->width()+(connections->verticalScrollBar()->isVisible() ? connections->verticalScrollBar()->width() : 0);
-  const int columns=qMax(1,width/connections->gridSize().width());
-  const int rows=qMax(1,(visible+columns-1)/columns);
-  connections->setVerticalScrollBarPolicy(rows>2 ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
-  const int trim=connections->height()-connections->viewport()->height();
-  const int height=qMin(2,rows)*connections->gridSize().height()+qMax(0,trim)+2;
-  if (connections->height()!=height || connections->minimumHeight()!=height) connections->setFixedHeight(height);
-  connections->doItemsLayout();
+void NetworkView::sizeLists() {
+  if (!scroll) return;
+  layoutHeader();
+  const auto mode=viewMode.endsWith("-themed") ? viewMode.chopped(7) : viewMode;
+  information->setVisible(mode=="winme" && scroll->viewport()->width()>=490);
+  scroll->widget()->layout()->activate();
+  for (auto *list : {computers,connections}) {
+    int visible=0;
+    for (int i=0;i<list->count();++i) if (!list->item(i)->isHidden()) ++visible;
+    const int width=qMax(1,list->viewport()->width()+(list->verticalScrollBar()->isVisible() ? list->verticalScrollBar()->width() : 0));
+    const QSize cell(qMin(width,ExplorerStyle::columnWidth(mode)+12),ExplorerStyle::rowHeight(mode)+4);
+    if (list->gridSize()!=cell) list->setGridSize(cell);
+    const int columns=qMax(1,width/cell.width()), rows=(visible+columns-1)/columns;
+    list->setVerticalScrollBarPolicy(list==connections && rows>2 ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+    const int trim=qMax(0,list->height()-list->viewport()->height());
+    const int height=(list==connections ? qMin(2,rows) : rows)*cell.height()+trim+(rows ? 2 : 0);
+    if (list->height()!=height || list->minimumHeight()!=height) list->setFixedHeight(height);
+    list->doItemsLayout();
+  }
+  applyPlace();
 }
 void NetworkView::setFilter(const QString &text) {
   filterText=text;
@@ -254,16 +417,18 @@ void NetworkView::setFilter(const QString &text) {
     const auto entry=item->data(EntryRole).value<NetworkEntry>();
     item->setHidden(!entry.name.contains(text,Qt::CaseInsensitive) && !entry.url.host().contains(text,Qt::CaseInsensitive));
   }
-  updateStatus();
+  updateStatus(); updateInformation();
   scheduleSizing();
 }
-void NetworkView::refreshIcons() { computers->viewport()->update(); connections->viewport()->update(); }
+void NetworkView::refreshIcons() { applyView(); computers->viewport()->update(); connections->viewport()->update(); }
 QString NetworkView::statusText() const { return status->text(); }
 void NetworkView::updateStatus() {
   const auto count=computers->count();
   int online=0,offline=0;
   for (const auto &entry : known->entries()) { online += entry.state==NetworkState::Online; offline += entry.state==NetworkState::Offline; }
   const auto summary=QString("%1 saved computer(s) · %2 online · %3 offline").arg(count).arg(online).arg(offline);
+  computerHeading->setText(QString("Computers and shared folders (%1)").arg(count));
+  connectionHeading->setText(QString("Other connections (%1)").arg(connections->count()));
   status->setText(!known->errorString().isEmpty() ? known->errorString() : busy ? "Looking for computers… · "+summary
                      : !outcome.isEmpty() ? outcome : summary+" · Scan again to refresh");
   int visible=0; for (int i=0;i<count;++i) if (!computers->item(i)->isHidden()) ++visible;
@@ -275,27 +440,35 @@ void NetworkView::updateStatus() {
 KFileItemList NetworkView::selectedItems() const {
   KFileItemList result;
   if (activeList) for (auto *item : activeList->selectedItems())
-    if (!item->isHidden()) result << KFileItem(item->data(EntryRole).value<NetworkEntry>().url,"inode/directory",S_IFDIR);
+    if (!item->isHidden() && !item->listWidget()->parentWidget()->isHidden() && item->data(EntryRole).value<NetworkEntry>().key!=helpKey)
+      result << KFileItem(item->data(EntryRole).value<NetworkEntry>().url,"inode/directory",S_IFDIR);
   return result;
 }
 QAbstractItemView *NetworkView::itemView() const { return activeList ? activeList.data() : computers; }
 QVariantMap NetworkView::place() const {
   const auto selected=selectedItems();
+  const auto key=activeList && !activeList->selectedItems().isEmpty() ? activeList->selectedItems().first()->data(EntryRole).value<NetworkEntry>().key : QString();
   return {{"networkSelected",selected.isEmpty() ? QUrl{} : selected.first().url()},
-          {"networkScroll",computers->verticalScrollBar()->value()}};
+          {"networkSelectedKey",key},{"networkScroll",scroll->verticalScrollBar()->value()},
+          {"networkConnectionsScroll",connections->verticalScrollBar()->value()}};
 }
 void NetworkView::restorePlace(const QVariantMap &state) { pendingPlace=state; applyPlace(); }
 void NetworkView::applyPlace() {
   if (pendingPlace.isEmpty()) return;
   const auto state=pendingPlace;
-  for (auto *item : std::as_const(entries)) if (item->data(EntryRole).value<NetworkEntry>().url==state.value("networkSelected").toUrl()) {
-    item->listWidget()->setCurrentItem(item); break;
+  for (auto *item : std::as_const(entries)) {
+    const auto entry=item->data(EntryRole).value<NetworkEntry>();
+    if (!item->isHidden() && !item->listWidget()->parentWidget()->isHidden() && (entry.key==state.value("networkSelectedKey").toString() ||
+        (entry.url.isValid() && entry.url==state.value("networkSelected").toUrl()))) {
+      item->listWidget()->setCurrentItem(item); break;
+    }
   }
-  computers->doItemsLayout(); computers->verticalScrollBar()->setValue(state.value("networkScroll").toInt());
+  scroll->verticalScrollBar()->setValue(state.value("networkScroll").toInt());
+  connections->verticalScrollBar()->setValue(state.value("networkConnectionsScroll").toInt());
   pendingPlace=state; // More results can increase the scroll range during a scan.
 }
 bool NetworkView::eventFilter(QObject *watched,QEvent *event) {
-  if (connections && (watched==connections || watched==connections->viewport()) &&
+  if (connections && (watched==connections || watched==connections->viewport() || watched==computers || watched==computers->viewport() || (scroll && watched==scroll->viewport())) &&
       (event->type()==QEvent::Resize || event->type()==QEvent::StyleChange || event->type()==QEvent::Show)) scheduleSizing();
   if (event->type()==QEvent::MouseButtonRelease) {
     auto *mouse=static_cast<QMouseEvent *>(event);
@@ -303,7 +476,7 @@ bool NetworkView::eventFilter(QObject *watched,QEvent *event) {
     if (mouse->button()==Qt::ForwardButton) { emit forwardRequested(); return true; }
     if (mouse->button()==Qt::MiddleButton) for (auto *list : {computers,connections})
       if (watched==list->viewport()) {
-        if (auto *item=list->itemAt(mouse->position().toPoint())) emit locationRequested(item->data(EntryRole).value<NetworkEntry>().url,true);
+        if (auto *item=list->itemAt(mouse->position().toPoint())) activate(item->data(EntryRole).value<NetworkEntry>(),true);
         return true;
       }
   }
