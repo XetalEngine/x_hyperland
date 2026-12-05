@@ -154,9 +154,9 @@ bool DesktopActions::Trash(const QStringList &sources) {
   connect(job, &Fusion::RemovalJob::removed, this, [succeeded](const QList<QUrl> &removed) {
     for (const auto &url : removed) *succeeded << url.toString(QUrl::FullyEncoded);
   });
-  connect(job, &KJob::result, this, [this, sources, succeeded] {
+  connect(job, &KJob::result, this, [this, sources, succeeded, files] {
     Fusion::Preferences preferences;
-    emit TrashFinished(sources, *succeeded, preferences.settings.value("trashAnimation", true).toBool());
+    emit TrashFinished(sources, *succeeded, !Fusion::requiresPermanentRemoval(files) && preferences.settings.value("trashAnimation", true).toBool());
     RefreshTrash();
   });
   track(job);
@@ -287,8 +287,9 @@ QString DesktopActions::Menu(const QStringList &sources) {
     Fusion::menuSection(fileMenu, id);
     auto icon = entry["icon"].toString();
     if (id == "copyPath" && icon == "edit-copy") icon = "edit-copy-path";
-    auto *action = fileMenu->addAction(Fusion::menuIcon(icon),
-        id == "openTab" ? "Open in floating window" : entry["name"].toString());
+    auto label = id == "openTab" ? QString("Open in floating window") : entry["name"].toString();
+    if (id == "trash" && Fusion::requiresPermanentRemoval(files)) { label = "Delete permanently…"; icon = "edit-delete"; }
+    auto *action = fileMenu->addAction(Fusion::menuIcon(icon), label);
     action->setProperty("desktopAction", id);
     action->setProperty("iconName", icon);
     if (id == "rename") action->setEnabled(files.size() == 1);
@@ -304,15 +305,8 @@ QString DesktopActions::Menu(const QStringList &sources) {
         preferences.setPlaces(places); return;
       }
       if (id == "delete") {
-        auto *dialog = new QMessageBox(QMessageBox::Warning, "Delete permanently",
-            QString("Permanently delete %1 selected item(s)? This cannot be undone.").arg(files.size()), QMessageBox::Cancel);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        auto *remove = dialog->addButton("Delete permanently", QMessageBox::DestructiveRole);
-        dialog->setDefaultButton(QMessageBox::Cancel);
-        connect(dialog, &QDialog::finished, this, [this, dialog, remove, files] {
-          if (dialog->clickedButton() == remove) track(new Fusion::RemovalJob(files, true, nullptr));
-        });
-        dialog->open(); return;
+        track(new Fusion::RemovalJob(files, true, nullptr));
+        return;
       }
       QStringList command;
       QString working = directory.toLocalFile();

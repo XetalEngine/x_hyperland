@@ -1142,16 +1142,7 @@ void FilesWindow::runAction(const QString &id) {
   if (id == "trash" || id == "delete") {
     if (urls.isEmpty())
       return;
-    const bool permanent = id == "delete" || location.scheme() == "trash";
-    if (permanent) {
-      if (QMessageBox::warning(this, "Delete permanently",
-                               QString("Permanently delete %1 selected "
-                                       "item(s)?\nThis cannot be undone.")
-                                   .arg(urls.size()),
-                               QMessageBox::Yes | QMessageBox::Cancel,
-                               QMessageBox::Cancel) != QMessageBox::Yes)
-        return;
-    }
+    const bool permanent = id == "delete" || Fusion::requiresPermanentRemoval(urls);
     QList<Fusion::TrashIcon> artwork;
     if (!permanent && preferences.settings.value("trashAnimation", true).toBool()) {
       for (const auto &item : items) {
@@ -1370,7 +1361,10 @@ void FilesWindow::fileMenu(const QPoint &point) {
     Fusion::menuSection(&menu, id);
     QString label = entry["name"].toString(), icon = entry["icon"].toString();
     if (id == "copyPath" && icon == "edit-copy") icon = "edit-copy-path";
-    if (id == "trash" && location.scheme() == "trash") label = "Delete permanently…";
+    if (id == "trash" && Fusion::requiresPermanentRemoval(items.urlList())) {
+      label = "Delete permanently…";
+      icon = "edit-delete";
+    }
     if (id == "open" && preferred && label == "Open" &&
         !(items.size() == 1 && Fusion::executeOnOpen(items.first().url()))) {
       label = "Open with " + QString(preferred->name()).replace('&', "&&");
@@ -1605,7 +1599,7 @@ void FilesWindow::showShortcuts() {
   QMessageBox::information(
       this, "Keyboard shortcuts",
       "F2 — Rename\nCtrl+C / Ctrl+X / Ctrl+V — Copy / cut / paste\nDelete — "
-      "Move to Trash\nShift+Delete — Delete permanently (confirmation)\nCtrl+Z "
+      "Move to Trash (remote items: confirm permanent deletion)\nShift+Delete — Delete permanently (confirmation)\nCtrl+Z "
       "— Undo\nCtrl+Shift+N — New folder\nCtrl+A — Select all\nCtrl+L or Alt+D "
       "— Edit full path\nAlt+Left / Right / Up — Back / forward / parent\nF5 — "
       "Refresh\nAlt+. / Ctrl+H — Hidden files\nAlt+P — Preview pane\nCtrl+F — Search files\n"

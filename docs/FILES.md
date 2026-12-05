@@ -316,9 +316,14 @@ Dropping into the source folder asks whether to copy the selection anyway.
 Same-folder copies and pastes alone use names such as `photo_copy1.png`, then
 `photo_copy2.png`. Folder names, dotfiles and compound extensions are preserved.
 Each transfer remains one job with Undo for supported operations. Permission
-and transfer failures still report errors. A filesystem that cannot
-provide Trash reports the error; it never silently substitutes permanent deletion.
-Permanent deletion always asks for confirmation. Pending tracked file jobs keep
+and transfer failures still report errors. **Delete** moves local items to Trash.
+For NAS/network URLs such as SMB, SFTP, FTP and WebDAV, the menu shows **Delete
+permanently…** and the Delete key opens the same confirmation. These locations
+cannot use this computer's Trash. **Cancel** is selected by default; only **Delete
+permanently** removes the selected items and their contents. A mixed local/remote
+selection explicitly confirms permanent deletion of the entire selection.
+Local Trash failures report the error and never silently become permanent
+deletion. Permanent deletion always asks for confirmation. Pending tracked file jobs keep
 the application process alive after its last browser window closes.
 
 If a folder cannot be read because of Linux permissions, Files shows **This
@@ -394,8 +399,8 @@ Plasma application-menu definition. Recommended/default apps appear first,
 and default saves reuse Control Panel's guarded MIME-association backend.
 Menus follow a familiar desktop order: opening/app actions, the existing
 **7-Zip** submenu, Cut/Copy/Paste, then Delete, Rename and Properties.
-**Delete** keeps the existing Move to Trash behavior; permanent deletion remains
-separate. **New** appears only on empty-space menus. A file selection does not
+**Delete** moves local items to Trash; remote items require permanent-deletion
+confirmation. **New** appears only on empty-space menus. A file selection does not
 show Paste; a single folder's Paste targets that folder. Background and keyboard
 Paste target the current folder. Plain text and website links leave Paste disabled;
 file clipboard formats from Fusion, KDE and GNOME are supported.
@@ -445,7 +450,7 @@ shell expansion; multiple-file placeholders must occupy a separate argument.
 | --- | --- |
 | F2 | Rename selected item(s) |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
-| Delete / Shift+Delete | Trash / confirm permanent deletion |
+| Delete / Shift+Delete | Trash (remote items: confirm permanent deletion) / confirm permanent deletion |
 | Ctrl+Z | Undo a supported file operation |
 | Ctrl+Shift+N | New folder |
 | Ctrl+A | Select all |

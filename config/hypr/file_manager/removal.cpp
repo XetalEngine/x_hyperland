@@ -6,8 +6,15 @@
 #include <KIO/JobUiDelegateFactory>
 #include <KIO/RestoreJob>
 #include <KJobWidgets>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QWidget>
+#include <algorithm>
 #include <sys/stat.h>
+
+bool Fusion::requiresPermanentRemoval(const QList<QUrl> &urls) {
+  return std::any_of(urls.begin(), urls.end(), [](const QUrl &url) { return !url.isLocalFile(); });
+}
 
 Fusion::RemovalJob::RemovalJob(const QList<QUrl> &items, bool permanent, QWidget *window)
     : RemovalJob([&] { KFileItemList files; for (const auto &url : items) files << KFileItem(url); return files; }(), permanent ? "delete" : "trash", window) {}
@@ -35,6 +42,42 @@ Fusion::RemovalJob::RemovalJob(const KFileItemList &items, const QString &operat
   QTimer::singleShot(0, this, [this] { start(); });
 }
 void Fusion::RemovalJob::start() {
+  if (started || finished) return;
+  started = true;
+  if (operation == "trash" && requiresPermanentRemoval(urls)) operation = "delete";
+  if (operation != "delete") { beginRemoval(); return; }
+
+  const auto name = urls.size() == 1 ? urls.first().fileName() : QString();
+  auto *question = new QMessageBox(QMessageBox::Warning, "Delete permanently",
+      name.isEmpty() ? QString("Permanently delete %1 selected item(s)?").arg(urls.size())
+                     : QString("Permanently delete “%1”?").arg(name),
+      QMessageBox::Cancel, window);
+  question->setObjectName("permanentDeleteQuestion");
+  question->setTextFormat(Qt::PlainText);
+  const bool remote = std::any_of(urls.begin(), urls.end(), [](const QUrl &url) {
+    return !url.isLocalFile() && url.scheme() != "trash";
+  });
+  question->setInformativeText((remote
+      ? QString("This selection includes items that cannot be moved to this computer's Trash.\n\n")
+      : QString()) + "All selected items and their contents will be permanently deleted. This cannot be undone in Fusion Files.");
+  auto *remove = question->addButton("Delete permanently", QMessageBox::DestructiveRole);
+  remove->setObjectName("confirmPermanentDelete");
+  question->setDefaultButton(QMessageBox::Cancel);
+  question->setEscapeButton(QMessageBox::Cancel);
+  question->setAttribute(Qt::WA_DeleteOnClose);
+  connect(question, &QDialog::finished, this, [this, question, remove] {
+    if (question->clickedButton() == remove) beginRemoval();
+    else complete(KIO::ERR_USER_CANCELED, {});
+  });
+  connect(question, &QObject::destroyed, this, [this] {
+    if (!removalStarted) complete(KIO::ERR_USER_CANCELED, {});
+  });
+  connect(this, &QObject::destroyed, question, &QObject::deleteLater);
+  question->open();
+}
+void Fusion::RemovalJob::beginRemoval() {
+  if (removalStarted || finished) return;
+  removalStarted = true;
   KIO::Job *job;
   if (operation == "delete") job = KIO::del(urls);
   else if (operation == "restore") job = KIO::restoreFromTrash(urls);

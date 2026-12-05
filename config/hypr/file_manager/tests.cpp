@@ -29,6 +29,7 @@
 #include <QDBusConnection>
 #include <QScopeGuard>
 #include <QStorageInfo>
+#include <QTcpServer>
 #include <QtTest>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -2307,16 +2308,14 @@ print(json.dumps(rows))
     window.setAttribute(Qt::WA_DeleteOnClose, false);
     window.show();
     auto *tab = window.browser();
+    QTRY_VERIFY(window.isVisible());
     focus(tab);
-    QTimer::singleShot(30, [] {
-      for (auto *widget : QApplication::topLevelWidgets())
-        if (auto *dialog = qobject_cast<QInputDialog *>(widget)) {
-          dialog->setTextValue("New # folder");
-          dialog->accept();
-        }
-    });
+    QTRY_VERIFY(tab->view()->hasFocus());
     QTest::keyClick(tab->view(), Qt::Key_N,
                     Qt::ControlModifier | Qt::ShiftModifier);
+    QTRY_VERIFY(window.findChild<QInputDialog *>());
+    auto *newFolder = window.findChild<QInputDialog *>();
+    newFolder->setTextValue("New # folder"); newFolder->accept();
     QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(base + "/New # folder").isDir(), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(
         tab->model->indexForUrl(QUrl::fromLocalFile(base + "/New # folder"))
@@ -2324,13 +2323,130 @@ print(json.dumps(rows))
         10000);
     tab->selectUrl(QUrl::fromLocalFile(base + "/New # folder"));
     focus(tab);
-    QTimer::singleShot(30, [] {
-      for (auto *widget : QApplication::topLevelWidgets())
-        if (auto *dialog = qobject_cast<QMessageBox *>(widget))
-          dialog->reject();
-    });
+    QSignalSpy finished(&window, &FilesWindow::operationFinished);
     QTest::keyClick(tab->view(), Qt::Key_Delete, Qt::ShiftModifier);
+    QTRY_VERIFY(window.findChild<QMessageBox *>("permanentDeleteQuestion"));
+    window.findChild<QMessageBox *>("permanentDeleteQuestion")->reject();
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(finished.first().first().toInt(), int(KIO::ERR_USER_CANCELED));
     QVERIFY(QFileInfo(base + "/New # folder").isDir());
+    window.close();
+  }
+  void remoteRemovalCancellation_data() {
+    QTest::addColumn<QString>("scheme");
+    QTest::addColumn<QString>("cancel");
+    QTest::addColumn<bool>("mixed");
+    QTest::newRow("smb-default-enter") << "smb" << "enter" << false;
+    QTest::newRow("smb-escape") << "smb" << "escape" << false;
+    QTest::newRow("smb-mixed-local-selection") << "smb" << "button" << true;
+    QTest::newRow("smb-owner-destroyed") << "smb" << "owner" << false;
+    QTest::newRow("sftp") << "sftp" << "button" << false;
+    QTest::newRow("ftp") << "ftp" << "button" << false;
+    QTest::newRow("webdav") << "webdav" << "button" << false;
+    QTest::newRow("trash") << "trash" << "button" << false;
+    QTest::newRow("admin") << "admin" << "button" << false;
+  }
+  void remoteRemovalCancellation() {
+    QFETCH(QString, scheme); QFETCH(QString, cancel); QFETCH(bool, mixed);
+    QTcpServer server; QVERIFY(server.listen(QHostAddress::LocalHost));
+    auto remote = QUrl(scheme + ":/share/<b>folder</b>");
+    if (scheme != "trash" && scheme != "admin") {
+      remote.setHost("127.0.0.1"); remote.setPort(server.serverPort());
+    }
+    const auto local = QUrl::fromLocalFile(folder + "/keep-on-cancel.txt");
+    write(local.toLocalFile());
+    QList<QUrl> selected{remote}; if (mixed) selected << local;
+    auto *owner = new QWidget;
+    auto cleanupOwner = qScopeGuard([&] { delete owner; });
+    auto *job = new Fusion::RemovalJob(selected, false, owner);
+    QSignalSpy finished(job, &KJob::result), removed(job, &Fusion::RemovalJob::removed);
+    int error = -1;
+    connect(job, &KJob::result, this, [&](KJob *result) { error = result->error(); });
+    QTRY_VERIFY(owner->findChild<QMessageBox *>("permanentDeleteQuestion"));
+    auto *question = owner->findChild<QMessageBox *>("permanentDeleteQuestion");
+    QCOMPARE(question->textFormat(), Qt::PlainText);
+    QCOMPARE(question->defaultButton(), question->button(QMessageBox::Cancel));
+    QVERIFY(question->informativeText().contains("All selected items"));
+    if (scheme != "trash") QVERIFY(question->informativeText().contains("cannot be moved"));
+    QVERIFY(finished.isEmpty()); QVERIFY(removed.isEmpty());
+    QVERIFY(!server.hasPendingConnections());
+    if (cancel == "enter") QTest::keyClick(question, Qt::Key_Return);
+    else if (cancel == "escape") QTest::keyClick(question, Qt::Key_Escape);
+    else if (cancel == "owner") { delete owner; owner = nullptr; }
+    else question->button(QMessageBox::Cancel)->click();
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(error, int(KIO::ERR_USER_CANCELED));
+    QVERIFY(removed.isEmpty()); QVERIFY(!server.hasPendingConnections());
+    QVERIFY(QFileInfo::exists(local.toLocalFile()));
+  }
+  void permanentRemovalRequiresConfirmationAndRemovesContents() {
+    const QString base = folder + "/permanent-removal";
+    QDir().mkpath(base + "/remove/subfolder");
+    write(base + "/remove/subfolder/content.txt"); write(base + "/keep.txt");
+    const auto target = QUrl::fromLocalFile(base + "/remove");
+    QWidget owner;
+    auto *job = new Fusion::RemovalJob({target}, true, &owner);
+    QSignalSpy removed(job, &Fusion::RemovalJob::removed);
+    int error = -1;
+    connect(job, &KJob::result, this, [&](KJob *result) { error = result->error(); });
+    QTRY_VERIFY(owner.findChild<QMessageBox *>("permanentDeleteQuestion"));
+    QVERIFY(QFileInfo::exists(base + "/remove/subfolder/content.txt"));
+    owner.findChild<QPushButton *>("confirmPermanentDelete")->click();
+    QTRY_COMPARE_WITH_TIMEOUT(error, 0, 10000);
+    QCOMPARE(removed.size(), 1);
+    QCOMPARE(qvariant_cast<QList<QUrl>>(removed.first().first()), QList<QUrl>{target});
+    QVERIFY(!QFileInfo::exists(base + "/remove"));
+    QVERIFY(QFileInfo::exists(base + "/keep.txt"));
+  }
+  void smbFolderDeletion() {
+    // Optional real SMB integration: test_smb_removal.py starts a loopback-only
+    // server exposing a disposable tree. Never use an existing NAS for this.
+    const auto root = qEnvironmentVariable("FUSION_TEST_SMB_ROOT");
+    const auto address = QUrl(qEnvironmentVariable("FUSION_TEST_SMB_URL"));
+    if (root.isEmpty()) QSKIP("Run test_smb_removal.py for the isolated SMB check.");
+    QVERIFY(root.startsWith(QDir::tempPath() + '/'));
+    QCOMPARE(address.host(), QString("127.0.0.1"));
+    QVERIFY(address.port() > 1024);
+    const QString name = "remove # café";
+    auto target = address; target.setPath(address.path() + name);
+    FilesWindow window(address, false, temporary.path() + "/smb-delete.ini");
+    window.setAttribute(Qt::WA_DeleteOnClose, false); window.show();
+    auto *tab = window.browser();
+    QTRY_VERIFY_WITH_TIMEOUT(tab->model->indexForUrl(target).isValid(), 20000);
+    QTRY_VERIFY(window.isVisible());
+    clickFile(tab, target); focus(tab);
+    QString label;
+    QTimer::singleShot(0, &window, [&] {
+      auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      if (!menu) return;
+      for (auto *action : menu->actions()) if (action->objectName() == "trash") label = action->text();
+      menu->close();
+    });
+    const auto index = tab->proxy->mapFromSource(tab->model->indexForUrl(target));
+    emit tab->view()->customContextMenuRequested(tab->view()->visualRect(index).center());
+    QCOMPARE(label, QString("Delete permanently…"));
+    focus(tab);
+    QTRY_VERIFY(tab->view()->hasFocus());
+    QCOMPARE(tab->selectedUrls(), QList<QUrl>{target});
+    QSignalSpy finished(&window, &FilesWindow::operationFinished);
+    QTest::keyClick(tab->view(), Qt::Key_Delete);
+    QTRY_VERIFY(window.findChild<QMessageBox *>("permanentDeleteQuestion"));
+    window.findChild<QMessageBox *>("permanentDeleteQuestion")->button(QMessageBox::Cancel)->click();
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(finished.first().first().toInt(), int(KIO::ERR_USER_CANCELED));
+    QVERIFY(QFileInfo::exists(root + '/' + name + "/subfolder/content.txt"));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    focus(tab);
+    QTRY_VERIFY(tab->view()->hasFocus());
+    QTest::keyClick(tab->view(), Qt::Key_Delete);
+    QTRY_VERIFY(window.findChild<QPushButton *>("confirmPermanentDelete"));
+    window.findChild<QPushButton *>("confirmPermanentDelete")->click();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, 20000);
+    QCOMPARE(finished.last().first().toInt(), 0);
+    QVERIFY(!QFileInfo::exists(root + '/' + name));
+    QVERIFY(QFileInfo::exists(root + "/keep.txt"));
+    QTRY_VERIFY(!tab->model->indexForUrl(target).isValid());
+    QVERIFY(!window.findChild<QWidget *>("trashFlight"));
     window.close();
   }
   void mountArgumentsUseMockToolsOnly() {

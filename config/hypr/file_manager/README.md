@@ -371,6 +371,18 @@ Details refresh with the selected drive and clear when it disconnects. The pane
 scrolls at narrow sizes, and **Full properties…** opens the existing dialog.
 
 
+## Deleting files
+
+NAS/network deletion uses KIO's delete operation after an explicit **Delete
+permanently** confirmation. KIO's [Trash API](https://api.kde.org/kio.html)
+accepts local file URLs only; passing an SMB folder to it used to fail with
+“Creating folders is not supported with protocol trash.” The shared `RemovalJob`
+now asks before deleting remote items, items already in Trash, or an explicitly
+permanent selection. Cancel, Escape, Enter on the default Cancel button, and
+closing the owning window leave the selection untouched. The Files and desktop
+menus use **Delete permanently…** for remote items, without a Trash animation or
+Undo entry. Ordinary local Trash, Undo and permission retries are unchanged.
+
 ## Dragging files
 
 Local copy and move operations use Fusion's streaming worker. The first files
@@ -540,6 +552,13 @@ test_transfer_privileged.py` additionally checks real protected files and an
 actual `/tmp` → `/dev/shm` move; it never changes the host's authorization policy.
 `FUSION_FILES_BUILD` can reuse a build directory. The native test profile stays
 on the home filesystem so the real Trash and mounted-volume checks work.
+
+`test_smb_removal.py /path/to/files-tests` adds a real SMB2 check using the
+optional Python test dependency `impacket`. It starts an unprivileged server on
+a random loopback port, exposes only a temporary folder, and checks the remote
+menu, Delete key, cancellation, recursive deletion and refreshed listing. The
+same run covers default-Cancel behavior and ordinary local Trash/permission
+handling. It never connects to an existing NAS or changes the host Samba setup.
 
 **About Fusion Files…** is available directly in the toolbar’s three-dot menu
 and at the top right of **Configure Fusion Files…**. The shared Xetal Engine
