@@ -207,7 +207,11 @@ NetworkCredentialsDialog::NetworkCredentialsDialog(NetworkComputers *known,QWidg
   connect(session,&QPushButton::clicked,this,[this] {
     QStringList names;
     for (const auto &entry : computers->entries())
-      if (const auto saved=NetworkComputers::savedEntry(entry)) names << saved->url.toString();
+      if (const auto saved=NetworkComputers::savedEntry(entry)) {
+        names << NetworkComputers::connectionUrl(*saved).toString();
+        if (names.last()!=saved->url.toString()) names << saved->url.toString();
+      }
+    names.removeDuplicates();
     bool ok=false; const auto value=QInputDialog::getItem(this,"Forget session login","Computer name or network address:",names,0,true,&ok);
     if (!ok || value.trimmed().isEmpty()) return;
     const QUrl url(value.contains("://") ? value.trimmed() : "smb://"+value.trimmed()+"/");

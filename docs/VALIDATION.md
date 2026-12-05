@@ -1,5 +1,58 @@
 # Validation
 
+## Samba shares after reboot and computers with the same name — 4 December 2026
+
+The host and test VM both identify as `hyperfusion`. The VM advertised
+`192.168.1.173`, but the host resolves that hostname to its own loopback address.
+Fusion Files now uses the discovered address when opening a saved computer from
+Network or its sidebar, while retaining its name as the saved identity. Copying
+an address, opening a new tab and forgetting session logins follow that address.
+A subsequent discovery can update it after an address change.
+
+Control Panel's native Network page invoked `refreshNetworkShares` through Qt,
+but the method was not invokable. Initial page entry and the main Refresh button
+now dispatch correctly. While Shared folders is visible, a bounded status check
+runs every five seconds without overlapping requests. It preserves selection,
+reports configuration errors instead of presenting zero shares, and retains the
+last successfully read rows during a temporary error.
+
+The VM's terminal output additionally confirmed root-owned mode 0600 on
+`/etc/samba/smb.conf`; normal-user `testparm` could not read it. New configurations
+now receive mode 0644 explicitly. Existing unreadable configurations offer
+**Repair share visibility…**, an administrator action that validates and backs up
+the file before changing its permissions. Three regression cases exercise real
+temporary file modes under umask 077, preserved contents/private credentials,
+and a rejected validation that must leave the configuration private. Validator
+responses are isolated fixtures; these tests do not require a Samba server.
+
+Both native applications built successfully. Eight focused suites passed **87**
+checks: Network 15, saved computers 11, navigation 20, credentials 8, first frame
+8, Samba status 9, Network page 10 and share paths 6. Existing optional live
+checks were skipped in those isolated suites. A separate native Control Panel
+probe passed **9** checks covering initial entry, manual refresh, service stop
+and restart, selection, read-error reporting and recovery. It used temporary
+command fixtures and did not change the host's Samba configuration or services.
+
+A separate real Fusion Files window, private D-Bus session and private settings
+opened the actual VM through the saved Network sidebar. KIO listed both `home`
+and `xetal`. Opening the protected `home` share displayed the authentication
+dialog. No password was entered or saved, no shared files were changed, and a
+successful authenticated login was not part of this check. Anonymous SMB share
+enumeration independently confirmed both names and denied folder access.
+
+Evidence, native probes and screenshots are in
+`~/.cache/hyperfusion/samba-share-fix-20261205/`. The VM's existing shares did not
+need to be recreated. Its supplied terminal captures confirm both the private
+configuration mode and the normal-user read failure.
+
+The changed sources and both executables were installed in the live profile.
+The idle Files and Control Panel caches were retired gracefully and restarted;
+the running executable hashes match the new builds. RAM Cache preferences were
+restored, and the prior files are backed up under
+`~/.local/state/hyperfusion/manual-updates/samba-share-fix-20261205-031113/`.
+The subsequent configuration-permission fix was installed with an additional
+backup ending `20261205-032148`; the refreshed panel binary was verified again.
+
 ## NAS discovery parity with Control Panel — 4 December 2026
 
 Control Panel's direct NetBIOS query found `LS220DC8E` at `192.168.1.237`, while

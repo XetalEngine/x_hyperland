@@ -261,7 +261,7 @@ QListWidget *NetworkView::makeList(const QString &name) {
       menu.addAction(entry.key==helpKey ? "Open help" : "Open",this,[this,entry] { activate(entry); });
       if (entry.key!=helpKey) {
         menu.addAction("Open in new tab",this,[this,entry] { activate(entry,true); });
-        menu.addAction("Copy address",this,[entry] { QApplication::clipboard()->setText(Fusion::displayPath(entry.url)); });
+        menu.addAction("Copy address",this,[entry] { QApplication::clipboard()->setText(Fusion::displayPath(NetworkComputers::connectionUrl(entry))); });
       }
       if (entry.computer) menu.addAction("Forget computer",this,[this,entry] { known->forget(entry.key); });
       menu.addSeparator();
@@ -275,7 +275,7 @@ void NetworkView::scan() { discovery->start(); }
 void NetworkView::stop() { discovery->stop(); }
 void NetworkView::activate(const NetworkEntry &entry,bool newTab) {
   if (entry.key==helpKey) FusionNetworkHelp::open(this,Fusion::root());
-  else emit locationRequested(entry.url,newTab);
+  else emit locationRequested(NetworkComputers::connectionUrl(entry),newTab);
 }
 void NetworkView::hideEvent(QHideEvent *event) { resume=busy; stop(); QWidget::hideEvent(event); }
 void NetworkView::showEvent(QShowEvent *event) { QWidget::showEvent(event); applyView(); if (resume) scan(); }
@@ -441,7 +441,7 @@ KFileItemList NetworkView::selectedItems() const {
   KFileItemList result;
   if (activeList) for (auto *item : activeList->selectedItems())
     if (!item->isHidden() && !item->listWidget()->parentWidget()->isHidden() && item->data(EntryRole).value<NetworkEntry>().key!=helpKey)
-      result << KFileItem(item->data(EntryRole).value<NetworkEntry>().url,"inode/directory",S_IFDIR);
+      result << KFileItem(NetworkComputers::connectionUrl(item->data(EntryRole).value<NetworkEntry>()),"inode/directory",S_IFDIR);
   return result;
 }
 QAbstractItemView *NetworkView::itemView() const { return activeList ? activeList.data() : computers; }

@@ -739,7 +739,7 @@ void FilesWindow::rebuildPlaces() {
   auto *networkRoot = add(nullptr, "Network", "network-workgroup", QUrl("remote:/"));
   networkRoot->setData(0, SectionRole, "network");
   for (const auto &entry : networkComputers->entries()) {
-    auto *item=add(networkRoot,entry.name,"computer",entry.url);
+    auto *item=add(networkRoot,entry.name,"computer",NetworkComputers::connectionUrl(entry));
     item->setData(0,NetworkComputerRole,entry.key);
     item->setIcon(0,NetworkComputers::icon(entry,21));
     item->setToolTip(0,NetworkComputers::tooltip(entry));

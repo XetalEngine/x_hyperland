@@ -151,7 +151,10 @@ you open a protected share. Linux/NAS discovery uses the server's Samba/WS-D
 or DNS-SD advertisements; DNS-SD requires Avahi running on the Linux client.
 Fusion Files also scans NetBIOS names, allowing older NAS devices to appear even
 when the KIO discovery listing misses them. Discovered addresses help check their
-online status, while hostname URLs remain stable for browsing and saved logins.
+online status and are used for browsing when available. This also handles a server
+whose name matches the local computer. The saved computer identity keeps its
+hostname, and a new scan updates changed addresses. Session-login removal offers
+both forms of address.
 Browsing the Network page does not change share permissions.
 
 Back and Forward restore each visit's selected files, current item, folder

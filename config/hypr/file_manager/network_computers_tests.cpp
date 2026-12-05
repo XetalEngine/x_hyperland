@@ -58,6 +58,20 @@ private slots:
     const auto checks=probe.checks; saved.refreshAvailability(false); QCOMPARE(probe.checks,checks);
     QVERIFY(saved.remember(pc)); QCOMPARE(saved.entries().first().state,NetworkState::Online);
   }
+  void discoveredAddressRoutesNamesakesAndUpdatesAfterAddressChanges() {
+    TestReachability probe; NetworkComputers saved(path,&probe);
+    auto pc=host("smb://HYPERFUSION:1445/"); pc.address="192.0.2.73";
+    QVERIFY(saved.remember(pc));
+    QCOMPARE(NetworkComputers::connectionUrl(saved.entries().first()),QUrl("smb://192.0.2.73:1445/"));
+    NetworkComputers restarted(path,&probe);
+    QCOMPARE(restarted.entries().first().url,QUrl("smb://hyperfusion:1445/"));
+    QCOMPARE(NetworkComputers::connectionUrl(restarted.entries().first()),QUrl("smb://192.0.2.73:1445/"));
+    pc.address="192.0.2.74"; QVERIFY(restarted.remember(pc));
+    QTRY_COMPARE(NetworkComputers::connectionUrl(saved.entries().first()),QUrl("smb://192.0.2.74:1445/"));
+    QCOMPARE(saved.entries().size(),1);
+    auto advertised=host("smb://office.kio-discovery-wsd/");
+    QCOMPARE(NetworkComputers::connectionUrl(advertised),advertised.url);
+  }
   void multipleWindowsMergeChangesAndObserveForgetting() {
     TestReachability probe1,probe2; NetworkComputers first(path,&probe1),second(path,&probe2);
     const auto pc=host("smb://office/");

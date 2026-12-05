@@ -53,6 +53,21 @@ root. Authenticated, read-only defaults and Linux file permissions still apply.
 The protection against mounting over `/home` is unchanged. Path regression tests
 use `-DBUILD_NETWORK_SHARE_TESTS=ON` and `ctest -R '^network_share_paths$'`.
 
+The Shared folders page refreshes its mounted shares and Samba status on entry
+and through the main Refresh button. Samba status also refreshes every five
+seconds while the page is visible, retaining the selected share. The Qt-invokable
+refresh entry point supports the native Network page. `network_share_status.h`
+reads bounded service/testparm results, applies inherited Samba defaults and
+reports unreadable or invalid configurations without claiming zero shares.
+`network_share_config.h` creates new server configurations with mode 0644 even
+under a private umask. **Repair share visibility…** appears for an unreadable
+existing `smb.conf`; its administrator action validates and backs up that file
+before making it readable. Credential files and shared-directory permissions
+are untouched, and merely opening the panel changes no system permissions.
+`network_share_status_tests` exercises configuration parsing and the real probe
+command with disposable service/configuration fixtures, plus configuration
+creation, permission repair and validation failure in temporary directories.
+
 System Overview's legacy language selector and restart callback are commented
 out. Sensors & Power links to **System Tweaks → Performance** between the power
 controls and Fan control. **Users & Groups** has a searchable account list and

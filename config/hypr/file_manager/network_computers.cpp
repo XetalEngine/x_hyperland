@@ -111,6 +111,14 @@ std::optional<NetworkEntry> NetworkComputers::savedEntry(const NetworkEntry &ent
   saved.icon = "computer"; saved.description = "Shared folders"; saved.state = NetworkState::Unknown;
   return saved;
 }
+QUrl NetworkComputers::connectionUrl(const NetworkEntry &entry) {
+  // Discovery can find a namesake of this computer or a server without DNS.
+  // Use the discovered address for browsing as well as the online check,
+  // while retaining the computer's stable name/key for persistence and updates.
+  const auto saved=savedEntry(entry);
+  if (!saved || saved->address.isEmpty()) return entry.url;
+  auto url=saved->url; url.setHost(saved->address); return url;
+}
 QString NetworkComputers::stateText(const NetworkEntry &entry) {
   switch (entry.state) {
     case NetworkState::Online: return "Online · Shared folders";

@@ -15,6 +15,8 @@
 #include <QSpinBox>
 #include "script_helpers.h"
 #include "network_share_paths.h"
+#include "network_share_status.h"
+#include "network_share_config.h"
 #include "../native.h"
 #include "../../network_help/guide.h"
 
@@ -113,11 +115,25 @@ void MainWindow::setupNetworkSharesTab() {
     QVBoxLayout *sambaLay = new QVBoxLayout(sambaBox);
 
     shrSambaStatusLabel = new QLabel(sambaBox);
+    shrSambaStatusLabel->setObjectName("sambaServerStatus");
+    shrSambaStatusLabel->setText(tr("Checking Samba server…"));
     shrSambaStatusLabel->setTextFormat(Qt::RichText);
     shrSambaStatusLabel->setWordWrap(true);
-    sambaLay->addWidget(shrSambaStatusLabel);
+    auto *statusRow = new QHBoxLayout;
+    statusRow->addWidget(shrSambaStatusLabel, 1);
+    shrSambaRepairButton = new QPushButton(tr("Repair share visibility…"), sambaBox);
+    shrSambaRepairButton->setObjectName("sambaRepairVisibility");
+    shrSambaRepairButton->setToolTip(tr("Make smb.conf readable so Control Panel can list your shares. Requires administrator authentication."));
+    shrSambaRepairButton->hide();
+    statusRow->addWidget(shrSambaRepairButton);
+    sambaLay->addLayout(statusRow);
+    connect(shrSambaRepairButton, &QPushButton::clicked, this, [this] {
+        runScriptInTerminal(repairScript(SambaConfig::repairPermissions()), "samba_visibility");
+        scheduleStagedRecheck([this] { if (networkSharesVisible()) refreshSambaShares(); });
+    });
 
     shrSambaTable = new QTableWidget(sambaBox);
+    shrSambaTable->setObjectName("sambaSharesTable");
     shrSambaTable->setColumnCount(5);
     shrSambaTable->setHorizontalHeaderLabels(QStringList()
         << tr("Share") << tr("Folder") << tr("Access") << tr("Guests") << tr("Users"));
@@ -254,17 +270,12 @@ void MainWindow::setupNetworkSharesTab() {
     });
 
     connect(sServerBtn, &QPushButton::clicked, this, [this]() {
-        runScriptInTerminal(repairScript(
+        runScriptInTerminal(repairScript(QString(
             "if ! command -v smbd >/dev/null 2>&1; then\n"
             "  echo 'Installing samba...'\n"
             "  pacman -S --needed samba\n"
             "fi\n"
-            "if [ ! -f /etc/samba/smb.conf ]; then\n"
-            "  install -d /etc/samba\n"
-            "  printf '[global]\\n   workgroup = WORKGROUP\\n   server string = %s\\n"
-            "   security = user\\n   map to guest = Bad User\\n' \"$(hostname)\" > /etc/samba/smb.conf\n"
-            "  echo 'Created a minimal /etc/samba/smb.conf.'\n"
-            "fi\n"
+            ) + SambaConfig::createIfMissing("/etc/samba/smb.conf", true) +
             "systemctl enable --now smb nmb\n"
             "systemctl --no-pager status smb | head -5\n"), "samba_enable");
         scheduleStagedRecheck([this]() { if (networkSharesVisible()) refreshSambaShares(); });
@@ -329,6 +340,12 @@ void MainWindow::setupNetworkSharesTab() {
     };
     connect(shrWatcher, &QFileSystemWatcher::fileChanged, this, onShareChanged);
     connect(shrWatcher, &QFileSystemWatcher::directoryChanged, this, onShareChanged);
+    auto *statusTimer = new QTimer(this);
+    statusTimer->setInterval(5000);
+    connect(statusTimer, &QTimer::timeout, this, [this] {
+        if (networkSharesVisible()) refreshSambaShares();
+    });
+    statusTimer->start();
 }
 
 void MainWindow::refreshNetworkShares() {
@@ -718,87 +735,69 @@ void MainWindow::showMountShareDialog(const QString &type, const QString &server
 // Samba server side
 // ============================================================
 void MainWindow::refreshSambaShares() {
-    QProcess *proc = new QProcess(this);
-    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            [this, proc](int, QProcess::ExitStatus) {
-        const QString out = QString::fromUtf8(proc->readAllStandardOutput());
-        proc->deleteLater();
-
-        QHash<QString, QString> meta;
-        shrSambaTable->setRowCount(0);
-        for (const QString &line : out.split('\n', Qt::SkipEmptyParts)) {
-            if (line.startsWith("SHARE|")) {
-                const QStringList f = line.mid(6).split('|');
-                if (f.size() < 5) continue;
-                const int row = shrSambaTable->rowCount();
-                shrSambaTable->insertRow(row);
-                shrSambaTable->setItem(row, 0, new QTableWidgetItem(f[0]));
-                shrSambaTable->setItem(row, 1, new QTableWidgetItem(f[1]));
-                // testparm omits keys left at their default; "read only" defaults to yes
-                const bool writable = f[2].startsWith("No", Qt::CaseInsensitive);
-                QTableWidgetItem *access = new QTableWidgetItem(writable ? tr("read / write") : tr("read-only"));
-                access->setForeground(writable ? QColor("#e67e22") : QColor("#27ae60"));
-                shrSambaTable->setItem(row, 2, access);
-                const bool guest = f[3].startsWith("Yes", Qt::CaseInsensitive);
-                QTableWidgetItem *guestItem = new QTableWidgetItem(guest ? tr("⚠️ allowed") : tr("no"));
-                if (guest) guestItem->setForeground(QColor("#e67e22"));
-                shrSambaTable->setItem(row, 3, guestItem);
-                shrSambaTable->setItem(row, 4, new QTableWidgetItem(f[4].isEmpty() ? tr("any valid user") : f[4]));
-                continue;
+    if (shrSambaProcess) return;
+    auto *proc = new QProcess(this); shrSambaProcess=proc;
+    auto complete = [this, proc](bool okay) {
+        if (shrSambaProcess != proc) return;
+        const auto state = SambaStatus::parse(QString::fromUtf8(proc->readAllStandardOutput()),
+            proc->property("statusTimedOut").toBool() ? tr("The Samba status check timed out.")
+                                                     : QString::fromUtf8(proc->readAllStandardError()), okay);
+        shrSambaProcess.clear(); proc->deleteLater();
+        shrSambaRepairButton->setVisible(state.installed && !state.configurationRead && SambaConfig::needsVisibilityRepair());
+        if (!state.installed) {
+            if (!state.error.isEmpty()) {
+                shrSambaStatusLabel->setText(tr("Could not check Samba status: %1").arg(state.error.toHtmlEscaped()));
+                return;
             }
-            const int eq = line.indexOf('=');
-            if (eq > 0) meta.insert(line.left(eq), line.mid(eq + 1).trimmed());
-        }
-        shrSambaTable->resizeColumnToContents(0);
-
-        if (meta.value("SMBD") != "1") {
+            shrSambaTable->setRowCount(0);
             shrSambaStatusLabel->setText(tr("<span style='color:#888;'>Samba is not installed. "
-                                            "Use <b>Enable Server</b> to install it and create a starter config.</span>"));
+                "Use <b>Enable Server</b> to install it and create a starter config.</span>"));
             return;
         }
-        const QString state = meta.value("SMBSTATE");
-        const bool active = (state == "active");
-        QString html = QString("<b style='color:%1;'>%2</b>")
-                           .arg(active ? "#27ae60" : "#c0392b",
-                                active ? tr("🟢 Samba server running") : tr("🔴 Samba server stopped"));
-        html += QString("<span style='color:#888;'> · %1 at boot · %2</span>")
-                    .arg(meta.value("SMBENABLED") == "enabled" ? tr("starts") : tr("does not start"),
-                         tr("%n share(s) defined", "", shrSambaTable->rowCount()));
-        if (active && shrSambaTable->rowCount() > 0 && !meta.value("IP").isEmpty())
-            html += tr("<br><span style='color:#888;'>Reachable as <code>\\\\%1</code> or "
-                       "<code>smb://%1/</code> from other machines.</span>").arg(meta.value("IP"));
+        if (state.configurationRead) {
+            const int selected=shrSambaTable->currentRow();
+            const auto selectedName=selected<0 ? QString() : shrSambaTable->item(selected,0)->text();
+            shrSambaTable->setRowCount(0);
+            for (const auto &share : state.shares) {
+                const int row=shrSambaTable->rowCount(); shrSambaTable->insertRow(row);
+                shrSambaTable->setItem(row,0,new QTableWidgetItem(share.name));
+                shrSambaTable->setItem(row,1,new QTableWidgetItem(share.path));
+                auto *access=new QTableWidgetItem(share.writable ? tr("read / write") : tr("read-only"));
+                access->setForeground(share.writable ? QColor("#e67e22") : QColor("#27ae60"));
+                shrSambaTable->setItem(row,2,access);
+                auto *guests=new QTableWidgetItem(share.guests ? tr("⚠️ allowed") : tr("no"));
+                if (share.guests) guests->setForeground(QColor("#e67e22"));
+                shrSambaTable->setItem(row,3,guests);
+                shrSambaTable->setItem(row,4,new QTableWidgetItem(share.users.isEmpty() ? tr("any valid user") : share.users));
+                if (share.name==selectedName) shrSambaTable->selectRow(row);
+            }
+            shrSambaTable->resizeColumnToContents(0);
+        }
+        const bool active=state.state=="active";
+        QString html=QString("<b style='color:%1;'>%2</b>")
+            .arg(active ? "#27ae60" : "#c0392b", active ? tr("🟢 Samba server running")
+                : state.state.isEmpty() ? tr("Samba server status unavailable") : tr("🔴 Samba server stopped"));
+        html+=QString("<span style='color:#888;'> · %1 at boot</span>")
+            .arg(state.enabled=="enabled" ? tr("starts") : tr("does not start"));
+        if (state.configurationRead)
+            html+=QString("<span style='color:#888;'> · %1</span>").arg(tr("%n share(s) defined", "", state.shares.size()));
+        else
+            html+=tr("<br><span style='color:#c0392b;'>Could not read the Samba configuration. %1</span>")
+                .arg(state.error.toHtmlEscaped().replace('\n',"<br>"));
+        if (active && state.configurationRead && !state.shares.isEmpty() && !state.address.isEmpty())
+            html+=tr("<br><span style='color:#888;'>Reachable as <code>\\\\%1</code> or <code>smb://%1/</code> from other machines.</span>")
+                .arg(state.address.toHtmlEscaped());
         shrSambaStatusLabel->setText(html);
+    };
+    connect(proc,QOverload<int,QProcess::ExitStatus>::of(&QProcess::finished),this,
+        [complete](int code,QProcess::ExitStatus status) { complete(code==0 && status==QProcess::NormalExit); });
+    connect(proc,&QProcess::errorOccurred,this,[complete](QProcess::ProcessError error) {
+        if (error==QProcess::FailedToStart) complete(false);
     });
-
-    proc->start("bash", QStringList() << "-c" << R"BASH(
-command -v smbd >/dev/null 2>&1 && echo "SMBD=1" || echo "SMBD=0"
-echo "SMBSTATE=$(systemctl is-active smb 2>/dev/null)"
-echo "SMBENABLED=$(systemctl is-enabled smb 2>/dev/null)"
-echo "IP=$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)"
-
-if command -v testparm >/dev/null 2>&1 && [ -f /etc/samba/smb.conf ]; then
-  testparm -s 2>/dev/null | awk '
-    /^[[:space:]]*\[.*\][[:space:]]*$/ {
-      sec=$0; gsub(/^[[:space:]]*\[|\][[:space:]]*$/,"",sec)
-      if (sec != "global" && sec != "printers" && sec != "print$") order[++n]=sec
-      next
-    }
-    {
-      if (sec=="" || sec=="global") next
-      p=index($0,"=");  if (p==0) next
-      k=substr($0,1,p-1); v=substr($0,p+1)
-      gsub(/^[ \t]+|[ \t]+$/,"",k); gsub(/^[ \t]+|[ \t]+$/,"",v)
-      vals[sec "|" k]=v
-    }
-    END {
-      for (i=1;i<=n;i++) {
-        s=order[i]
-        printf "SHARE|%s|%s|%s|%s|%s\n", s, vals[s "|path"], vals[s "|read only"],
-               vals[s "|guest ok"], vals[s "|valid users"]
-      }
-    }'
-fi
-)BASH");
+    QTimer::singleShot(12000,proc,[proc] {
+        if (proc->state()!=QProcess::NotRunning) { proc->setProperty("statusTimedOut",true); proc->kill(); }
+    });
+    proc->start("bash",QStringList() << "-c" << SambaStatus::probe());
 }
 
 void MainWindow::showAddSambaShareDialog() {
@@ -938,14 +937,9 @@ void MainWindow::showAddSambaShareDialog() {
     if (!users.isEmpty()) block += QString("   valid users = %1\n").arg(users);
     if (writableCheck->isChecked()) block += "   create mask = 0664\n   directory mask = 0775\n";
 
-    QString body =
-        "CONF=/etc/samba/smb.conf\n"
-        "if ! command -v smbd >/dev/null 2>&1; then echo 'Installing samba...'; pacman -S --needed samba; fi\n"
-        "if [ ! -f \"$CONF\" ]; then\n"
-        "  install -d /etc/samba\n"
-        "  printf '[global]\\n   workgroup = WORKGROUP\\n   server string = %s\\n"
-        "   security = user\\n' \"$(hostname)\" > \"$CONF\"\n"
-        "fi\n"
+    QString body = QString(
+        "if ! command -v smbd >/dev/null 2>&1; then echo 'Installing samba...'; pacman -S --needed samba; fi\n")
+        + SambaConfig::createIfMissing() +
         "cp -v \"$CONF\" \"$CONF.bak.$(date +%F_%H-%M-%S)\"\n";
 
     if (guestCheck->isChecked())

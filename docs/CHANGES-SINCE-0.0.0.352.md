@@ -41,6 +41,10 @@ It describes the source and installed desktop; it is not an ISO release manifest
   aliases and keeps a discovered address for online checks, with a hostname
   retry if the address changes. Helper timeouts/cancellation are bounded and
   the installer includes the required client tool.
+- Browse discovered servers through their known address, including sidebar and
+  new-tab actions. This fixes a VM named HYPERFUSION resolving to the client's
+  own loopback address. Saved identities retain names and follow updated
+  addresses on another scan; session-login removal offers both name and IP.
 - Added **Connect to computer…**, **Scan again** and **Stop scan**. Scans stop
   when the page is hidden or left; returning to Network scans again.
 - Retained Apple Devices, Bluetooth, KDE Connect, MTP and the full SMB browser
@@ -111,6 +115,10 @@ It describes the source and installed desktop; it is not an ISO release manifest
 
 ## Control Panel home sharing
 
+- New Samba configurations are readable by the panel even with a restrictive
+  creation umask. Existing root-only configurations expose **Repair share
+  visibility…**, which validates and backs up `smb.conf` before fixing its mode.
+  Password files and the shared folders keep their existing permissions.
 - Network Shares now accepts the user's home and `/home` as share roots.
 - Added **My home** to the Share a Folder dialog, with `~` and `~/…` expansion
   and a useful default share name.
@@ -120,6 +128,12 @@ It describes the source and installed desktop; it is not an ISO release manifest
   roots, invalid paths and directly selected credential directories. Network
   mount-point validation remains separate from share-root validation.
 - Adjusted the dialog size so its explanatory text and controls fit.
+- Fixed the native Network page's refresh dispatch: existing shares and server
+  state now load on entry and through Refresh. Visible-page status polling also
+  notices service changes after long-running setup actions.
+- Configuration-read failures show their error and preserve the previous list,
+  instead of being reported as zero shares. Share parsing handles inherited
+  defaults and paths containing separators, and refresh preserves selection.
 
 ## Verification and installation
 

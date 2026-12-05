@@ -64,8 +64,11 @@ browsing with the local NetBIOS scan used by Control Panel. A bounded asynchrono
 Only active file-server names are accepted; workgroups and non-server names are
 excluded. Names deduplicate with KIO's host aliases. The returned IPv4 address
 supports online checks when a NetBIOS name does not resolve through DNS; a failed
-address check retries the stable name to handle address changes. Browsing keeps
-the hostname URL. The helper has a six-second limit, cancellation discards stale
+address check retries the stable name to handle address changes. Browsing and
+sidebar entries use the discovered address when available, so a server with the
+same hostname as this computer does not open the local loopback address. Saved
+identity remains hostname-based and another scan updates changed addresses.
+Session-login removal offers both the address and hostname. The helper has a six-second limit, cancellation discards stale
 results, and the combined scan has a 30-second limit. A missing helper does not
 block KIO discovery. The installer includes its package on each supported distro.
 [NetBIOS name queries](https://www.samba.org/samba/docs/current/man-html/nmblookup.1.html)

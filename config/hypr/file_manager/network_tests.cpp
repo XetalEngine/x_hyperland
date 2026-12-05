@@ -131,6 +131,19 @@ private slots:
     view.scan(); view.hide(); QCOMPARE(discovery.stops,2);
     view.show(); QCOMPARE(discovery.scans,3);
   }
+  void discoveredComputerUsesItsAddressForOpeningAndSelection() {
+    FakeReachability probe; NetworkComputers saved(testPath+"/network-computers.json",&probe);
+    FakeDiscovery discovery; NetworkView view(nullptr,&discovery,&saved);
+    view.resize(1100,700); view.show(); view.scan();
+    auto host=computer("HYPERFUSION","smb://hyperfusion/"); host.address="192.0.2.73";
+    emit discovery.found(host);
+    auto *list=view.findChild<QListWidget *>("networkComputers"); list->setCurrentRow(0); list->setFocus();
+    QSignalSpy open(&view,&NetworkView::locationRequested);
+    QTest::keyClick(list,Qt::Key_Return); QCOMPARE(open.size(),1);
+    QCOMPARE(open.first()[0].toUrl(),QUrl("smb://192.0.2.73/"));
+    QCOMPARE(view.selectedItems().first().url(),QUrl("smb://192.0.2.73/"));
+    QCOMPARE(saved.entries().first().key,host.key);
+  }
   void immediateCancellationDoesNotStartDiscoveryWork() {
     NetworkDiscovery discovery;
     QSignalSpy found(&discovery,&NetworkDiscovery::found), done(&discovery,&NetworkDiscovery::finished);
@@ -245,7 +258,7 @@ private slots:
   void sidebarShowsSavedComputersExpandedAndRemembersCollapse() {
     const auto settings=testPath+"/settings.ini";
     auto *saved=NetworkComputers::forSettings(settings);
-    const auto host=computer("Studio Linux","smb://studio.invalid/");
+    auto host=computer("Studio Linux","smb://studio.invalid/"); host.address="192.0.2.73";
     QVERIFY(saved->remember(host));
     FilesWindow window(Fusion::computerUrl(),false,settings);
     window.setAttribute(Qt::WA_DeleteOnClose,false);
@@ -253,7 +266,7 @@ private slots:
     auto root=[&] { return tree->findItems("Network",Qt::MatchExactly).value(0); };
     QVERIFY(root()); QVERIFY(root()->isExpanded()); QCOMPARE(root()->childCount(),1);
     QCOMPARE(root()->child(0)->text(0),QString("Studio Linux"));
-    QCOMPARE(root()->child(0)->data(0,Qt::UserRole).toString(),host.url.toString());
+    QCOMPARE(root()->child(0)->data(0,Qt::UserRole).toString(),QString("smb://192.0.2.73/"));
     QVERIFY(!root()->child(0)->icon(0).isNull());
     root()->setExpanded(false);
     QVERIFY(saved->remember(computer("Family NAS","smb://nas.invalid/")));

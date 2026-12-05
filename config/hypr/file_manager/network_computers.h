@@ -39,6 +39,7 @@ public:
   static NetworkComputers *forSettings(const QString &settings = {});
   static QString key(const QUrl &url);
   static std::optional<NetworkEntry> savedEntry(const NetworkEntry &entry);
+  static QUrl connectionUrl(const NetworkEntry &entry);
   static QString stateText(const NetworkEntry &entry);
   static QString tooltip(const NetworkEntry &entry);
   static QIcon icon(const NetworkEntry &entry, int size = 40);

@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QSet>
 #include <QProcess>
+#include <QPointer>
 #include <QTextEdit>
 #include <QPushButton>
 #include <QTimer>
@@ -816,7 +817,7 @@ private:
 
     // Network Shares (Network sub-tab): mount SMB/NFS, and export folders via Samba
     void setupNetworkSharesTab();
-    void refreshNetworkShares();
+    Q_INVOKABLE void refreshNetworkShares();
     void refreshMountedShares();
     void refreshSambaShares();
     void discoverNetworkShares();
@@ -829,9 +830,11 @@ private:
     QTableWidget *shrSambaTable = nullptr;
     QLabel *shrStatusLabel = nullptr;
     QLabel *shrSambaStatusLabel = nullptr;
+    QPushButton *shrSambaRepairButton = nullptr;
     QLineEdit *shrHostEdit = nullptr;
     QFileSystemWatcher *shrWatcher = nullptr;      // fstab / smb.conf changed under us
     QTimer *shrDebounce = nullptr;
+    QPointer<QProcess> shrSambaProcess;
     bool networkSharesVisible() const;
 
     // Autostart (Services sub-tab): XDG entries + systemd user units in one list
