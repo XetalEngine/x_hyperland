@@ -68,6 +68,12 @@ are untouched, and merely opening the panel changes no system permissions.
 command with disposable service/configuration fixtures, plus configuration
 creation, permission repair and validation failure in temporary directories.
 
+Select a row under **Folders you are sharing (Samba)** and use **Delete Share…**
+to remove its share definition. The confirmation identifies the share and folder;
+Cancel is the default. The administrator action backs up `smb.conf`, removes the
+share and reloads Samba. The folder and its files are kept, and the list refreshes
+afterwards. The button is disabled when no share is selected.
+
 System Overview's legacy language selector and restart callback are commented
 out. Sensors & Power links to **System Tweaks → Performance** between the power
 controls and Fan control. **Users & Groups** has a searchable account list and

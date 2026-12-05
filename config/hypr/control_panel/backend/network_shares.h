@@ -148,14 +148,20 @@ void MainWindow::setupNetworkSharesTab() {
 
     QHBoxLayout *sambaBar = new QHBoxLayout();
     QPushButton *sAddBtn = new QPushButton(tr("➕ Share a Folder…"), sambaBox);
-    QPushButton *sStopBtn = new QPushButton(tr("🚫 Stop Sharing"), sambaBox);
+    auto *sDeleteBtn = new QPushButton(QIcon::fromTheme("edit-delete"), tr("Delete Share…"), sambaBox);
+    sDeleteBtn->setObjectName("sambaDeleteShare");
+    sDeleteBtn->setToolTip(tr("Remove the selected network share. The folder and its files are kept."));
+    sDeleteBtn->setEnabled(false);
+    connect(shrSambaTable, &QTableWidget::itemSelectionChanged, sDeleteBtn, [this, sDeleteBtn] {
+        sDeleteBtn->setEnabled(!shrSambaTable->selectionModel()->selectedRows().isEmpty());
+    });
     QPushButton *sPassBtn = new QPushButton(tr("👤 Set Samba Password…"), sambaBox);
     sPassBtn->setToolTip(tr("Samba keeps its own password database — your login password does not apply."));
     QPushButton *sServerBtn = new QPushButton(tr("▶️ Enable Server"), sambaBox);
     QPushButton *sFwBtn = new QPushButton(tr("🛡️ Open Firewall"), sambaBox);
     QPushButton *sConfBtn = new QPushButton(tr("✏️ smb.conf"), sambaBox);
     sambaBar->addStretch();
-    for (QPushButton *b : {sAddBtn, sStopBtn, sPassBtn, sServerBtn, sFwBtn, sConfBtn}) sambaBar->addWidget(b);
+    for (QPushButton *b : {sAddBtn, sDeleteBtn, sPassBtn, sServerBtn, sFwBtn, sConfBtn}) sambaBar->addWidget(b);
     sambaLay->addLayout(sambaBar);
     root->addWidget(sambaBox);
 
@@ -224,17 +230,22 @@ void MainWindow::setupNetworkSharesTab() {
 
     connect(sAddBtn, &QPushButton::clicked, this, &MainWindow::showAddSambaShareDialog);
 
-    connect(sStopBtn, &QPushButton::clicked, this, [this]() {
-        const int row = shrSambaTable->currentRow();
-        if (row < 0) {
-            QMessageBox::information(this, tr("No Selection"), tr("Select one of your shares first."));
-            return;
-        }
+    connect(sDeleteBtn, &QPushButton::clicked, this, [this]() {
+        const auto selected = shrSambaTable->selectionModel()->selectedRows();
+        if (selected.isEmpty()) return;
+        const int row = selected.first().row();
+        if (!shrSambaTable->item(row, 0) || !shrSambaTable->item(row, 1)) return;
         const QString name = shrSambaTable->item(row, 0)->text();
-        if (QMessageBox::question(this, tr("Stop Sharing"),
-                tr("Remove the [%1] share from /etc/samba/smb.conf?\n\n"
-                   "The folder and its contents are untouched — only the share definition goes away.").arg(name),
-                QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) return;
+        const QString folder = shrSambaTable->item(row, 1)->text();
+        QMessageBox confirmation(QMessageBox::Question, tr("Delete Share"),
+            tr("Delete the network share \"%1\"?\n\nFolder: %2\n\n"
+               "The folder and its files will stay on this computer. Other computers will no longer "
+               "be able to access it through this share.").arg(name, folder),
+            QMessageBox::Yes | QMessageBox::Cancel, this);
+        confirmation.setTextFormat(Qt::PlainText);
+        confirmation.button(QMessageBox::Yes)->setText(tr("Delete Share"));
+        confirmation.setDefaultButton(QMessageBox::Cancel);
+        if (confirmation.exec() != QMessageBox::Yes) return;
         runScriptInTerminal(repairScript(QString(
             "CONF=/etc/samba/smb.conf\n"
             "cp -v \"$CONF\" \"$CONF.bak.$(date +%F_%H-%M-%S)\"\n"
