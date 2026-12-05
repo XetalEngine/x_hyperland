@@ -249,6 +249,89 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(self.window.status.text(),'Sign in to Echo again to continue.')
         self.assertFalse(panel.account.token);self.assertTrue(self.window.account_header.login.isVisible())
 
+    def test_one_launch_click_continues_after_echo_login(self):
+        from account_ui import LoginDialog
+        from subprocess import CompletedProcess
+        import echo_account
+        w=self.window;panel=w.package_panel
+        w.cfg.data['wizard']['complete']=True
+        panel.store.edition='xetallic'
+        w.remember_launch.blockSignals(True);w.remember_launch.setChecked(False);w.remember_launch.blockSignals(False)
+        def accept(dialog):
+            dialog.login.setText('test-user');dialog.password.setText('fixture-password')
+            return LoginDialog.DialogCode.Accepted
+        for page,button,wallet in (('Virtual GPU',w.tab_virtual.btn_launch,False),
+                                   ('Virtual GPU',w.tab_virtual.btn_launch,True),
+                                   ('Dual GPU',w.tab_dual.btn_launch,False),
+                                   ('Single GPU',w.btn_launch,False)):
+            with self.subTest(page=page,wallet=wallet):
+                panel.end_account_session();w._select_tab_by_name(page)
+                events=[]
+                def request(action,fields):
+                    events.append(action)
+                    return {'token':'fixture-token','user':{'username':'test-user'}}
+                def administrator(*args):
+                    self.assertIsNone(panel.job)
+                    events.append('administrator')
+                    return ['fixture-auth'],{},True
+                with patch.object(echo_account.shutil,'which',return_value='/fixture/secret-tool' if wallet else None), \
+                     patch.object(panel.account,'saved_credentials',return_value={}), \
+                     patch.object(panel.account,'_clear_wallet'), \
+                     patch.object(echo_account,'request',side_effect=request), \
+                     patch.object(LoginDialog,'exec',accept), \
+                     patch('editions.selected',return_value='xetallic'), \
+                     patch.object(self.kvm.virtual_gpu,'service_active',return_value=False), \
+                     patch.object(self.kvm.VMStart2,'_before_mac_launch',return_value=True), \
+                     patch('uiutil.sudo_command',side_effect=administrator), \
+                     patch.object(self.kvm.subprocess,'run',return_value=CompletedProcess([],1,'','')) as sudo:
+                    # This fixture has no passthrough GPU; exercise its launch
+                    # authentication without proceeding to device preflight.
+                    button.setEnabled(True);button.click()
+                    self.wait_for_components(panel);self.application.processEvents()
+                    self.wait_for_components(panel);self.application.processEvents()
+                self.assertEqual(events,['login','account','administrator'])
+                sudo.assert_called_once()
+                self.assertIn('Launch cancelled',w.status.text())
+
+    def test_cancelled_or_failed_echo_login_does_not_continue_launch(self):
+        from account_ui import LoginDialog
+        import echo_account
+        w=self.window;panel=w.package_panel
+        w.cfg.data['wizard']['complete']=True;panel.store.edition='xetallic'
+        for result in (LoginDialog.DialogCode.Rejected,LoginDialog.DialogCode.Accepted):
+            with self.subTest(result=result):
+                retry=Mock()
+                with patch.object(echo_account.shutil,'which',return_value=None), \
+                     patch.object(LoginDialog,'exec',return_value=result), \
+                     patch.object(echo_account,'request',side_effect=echo_account.AccountError('Login failed')):
+                    self.assertFalse(w._ready(retry,mode='virtual'))
+                    self.wait_for_components(panel);self.application.processEvents()
+                retry.assert_not_called()
+
+    def test_echo_launch_continuation_expires_when_editor_changes(self):
+        from account_ui import LoginDialog
+        import echo_account
+        w=self.window;panel=w.package_panel
+        w.cfg.data['wizard']['complete']=True;panel.store.edition='xetallic'
+        for change in ('close','replace profile'):
+            with self.subTest(change=change):
+                started=threading.Event();release=threading.Event();retry=Mock()
+                panel.end_account_session()
+                def pending(*args,**kwargs):
+                    started.set();release.wait(5)
+                    return {'token':'fixture-token','user':{'username':'test-user'}}
+                with patch.object(echo_account.shutil,'which',return_value=None), \
+                     patch.object(LoginDialog,'exec',return_value=LoginDialog.DialogCode.Accepted), \
+                     patch.object(echo_account,'request',side_effect=pending):
+                    self.assertFalse(w._ready(retry,mode='virtual'))
+                    try:
+                        self.assertTrue(started.wait(5))
+                        if change=='close':w.close();w.show_for_session()
+                        else:w.cfg=copy.deepcopy(w.cfg)
+                    finally:release.set();self.wait_for_components(panel)
+                    self.application.processEvents()
+                retry.assert_not_called()
+
     def test_close_reopen_requires_login_and_saves_no_account_in_profile(self):
         panel=self.window.package_panel;account=panel.account
         account.token='fixture-secret-token';account.user={'username':'test-user'};panel.refresh_account()
@@ -260,7 +343,7 @@ class SetupTests(unittest.TestCase):
         self.assertTrue(self.window.account_header.login.isVisible())
         panel.store.edition='xetallic'
         with patch.object(panel,'sign_in') as prompt:
-            self.assertFalse(panel.require_account());prompt.assert_called_once_with()
+            self.assertFalse(panel.require_account());prompt.assert_called_once_with(after=None)
         panel.store.edition='stock'
         with patch.object(panel,'sign_in') as prompt:
             self.assertTrue(panel.require_account());prompt.assert_not_called()

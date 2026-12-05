@@ -586,7 +586,12 @@ class KVMSettings(VMStart2):
             QMessageBox.information(self,'Complete setup','Finish the setup wizard for this profile before starting a VM.');return False
         if self.package_panel.job:
             QMessageBox.information(self,'Components are busy','Wait for component installation to finish.');return False
-        if not self.package_panel.require_account():return False
+        panel=self.package_panel;config=self.cfg
+        def resume():
+            # Resume only the launch that requested login, while its editor is
+            # still open on the same profile. Sign-in also checks the session.
+            if self.isVisible() and self.package_panel is panel and self.cfg is config:retry()
+        if not panel.require_account(after=resume if retry else None):return False
         if self._prepare_optional_module(retry):return False
         self._refresh_module_status()
         import module_policy

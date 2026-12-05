@@ -2,6 +2,8 @@
 #include "properties.h"
 #include "window.h"
 #include <KPropertiesDialog>
+#include <QLabel>
+#include <QPushButton>
 #include <QTabBar>
 #include <QtTest>
 
@@ -87,11 +89,59 @@ print(json.dumps(dict(theme=theme,design=theme,iconSearchPaths=['/usr/share/icon
     QCOMPARE(qApp->desktopFileName(), QString("xetal-file-properties"));
     QVERIFY(tabs.contains("General"));
     QVERIFY(tabs.contains("Permissions"));
+    QCOMPARE(tabs.contains("Share"), selection == 0);
     if (selection == 2) { QVERIFY(tabs.contains("Application")); QVERIFY(tabs.contains("Checksums")); }
     QVERIFY2(size.width() < 1000 && size.height() < 850, qPrintable(QString::number(size.width())+'x'+QString::number(size.height())));
     QFile file(base + "/notes # 100% café.txt"); QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), QByteArray("keep this file\n"));
     QVERIFY(QFileInfo::exists(base + "/studio.desktop"));
+  }
+  void remoteFoldersDoNotOfferSharing() {
+    // Supply directory metadata so these dialogs need no remote listing.
+    for (const auto &uri : {"smb://files.invalid/shared", "sftp://files.invalid/shared",
+                           "nfs://files.invalid/shared", "file://files.invalid/shared"}) {
+      auto *dialog = Fusion::propertiesDialog({KFileItem(QUrl(uri), "inode/directory", S_IFDIR)});
+      QVERIFY(!dialog->findChild<QWidget *>("folderSharePage"));
+      delete dialog;
+    }
+    auto *multiple = Fusion::propertiesDialog({KFileItem(QUrl(fileUris[0])), KFileItem(QUrl::fromLocalFile(base))});
+    QVERIFY(!multiple->findChild<QWidget *>("folderSharePage"));
+    delete multiple;
+  }
+  void filesFolderSharesOpenControlPanel() {
+    const auto result = base + "/panel-arguments";
+    QDir().mkpath(base + "/scripts");
+    const auto script = base + "/scripts/control-panel.sh";
+    write(script, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$XETAL_FILES_ROOT/panel-arguments\"\n");
+    QVERIFY(QFile::setPermissions(script, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    FilesWindow window(QUrl(fileUris[0]), false, base + "/file_manager/state/share-properties.ini");
+    window.show();
+    QTRY_COMPARE(window.property("fusionTheme").toString(), QString("follow"));
+    window.runAction("properties");
+    auto *dialog = window.findChild<KPropertiesDialog *>("fusionFileProperties");
+    QVERIFY(dialog);
+    auto *page = dialog->findChild<QWidget *>("folderSharePage");
+    QVERIFY(page);
+    auto *path = page->findChild<QLabel *>("shareFolderPath");
+    QVERIFY(path);
+    QCOMPARE(path->text(), base + "/Projects");
+    auto *tabs = dialog->findChild<QTabBar *>();
+    QVERIFY(tabs);
+    for (int index = 0; index < tabs->count(); ++index)
+      if (tabs->tabText(index).remove('&') == "Share") tabs->setCurrentIndex(index);
+    QTRY_VERIFY(page->isVisible());
+    auto *open = page->findChild<QPushButton *>("openNetworkShares");
+    QVERIFY(open);
+    QVERIFY(open->isVisible());
+    QTest::mouseClick(open, Qt::LeftButton);
+    QTRY_VERIFY(QFileInfo::exists(result));
+    QFile arguments(result); QVERIFY(arguments.open(QIODevice::ReadOnly));
+    QCOMPARE(arguments.readAll(), QByteArray("--section\nshares\n"));
+    QVERIFY(dialog->isVisible());
+    QVERIFY(dialog->width() < 1000 && dialog->height() < 850);
+    const auto preview = qEnvironmentVariable("FUSION_PROPERTIES_PREVIEW");
+    if (!preview.isEmpty()) QVERIFY(dialog->grab().save(preview));
+    dialog->reject();
   }
   void filesAndDesktopSharePinnedThemeAndLiveUpdates() {
     const auto settingsPath = base + "/file_manager/state/settings.ini";

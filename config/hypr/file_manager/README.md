@@ -110,6 +110,13 @@ not inherit browser geometry; explicit workspace layout overrides still apply.
 Folder, file, desktop
 entry and multiple-item properties retain their native editing actions.
 
+A single local folder also has a **Share** tab, both in Files and from a desktop
+folder icon. It shows the selected path and walks through **Enable Server**,
+**Set Samba Password…** and **Share a Folder…**. **Open Network Shares** goes
+directly to Control Panel → Network → Shared folders. Opening this tab does not
+change sharing settings. Remote URLs, mounted network folders, regular files
+and multiple-item selections do not show it.
+
 ## Folder views and navigation memory
 
 Back/Forward restore selection, the current file, the folder filter and scroll

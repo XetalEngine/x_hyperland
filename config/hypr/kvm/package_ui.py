@@ -171,10 +171,10 @@ class PackagesPanel(QGroupBox):
         self.run(lambda progress:self.account.forget(),lambda _:self._account_message('Logged out of Echo.'),
                  failed=self._account_message)
 
-    def require_account(self):
+    def require_account(self,after=None):
         if self.store.edition=='stock':return True
         if self.account.token:return True
-        self.sign_in();return False
+        self.sign_in(after=after);return False
 
     def refresh_account(self):
         enhanced=self.store.edition=='xetallic'
