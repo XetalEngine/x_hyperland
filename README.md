@@ -810,6 +810,9 @@ Midnight Transit's animated transfer card shows progress, file counts, transferr
 
 Turn Cube off for global workspace numbering and add/remove controls. All bindings remain editable in Fusion Settings.
 
+**Super+Shift+S**, which sends a window to Stash, is disabled by default. Enable
+**Send window to Stash scratch workspace** in Fusion Settings → Hotkeys to use it.
+
 ## Updates that keep your settings
 
 The taskbar's **UPDATE** badge announces a newer desktop release. Opening Desktop Updates checks GitHub again; **Update!** appears only after a successful fresh check. Downloads start when you choose Update, with another release check immediately beforehand. Preparation merges personal settings, builds native components and validates the result. **UPDATE READY** activates at the next Hyprland login, without forcing you to log out.
