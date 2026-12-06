@@ -1,5 +1,27 @@
 # Validation
 
+## Pinned apps launch new instances — 6 December 2026
+
+Every Waybar pin click now launches its desktop entry again instead of first
+focusing a matching window. This lets Kitty open additional terminals while
+retaining launcher overrides and each application's own single-instance rules.
+Open-app buttons continue to focus/restore their specific windows. Removed the
+unused pin activation helper and updated the launcher regression to verify
+repeated launches with matching windows present on multiple displays.
+The app identity/icon and pin suites pass (13 tests). Installed the Python
+helpers directly; the next click uses them without restarting Waybar or
+changing saved pin order, icons or launcher preferences.
+
+## Proton uninstall button label — 6 December 2026
+
+Downloads → Installed now labels its existing removal action **Uninstall
+Selected**. Selection handling, confirmation, prefix/app preservation and
+in-use protection are unchanged. Native build and the isolated `proton_page`
+test pass. Installed the rebuilt panel and source with unchanged Proton
+preferences; its existing process declined idle release, so the label takes
+effect when that process restarts. Backup:
+`~/.local/state/hyperfusion/manual-updates/proton-uninstall-label-20261206-035037/`.
+
 ## Animated Waybar app reordering — 6 December 2026
 
 Open-app reordering now previews the destination during the drag. Existing

@@ -3,7 +3,6 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 
 import catalog
@@ -92,24 +91,6 @@ def icon_for(ident, entry, overrides=None):
     canonical = shortcuts.theme_runtime.icon_library.application_name(
         ident, original, custom=bool(getattr(entry, 'changes', {}).get('icon')))
     return canonical or original or 'application-x-executable'
-
-
-def activate_existing(ident, apps):
-    try:
-        clients = json.loads(subprocess.check_output(['hyprctl', '-j', 'clients'], text=True, timeout=3))
-        monitors = json.loads(subprocess.check_output(['hyprctl', '-j', 'monitors'], text=True, timeout=3))
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return False
-    names = identities(apps)
-    matches = [c for c in clients if c.get('mapped') and any(
-        names.get(c.get(k, '').casefold()) == ident for k in ('class', 'initialClass'))]
-    focused = next((m['id'] for m in monitors if m.get('focused')), -1)
-    matches.sort(key=lambda c: (c.get('monitor') != focused, c.get('focusHistoryID', 99999)))
-    if not matches:
-        return False
-    subprocess.Popen(['python3', str(catalog.ROOT/'scripts/activate-window.py'), matches[0]['address']],
-                     start_new_session=True)
-    return True
 
 
 def customize(action, ident):

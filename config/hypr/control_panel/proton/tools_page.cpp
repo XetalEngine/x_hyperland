@@ -30,7 +30,7 @@ void Page::buildTools() {
     auto *installedActions=new QHBoxLayout;
     useInstalled=button("Use for this prefix","protonUseInstalled",installedActions,[this]{const int row=installedTable->currentRow();if(row<0)return;const auto i=installedTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.installed.size() && model.installed[i].kind==toolstore::Kind::Proton)model.selectProton(model.installed[i].directory);});
     button("Open folder","protonOpenTool",installedActions,[this]{const int row=installedTable->currentRow();if(row>=0)openFolder(installedTable->item(row,3)->text());});
-    removeInstalled=button("Remove tool…","protonRemoveTool",installedActions,[this]{const int row=installedTable->currentRow();if(row<0)return;const auto i=installedTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.installed.size() && confirm("Remove downloaded tool","Remove "+text(model.installed[i].name)+"? Prefixes and installed Windows applications will remain."))model.removeTool(model.installed[i]);});
+    removeInstalled=button("Uninstall Selected","protonRemoveTool",installedActions,[this]{const int row=installedTable->currentRow();if(row<0)return;const auto i=installedTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.installed.size() && confirm("Remove downloaded tool","Remove "+text(model.installed[i].name)+"? Prefixes and installed Windows applications will remain."))model.removeTool(model.installed[i]);});
     installedActions->addStretch();localLayout->addLayout(installedActions);toolTabs->addTab(local,"Installed");
     connect(installedTable,&QTableWidget::itemSelectionChanged,this,&Page::refreshTask);
     auto *updates=new QWidget;auto *updatesLayout=new QVBoxLayout(updates);auto *updateActions=new QHBoxLayout;

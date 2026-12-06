@@ -37,8 +37,10 @@ Minimize/restore targets follow the reordered buttons.
 
 Right-click an open app to **Pin to Waybar** or **Change icon…**. Persistent,
 icon-only pins sit directly after the workspace mode selector and before open
-apps in every theme. Closing an app leaves its pin available; clicking a pin
-switches to an existing window (preferring this display), or launches the app.
+apps in every theme. Closing an app leaves its pin available; every click on a
+pin launches the application again, so Kitty opens a new terminal each time.
+Applications that enforce a single instance handle that launch themselves.
+The separate open-app buttons still focus or restore their specific windows.
 Drag pins to reorder them; a solid theme-colored line marks the insertion point.
 Pins and running apps share their application icon, custom artwork and GTK icon
 theme, including live theme changes. App and pin menus contain only Pin/Unpin

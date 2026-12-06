@@ -49,8 +49,8 @@ def main():
         if entry is None:
             raise ValueError('The pinned application is no longer installed.')
         leave_dashboard()
-        if args.action == 'launch' and bar_apps.activate_existing(args.app_id, apps):
-            return 0
+        # Pins are launchers. Existing windows have their own focus/restore
+        # buttons in the running-app strip, so every pin click launches again.
         entry.launch(terminal=True if args.action == 'terminal' else None)
     return 0
 

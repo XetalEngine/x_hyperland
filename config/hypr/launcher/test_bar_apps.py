@@ -1,10 +1,12 @@
 """Pins retain app identity, custom artwork and safe relaunch behavior."""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch, Mock
+from unittest.mock import patch, Mock, call
 
+import bar
 import bar_apps
 import pins
 import search_catalog
@@ -80,17 +82,21 @@ class AppTests(unittest.TestCase):
             bar_apps.update('icons', 'xetal-files.desktop', '/tmp/my-waybar-icon.png')
             self.assertEqual(pins.entries(apps)[0]['icon'], '/tmp/my-waybar-icon.png')
 
-    def test_pin_focuses_matching_window_on_current_display(self):
+    def test_each_pin_click_launches_even_with_matching_windows(self):
         clients = [{'address': '0x10', 'class': 'kitty', 'mapped': True, 'monitor': 1, 'focusHistoryID': 0},
                    {'address': '0x20', 'class': 'kitty', 'mapped': True, 'monitor': 0, 'focusHistoryID': 2}]
-        with patch.object(bar_apps.subprocess, 'check_output', side_effect=[json.dumps(clients), '[{"id":0,"focused":true}]']), \
-                patch.object(bar_apps.subprocess, 'Popen') as launch:
-            self.assertTrue(bar_apps.activate_existing('kitty.desktop', self.apps))
-            self.assertEqual(launch.call_args.args[0][-1], '0x20')
-        with patch.object(bar_apps.subprocess, 'check_output', side_effect=['[]', '[]']), \
-                patch.object(bar_apps.subprocess, 'Popen') as launch:
-            self.assertFalse(bar_apps.activate_existing('kitty.desktop', self.apps))
-            launch.assert_not_called()
+        entry = self.apps['kitty.desktop']; entry.launch = Mock()
+        with patch.dict(os.environ, {'HYPRLAND_INSTANCE_SIGNATURE': 'test'}), \
+                patch.object(bar_apps, 'applications', return_value=self.apps), \
+                patch.object(shortcuts, 'leave_dashboard'), \
+                patch('subprocess.check_output', side_effect=lambda args, **kwargs:
+                      json.dumps(clients) if args[-1] == 'clients' else '[{"id":0,"focused":true}]'), \
+                patch('subprocess.Popen') as focus:
+            for action in ('launch', 'launch', 'terminal'):
+                with patch('sys.argv', ['bar.py', action, 'kitty.desktop']):
+                    self.assertEqual(bar.main(), 0)
+        self.assertEqual(entry.launch.call_args_list, [call(terminal=None), call(terminal=None), call(terminal=True)])
+        focus.assert_not_called()
 
 
 if __name__ == '__main__': unittest.main()
