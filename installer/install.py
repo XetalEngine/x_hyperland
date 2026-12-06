@@ -196,8 +196,14 @@ def render(stage, home, monitors, profile='auto', *, preserve_theme=False):
     dolphin_profile.prepare_terminal(stage)
     dolphin_profile.prepare_layout(stage)
     # Render the selected fresh-install theme; no live IPC or shared settings.
-    subprocess.run([sys.executable,str(stage/'theme/render_defaults.py'),'--asset-root',str(target/'theme'),
-                    *([] if preserve_theme else ['--effect-defaults'])],check=True)
+    rendered = subprocess.run([sys.executable,str(stage/'theme/render_defaults.py'),'--asset-root',str(target/'theme'),
+                               *([] if preserve_theme else ['--effect-defaults'])],
+                              capture_output=True,text=True,timeout=120)
+    if rendered.returncode:
+        # Keep the Python cause at the end of the update log. A bare
+        # CalledProcessError hides it behind the temporary command's filename.
+        detail = (rendered.stderr or rendered.stdout).strip()
+        raise RuntimeError('Theme preparation failed:\n'+(detail[-6000:] or f'Renderer exited with status {rendered.returncode}.'))
     # A reset must never use the recipient's merged/personal settings as defaults.
     # Package this release's pristine defaults with every install and update.
     sys.path.insert(0, str(PAYLOAD))

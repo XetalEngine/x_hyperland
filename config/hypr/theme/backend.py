@@ -5,6 +5,7 @@ from contextlib import ExitStack
 import copy
 import fcntl
 import hashlib
+import importlib
 import io
 import json
 import os
@@ -24,6 +25,20 @@ import effect_colors
 
 ROOT=runtime.ROOT.parent
 WALLPAPER=ROOT/'wallpaper'
+
+
+def compositor_defaults(colors, design):
+    """The same defaults for live theme changes, installation and updates."""
+    if design == 'raw':
+        return ''
+    if design == 'modern':
+        return ('\n# Xetal Modern defaults; Window effects can override these below.\n'
+                f"general:col.active_border = rgb({colors['Accent'][1:]})\n"
+                f"general:col.inactive_border = rgb({colors['Midlight'][1:]})\n"
+                'general:border_size = 1\ndecoration:rounding = 18\n')
+    if design not in runtime.DESIGNS:
+        raise ValueError('Choose an available desktop theme.')
+    return importlib.import_module(design).compositor(colors)
 
 
 def read_wallpapers(root=None):
@@ -347,106 +362,7 @@ def apply_mode(value,expected,design=None,avatar=None,launcher_wallpaper=None,la
     content='# Managed by Hyprland Theme; only this compositor inherits these values.\n'
     content+='\n'.join('env = '+key+','+val for key,val in env.items() if key!='HYPRLAND_INSTANCE_SIGNATURE')+'\n'
     colors=runtime.colors(value,design)
-    if design=='modern':
-        content+='\n# Xetal Modern defaults; Window effects can override these below.\n'
-        content+=f"general:col.active_border = rgb({colors['Accent'][1:]})\ngeneral:col.inactive_border = rgb({colors['Midlight'][1:]})\n"
-        content+='general:border_size = 1\ndecoration:rounding = 18\n'
-    elif design=='breakpoint':
-        from breakpoint import compositor
-        content+=compositor(colors)
-    elif design=='binaryknife':
-        from binaryknife import compositor
-        content+=compositor(colors)
-    elif design=='tidalglass':
-        from tidalglass import compositor
-        content+=compositor(colors)
-    elif design=='shadowedge':
-        from shadowedge import compositor
-        content+=compositor(colors)
-    elif design=='prisonbreak':
-        from prisonbreak import compositor
-        content+=compositor(colors)
-    elif design=='infernalencore':
-        from infernalencore import compositor
-        content+=compositor(colors)
-    elif design=='facadasexu':
-        from facadasexu import compositor
-        content+=compositor(colors)
-    elif design=='killerinstinct':
-        from killerinstinct import compositor
-        content+=compositor(colors)
-    elif design=='kitemple':
-        from kitemple import compositor
-        content+=compositor(colors)
-    elif design=='kiprimal':
-        from kiprimal import compositor
-        content+=compositor(colors)
-    elif design=='kifireice':
-        from kifireice import compositor
-        content+=compositor(colors)
-    elif design=='starcraft':
-        from starcraft import compositor
-        content+=compositor(colors)
-    elif design=='mortalkombat2':
-        from mortalkombat2 import compositor
-        content+=compositor(colors)
-    elif design=='midnightrun':
-        from midnightrun import compositor
-        content+=compositor(colors)
-    elif design=='ghostbusters':
-        from ghostbusters import compositor
-        content+=compositor(colors)
-    elif design=='integra':
-        from integra import compositor
-        content+=compositor(colors)
-    elif design=='hp4':
-        from hp4 import compositor
-        content+=compositor(colors)
-    elif design=='amazon':
-        from amazon import compositor
-        content+=compositor(colors)
-    elif design=='leviathan':
-        from leviathan import compositor
-        content+=compositor(colors)
-    elif design=='polaris':
-        from polaris import compositor
-        content+=compositor(colors)
-    elif design=='mystery98':
-        from mystery98 import compositor
-        content+=compositor(colors)
-    elif design=='platform95':
-        from platform95 import compositor
-        content+=compositor(colors)
-    elif design=='mycelium':
-        from mycelium import compositor
-        content+=compositor(colors)
-    elif design=='atomicafterglow':
-        from atomicafterglow import compositor
-        content+=compositor(colors)
-    elif design=='blackwood':
-        from blackwood import compositor
-        content+=compositor(colors)
-    elif design=='midnighttransit':
-        from midnighttransit import compositor
-        content+=compositor(colors)
-    elif design=='hyperfusionblue':
-        from hyperfusionblue import compositor
-        content+=compositor(colors)
-    elif design=='gildedhollow':
-        from gildedhollow import compositor
-        content+=compositor(colors)
-    elif design=='hollowgrove':
-        from hollowgrove import compositor
-        content+=compositor(colors)
-    elif design=='candycloud':
-        from candycloud import compositor
-        content+=compositor(colors)
-    elif design=='obsidianforge':
-        from obsidianforge import compositor
-        content+=compositor(colors)
-    elif design=='porcelainink':
-        from porcelainink import compositor
-        content+=compositor(colors)
+    content+=compositor_defaults(colors,design)
     if partial:
         old_content=store.load()[0]
         if 'colors' not in components:content=old_content

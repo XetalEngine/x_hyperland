@@ -13,6 +13,12 @@ permissions:
   contents: read
 
 jobs:
+  theme-rendering:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render every theme and color mode for fresh installs and updates
+        run: python3 -m unittest discover -s tests -p test_theme_rendering.py -v
   local-transfers:
     runs-on: ubuntu-latest
     steps:

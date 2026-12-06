@@ -2,7 +2,6 @@
 """Render the packaged theme for a fresh profile without contacting a desktop."""
 import argparse
 import configparser
-import importlib
 import io
 import json
 from pathlib import Path
@@ -46,11 +45,12 @@ def render(asset_root, *, effect_defaults=False):
     path=root/'control_center/theme.conf'
     content='# Managed by Hyprland Theme; only this compositor inherits these values.\n'
     content+='\n'.join(line for line in path.read_text().splitlines() if line.startswith('env ='))+'\n'
-    content+=importlib.import_module(design).compositor(colors)
+    content+=backend.compositor_defaults(colors,design)
     path.write_text(content)
-    (root/'hyprlock.conf').write_text(backend.modern_lock(colors,design))
+    lock=(runtime.ROOT/'hyprlock-raw.conf').read_text() if design=='raw' else backend.modern_lock(colors,design)
+    (root/'hyprlock.conf').write_text(lock)
     startup=(root/'theme/startup-raw.conf').read_text()
-    (root/'startup/kitty.conf').write_text(startup+'\n'+backend.kitty_colors(mode,design))
+    (root/'startup/kitty.conf').write_text(startup if design=='raw' else startup+'\n'+backend.kitty_colors(mode,design))
     if effect_defaults:
         for path,data in effect_colors.fresh_files(root,design,mode).items():path.write_bytes(data)
 
