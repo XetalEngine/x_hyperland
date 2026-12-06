@@ -6,6 +6,16 @@ import app
 
 
 class DesktopRoutesTests(unittest.TestCase):
+    def test_theme_shortcuts_select_section_without_applying_settings(self):
+        for section in ('minimize','start-menu'):
+            theme = Mock()
+            window = SimpleNamespace(pages={'theme': theme}, switch=Mock())
+            with patch.object(app.QApplication, 'platformName', return_value='offscreen'):
+                app.Window.request(window, {'tab': 'hotkeys', 'theme_section': section})
+            window.switch.assert_called_once_with('theme')
+            theme.open_section.assert_called_once_with(section)
+            theme.apply.assert_not_called()
+
     def test_refresh_rate_search_focuses_the_display_control_without_applying_changes(self):
         displays = Mock()
         window = SimpleNamespace(pages={'displays': displays}, switch=Mock(), refresh_timer=Mock(), refresh_current=Mock())

@@ -73,10 +73,12 @@ def step(app_id, direction):
 
 
 def entries(apps):
+    from bar_apps import settings, icon_for
+    icons = settings()['icons']
     result = []
     for ident in pinned():
         entry = apps.get(ident)
         result.append({'id': ident, 'name': entry.get_display_name() if entry else ident,
-                       'icon': entry.fields['icon'] if entry else 'dialog-warning',
+                       'icon': icon_for(ident, entry, icons),
                        'available': entry is not None})
     return result

@@ -105,6 +105,7 @@ CATALOG = {
 }
 ALIASES = {alias: key for key, (_, _, _, aliases) in CATALOG.items() for alias in (key, *aliases)}
 APPLICATIONS = {
+    'fusion-settings:home':'xetal-fusion-settings',
     'xetal-files.desktop':'system-file-manager', 'xetal-files-computer.desktop':'computer',
     'xetal-calculator.desktop':'accessories-calculator', 'xetal-kvm-settings.desktop':'xetal-kvm-settings',
     'xetal-control-panel.desktop':'preferences-system', 'xetal-image-viewer.desktop':'image-x-generic',

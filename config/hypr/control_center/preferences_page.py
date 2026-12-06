@@ -5,8 +5,9 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QGroupBox, QScrollArea,
-    QLabel, QLineEdit, QCheckBox, QComboBox, QSpinBox, QDoubleSpinBox, QPushButton, QTextEdit, QMessageBox)
+    QLabel, QLineEdit, QCheckBox, QComboBox, QSpinBox, QDoubleSpinBox, QPushButton, QTextEdit, QMessageBox, QFrame)
 import desktop_settings as settings
+from theme.settings_widgets import SettingsCard, ValueSlider
 
 INPUT = [
  ('Keyboard','input:kb_layout','Layout codes','text','us · us,ca · gb'),
@@ -62,18 +63,35 @@ class PreferencesPage(QWidget):
         root = QVBoxLayout(self); root.setContentsMargins(20,16,20,16)
         title = QLabel('Keyboard, mouse & touchpad' if name == 'input' else 'Window shape & effects'); title.setObjectName('brand'); root.addWidget(title)
         description = QLabel('Preferences apply to your Hyprland session and future Hyprland logins.'); description.setObjectName('muted'); root.addWidget(description)
-        scroll = QScrollArea(); scroll.setWidgetResizable(True); self.body = QWidget(); body = QVBoxLayout(self.body)
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.body = QWidget(); body = QVBoxLayout(self.body); body.setContentsMargins(0,8,8,0); body.setSpacing(14)
+        devices = {'Keyboard': ('Layouts, key repeat and typing preferences.', 'input-keyboard'),
+                   'Mouse': ('Fine-tune pointer movement, scrolling and focus.', 'input-mouse'),
+                   'Touchpad': ('Choose how taps and scrolling respond.', 'input-touchpad')}
         groups = {}
         for section, key, title, kind, data in self.schema:
             if section not in groups:
-                group = QGroupBox(section); form = QFormLayout(group); form.setVerticalSpacing(12); form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+                if name == 'input':
+                    description, icon = devices[section]
+                    group = SettingsCard(section, description, icon); form = group.form
+                else:
+                    group = QGroupBox(section); form = QFormLayout(group); form.setVerticalSpacing(12); form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
                 groups[section] = form; body.addWidget(group)
             if kind == 'bool':
                 widget = QCheckBox('Enabled'); widget.toggled.connect(self.edited)
             elif kind in ('int','float'):
-                widget = QSpinBox() if kind == 'int' else QDoubleSpinBox(); widget.setRange(data[0],data[1]); widget.setKeyboardTracking(False)
-                if kind == 'int': widget.setSuffix(data[2])
-                else: widget.setSingleStep(data[2]); widget.setDecimals(2)
+                if name == 'input':
+                    endpoints = {'input:repeat_rate': ('Slower repeat', 'Faster repeat'),
+                                 'input:repeat_delay': ('Shorter wait', 'Longer wait'),
+                                 'input:sensitivity': ('Slower pointer', 'Faster pointer')}
+                    lower, upper = endpoints[key]
+                    widget = ValueSlider(data[0],data[1],step=data[2] if kind=='float' else 1,
+                                         decimals=2 if kind=='float' else 0,suffix='' if kind=='float' else data[2],
+                                         lower=lower,upper=upper,accessible_name=title)
+                else:
+                    widget = QSpinBox() if kind == 'int' else QDoubleSpinBox(); widget.setRange(data[0],data[1]); widget.setKeyboardTracking(False)
+                    if kind == 'int': widget.setSuffix(data[2])
+                    else: widget.setSingleStep(data[2]); widget.setDecimals(2)
                 widget.valueChanged.connect(self.edited)
             elif kind == 'choice':
                 widget = QComboBox()
@@ -83,6 +101,9 @@ class PreferencesPage(QWidget):
                 widget = QLineEdit(); widget.setPlaceholderText(data); widget.textChanged.connect(self.edited)
             widget.setMinimumWidth(280); self.fields[key] = widget; groups[section].addRow(title,widget)
         if name == 'input':
+            self.typing_test = QLineEdit(); self.typing_test.setPlaceholderText('Type here to try your keyboard…')
+            self.typing_test.setClearButtonEnabled(True); self.typing_test.setAccessibleName('Try your keyboard')
+            groups['Keyboard'].addRow('Try it out',self.typing_test)
             note = QLabel('Keyboard layouts: us = English (US), gb = English (UK), ca = Canadian, de = German, fr = French.\nDevice-specific overrides in your configuration take precedence.'); note.setWordWrap(True); note.setObjectName('muted'); body.addWidget(note)
         body.addStretch(); scroll.setWidget(self.body); root.addWidget(scroll,1)
         self.changes = QTextEdit(); self.changes.setReadOnly(True); self.changes.setMaximumHeight(135); self.changes.hide(); root.addWidget(self.changes)

@@ -39,6 +39,7 @@
 #include <map>
 #include "graphics_057.hpp"
 #include "settings.hpp"
+#include "waybar_targets.hpp"
 #include "symbols.hpp"
 #include "dock.hpp"
 #include "icons.hpp"
@@ -82,6 +83,7 @@ struct Record {
     Fullscreen::SFullscreenMode fullscreen;
     bool pinned=false, floating=false, restoring=false, settled=false;
     Rect geometry, source, target, flight;
+    std::optional<Rect> barSlot;
     Vector2D snapshotScreen;
     SP<Render::IFramebuffer> snapshot;
     SP<Render::ITexture> appIcon;
@@ -102,6 +104,14 @@ PHLWINDOW member(const Record& r) {
     for (const auto& weak:r.members) if (auto w=weak.lock(); w && w->mapped()) return w;
     return nullptr;
 }
+void refreshBarSlot(Record& r) {
+    r.barSlot.reset();if(!settings.waybar)return;
+    auto w=member(r);auto m=r.monitor.lock();const char* runtime=std::getenv("XDG_RUNTIME_DIR");
+    if(!w || !m || !runtime)return;
+    const auto path=std::filesystem::path(runtime)/"hypr"/g_pCompositor->m_instanceSignature/
+        ("xetal-waybar-targets-"+std::to_string(m->m_id)+".json");
+    r.barSlot=Minimize::waybarTarget(path,std::format("0x{:x}",reinterpret_cast<uintptr_t>(w.get())),m->m_size.x,m->m_size.y);
+}
 std::shared_ptr<Record> recordFor(PHLWINDOW w) {
     for (auto& r:records) for (auto& weak:r->members) if (weak.lock()==w) return r;
     return nullptr;
@@ -115,10 +125,11 @@ PHLMONITOR fallback() {
     for(auto& monitor:State::monitorState()->monitors())if(online(monitor))return monitor;
     return nullptr;
 }
+bool plainWaybar() { return settings.waybar && settings.effect=="none"; }
 bool visible(PHLMONITOR m) {
     return !stopping && !effectsHidden && online(m) && g_pCompositor->m_sessionActive &&
         !g_pSessionLockManager->isSessionLocked() && !PROTO::inputCapture->isCaptured() &&
-        (std::ranges::any_of(records,[&](const auto& r){return r->monitor.lock()==m && (!settings.dock || !r->settled);}) ||
+        (std::ranges::any_of(records,[&](const auto& r){return r->monitor.lock()==m && ((!settings.dock && !settings.waybar) || !r->settled || r->restoring);}) ||
          (settings.dock && docks.contains(m->m_id) && (docks.at(m->m_id).reveal>.002 || docks.at(m->m_id).indicator>.002)));
 }
 Rect rect(CBox b) {return {b.x,b.y,b.width,b.height};}
@@ -167,6 +178,19 @@ Rect dockSlot(PHLMONITOR m,const Record& r,int index,const Minimize::DockLayout&
 }
 std::optional<Rect> slot(const Record& r) {
     auto m=r.monitor.lock();if(!m)return {};
+    if(settings.waybar){
+        if(r.barSlot)return r.barSlot;
+        // The taskbar owns parked icons and input. Only the travelling window
+        // is drawn by the compositor, toward this output's actual Waybar.
+        for(const auto& layer:Desktop::viewState()->layers())if(layer->mapped() && layer->m_monitor==m && layer->m_namespace=="waybar"){
+            const auto b=layer->logicalBox().value_or(layer->m_geometry).translate(-m->m_position);
+            const double size=std::clamp(std::min(b.width,b.height),16.,48.);
+            return Rect{b.x+(b.width>=b.height?b.width*.25:(b.width-size)/2),
+                        b.y+(b.width>=b.height?(b.height-size)/2:b.height*.25),size,size};
+        }
+        // The session supervisor can briefly restart Waybar during updates.
+        return Rect{m->m_size.x*.25,0,32,32};
+    }
     if(settings.dock){
         const auto layout=dockLayout(m);int index=0;
         for(const auto& item:records)if(item->monitor.lock()==m){
@@ -186,6 +210,7 @@ std::optional<Rect> slot(const Record& r) {
     return {};
 }
 Rect thumbnail(Rect b, const Record& r) {
+    if(settings.waybar)return b;
     if(r.appIcon){const double size=b.w*(settings.dock?.52:.43);return {b.x+(b.w-size)/2,b.y+b.h*(settings.dock?.60:.72)-size/2,size,size};}
     double w=b.w*.29,h=std::min(b.h*.19,w*r.source.h/std::max(1.0,r.source.w));
     return {b.x+(b.w-w)/2,b.y+b.h*(settings.dock?.60:.72)-h/2,w,h};
@@ -342,7 +367,8 @@ void minimize(PHLWINDOW w) {
     if(r->source.w<=0 || r->source.h<=0)return;
     r->fullscreen=Fullscreen::controller()->getFullscreenModes(w);r->pinned=Fusion057::pinned(w);r->floating=w->isFloating();
     r->members=w->grouping().group()?w->grouping().group()->windows():std::vector<PHLWINDOWREF>{w};
-    r->snapshot=capture(w);refreshIcon(*r);r->born=Clock::now();
+    refreshBarSlot(*r);r->snapshot=capture(w);
+    refreshIcon(*r);r->born=Clock::now();
     // Share a hidden workspace per original workspace, so the taskbar can
     // group minimized apps by their home workspace. Never allocate per window.
     for(auto& existing:records)if(existing->stash && existing->stash->m_monitor==m && existing->original==r->original){
@@ -394,7 +420,7 @@ void restore(const std::shared_ptr<Record>& r, bool animate=true, bool focus=tru
     if(!online(m))m=fallback();
     if(!m)return; // retain the record until an output returns
     auto c=column(m);
-    Rect origin=slot(*r).value_or(c.box(c.offset));
+    refreshBarSlot(*r);Rect origin=slot(*r).value_or(c.box(c.offset));
     if(settings.dock && dock){
         const auto layout=dockLayout(dock);int index=0;
         for(const auto& item:records)if(item->monitor.lock()==dock){if(item==r)break;++index;}
@@ -489,7 +515,7 @@ class MinimizePass:public IPassElement {
             }
         }
         for(auto& r:records) {
-            if(r->monitor.lock()!=m)continue;
+            if(r->monitor.lock()!=m || (settings.waybar && r->settled && !r->restoring))continue;
             auto b=slot(*r);if(!b && !r->restoring)continue;
             double t=progress(*r);Rect thumb=b?thumbnail(*b,*r):r->flight;
             Rect dest=r->restoring?Minimize::travel(r->flight,r->target,t):Minimize::travel(r->source,thumb,t);
@@ -501,7 +527,7 @@ class MinimizePass:public IPassElement {
             fire.x=dest.x+dest.w/2-fire.w/2;fire.y=dest.y+dest.h/2-fire.h*(settings.dock?.60:.72);
             fire.y+=r->settled?std::sin(seconds*2.2+r->id)*2:0;
             const bool hover=box(fire).containsPoint(pointer);
-            if(animationsEnabled())graphics.fire(ctx,m,fire,r->fire,settings.rgb,float(burn)*dockAlpha,hover);
+            if(animationsEnabled() && !plainWaybar())graphics.fire(ctx,m,fire,r->fire,settings.rgb,float(burn)*dockAlpha,hover);
             const double iconBlend=r->appIcon?std::clamp((burn-.5)*2.0,0.0,1.0):0;
             snapshot(ctx,*r,m,dest,float((1-burn*.25)*(1-iconBlend))*dockAlpha);
             if(r->appIcon && iconBlend>0){
@@ -651,6 +677,7 @@ Minimize::Settings readSettings() {
     return Minimize::readSettings(path,colors?std::filesystem::path(colors):path.parent_path().parent_path().parent_path()/"theme/current.colors");
 }
 std::shared_ptr<Record> hit(Vector2D position) {
+    if(settings.waybar)return nullptr; // Native GTK task buttons own the bar.
     if(g_pInputManager->isConstrained() || g_pInputManager->hasHeldButtons())return nullptr;
     for(auto& r:records)if(!r->restoring && visible(r->monitor.lock()))if(auto b=slot(*r)){
         if(settings.dock && (docks[r->monitor->m_id].reveal<(settings.burnHide?.95:.2) || !r->monitor->logicalBox().containsPoint(position)))continue;
@@ -696,7 +723,10 @@ void tick(SP<CEventLoopTimer> self,void*) {
         if(!member(*r)){finish(r,false);continue;}
         if(!online(r->monitor.lock())){r->monitor=fallback();r->settled=true;}
         if(r->restoring && progress(*r)>=1)finish(r,true);
-        else if(progress(*r)>=1)r->settled=true;
+        else if(progress(*r)>=1){
+            if(settings.waybar && !r->settled)if(auto m=r->monitor.lock())g_pHyprRenderer->damageMonitor(m);
+            r->settled=true;
+        }
     }
     // Finish restores and prune closed windows before counting dock slots.
     // Otherwise removing the last record leaves a fully open, "idle" tray
@@ -705,7 +735,7 @@ void tick(SP<CEventLoopTimer> self,void*) {
     updatePreviewHover();
     damage(false);
     const bool playing=std::ranges::any_of(records,[](const auto& r){
-        return !r->settled || r->restoring || (animationsEnabled() && visible(r->monitor.lock()) && (!settings.dock || slot(*r).has_value()));
+        return !r->settled || r->restoring || (animationsEnabled() && visible(r->monitor.lock()) && (!settings.waybar && (!settings.dock || slot(*r).has_value())));
     });
     const bool movingDock=settings.dock && !effectsHidden && std::ranges::any_of(docks,[](const auto& item){return item.second.awake;});
     const bool embers=settings.dock && animationsEnabled() && std::ranges::any_of(docks,[](const auto& item){
@@ -801,7 +831,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
         Fusion057::addDispatcher(handle,"xetalminimize:reload",[](std::string){
             try{
                 auto next=readSettings();if(!next.enabled)restoreAll();damage();
-                const bool changed=settings.dock!=next.dock || settings.dockEdge!=next.dockEdge;
+                const bool changed=settings.dock!=next.dock || settings.waybar!=next.waybar || settings.dockEdge!=next.dockEdge;
                 settings=next;if(changed)docks.clear();
                 for(const auto& r:records)if(auto m=r->monitor.lock())docks[m->m_id].hold(nowSeconds(),settings.hideDelay/1000.);
                 updateDocks();damage();arm();return SDispatchResult{};
@@ -821,9 +851,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
                     m->m_id,Minimize::edgeName(layout.edge),state.reveal,layout.capacity,layout.offset,state.indicator,indicator.x,indicator.y,indicator.w,indicator.h,b.x,b.y,b.w,b.h,
                     layout.sensor.x,layout.sensor.y,layout.sensor.w,layout.sensor.h);
             }
-            return std::format("{{\"enabled\":{},\"hidden\":{},\"effect\":\"{}\",\"edge\":\"{}\",\"order\":\"{}\",\"shape\":{},\"surface\":{},\"color\":[{},{},{}],\"active\":{},\"minimized\":{},\"restored\":{},\"draws\":{},\"presentation\":\"{}\",\"dock_style\":{},\"hide_animation\":\"{}\",\"fire_indicator\":{},\"timer_armed\":{},\"animations\":{},\"docks\":[{}],\"windows\":[{}]}}",settings.enabled,effectsHidden,settings.effect,settings.rightEdge?"right":"left",settings.bottomToTop?"bottom-to-top":"top-to-bottom",settings.shape,settings.surface,settings.rgb[0],settings.rgb[1],settings.rgb[2],records.size(),requests,restored,draws,settings.dock?"dock":"stack",settings.dockStyle,settings.burnHide?"burn":"slide",settings.fireIndicator,tickArmed,animationsEnabled(),trays,items);
+            return std::format("{{\"enabled\":{},\"hidden\":{},\"effect\":\"{}\",\"edge\":\"{}\",\"order\":\"{}\",\"shape\":{},\"surface\":{},\"color\":[{},{},{}],\"active\":{},\"minimized\":{},\"restored\":{},\"draws\":{},\"presentation\":\"{}\",\"dock_style\":{},\"hide_animation\":\"{}\",\"fire_indicator\":{},\"timer_armed\":{},\"animations\":{},\"docks\":[{}],\"windows\":[{}]}}",settings.enabled,effectsHidden,settings.effect,settings.rightEdge?"right":"left",settings.bottomToTop?"bottom-to-top":"top-to-bottom",settings.shape,settings.surface,settings.rgb[0],settings.rgb[1],settings.rgb[2],records.size(),requests,restored,draws,settings.waybar?"waybar":settings.dock?"dock":"stack",settings.dockStyle,settings.burnHide?"burn":"slide",settings.fireIndicator,tickArmed,animationsEnabled(),trays,items);
         }});
     }catch(...){cleanup();throw;}
-    return {"Xetal Minimize","Animated theme docks and Fireball edge stacks","XetalEngine","1.4.1"};
+    return {"Xetal Minimize","Animated theme docks and Fireball edge stacks","XetalEngine","1.7.0"};
 }
 APICALL EXPORT void PLUGIN_EXIT(){cleanup();}

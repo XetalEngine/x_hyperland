@@ -8,6 +8,7 @@
 #include <string.h>
 #include "previews.h"
 #include "motion.h"
+#include "minimize.h"
 const size_t wbcffi_version = 2;
 
 typedef struct {
@@ -15,7 +16,7 @@ typedef struct {
     gint margin;
     long number;
     int face;
-    gboolean minimized, stash;
+    gboolean minimized, stash, bar;
     char *original_label, *original_tooltip;
     gulong destroy_handler, label_handler;
 } Decoration;
@@ -30,6 +31,7 @@ typedef struct {
     GdkFrameClock *clock;
     gulong paint_handler;
     WorkspaceStrip *strip;
+    BarMinimize minimize;
 } Workspaces;
 
 static void invoke(GtkWidget *widget, long number) {
@@ -139,6 +141,31 @@ static GtkWidget *find_widget(GtkWidget *widget, const char *name, gboolean by_c
     return found;
 }
 
+/* The separate app strip owns the icons in Waybar mode. Native workspace
+ * widgets remain owned by Waybar; only their visibility changes, reversibly. */
+static void native_tasks(GtkWidget *widget, gboolean hide) {
+    if (gtk_style_context_has_class(gtk_widget_get_style_context(widget), "taskbar-window")) {
+        if (hide) {
+            if (!g_object_get_data(G_OBJECT(widget), "xetal-task-hidden")) {
+                int state = 1 | (gtk_widget_get_no_show_all(widget) ? 2 : 0) | (gtk_widget_get_visible(widget) ? 4 : 0);
+                g_object_set_data(G_OBJECT(widget), "xetal-task-hidden", GINT_TO_POINTER(state));
+            }
+            gtk_widget_set_no_show_all(widget, TRUE); gtk_widget_hide(widget);
+        } else {
+            int state = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(widget), "xetal-task-hidden"));
+            if (state) {
+                gtk_widget_set_no_show_all(widget, state & 2); gtk_widget_set_visible(widget, state & 4);
+                g_object_set_data(G_OBJECT(widget), "xetal-task-hidden", NULL);
+            }
+        }
+        return;
+    }
+    if (!GTK_IS_CONTAINER(widget)) return;
+    GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
+    for (GList *it = children; it; it = it->next) native_tasks(it->data, hide);
+    g_list_free(children);
+}
+
 static long workspace_number(GtkWidget *button) {
     if (!GTK_IS_BUTTON(button) || gtk_style_context_has_class(gtk_widget_get_style_context(button), "special")) return 0;
     GtkWidget *label = find_widget(button, "workspace-label", TRUE);
@@ -184,6 +211,7 @@ static const char *stash_help =
 
 static char *display_label(const Decoration *d) {
     if (d->stash) return g_strdup("Stash ");
+    if (d->bar) return g_strdup("");
     if (d->minimized) return g_strdup_printf("M%ld ", d->face ? (long)d->face : d->number);
     if (d->face) return g_strdup_printf("%d ", d->face);
     return d->number < 0 ? g_strdup(d->original_label) : g_strdup_printf("%ld ",d->number);
@@ -252,6 +280,7 @@ static Decoration *decorate(Workspaces *owner, GtkWidget *button) {
 
 static gboolean refresh(gpointer data) {
     Workspaces *owner = data;
+    bar_minimize_load(&owner->minimize);
     GHashTable *faces = g_hash_table_new(g_direct_hash, g_direct_equal);
     GHashTable *names = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     gboolean cube = cube_faces(faces, names);
@@ -263,6 +292,9 @@ static gboolean refresh(gpointer data) {
     GtkWidget *top = gtk_widget_get_toplevel(owner->button);
     GtkWidget *box = find_widget(top, "workspaces", FALSE);
     if (!GTK_IS_BOX(box)) { g_hash_table_unref(faces); g_hash_table_unref(names); return G_SOURCE_CONTINUE; }
+    GtkWidget *tasks = find_widget(top, "running-apps", FALSE);
+    gboolean embedded = owner->minimize.enabled && tasks && g_object_get_data(G_OBJECT(tasks), "xetal-tasks-ready");
+    native_tasks(box, embedded);
     GList *children = gtk_container_get_children(GTK_CONTAINER(box));
     int count = 0;
     for (GList *it = children; it; it = it->next) {
@@ -295,6 +327,7 @@ static gboolean refresh(gpointer data) {
         g_object_set_data(G_OBJECT(button), "xetal-workspace-layout-ready", GINT_TO_POINTER(!number || d != NULL));
         if (!d) { fusion_preview_attach(button, number); continue; }
         if (!d->number) d->number = number;
+        d->bar = d->minimized && owner->minimize.enabled;
         number = d->number;
         fusion_preview_attach(button, number);
         int face = GPOINTER_TO_INT(g_hash_table_lookup(faces, GSIZE_TO_POINTER(number)));
@@ -305,13 +338,14 @@ static gboolean refresh(gpointer data) {
         g_object_set_data(G_OBJECT(button), "xetal-workspace-display", d->stash ? NULL : GINT_TO_POINTER(d->face ? d->face : number));
         char *motion_key=d->stash ? g_strdup("stash") : g_strdup_printf("%s:%ld",d->minimized ? "minimized" : "workspace",number);
         g_object_set_data_full(G_OBJECT(button), "xetal-workspace-motion-key",motion_key,g_free);
-        gtk_widget_set_visible(button, d->stash || d->minimized || !cube || face > 0);
+        gtk_widget_set_visible(button, (d->stash || d->minimized || !cube || face > 0) && !(embedded && d->minimized));
         GtkWidget *label = find_widget(button, "workspace-label", TRUE);
         watch_label(d, GTK_IS_LABEL(label) ? label : NULL);
         if (GTK_IS_LABEL(label)) {
             char *text = display_label(d);
             if (g_strcmp0(text, gtk_label_get_text(GTK_LABEL(label)))) gtk_label_set_text(GTK_LABEL(label), text);
             g_free(text);
+            gtk_widget_set_visible(label, !d->bar);
         }
         gboolean removable = !d->minimized && number > 0 && (!cube || face > 0) && count > (cube ? 4 : 1) && gtk_style_context_has_class(gtk_widget_get_style_context(button), "empty");
         gtk_widget_set_margin_end(d->content, d->margin + (removable ? 16 : 0));
@@ -322,6 +356,16 @@ static gboolean refresh(gpointer data) {
             g_free(tip);
         }
         if (d->minimized) {
+            GtkStyleContext *context = gtk_widget_get_style_context(button);
+            if (d->bar) {
+                gtk_style_context_add_class(context, "waybar-minimized");
+                gtk_style_context_add_provider(context, GTK_STYLE_PROVIDER(owner->minimize.css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION+2);
+            } else {
+                gtk_style_context_remove_class(context, "waybar-minimized");
+                gtk_style_context_remove_provider(context, GTK_STYLE_PROVIDER(owner->minimize.css));
+            }
+            BarMinimize fallback = owner->minimize; fallback.enabled = fallback.enabled && !embedded;
+            bar_minimize_tasks(d->content, &fallback);
             char *tip = g_strdup_printf("Minimized from workspace %ld · Click an app icon to restore", d->face ? (long)d->face : number);
             gtk_widget_set_tooltip_text(button, tip);g_free(tip);
         }
@@ -352,6 +396,7 @@ static void mapped(GtkWidget *widget, gpointer data) {
 
 void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entries, size_t length) {
     Workspaces *owner = g_new0(Workspaces, 1);
+    bar_minimize_init(&owner->minimize);
     GtkWidget *button = gtk_button_new_with_label("+");
     owner->button = button;
     gtk_widget_set_name(button, "new-workspace");
@@ -385,14 +430,22 @@ void wbcffi_deinit(void *instance) {
     }
     motion_detach(owner->strip);
     stop_feedback(owner);
+    GtkWidget *box = find_widget(gtk_widget_get_toplevel(owner->button), "workspaces", FALSE);
+    if (box) native_tasks(box, FALSE);
     for (GSList *it = owner->decorations; it; it = it->next) {
         Decoration *d = it->data;
         watch_label(d, NULL);
         if (d->button) {
+            if (d->minimized) gtk_widget_show(d->button);
+            BarMinimize inactive = owner->minimize; inactive.enabled = FALSE;
+            bar_minimize_tasks(d->content, &inactive);
+            gtk_style_context_remove_class(gtk_widget_get_style_context(d->button), "waybar-minimized");
+            gtk_style_context_remove_provider(gtk_widget_get_style_context(d->button), GTK_STYLE_PROVIDER(owner->minimize.css));
             GtkWidget *label = find_widget(d->button, "workspace-label", TRUE);
             if (GTK_IS_LABEL(label) && (d->number || d->stash)) {
                 char *text = d->stash || d->minimized || d->number < 0 ? g_strdup(d->original_label) : g_strdup_printf("%ld ", d->number);
                 gtk_label_set_text(GTK_LABEL(label), text); g_free(text);
+                gtk_widget_show(label);
             }
             if (d->stash) gtk_widget_set_tooltip_markup(d->button, d->original_tooltip);
             g_signal_handler_disconnect(d->button, d->destroy_handler);
@@ -412,6 +465,7 @@ void wbcffi_deinit(void *instance) {
     }
     g_slist_free(owner->decorations);
     gtk_widget_destroy(owner->button);
+    g_object_unref(owner->minimize.css);
     g_free(owner);
 }
 void wbcffi_update(void *instance) {}

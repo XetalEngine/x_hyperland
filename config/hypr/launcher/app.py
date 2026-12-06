@@ -952,7 +952,7 @@ class Menu(QWidget):
             menu.addSeparator()
             add('Unpin from Favorites' if app_id in self.pinned else 'Pin to Favorites', 'starred', 'pin')
             on_bar = app_id in pins.pinned()
-            add('Unpin from bar' if on_bar else 'Pin to bar · beside Keys',
+            add('Unpin from Waybar' if on_bar else 'Pin to Waybar',
                 'window-unpin' if on_bar else 'window-pin', 'bar-pin')
             add('Duplicate into Favorites…', 'edit-copy', 'duplicate')
             if app_id in self.pinned:
@@ -1044,7 +1044,7 @@ class Menu(QWidget):
             elif action == 'bar-pin':
                 enabled = app_id not in pins.pinned()
                 pins.pin(app_id, enabled)
-                self.report('Pinned beside Keys.' if enabled else 'Unpinned from the bar.')
+                self.report('Pinned to Waybar.' if enabled else 'Unpinned from Waybar.')
             elif action in ('edit', 'duplicate', 'icon', 'new'):
                 self.edit_shortcut(None if action == 'new' else entry,
                                    duplicate=action == 'duplicate', change_icon=action == 'icon')

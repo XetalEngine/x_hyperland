@@ -5,6 +5,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "../pins/waybar_cffi_module.h"
 #include "menu.h"
+#include "popup.h"
 #include "../tray/activation.h"
 #include <json-glib/json-glib.h>
 #include <gtk-layer-shell.h>
@@ -38,6 +39,7 @@ static const Item items[] = {
     {"cffi/new-workspace", "New workspace (+)", "new-workspace", NULL, "Apps & workspaces"},
     {"custom/keys", "Keys button", "custom-keys", NULL, "Apps & workspaces"},
     {"cffi/workspace-mode", "Workspace window mode", "workspace-mode", NULL, "Apps & workspaces"},
+    {"cffi/running-apps", "Open apps (Waybar dock)", "running-apps", NULL, "Apps & workspaces"},
     {"custom/updates", "Desktop updates", "custom-updates", NULL, "Apps & workspaces"},
     {"cffi/app-pins", "Pinned apps", "xetal-pins", NULL, "Apps & workspaces"},
 };
@@ -138,6 +140,9 @@ static gboolean write_change(Change *change, GError **error) {
     if (!change->reset && change->id) {
         if (change->show) g_hash_table_remove(hidden, change->id);
         else g_hash_table_add(hidden, g_strdup(change->id));
+        /* One visible update button has one visibility control. Explicitly
+         * showing/hiding it also clears the older ready-only suppression. */
+        if (!strcmp(change->id, "custom/updates")) g_hash_table_remove(hidden, "custom/updates#ready");
     }
     JsonBuilder *builder = json_builder_new();
     json_builder_begin_object(builder);
@@ -239,16 +244,26 @@ static void toggled(GtkCheckMenuItem *item, gpointer data) {
 }
 
 static void ready_activated(GtkMenuItem *item, gpointer data) {
-    save(data, "custom/updates#ready", GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "show-ready")), FALSE, NULL);
+    save(data, "custom/updates", GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "show-ready")), FALSE, NULL);
+}
+
+static gboolean updates_visible(Options *o) {
+    if (g_hash_table_contains(o->hidden, "custom/updates")) return FALSE;
+    for (GSList *it = o->slots; it; it = it->next) {
+        Slot *slot = it->data;
+        if (!strcmp(slot->item->id, "custom/updates"))
+            return gtk_widget_get_visible(slot->wrapper) && gtk_widget_get_visible(slot->module);
+    }
+    return !g_hash_table_contains(o->hidden, "custom/updates#ready");
 }
 
 static GtkWidget *ready_option(Options *o) {
-    gboolean hidden = g_hash_table_contains(o->hidden, "custom/updates#ready");
+    gboolean hidden = !updates_visible(o);
     GtkWidget *item = gtk_menu_item_new_with_label(hidden ? "Show Update Ready" : "Hide Update Ready");
     gtk_widget_set_sensitive(item, !o->saving);
     gtk_widget_set_tooltip_text(item, hidden
-        ? "Show the update-ready and restart notices again."
-        : "Hide the update-ready and restart notices. Update checks, new updates and errors stay visible.");
+        ? "Show the desktop update button when an update or restart is available."
+        : "Hide the desktop update button. You can still check updates in Control Panel.");
     g_object_set_data(G_OBJECT(item), "show-ready", GINT_TO_POINTER(hidden));
     g_object_set_data(G_OBJECT(item), "module-id", "custom/updates#ready");
     g_object_set_data_full(G_OBJECT(item), "owner", retain(o), release);
@@ -399,27 +414,45 @@ static void execute(GtkMenuItem *item, gpointer data) {
 
 static void add_action(GtkWidget *menu, const char *title, const char *command) {
     GtkWidget *item = gtk_menu_item_new_with_label(title);
-    g_signal_connect(item, "activate", G_CALLBACK(execute), (gpointer)command);
+    char *copy = g_strdup(command);
+    g_object_set_data_full(G_OBJECT(item), "action-command", copy, g_free);
+    g_signal_connect(item, "activate", G_CALLBACK(execute), copy);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
 }
 
-static void closed(GtkWidget *menu, gpointer data) {
-    Options *o = data; o->menu = NULL; gtk_widget_destroy(menu);
+static void append_settings_actions(GtkWidget *menu) {
+    char *script = g_build_filename(g_get_home_dir(), ".config/hypr/scripts/control-center.sh", NULL);
+    char *quoted = g_shell_quote(script);
+    char *minimize = g_strconcat(quoted, " --tab theme --theme-section minimize", NULL);
+    char *start = g_strconcat(quoted, " --tab theme --theme-section start-menu", NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    add_action(menu, "Minimized Field Settings", minimize);
+    add_action(menu, "Start Menu Settings", start);
+    g_free(minimize); g_free(start); g_free(quoted); g_free(script);
+}
+
+static void closed(gpointer data) {
+    Options *o = data;
+    if (o->alive && o->gesture) gtk_event_controller_reset(GTK_EVENT_CONTROLLER(o->gesture));
 }
 
 #include "workspace_menu.h"
 
 static void pressed(GtkGestureMultiPress *gesture, gint count, gdouble x, gdouble y, gpointer data) {
     Options *o = data;
-    if (!o->alive || count != 1 || o->menu) return;
+    if (!o->alive) return;
     const char *id = at_point(o, x, y);
-    /* Tray, pins and the workspace mode indicator handle their own menus. */
-    if (!strcmp(id, "tray") || !strcmp(id, "cffi/app-pins") || !strcmp(id, "cffi/workspace-mode")) return;
+    /* Apps and workspace mode own their menus, including empty module space. */
+    if (!strcmp(id, "tray") || !strcmp(id, "cffi/app-pins") || !strcmp(id, "cffi/running-apps")
+            || !strcmp(id, "cffi/workspace-mode")) return;
+    xetal_popup_close(&o->menu);
     gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
-    GtkWidget *menu = gtk_menu_new(); o->menu = menu;
+    GtkWidget *menu = gtk_menu_new();
+    xetal_popup_track(menu, &o->menu, closed, o);
     xetal_append_bar_options(menu, o->root, FALSE);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), ready_option(o));
+    append_settings_actions(menu);
     if (!strcmp(id, "hyprland/workspaces")) {
         GtkWidget *button = workspace_at(o->top, o->top, x, y);
         if (button) append_workspace_options(o, menu, button);
@@ -453,7 +486,6 @@ static void pressed(GtkGestureMultiPress *gesture, gint count, gdouble x, gdoubl
             g_free(quoted); g_free(path);
         }
     }
-    g_signal_connect(menu, "selection-done", G_CALLBACK(closed), o);
     gtk_widget_show_all(menu);
     const GdkEvent *event = gtk_gesture_get_last_event(GTK_GESTURE(gesture), NULL);
     gtk_menu_popup_at_pointer(GTK_MENU(menu), event);
@@ -514,7 +546,7 @@ void wbcffi_deinit(void *instance) {
     fusion_tray_stop(o->tray);
     if (o->timer) g_source_remove(o->timer);
     if (o->monitor) { g_file_monitor_cancel(o->monitor); g_object_unref(o->monitor); }
-    if (o->menu) { g_signal_handlers_disconnect_by_data(o->menu, o); gtk_widget_destroy(o->menu); }
+    xetal_popup_close(&o->menu);
     if (o->top) g_object_set_data(G_OBJECT(o->top), "xetal-bar-options", NULL);
     if (o->gesture) {
         gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(o->gesture), GTK_PHASE_NONE);

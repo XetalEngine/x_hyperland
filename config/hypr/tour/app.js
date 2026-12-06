@@ -66,6 +66,16 @@
   function library(chapter){const c=chapters.get(chapter);main.append(label(c?'CHAPTER '+c.number:'THE COMPLETE FIELD GUIDE'),el('h1','page-title',c?c.title:'A world of little discoveries.'),el('p','page-intro',c?c.summary:'Browse every lesson, or type a question into search. The level labels help you choose a comfortable starting point.'));const section=el('section','section'),count=el('div','results-heading'),grid=el('div','lesson-grid');function update(level,media){grid.replaceChildren();const items=data.lessons.filter(l=>(!c||l.chapter===chapter)&&(level==='All levels'||l.level===level)&&(media==='Everything'||l.clip));count.textContent=items.length+' lessons';if(items.length)items.forEach(l=>grid.append(card(l)));else grid.append(append(el('div','empty'),el('h2','','A different path?'),el('p','','Try another level or turn off the video filter.')));announce(count.textContent);}append(section,filters(update,chapter),count,grid);main.append(section);update('All levels','Everything');}
   function media(l){const figure=el('figure','media');if(l.clip){const v=el('video');v.controls=true;v.preload='none';v.playsInline=true;v.poster='media/'+l.image;v.setAttribute('aria-label',l.title+' demonstration');const s=el('source');s.src='media/'+l.clip+'.mp4';s.type='video/mp4';v.append(s);const fallback=el('source');fallback.src='media/'+l.clip+'.webm';fallback.type='video/webm';v.append(fallback);const track=el('track');track.kind='captions';track.srclang='en';track.label='English';track.src='media/'+l.clip+'.vtt';v.append(track);v.append(document.createTextNode('Your browser cannot play this clip. The steps and transcript below cover the same actions.'));figure.append(v);}else{const b=button('',()=>lightbox(l),'image-button');b.setAttribute('aria-label','Enlarge screenshot: '+l.title);b.append(image(l.image,l.title,false));figure.append(b);}append(figure,append(el('figcaption'),el('strong','',l.clip?'▶ Watch the short demonstration':'↗ Click to inspect the screenshot'),el('span','',l.clip?'Example desktop · captions available · play at your own pace':'Example appearance; your chosen theme may look different.')));if(l.clip){const d=append(el('details','transcript'),el('summary','','Text walkthrough / video alternative'),el('p','',l.steps.join(' ')));figure.append(d);}return figure;}
   function lightbox(l){const dlg=document.querySelector('#lightbox');document.querySelector('#lightbox-image').src='media/'+l.image;document.querySelector('#lightbox-image').alt=l.title;document.querySelector('#lightbox-caption').textContent=l.title+' · Example appearance';dlg.showModal();}
+  function styleGallery(items) {
+    const section=append(el('section','style-gallery'),el('h2','','Every minimize style'),el('p','','Compare the pictures, then choose your style in Fusion Settings. Click a picture to enlarge it.'));
+    const grid=el('div','style-gallery-grid');
+    items.forEach(item=>{
+      const preview=button('',()=>lightbox(item),'image-button');
+      preview.setAttribute('aria-label','Enlarge '+item.title);preview.append(image(item.image,item.title));
+      grid.append(append(el('figure','style-gallery-card'),preview,append(el('figcaption'),el('h3','',item.title),el('p','',item.caption))));
+    });
+    section.append(grid);return section;
+  }
   document.querySelector('#close-lightbox').onclick=()=>document.querySelector('#lightbox').close();document.querySelector('#lightbox').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close();});
   function article(id,route) {
     const l=lessons.get(id); if(!l){notFound();return;}
@@ -90,6 +100,7 @@
       const example=el('details','lesson-example');
       append(example,el('summary','',l.clip?'Watch the short demonstration':'See an example'),media(l));body.append(example);
     }
+    if(l.gallery)body.append(styleGallery(l.gallery));
     append(aside,label('WHERE TO START'),el('p','',l.where));
     if(!route)append(aside,completionButton(id),el('hr'));
     const related=append(el('div','aside-related'),label('LEARN MORE'));
@@ -113,7 +124,7 @@
     const bar=el('div','mode-bar'),controls=el('div','demo-controls'),stage=el('div','demo-stage'),output=el('p','demo-output');
     let selected=0;const cycle=button('KDE',()=>update((selected+1)%modes.length),'chip active');
     cycle.setAttribute('aria-label','Cycle practice window mode');
-    append(bar,el('span','','Keys'),cycle,el('span','','Update'));
+    append(bar,el('span','','1   2   3   4   +'),cycle,el('span','','Open apps'));
     const choices=modes.map(([name,id],i)=>{
       const item=button(name,()=>update(i),'chip');item.dataset.mode=id;controls.append(item);return item;
     });
@@ -131,7 +142,7 @@
   function normalize(t){return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\+/g,' plus ').replace(/[^a-z0-9]+/g,' ').trim();}
   const aliases={wobly:'wobbly',minimizer:'minimize',minimise:'minimize',minimising:'minimize',screencast:'record',fps:'fps',qemu:'vm',bios:'firmware',screenshot:'capture',esp:'escape',guilded:'gilded',super:'super',virtualization:'vm',nitro:'nos',ark:'archive'};
   function tokens(q){return normalize(q).split(/\s+/).filter(Boolean).filter(x=>!['how','do','i','the','a','an','to','is','my','can','why','it'].includes(x)).map(x=>aliases[x]||x);}
-  const index=data.lessons.map(l=>({kind:'lesson',id:l.id,title:l.title,summary:l.summary,chapter:l.chapter,image:l.image,text:normalize([l.title,l.summary,l.where,l.tags,...l.steps,...l.keys,l.note].join(' ')),titleText:normalize(l.title+' '+l.tags)}));
+  const index=data.lessons.map(l=>({kind:'lesson',id:l.id,title:l.title,summary:l.summary,chapter:l.chapter,image:l.image,text:normalize([l.title,l.summary,l.where,l.tags,...l.steps,...l.keys,l.note,...(l.gallery||[]).map(i=>i.title)].join(' ')),titleText:normalize(l.title+' '+l.tags)}));
   data.tools.forEach(g=>g.tools.forEach(t=>index.push({kind:'tool',id:t.id,title:t.title,summary:t.description,chapter:g.title,text:normalize([t.title,t.description,t.keywords||'',g.title,'control panel system tool'].join(' ')),titleText:normalize(t.title)})));
   index.push({kind:'feedback',id:'feedback',title:'Send feedback to Xetal in Echo',summary:'Add Xetal as a friend, send a request, and share a clear bug report.',chapter:'Community',text:'feedback bug bugs report echo xetal friend request add friends username help support contact',titleText:'feedback echo xetal friend'});
   function results(query){main.append(label('SEARCH THE WHOLE DESKTOP'),el('h1','page-title',query?'Let’s find your answer.':'What would you like to discover?'));let level='All levels',video='Everything';const count=el('div','results-heading'),list=el('div');function update(l,m){level=l;video=m;const tt=tokens(query);const found=index.map(x=>({...x,score:tt.reduce((n,t)=>n+(x.titleText.includes(t)?6:x.text.includes(t)?1:0),0),match:tt.every(t=>x.text.includes(t)||x.titleText.includes(t))})).filter(x=>x.match&&(level==='All levels'||(x.kind==='lesson'&&lessons.get(x.id).level===level))&&(video==='Everything'||(x.kind==='lesson'&&lessons.get(x.id).clip))).sort((a,b)=>b.score-a.score);list.replaceChildren();count.textContent=found.length+' results'+(query?' for “'+query+'”':'');announce(count.textContent);found.forEach(x=>{const a=link('',x.kind==='lesson'?lessonURL(x.id):x.kind==='tool'?'#tool/'+x.id:'#feedback','search-result');const thumb=x.image?image(x.image,''):el('span','glyph',x.kind==='tool'?'▦':'↗');append(a,thumb,append(el('div'),label(x.kind==='lesson'?chapters.get(x.chapter).title:x.kind==='tool'?'Control Panel · '+x.chapter:'Community'),el('h3','',x.title),el('p','',x.summary)),el('span','','→'));list.append(a);});if(!found.length)list.append(append(el('div','empty'),el('h2','','Try a different trail.'),el('p','','Use a shorter phrase such as “cube”, “record”, “force floating”, “icons”, or “VM”.'),link('Browse every lesson','#library','button')));}append(main,filters(update),count,list);update(level,video);}

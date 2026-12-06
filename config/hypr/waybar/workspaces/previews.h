@@ -12,6 +12,8 @@ static void fusion_preview_request(GtkWidget *widget, gboolean show) {
         GtkWidget *content=GTK_IS_BIN(widget)?gtk_bin_get_child(GTK_BIN(widget)):NULL;
         char *title=content?gtk_widget_get_tooltip_text(content):NULL;
         json_builder_set_member_name(builder,"title");json_builder_add_string_value(builder,title?title:"");g_free(title);
+        const char *address=g_object_get_data(G_OBJECT(widget),"fusion-preview-address");
+        if(address){json_builder_set_member_name(builder,"address");json_builder_add_string_value(builder,address);}
         json_builder_set_member_name(builder,"workspace");json_builder_add_int_value(builder,(long)g_object_get_data(G_OBJECT(widget),"fusion-preview-workspace"));
         GtkWidget *top=gtk_widget_get_toplevel(widget);int x=0,y=0;
         gtk_widget_translate_coordinates(widget,top,0,0,&x,&y);

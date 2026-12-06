@@ -114,7 +114,9 @@ def run(argv, timeout=5):
 def videos_directory():
     try:
         value = run(['xdg-user-dir', 'VIDEOS'])
-        if value and Path(value).is_absolute(): return Path(value)
+        # xdg-user-dir returns HOME when user-dirs has not been initialized.
+        # A fresh live/installed account still records into its Videos folder.
+        if value and Path(value).is_absolute() and Path(value) != Path.home(): return Path(value)
     except (OSError, RuntimeError, subprocess.SubprocessError):
         pass
     return Path.home()/'Videos'

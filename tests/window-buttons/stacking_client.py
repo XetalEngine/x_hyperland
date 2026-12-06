@@ -18,6 +18,7 @@ class Window(QWidget):
     def __init__(self,name):
         super().__init__()
         self.clicks=0
+        self.keys=0
         self.setWindowTitle(name)
         self.resize(620,400)
         self.setStyleSheet('background:'+('#205080' if name=='Buttons' else '#d08020')+';')
@@ -25,6 +26,10 @@ class Window(QWidget):
     def mousePressEvent(self,event):
         if event.button()==Qt.MouseButton.LeftButton:self.clicks+=1
         super().mousePressEvent(event)
+
+    def keyPressEvent(self,event):
+        self.keys+=1
+        super().keyPressEvent(event)
 
     def dismissal_protected(self):return False
 
@@ -50,6 +55,8 @@ def read(*_):
         print(json.dumps({'done':bool(job and job.done),'phase':job.phase if job else ''}),flush=True);return
     elif op=='counts':
         print(json.dumps({name:w.clicks for name,w in windows.items()}),flush=True);return
+    elif op=='key_counts':
+        print(json.dumps({name:w.keys for name,w in windows.items()}),flush=True);return
     print('ok',flush=True)
 
 

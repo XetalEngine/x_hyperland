@@ -24,6 +24,8 @@ from effects.minimize import model
 DEFAULTS = dict(model.DEFAULTS, presentation="stack")
 from effects.cube import model as cube_model, build as cube_build
 from effects.burn import model as burn_model, build as burn_build
+sys.path.insert(0, str(REPO/'config/hypr/compat'))
+import hypr_compat
 
 
 def main():
@@ -61,6 +63,9 @@ debug {
  disable_logs = false
 }
 ''')
+    # 0.57 reads Lua. Preserve the older fixture on the supported 0.56 adapter.
+    if '0.57' in subprocess.check_output(['/usr/bin/Hyprland','--version'],text=True):
+        lua = root/'hyprland.lua'; lua.write_text(hypr_compat.Renderer(root).render()); conf = lua
     runtime = Path(tempfile.mkdtemp(prefix='xm-', dir='/tmp'))
     parent = os.environ['WAYLAND_DISPLAY']
     if not parent.startswith('/'):
@@ -68,6 +73,10 @@ debug {
     env = nested_environment(dict(os.environ, XDG_RUNTIME_DIR=str(runtime), WAYLAND_DISPLAY=parent,
                GSETTINGS_BACKEND='memory', XETAL_MINIMIZE_CONFIG=str(config), XETAL_MINIMIZE_COLORS=str(palette),
                XETAL_CUBE_CONFIG=str(cube), XETAL_BURN_CONFIG=str(burn)))
+    env.update(XDG_CONFIG_HOME=str(root/'config'), XDG_CACHE_HOME=str(root/'cache'),
+               XDG_STATE_HOME=str(root/'state'), GDK_BACKEND='wayland', QT_QPA_PLATFORMTHEME='')
+    for key in ('DBUS_SESSION_BUS_ADDRESS','DISPLAY','GDK_SCALE','GDK_DPI_SCALE','QT_SCALE_FACTOR'):
+        env.pop(key,None)
     env.pop('HYPRLAND_INSTANCE_SIGNATURE', None)
     children = []
     logs = []
@@ -139,7 +148,11 @@ debug {
         address='address:'+parent_surface()['address']
         for action,arg in [('setfloating',address),('resizewindowpixel','exact 1280 800,'+address)]:
             subprocess.run(['hyprctl','dispatch',action,arg],env=os.environ,check=True,capture_output=True)
-        wait(lambda: all(m['width']==1280 and m['height']==800 for m in json.loads(ctl('-j','monitors'))))
+        # Fractional parent decorations can add a logical pixel to the client.
+        # The pointer helper below uses the actual reported output dimensions.
+        wait(lambda: all((m['width'] >= 900 and m['height'] >= 600) if '--waybar-only' in sys.argv
+                         else (abs(m['width']-1280)<=2 and abs(m['height']-800)<=2)
+                         for m in json.loads(ctl('-j','monitors'))))
         time.sleep(.5)
         output = json.loads(ctl('-j', 'monitors'))[0]
         output_name = output['name']
@@ -167,6 +180,13 @@ debug {
             dispatch('xetalminimize:reload')
             wayland('close', 'Upgrade recovery'); wait(lambda: not clients())
             print('Live upgrade restores windows and accepts the new dock design: passed', flush=True)
+        if '--waybar-only' in sys.argv[3:]:
+            from minimize.waybar_checks import check as check_waybar
+            check_waybar(root, env, ctl, dispatch, status, clients, client, wait, wayland, run, spawn,
+                         pointer, output, model, config, palette)
+            assert ctl('plugin','unload',str(binary))=='ok'
+            print('PASS',flush=True)
+            return
         if '--dock-only' in sys.argv[3:]:
             from minimize.dock_checks import check as check_dock
             check_dock(root,env,ctl,dispatch,status,clients,client,wait,wayland,run,spawn,

@@ -1,5 +1,199 @@
 # Validation
 
+## Matching Waybar icons, settings links and pin order — 6 December 2026
+
+Pinned and running apps now use the same canonical application icon and GTK
+renderer. Explicit artwork overrides remain intact; both strips follow the
+selected icon theme at the same size. Fusion Files, KVM Settings, Control Panel
+and the root Fusion Settings launcher share the existing launcher icon mapping.
+Pin drags show a solid insertion line in the theme's border color. Every theme
+and variation retains workspace mode → pins → open apps across repeated changes.
+
+The background menu's Show/Hide Update Ready action follows the actual update
+button, including an existing ready-only suppression setting. Toggling clears
+that legacy flag and shows/hides the button as labeled. Minimized Field Settings
+and Start Menu Settings select their exact sections through both cold launches
+and resident-window IPC without applying a theme or discarding drafts.
+
+Validation: 13 launcher/pin checks, GTK taskbar lifecycle checks, actual forward
+and backward pin drags with insertion-line pixels, warm IPC routing, page routing
+and draft preservation passed. All theme/variation order checks passed. The
+two-output Wayland integration verified matching pin/task icon identities and
+sizes, update visibility toggles, settings menu entries, pin persistence, menu
+reopening after output crossings, and the native Options suite. Evidence is in
+`/tmp/fusion-waybar-icons-menu-2/` and `/tmp/fusion-waybar-icons-*.log`.
+The complete five-test theme suite (including every palette's GTK CSS) and two
+search-catalog checks also passed. The live built-in Settings entry exposed a
+legacy Home icon, so its generated launcher default now uses the Settings icon;
+the regression test uses that real generated entry instead of a mock.
+
+Installed with a backup at
+`~/.local/state/hyperfusion/manual-updates/waybar-icons-order-20261206-025604/`.
+The previous Settings process closed normally, then its cache and the inactive
+Start Menu cache were refreshed. The new Settings process uses the current
+layout generator; live Start Menu and Minimize links selected the correct tabs.
+The original Settings workspace, position and size were restored. The session
+supervisor restarted only its Waybar child, which loaded all three updated
+libraries. Live icon identities, configuration order, installed hashes and
+unchanged preference hashes were verified; Hyprland reported no config errors.
+
+## Persistent Waybar pins and popup recovery — 6 December 2026
+
+An icon-only pin container follows the workspace mode selector and precedes
+open apps across every theme/layout. Running-app menus expose Pin/Unpin and
+Change icon only. Pins persist after closing their windows; clicking one
+activates a matching window on the current display when possible, or launches
+the installed application. Per-app icon overrides and explicit launcher
+associations live in a separate, locked, atomic user file; custom artwork is
+copied into the profile. Updates preserve this state and the existing pin order.
+
+The old Options module reproduced a permanently stale menu when right-clicking
+on alternating outputs after leaving a popup. The shared popup lifecycle now
+handles deactivation, unmapping and lost grabs as well as selection completion.
+It defers destruction until GTK activation handlers finish, clears owner slots
+and resets the capture controller. Pins and workspace-mode menus use it too.
+
+Validation: 12 launcher/pin checks, 18 update-preservation checks, all theme
+arrangements, the fresh-install defaults check, GTK taskbar lifecycle tests and
+real drag/reorder checks passed. The icon picker was exercised with custom image
+accept/cancel. `tests/check-waybar-menus.py` reproduced the old failure and passed
+the fixed behavior on two isolated Wayland outputs, including hover-only
+crossings, alternating popup grabs, app-specific menus, pin ordering, persistence
+after closing the app, and Unpin/Change icon actions. Screenshots were inspected.
+Evidence: `/tmp/fusion-waybar-menu-before-3/` and
+`/tmp/fusion-waybar-menu-after-3/`.
+Installed live with a backup under
+`~/.local/state/hyperfusion/manual-updates/waybar-pins-menu-20261206-023415/`.
+The supervised Waybar child loaded all four updated modules; the inactive
+launcher preload was refreshed. Both minimized windows and saved preferences
+were retained, installed hashes matched, all six live windows resolved to
+launchers, and Hyprland reported no configuration errors. No reboot was needed.
+
+## Waybar defaults, focus background and exact minimize targets — 6 December 2026
+
+Inside Waybar starts with No effect and window titles on. Its title checkbox is
+the first control in a single Minimizer panel; the Dock behavior tab is hidden
+for this mode. Defaults resets the selected mode, while explicit saved choices
+survive mode switches. The app highlight uses the theme accent independently
+of custom flame colors and follows the actual active window, clearing on a
+desktop click rather than leaving the last-focused app highlighted.
+
+No effect now controls flames only. Minimize and restore retain their eased
+travel animation, with adjustable Travel time. Waybar publishes atomic logical
+icon bounds per output, including margins and scrolling. The compositor reads
+a bounded, fresh geometry snapshot at the start of each transition and targets
+that app's exact icon. Stale/invalid geometry is rejected; stopped bars remove
+their snapshots. No target-file reads occur during rendering, and settled bars
+leave the native animation timer idle. Both supported native adapters include
+the same behavior (Minimize 1.7.0).
+
+Validation: 29 Minimize tests, GTK app-strip checks for active-window changes,
+desktop deactivation and live theme colors, and the fresh-install defaults
+check passed. Real top/bottom Waybar integration checks passed for exact targets
+with titles off/on, plain-icon minimize/restore animation, idle rendering,
+button stability and cleanup. Wide/narrow Settings previews were inspected.
+Evidence: `~/.cache/hyperfusion/waybar-polish-20261206/` and `flight-1/` beneath it.
+The tour pictures and instructions reflect the new defaults and motion; all six
+tour checks and the offline Chrome gallery check passed. The native fallback
+task-button checks passed too. Production files and binaries were installed
+live, Waybar and the inactive Settings preload were refreshed, and Minimize
+1.7.0 was activated while preserving both existing minimized windows. Saved
+preferences and installed-file hashes were verified; no compositor config
+errors were reported. This follow-up did not rebuild ISO images.
+
+## Persistent Waybar apps, click focus and tour gallery — 6 December 2026
+
+Inside Waybar now keeps every open app on its display in a stable button strip;
+only minimized windows have Fireballs. Restore, rename and focus changes retain
+button identity and position. + and the window-mode selector precede the strip.
+Exact window addresses disambiguate hover previews for duplicate titles.
+Inside Waybar also offers No effect: plain icons and immediate minimize/restore,
+with optional titles and no animation timer. All theme/layout combinations keep
+the clock on the right after the tray and immediately before Power.
+
+Network Details has grouped Property/Value columns, readable labels and row
+copying. Default Apps promotes File types & advanced defaults above its cards.
+System Monitor has Configure, Set default and Run as sudo controls sharing the
+existing hotkey action, validation, authentication and rollback path. Changing
+or resetting that application preserves its shortcut and unrelated bindings.
+
+The click-focus regression was reproduced with the real desktop's on-demand
+keyboard layer: the layer gained keyboard focus while the previous app remained
+active, so clicking that same app skipped refocusing. The native pointer adapter
+now keeps keyboard focus on the active app when hovering over the desktop in
+click mode, including after Waybar activation. Actual outside clicks clear
+activation while retaining desktop keyboard input. Hover-focus mode, grabs and
+modifier gestures retain their behavior.
+The isolated test verifies the active window clears, desktop shortcuts work,
+hovering back does not focus, and a content click restores typing in that same
+window. Floating, KDE and tiled content-click tests pass with all native effects.
+
+The offline tour includes pictures of all 35 dock choices, both Waybar effects
+and the classic stack. All 38 pictures come from the existing Settings artwork/preview widgets.
+Style names are searchable, and enlarged pictures work with mouse and keyboard.
+
+Validation: 19 Settings tests, 28 theme-layout tests, 28 visual-service tests,
+44 installer tests, 27 Minimize tests, 6 tour tests and 15 dashboard/tour-link
+tests passed. GTK app-strip/fireball tests passed, including duplicate titles,
+restoration, reduced motion, monitor filtering, failed reads and teardown.
+The three updated module-order tests also passed across every theme/variation.
+Real top/bottom Waybar checks passed in a private compositor, including No effect
+minimize/restore with no new compositor draw frames. The new focus case
+failed before the repair and passed afterward with desktop keyboard input.
+The guide was checked in Chrome over file:// at desktop and phone widths, with
+both reading modes, all pictures, search and lightbox; no JavaScript errors or
+network requests. Settings screenshots were inspected with fixture data.
+
+Evidence: `~/.cache/hyperfusion/waybar-running-apps-20261206/check-4/`,
+`~/.cache/hyperfusion/settings-followup-20261206/` and
+`/tmp/fusion-click-focus-13/`. No ISO rebuild was part of this follow-up.
+
+## Settings pages, Quick Access and a dock inside Waybar — 6 December 2026
+
+Fusion Settings Network now uses adapter icons with connection badges, selected
+interface Connect/Disconnect actions, details, saved-connection editing and a
+Control Panel Network shortcut. Wi-Fi selection retains the radio and BSSID.
+Input and Recorder use illustrated cards and labeled sliders; Apply/Discard
+still govern edits. Fresh recording profiles resolve the recipient's Videos
+folder, falling back to `~/Videos` when XDG returns the home directory itself.
+Quick Access draws the same insertion position that the drop saves.
+
+Minimize has **Dock location → Inside Waybar**, with optional window titles.
+Existing native task buttons show animated Fireballs without M1/M2 labels;
+they keep their window-specific restore handlers. This mode does not auto-hide
+or leave a second compositor dock. The previous desktop dock settings survive
+switching modes. Old settings migrate without changing the selected mode.
+
+Validation passed:
+
+- 32 Settings tests, including adapter actions and Input drafts; the final
+  network timer/selection adjustments also passed all 7 Network tests.
+- 19 Recorder tests, including synthetic media validation and Videos fallbacks.
+- 2 fresh-install checks for portable recorder and effect defaults.
+- 5 native Files checks (three cases plus setup/cleanup): insertion positions,
+  persisted order, cancellation, ordinary sidebar file transfers and selection.
+- 25 Minimize model, controls and native helper tests; a final targeted preview
+  check after the explanatory-text adjustment.
+- GTK suites for Fireball painting/title toggles/lifecycle, workspace click
+  routing, and workspace motion. A temporary extracted xdotool package supplied
+  the pointer test dependency without installing a system package.
+- Real top and bottom Waybars in a disposable Hyprland 0.57.2 session: two
+  minimized windows, icon/title modes, pointer restore of the correct window,
+  no separate dock, idle compositor rendering, mode switching and close cleanup.
+
+Fusion Files, the Waybar workspace module and the native Minimize adapter built
+successfully. Updated production files and binaries were installed into the live
+profile. Cached Settings/Files and the session-owned Waybar were refreshed. The
+new Minimize adapter was loaded while no windows were minimized. The user's
+selected dock mode, input, theme, recording and RAM Cache preferences were retained.
+
+Evidence and previews: `~/.cache/hyperfusion/settings-network-input-20261206/`;
+the successful compositor run is `waybar-integration-4/`. Previous live files
+and a hash manifest are in
+`~/.local/state/hyperfusion/manual-updates/settings-network-input-20261206/`.
+These changes are in the repository and live profile; this validation did not
+rebuild or publish ISO images.
+
 ## Disk Visualizer selection and deletion — 5 December 2026
 
 System Cleaner now accepts Delete and Shift+Delete in the disk tree and map,

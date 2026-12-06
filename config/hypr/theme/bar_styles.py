@@ -30,7 +30,7 @@ DESCRIPTIONS={'integra':'Midnight pearl rail · lilac seams and sakura workspace
  'porcelainink':'Ink ledger · a restrained paper strip with a stamped Apps seal',
  'obsidianforge':'Forge console · heavy machined edges and inset status blocks',
  'candycloud':'Cloud beads · soft floating bubbles and pill-shaped workspaces',
- 'shadowedge':'Blade rail · fine silver edges, angular tabs and a quiet central clock',
+ 'shadowedge':'Blade rail · fine silver edges, angular tabs and a quiet clock',
  'hollowgrove':'Grove bough · botanical glass, pale leaves and a framed workspace trail',
  'gildedhollow':'Lantern rail · engraved brass, moss-dark stone and glowing workspace jewels',
 }
@@ -61,7 +61,7 @@ def configure(config,style,variation=None):
         for module in result.get('modules-'+zone,[]):
             if module not in all_modules:all_modules.append(module)
     available=set(all_modules)
-    apps=['cffi/bar-options','custom/launcher','hyprland/workspaces','cffi/new-workspace','custom/keys','cffi/workspace-mode','custom/updates','cffi/app-pins']
+    apps=['cffi/bar-options','custom/launcher','hyprland/workspaces','cffi/new-workspace','cffi/workspace-mode','cffi/app-pins','cffi/running-apps','custom/keys','custom/updates']
     status=['custom/recording','cpu','memory','custom/temperature','temperature','disk','custom/network','custom/internet','custom/lan','network#lan','custom/wifi',
             'custom/vpn','bluetooth','group/audio','pulseaudio#microphone','idle_inhibitor','custom/clipboard','custom/notifications','tray','clock','custom/power']
     layouts={
@@ -96,6 +96,12 @@ def configure(config,style,variation=None):
     }
     left,center,right=map(list,layouts[style])
     workspaces=['hyprland/workspaces','cffi/new-workspace']
+    if 'cffi/workspace-mode' in available:
+        workspaces+=['cffi/workspace-mode','cffi/app-pins','cffi/running-apps']
+        # Keep workspace controls ahead of open apps, including centered bars.
+        left=[m for m in left if m not in workspaces]
+        center=[m for m in center if m not in workspaces]
+        right=[m for m in right if m not in workspaces]
     if variation=='centered':
         left=[m for m in left if m not in workspaces]
         right=[m for m in right if m not in workspaces]
@@ -107,9 +113,13 @@ def configure(config,style,variation=None):
         left[insertion:insertion]=workspaces
         center=[m for m in center if m not in workspaces]
         right=[m for m in right if m not in workspaces]
-        if not center and 'clock' in right:center=['clock'];right.remove('clock')
     zones=[[module for module in zone if module in available] for zone in (left,center,right)]
     used=set(sum(zones,[]));zones[2]+=[m for m in all_modules if m not in used]
+    # A consistent status corner across every theme and workspace arrangement.
+    # Keep personal modules, and retain explicit visibility choices.
+    tail=['tray','clock','custom/power']
+    zones=[[m for m in zone if m not in tail] for zone in zones]
+    zones[2]+=[m for m in tail if m in available]
     for zone,modules in zip(('left','center','right'),zones):result['modules-'+zone]=modules
     floating=variation!='full' or style in ('modern','tidalglass','candycloud','hollowgrove','gildedhollow')
     result.update(height=42 if style in ('candycloud','tidalglass') else 40 if floating else 38,spacing=2)

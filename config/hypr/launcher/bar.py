@@ -13,20 +13,29 @@ import pins
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['list', 'launch', 'terminal', 'edit', 'unpin', 'move', 'left', 'right'])
+    parser.add_argument('action', choices=['list', 'catalog', 'launch', 'terminal', 'edit', 'icon', 'pin',
+                                           'pin-class', 'unpin', 'move', 'left', 'right'])
     parser.add_argument('app_id', nargs='?')
     parser.add_argument('target', nargs='?')
     parser.add_argument('side', nargs='?', choices=['before', 'after'])
     args = parser.parse_args()
+    import bar_apps
     if args.action == 'list':
-        print(json.dumps(pins.entries(catalog.applications()), ensure_ascii=False))
+        print(json.dumps(pins.entries(bar_apps.applications()), ensure_ascii=False))
+        return 0
+    if args.action == 'catalog':
+        print(json.dumps(bar_apps.snapshot(), ensure_ascii=False))
         return 0
     if not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
         raise ValueError('Bar actions belong to the Hyprland session.')
     if not args.app_id:
         parser.error('an application ID is required')
-    if args.action == 'unpin':
-        pins.pin(args.app_id, False)
+    if args.action in ('pin', 'unpin'):
+        if args.action == 'pin' and args.app_id not in bar_apps.applications():
+            raise ValueError('This application is no longer installed.')
+        pins.pin(args.app_id, args.action == 'pin')
+    elif args.action in ('icon', 'pin-class'):
+        bar_apps.customize(args.action, args.app_id)
     elif args.action == 'move':
         pins.move(args.app_id, args.target, args.side == 'after')
     elif args.action in ('left', 'right'):
@@ -34,11 +43,14 @@ def main():
     elif args.action == 'edit':
         subprocess.Popen([str(catalog.ROOT/'scripts/launcher.sh'), '--edit', args.app_id], start_new_session=True)
     else:
-        from app import leave_dashboard
-        entry = catalog.applications().get(args.app_id)
+        from shortcuts import leave_dashboard
+        apps = bar_apps.applications()
+        entry = apps.get(args.app_id)
         if entry is None:
             raise ValueError('The pinned application is no longer installed.')
         leave_dashboard()
+        if args.action == 'launch' and bar_apps.activate_existing(args.app_id, apps):
+            return 0
         entry.launch(terminal=True if args.action == 'terminal' else None)
     return 0
 

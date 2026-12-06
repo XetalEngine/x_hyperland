@@ -37,7 +37,9 @@ class CaptureState:
 
 
 def resolve_hover(request,clients):
-    """Waybar exposes titles, not addresses. Ambiguous titles never select a window."""
+    """Prefer the app strip's exact identity; legacy workspace icons use titles."""
+    if 'address' in request:
+        return next((c for c in clients if c.get('mapped') and c.get('address')==request['address']),None)
     title=request.get('title','')
     if not title:return None
     candidates=[]
@@ -59,7 +61,7 @@ def current_request(directory):
     except (OSError,ValueError,TypeError):return {}
 
 
-def hover_key(request):return tuple(request.get(k) for k in ('workspace','title','x','y','edge','monitor_x','monitor_y','bottom'))
+def hover_key(request):return tuple(request.get(k) for k in ('address','workspace','title','x','y','edge','monitor_x','monitor_y','bottom'))
 
 
 class Bubble(QWidget):

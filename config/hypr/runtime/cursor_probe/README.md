@@ -53,6 +53,21 @@ persistent service. Source updates to a loaded probe take effect at next login.
 
 Checks:
 
+On the pinned 0.57 compositor, Click to focus also clears an app's activation
+when a normal mouse click lands outside all windows. This repairs the desktop
+input layer leaving a highlighted app with no keyboard focus: clicking back
+inside that same app now restores typing. Hovering over the desktop input layer
+in click mode retains the active app's keyboard focus, including after Waybar
+activation. An actual background click clears the app's activation and gives
+the desktop keyboard focus for icon shortcuts. Hover-to-focus, window borders, popup grabs, locked
+sessions, constrained pointers, modifier gestures and active drags retain their
+existing behavior. The event is neither consumed nor replayed.
+
+`tests/check-window-buttons.py PLUGIN /tmp/new-focus-check --click-focus-only`
+uses a real on-demand desktop layer and verifies Waybar-style activation,
+typing while hovering over the background, background click deactivation,
+desktop keyboard input, and typing after returning to the same window.
+
 ```
 python3 -m unittest discover -s config/hypr/scripts -p 'test_*drag*.py' -v
 python3 tests/check-floating-text-drag.py /tmp/fusion-text-drag-check

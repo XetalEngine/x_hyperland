@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 from PyQt6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QRadialGradient
 from PyQt6.QtWidgets import (QApplication, QBoxLayout, QDialog, QDialogButtonBox, QFrame,
     QGroupBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -95,6 +95,7 @@ class DockPreview(QWidget):
         super().__init__(); self.setMinimumSize(240, 180); self.setMouseTracking(True)
         self.setAccessibleName('Animated dock preview'); self.setToolTip('Hover to zoom. Click a sample slot to restore it.')
         self.options = dict(model.DEFAULTS); self.count = 3; self.weights = [1., 1., 1.]; self.zooms = [1., 1., 1.]
+        self.restored = set(); self.active = -1
         self.hover = -1; self.slots = []; self.phase = 0.; self.reveal = 1.; self.hiding = False
         self.sensor = QRectF()
         self.clock = QElapsedTimer(); self.clock.start()
@@ -102,7 +103,10 @@ class DockPreview(QWidget):
         self.configure(self.options)
 
     def configure(self, options):
+        if self.options['presentation'] != options['presentation']:
+            self.restored.clear(); self.active = -1
         self.options = dict(options); self.style = resolved(options['dock_style']); self.colors = dict(runtime.colors())
+        self.focus_color = self.colors['Accent']
         if not options['follow_theme']: self.colors['Accent'] = options['color']
         if options['presentation'] != 'dock' or not options['auto_hide']: self.set_hiding(False)
         self.update()
@@ -117,11 +121,19 @@ class DockPreview(QWidget):
         if self.count >= 5: return
         self.set_hiding(False)
         self.count += 1
+        self.restored.discard(self.count-1)
         if len(self.weights) < self.count: self.weights.append(0.); self.zooms.append(1.)
         self.countChanged.emit(self.count); self.update()
 
-    def restore_window(self):
+    def restore_window(self, index=None):
         if self.count == 0: return
+        if self.options['presentation'] == 'waybar':
+            if type(index) is not int:
+                index = next((i for i in range(self.count) if i not in self.restored), self.active)
+            if index >= 0:
+                self.restored.add(index); self.active = index
+                self.countChanged.emit(self.count); self.update()
+            return
         self.count -= 1; self.hover = -1; self.countChanged.emit(self.count); self.update()
 
     def tick(self):
@@ -153,8 +165,9 @@ class DockPreview(QWidget):
     def leaveEvent(self, event): self.hover = -1; super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and any(r.contains(event.position()) for r in self.slots[:self.count]):
-            self.restore_window()
+        if event.button() == Qt.MouseButton.LeftButton:
+            index = next((i for i,r in enumerate(self.slots[:self.count]) if r.contains(event.position())), None)
+            if index is not None: self.restore_window(index)
         super().mouseReleaseEvent(event)
 
     def paintEvent(self, event):
@@ -166,6 +179,9 @@ class DockPreview(QWidget):
         p.setPen(QPen(artwork.alpha(self.colors['Accent'], .13), 1))
         for x in range(24, self.width(), 28): artwork.line(p, x, 12, x, self.height()-12)
         for y in range(24, self.height(), 28): artwork.line(p, 8, y, self.width()-8, y)
+        if self.options['presentation'] == 'waybar':
+            self.paint_waybar(p, area)
+            return
         stack = self.options['presentation'] == 'stack'
         edge = self.options['edge'] if stack else self.options['dock_edge']
         if edge == 'auto': edge = 'bottom'  # Representative output with its Waybar at the top.
@@ -239,6 +255,51 @@ class DockPreview(QWidget):
             p.setPen(QColor(self.colors['PlaceholderText']))
             p.drawText(area, Qt.AlignmentFlag.AlignCenter, 'Dock empty\nAdd a sample window to preview it.')
 
+    def paint_waybar(self, p, area):
+        bar = QRectF(area.left()+9, area.top()+20, area.width()-18, 44)
+        p.setBrush(QColor(self.colors['AlternateBase'])); p.setPen(QPen(QColor(self.colors['Midlight']), 1))
+        p.drawRoundedRect(bar, 8, 8)
+        p.setPen(QColor(self.colors['Text'])); p.drawText(bar.adjusted(10,0,0,0), Qt.AlignmentFlag.AlignVCenter, '1   +   KDE')
+        names = ('Terminal', 'Files', 'Browser', 'Music', 'Editor')
+        icons = ('utilities-terminal', 'system-file-manager', 'web-browser', 'audio-x-generic', 'text-editor')
+        width = min(132 if self.options['waybar_text'] else 40, (bar.width()-88)/max(1, len(self.weights)))
+        self.slots = []
+        for i, weight in enumerate(self.weights):
+            slot = QRectF(bar.left()+85+i*width, bar.top()+3, width*weight, 38)
+            p.save(); p.setOpacity(weight)
+            if i == self.active:
+                p.setPen(Qt.PenStyle.NoPen);p.setBrush(artwork.alpha(self.focus_color,.18))
+                p.drawRoundedRect(slot.adjusted(1,1,-1,-1),5,5)
+            center = QPointF(slot.left()+min(18,width/2), slot.center().y()+2)
+            glow = QRadialGradient(center, 18)
+            glow.setColorAt(0, QColor('#fff1bc')); glow.setColorAt(.4, QColor(self.colors['Accent']))
+            glow.setColorAt(1, artwork.alpha(self.colors['Accent'], 0))
+            p.setPen(Qt.PenStyle.NoPen); p.setBrush(glow)
+            fire = i not in self.restored and self.options['effect']!='none'
+            if fire: p.drawEllipse(center, 18, 18)
+            for flame in range(5 if fire else 0):
+                x = center.x()+(flame-2)*4
+                top = center.y()-12-5*math.sin(self.phase*3+flame)
+                path = QPainterPath(QPointF(x-3,center.y()+6))
+                path.cubicTo(x-7,center.y()-6,x+3,top+3,x,top)
+                path.cubicTo(x+6,center.y()-4,x+4,center.y()+6,x-3,center.y()+6)
+                p.setBrush(artwork.alpha(self.colors['Accent'], .7));p.drawPath(path)
+            icon = QIcon.fromTheme(icons[i % len(icons)], QIcon.fromTheme('application-x-executable'))
+            icon.paint(p, QRectF(center.x()-10,center.y()-10,20,20).toRect())
+            if self.options['waybar_text'] and width > 48:
+                text = p.fontMetrics().elidedText(names[i % len(names)], Qt.TextElideMode.ElideRight, int(width-40))
+                p.setPen(QColor(self.colors['Text']))
+                p.drawText(slot.adjusted(38,0,-3,0), Qt.AlignmentFlag.AlignVCenter, text)
+            if i == self.active:
+                p.setPen(QPen(artwork.alpha(self.focus_color,.75),2))
+                artwork.line(p, slot.left()+3, slot.bottom()-2, slot.right()-3, slot.bottom()-2)
+            p.restore()
+            if i < self.count: self.slots.append(slot)
+        p.setPen(QColor(self.colors['PlaceholderText']))
+        p.drawText(area.adjusted(12,80,-12,-10), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                   'Open apps stay in Waybar\n'+('Plain icons · Smooth minimize and restore' if self.options['effect']=='none' else 'Fireballs mark minimized windows.')+
+                   '\nClick to restore or switch apps. No M1 / M2 labels.')
+
 
 class PreviewPanel(QGroupBox):
     def __init__(self):
@@ -254,21 +315,27 @@ class PreviewPanel(QGroupBox):
         self.hide_sample = QPushButton('Preview hiding'); self.hide_sample.clicked.connect(self.scene.toggle_hiding)
         self.scene.hidingChanged.connect(lambda hidden: self.hide_sample.setText('Show preview' if hidden else 'Preview hiding'))
         layout.addWidget(self.hide_sample)
-        layout.addWidget(note('Hover to zoom; click a slot to restore it. Move near the edge to reveal a hidden dock. Preview only.'))
+        self.help = note(''); layout.addWidget(self.help)
         self.scene.countChanged.connect(self.count_changed); self.configure(model.DEFAULTS)
 
     def configure(self, options):
         self.scene.configure(options)
-        self.name.setText(model.DOCK_STYLES[self.scene.style] if options['presentation'] == 'dock' else 'Classic edge stack · Fireball')
-        self.description.setText(('Follows '+title(self.scene.style)+'. ' if options['dock_style'] == 'follow' else '')+
+        self.name.setText(('Waybar dock · No effect' if options['effect']=='none' else 'Waybar dock · Fireballs') if options['presentation'] == 'waybar' else
+                          model.DOCK_STYLES[self.scene.style] if options['presentation'] == 'dock' else 'Classic edge stack · Fireball')
+        self.description.setText(('Follows '+title(self.scene.style)+'. ' if options['dock_style'] == 'follow' and options['presentation']=='dock' else '')+
                                  'Uses your desktop colors'+(' and custom accent.' if not options['follow_theme'] else '.'))
+        self.help.setText('Click a sample to restore or focus it. Its icon stays in place. Preview only; your real windows stay where they are.' if options['presentation']=='waybar' else
+                          'Hover to zoom; click a slot to restore it. Move near the edge to reveal a hidden dock. Preview only.')
+        self.hide_sample.setVisible(options['presentation']!='waybar')
         self.count_changed(self.scene.count)
 
     def count_changed(self, count):
-        self.add.setEnabled(count < 5); self.remove.setEnabled(count > 0)
+        self.add.setEnabled(count < 5)
+        self.remove.setEnabled(count > len(self.scene.restored) if self.scene.options['presentation']=='waybar' else count > 0)
         self.hide_sample.setEnabled(count > 0 and self.scene.options['presentation'] == 'dock' and self.scene.options['auto_hide'])
         self.summary.setText(f'{count} sample window'+('s' if count != 1 else '')+
-                             f" · {self.scene.options['size']} px · {self.scene.options['dock_zoom']}% hover zoom")
+                             (' · Always visible' if self.scene.options['presentation']=='waybar' else
+                              f" · {self.scene.options['size']} px · {self.scene.options['dock_zoom']}% hover zoom"))
 
 
 class PreviewDetails(QScrollArea):

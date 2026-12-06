@@ -1,5 +1,12 @@
 # Fusion Files
 
+## Quick Access drag position
+
+Dragging a Quick Access entry draws an accent-colored insertion line above or
+below the hovered row. Its position matches the saved order, including the first
+and last positions. Leaving Quick Access or cancelling clears the line. Dropping
+ordinary files onto a sidebar folder still transfers them to that folder.
+
 ## Network discovery
 
 **Network** scans for nearby Windows, Linux/Samba and NAS computers and shows

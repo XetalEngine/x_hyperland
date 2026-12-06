@@ -1127,6 +1127,60 @@ print(json.dumps(rows))
     window.openLocation(QUrl::fromLocalFile(folder));QVERIFY(button->isEnabled());
     QCOMPARE(window.browser()->viewMode,4);QVERIFY(window.browser()->details->isVisible());
   }
+  void quickAccessReorderMarkerMatchesTheSavedInsertion() {
+    const auto preferences=temporary.path()+"/sidebar-insertion.ini";
+    Fusion::Preferences settings(preferences);
+    QList<QVariantMap> bookmarks;
+    for (const auto &name : {"Alpha", "Bravo", "Charlie", "Delta"}) {
+      const auto path=folder+"/pins/"+name; QDir().mkpath(path);
+      bookmarks.append(QVariantMap{{"name",name},{"url",QUrl::fromLocalFile(path).toString()},{"icon","folder"}});
+    }
+    settings.setPlaces(bookmarks);
+    FilesWindow window(QUrl::fromLocalFile(folder),false,preferences);
+    window.setAttribute(Qt::WA_DeleteOnClose,false); window.resize(950,800); window.show();
+    QTRY_VERIFY(!window.property("fusionIconTheme").toString().isEmpty());
+    auto *tree=window.findChild<QTreeWidget *>("places"); QVERIFY(tree);
+    auto *marker=tree->findChild<QWidget *>("quickAccessInsertionLine"); QVERIFY(marker);
+    auto move = [&](int from, const QString &target, bool after, int expectedSlot) {
+      const auto matches=tree->findItems(target,Qt::MatchExactly|Qt::MatchRecursive);
+      QCOMPARE(matches.size(),1); tree->scrollToItem(matches.first()); qApp->processEvents();
+      const auto bounds=tree->visualItemRect(matches.first());
+      const QPoint point(bounds.center().x(),after?bounds.bottom()-2:bounds.top()+2);
+      QMimeData mime; mime.setData("application/x-fusion-place",QByteArray::number(from));
+      mime.setData("application/x-fusion-place-source",tree->property("placeDragSource").toByteArray());
+      QDragEnterEvent enter(point,Qt::MoveAction|Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+      QApplication::sendEvent(tree->viewport(),&enter); QVERIFY(enter.isAccepted());
+      QDragMoveEvent drag(point,Qt::MoveAction|Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+      QApplication::sendEvent(tree->viewport(),&drag); QVERIFY(drag.isAccepted());
+      QCOMPARE(drag.dropAction(),Qt::MoveAction); QVERIFY(marker->isVisible());
+      QCOMPARE(marker->property("insertionSlot").toInt(),expectedSlot);
+      QVERIFY(qAbs(marker->geometry().center().y()-(after?bounds.bottom()+1:bounds.top()))<=2);
+      QVERIFY(marker->width()>100);
+      QDropEvent drop(point,Qt::MoveAction|Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+      QApplication::sendEvent(tree->viewport(),&drop); QVERIFY(drop.isAccepted());
+      QVERIFY(!marker->isVisible());
+    };
+    move(0,"Charlie",true,3);
+    auto names = [&] { QStringList result; for (const auto &entry : Fusion::Preferences(preferences).places()) result<<entry["name"].toString(); return result; };
+    QCOMPARE(names(),QStringList({"Bravo","Charlie","Alpha","Delta"}));
+    move(3,"Bravo",false,0);
+    QCOMPARE(names(),QStringList({"Delta","Bravo","Charlie","Alpha"}));
+    move(0,"Alpha",true,4);
+    QCOMPARE(names(),QStringList({"Bravo","Charlie","Alpha","Delta"}));
+    move(1,"Charlie",false,1);
+    QCOMPARE(names(),QStringList({"Bravo","Charlie","Alpha","Delta"}));
+    auto *target=tree->findItems("Bravo",Qt::MatchExactly|Qt::MatchRecursive).first();
+    QMimeData mime; mime.setData("application/x-fusion-place","0");
+    mime.setData("application/x-fusion-place-source",tree->property("placeDragSource").toByteArray());
+    QDragEnterEvent enter(tree->visualItemRect(target).center(),Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(tree->viewport(),&enter); QVERIFY(marker->isVisible());
+    auto *other=tree->findItems("This PC",Qt::MatchExactly|Qt::MatchRecursive).first();
+    QDragMoveEvent outside(tree->visualItemRect(other).center(),Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(tree->viewport(),&outside); QVERIFY(!outside.isAccepted()); QVERIFY(!marker->isVisible());
+    QDragLeaveEvent leave; QApplication::sendEvent(tree->viewport(),&leave); QVERIFY(!marker->isVisible());
+    QCOMPARE(names(),QStringList({"Bravo","Charlie","Alpha","Delta"}));
+    for (const auto &entry : bookmarks) QVERIFY(QFileInfo(QUrl(entry["url"].toString()).toLocalFile()).isDir());
+  }
   void sidebarFolderDropsTransferInsteadOfPinning() {
     const auto base=folder+"/sidebar-drop";QDir().mkpath(base+"/target");
     write(base+"/item.txt","sidebar contents");
@@ -1137,6 +1191,7 @@ print(json.dumps(rows))
     settings.setPlaces(bookmarks);
     FilesWindow window(QUrl::fromLocalFile(base),false,preferences);
     window.setAttribute(Qt::WA_DeleteOnClose,false);window.show();
+    QTRY_VERIFY(!window.property("fusionIconTheme").toString().isEmpty());
     auto *tree=window.findChild<QTreeWidget *>("places");
     auto matches=tree->findItems("Drop target",Qt::MatchExactly|Qt::MatchRecursive);QCOMPARE(matches.size(),1);
     tree->scrollToItem(matches.first());

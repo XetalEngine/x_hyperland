@@ -9,10 +9,11 @@
     "custom/launcher",
     "hyprland/workspaces",
     "cffi/new-workspace",
-    "custom/keys",
     "cffi/workspace-mode",
-    "custom/updates",
-    "cffi/app-pins"
+    "cffi/app-pins",
+    "cffi/running-apps",
+    "custom/keys",
+    "custom/updates"
   ],
   "modules-center": [
     "mpris"
@@ -79,6 +80,9 @@
   },
   "cffi/workspace-mode": {
     "module_path": "@HOME@/.config/hypr/waybar/workspaces/mode.so"
+  },
+  "cffi/running-apps": {
+    "module_path": "@HOME@/.config/hypr/waybar/workspaces/taskbar.so"
   },
   "cffi/app-pins": {
     "module_path": "@HOME@/.config/hypr/waybar/pins/pins.so"

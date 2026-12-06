@@ -73,6 +73,13 @@ class DefaultAppsPageTests(unittest.TestCase):
         self.page.choose(self.snapshot['roles'][0])
         self.assertFalse(any(action == 'apply' for action, _ in self.calls))
 
+    def test_file_types_action_is_visible_before_app_cards(self):
+        from unittest.mock import Mock
+        self.page.launch=Mock();self.page.resize(800,600);self.page.show();QT.processEvents()
+        self.assertTrue(self.page.advanced_button.isVisible())
+        self.page.advanced_button.click()
+        self.page.launch.assert_called_once_with([str(page.ROOT/'scripts/control-panel.sh'),'--section','default-apps'])
+
     def test_failed_request_is_visible_and_refresh_is_available(self):
         with patch.object(page, 'request', side_effect=ValueError('Defaults changed elsewhere')):
             self.page.refresh()

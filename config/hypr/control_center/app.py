@@ -46,6 +46,7 @@ from recording.page import CapturePage
 from default_apps_page import DefaultAppsPage
 from settings_profiles.page import DefaultSettingsPage
 from ram_cache_page import RamCachePage
+from network_page import NetworkPage
 from session_ui import ram_cache
 from calendar_notes.widget import NoteCalendar
 from session_ui.ipc import send
@@ -124,7 +125,7 @@ def launch(argv, isolated=False):
     if isolated:
         env['XDG_CONFIG_HOME'] = str(keys.ROOT / 'apps')
         env['GSETTINGS_BACKEND'] = 'keyfile'
-    subprocess.Popen(argv, env=env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return subprocess.Popen(argv, env=env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 class Signals(QObject):
@@ -840,78 +841,6 @@ class ControlPage(QWidget):
                   lambda error: self.status.setText(error))
 
 
-def nm_fields(line):
-    fields, current, escaped = [], '', False
-    for character in line:
-        if escaped:
-            current += character
-            escaped = False
-        elif character == '\\':
-            escaped = True
-        elif character == ':':
-            fields.append(current)
-            current = ''
-        else:
-            current += character
-    return fields + [current]
-
-
-class NetworkPage(ControlPage):
-    def __init__(self):
-        super().__init__('Network connections', 'Wired, Wi-Fi and VPN state. Connect to a network or manage saved connections.')
-        actions = QHBoxLayout()
-        self.wifi = QCheckBox('Wi-Fi enabled')
-        self.wifi.clicked.connect(lambda enabled: self.perform(lambda: run(['nmcli', 'radio', 'wifi', 'on' if enabled else 'off']), self.refresh))
-        actions.addWidget(self.wifi)
-        actions.addStretch()
-        actions.addWidget(button('Saved connections / VPN', lambda: launch(['nm-connection-editor'], isolated=True)))
-        actions.addWidget(button('Refresh', self.refresh))
-        self.layout.addLayout(actions)
-        self.devices = table(['Device', 'Type', 'State', 'Connection'])
-        self.layout.addWidget(self.devices)
-        self.layout.addWidget(label('AVAILABLE WI-FI NETWORKS', 'eyebrow'))
-        self.networks = table(['', 'Network', 'Signal', 'Security'])
-        self.networks.setColumnWidth(0, 32)
-        self.networks.setColumnWidth(1, 350)
-        self.layout.addWidget(self.networks, 1)
-        controls = QHBoxLayout()
-        controls.addWidget(button('Scan networks', lambda: self.perform(lambda: run(['nmcli', 'device', 'wifi', 'rescan']), self.refresh)))
-        controls.addWidget(button('Connect selected…', self.connect_network, True))
-        controls.addStretch()
-        self.layout.addLayout(controls)
-        self.layout.addWidget(self.status)
-
-    def refresh(self):
-        def read():
-            return (run(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status']),
-                    run(['nmcli', 'radio', 'wifi']), run(['nmcli', '-g', 'CONNECTIVITY', 'general']),
-                    run(['nmcli', '-t', '-f', 'IN-USE,SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list', '--rescan', 'no']))
-        def done(data):
-            devices, radio, connectivity, networks = data
-            self.wifi.setChecked(radio == 'enabled')
-            for widget, text in ((self.devices, devices), (self.networks, networks)):
-                rows = [nm_fields(line) for line in text.splitlines() if line]
-                widget.setRowCount(len(rows))
-                for row, fields in enumerate(rows):
-                    for column, value in enumerate(fields[:4]):
-                        widget.setItem(row, column, QTableWidgetItem(value))
-            self.status.setText(f'Internet: {connectivity}  ·  Passwords, when needed, are requested in a terminal.')
-        async_run(read, done, self.status.setText)
-
-    def connect_network(self):
-        row = self.networks.currentRow()
-        if row < 0:
-            self.status.setText('Select a Wi-Fi network first.')
-            return
-        ssid = self.networks.item(row, 1).text()
-        if not ssid:
-            self.status.setText('Use Saved connections for a hidden network.')
-            return
-        launch(['kitty', '--config', str(keys.ROOT / 'kitty.conf'), '--title', 'Connect to Wi-Fi',
-                '-e', 'nmcli', '--ask', 'device', 'wifi', 'connect', ssid])
-        self.status.setText('Complete the connection in the terminal, then Refresh.')
-
-
 class BluetoothPage(ControlPage):
     def __init__(self):
         super().__init__('Bluetooth devices', 'Controller state and pairing controls.')
@@ -1142,7 +1071,7 @@ class Window(QMainWindow):
         layout.addLayout(header)
         self.tabs = QTabWidget()
         audio=AudioSettingsPage(async_run)
-        self.pages = {'hotkeys': Hotkeys(), 'audio': audio, 'network': NetworkPage(),
+        self.pages = {'hotkeys': Hotkeys(), 'audio': audio, 'network': NetworkPage(async_run, launch),
                       'bluetooth': BluetoothPage(), 'displays': DisplaysPage(async_run),
                       'input': PreferencesPage('input', async_run), 'theme': ThemePage(async_run,sounds_page=audio.sounds),
                       'context-menu': ContextMenuPage(async_run),
@@ -1269,6 +1198,8 @@ class Window(QMainWindow):
     def request(self, request):
         if request.get('preload'):return
         destination=request.get('tab','hotkeys')
+        section=request.get('theme_section')
+        if section in ('minimize','start-menu'):destination='theme'
         name='displays' if destination=='refresh-rate' else destination
         if name not in self.pages and name not in ('home','window-hints','remote-desktop'):return
         filename=request.get('wallpaper','')
@@ -1277,6 +1208,7 @@ class Window(QMainWindow):
             page.tabs.setCurrentWidget(page.wallpapers)
             if page.wallpapers.models:page.wallpapers.filename='';page.wallpapers.stage_image(filename)
         self.switch(name)
+        if name=='theme' and section:self.pages['theme'].open_section(section)
         if destination=='refresh-rate':
             self.refresh_timer.stop()
             self.refresh_current()
@@ -1401,6 +1333,7 @@ def main():
     parser.add_argument('--preload', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--wallpaper', default='', help=argparse.SUPPRESS)
     parser.add_argument('--system-audio', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--theme-section', choices=['minimize','start-menu'], default='')
     parser.add_argument('--calendar-date', default='', help=argparse.SUPPRESS)
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
@@ -1411,6 +1344,7 @@ def main():
     request={'tab':'window-hints' if args.window_hints else args.tab,'wallpaper':args.wallpaper,'preload':args.preload}
     if args.calendar_date:request.update(tab='calendar',calendar_date=args.calendar_date)
     if args.system_audio:request.update(tab='audio',system_audio=True)
+    if args.theme_section:request.update(tab='theme',theme_section=args.theme_section)
     address = None
     if not args.preview:
         instance = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE')

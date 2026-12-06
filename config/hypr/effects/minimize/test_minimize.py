@@ -148,6 +148,72 @@ class ControlsTests(unittest.TestCase):
         self.assertIn('Cannot read', page.status.text()); self.assertFalse(page.preview.isEnabled())
         page.close()
 
+    def test_waybar_mode_has_titles_without_losing_desktop_dock_preferences(self):
+        from effects.minimize.page import MinimizePage
+        original = dict(model.DEFAULTS, auto_hide=True, hide_delay=2200, dock_edge='left')
+        with patch.object(model, 'load', return_value=(original, 'token')):
+            page = MinimizePage(lambda *args: self.fail('Editing must not apply'))
+        page.presentation.setCurrentIndex(page.presentation.findData('waybar'))
+        page.waybar_text.setChecked(True)
+        self.assertFalse(page.waybar_text.isHidden())
+        self.assertTrue(page.auto_hide.isHidden())
+        self.assertTrue(page.dock_style.isHidden())
+        self.assertTrue(page.dirty)
+        self.assertEqual(page.values()['presentation'], 'waybar')
+        self.assertEqual(page.values()['effect'], 'none')
+        self.assertTrue(page.values()['waybar_text'])
+        self.assertIs(page.waybar_text.parentWidget(),page.effect.parentWidget())
+        self.assertEqual(page.general_form.getWidgetPosition(page.waybar_text)[0],0)
+        self.assertFalse(page.controls.isTabVisible(1));self.assertTrue(page.controls.tabBar().isHidden())
+        self.assertEqual(page.controls.currentIndex(),0)
+        self.assertFalse(page.dock_preview.hide_sample.isEnabled())
+        page.dock_preview.resize(500, 450); page.dock_preview.show()
+        self.app.processEvents(); self.assertFalse(page.dock_preview.grab().isNull())
+        page.presentation.setCurrentIndex(page.presentation.findData('dock'))
+        self.assertTrue(page.waybar_text.isHidden())
+        self.assertEqual(page.values()['hide_delay'], 2200)
+        self.assertEqual(page.values()['dock_edge'], 'left')
+        self.assertTrue(page.values()['auto_hide'])
+        self.assertTrue(page.controls.isTabVisible(1));self.assertFalse(page.controls.tabBar().isHidden())
+        page.reset(); self.assertFalse(page.dirty); page.close()
+
+    def test_waybar_defaults_and_explicit_choices_survive_mode_switches(self):
+        from effects.minimize.page import MinimizePage
+        original=dict(model.defaults('waybar'),effect='fireball',waybar_text=False)
+        with patch.object(model,'load',return_value=(original,'token')):
+            page=MinimizePage(lambda *args:self.fail('Editing must not apply'))
+        self.assertEqual(page.values(),original)
+        page.presentation.setCurrentIndex(page.presentation.findData('dock'))
+        page.presentation.setCurrentIndex(page.presentation.findData('waybar'))
+        self.assertEqual(page.values(),original)
+        page.use_defaults()
+        self.assertEqual(page.values(),model.defaults('waybar'))
+        self.assertEqual(page.values()['effect'],'none');self.assertTrue(page.values()['waybar_text'])
+        page.reset();self.assertFalse(page.dirty);page.close()
+
+    def test_no_effect_preview_and_controls_keep_saved_fireball_preferences(self):
+        from effects.minimize.page import MinimizePage
+        original=dict(model.DEFAULTS, presentation='waybar', duration=700, speed=125,
+                      follow_theme=False, color='#61e897', waybar_text=True)
+        with patch.object(model, 'load', return_value=(original, 'token')):
+            page=MinimizePage(lambda *args:self.fail('Editing must not apply'))
+        page.effect.setCurrentIndex(page.effect.findData('none'))
+        self.assertEqual(page.values()['effect'],'none')
+        self.assertTrue(page.duration.isEnabled());self.assertFalse(page.speed.isEnabled())
+        self.assertFalse(page.color_button.isEnabled());self.assertTrue(page.waybar_text.isEnabled())
+        scene=page.dock_preview.scene
+        count=scene.count;scene.restore_window(0)
+        self.assertEqual(scene.count,count);self.assertIn(0,scene.restored)
+        self.assertEqual(scene.options['effect'],'none')
+        page.dock_preview.resize(600,450);page.dock_preview.show();self.app.processEvents()
+        self.assertFalse(page.dock_preview.grab().isNull())
+        self.assertIn('No effect',page.dock_preview.name.text())
+        page.presentation.setCurrentIndex(page.presentation.findData('dock'))
+        self.assertEqual(page.values()['effect'],'fireball');self.assertEqual(page.effect.currentData(),'fireball')
+        self.assertEqual(page.values()['duration'],700);self.assertEqual(page.values()['speed'],125)
+        self.assertEqual(page.values()['color'],'#61e897');self.assertTrue(page.color_button.isEnabled())
+        page.reset();self.assertFalse(page.dirty);page.close()
+
     def test_dock_controls_keep_custom_color_and_draft_until_apply(self):
         from effects.minimize.page import MinimizePage
         page = MinimizePage(lambda *args: None)
@@ -160,7 +226,8 @@ class ControlsTests(unittest.TestCase):
         self.assertFalse(page.preview.isEnabled()); self.assertEqual(page.values()['dock_style'], 'hollowgrove')
         self.assertEqual(page.values()['dock_edge'],'top');self.assertEqual(page.values()['hide_delay'],2200)
         self.assertEqual(page.values()['edge'],'right'); self.assertEqual(page.values()['order'],'top-to-bottom')
-        self.assertEqual(page.effect.count(),1);self.assertEqual(page.effect.itemData(0),'fireball')
+        self.assertEqual(page.effect.currentData(),'fireball')
+        self.assertFalse(page.effect.model().item(page.effect.findData('none')).isEnabled())
         page.presentation.setCurrentIndex(page.presentation.findData('stack'))
         self.assertFalse(page.dock_options.isEnabled());self.assertFalse(page.edge.isHidden())
         page.presentation.setCurrentIndex(page.presentation.findData('dock'))

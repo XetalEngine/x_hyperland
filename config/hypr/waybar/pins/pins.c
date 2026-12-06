@@ -1,7 +1,8 @@
 /* Session-local, native Waybar app pins. GTK owns pointer/keyboard DnD;
  * the Python launcher owns shortcuts and atomically saves the shared order. */
 #include "waybar_cffi_module.h"
-#include "../options/menu.h"
+#include "../options/popup.h"
+#include "../app_icon.h"
 #include <json-glib/json-glib.h>
 #include <string.h>
 
@@ -12,7 +13,6 @@ typedef struct {
     gboolean alive, loading, pending;
     guint refresh_id, dragging;
     GtkWidget *box, *menu;
-    GtkIconTheme *icons;
     GFileMonitor *monitor;
     GAppInfoMonitor *apps;
     gulong apps_handler;
@@ -90,8 +90,9 @@ static void schedule(Pins *p) {
 static void changed(GFileMonitor *monitor, GFile *file, GFile *other, GFileMonitorEvent event, gpointer data) {
     char *name = g_file_get_basename(file);
     char *destination = other ? g_file_get_basename(other) : NULL;
-    if (!g_strcmp0(name, "bar-pins.json") || !g_strcmp0(name, "shortcuts.json")
-            || !g_strcmp0(destination, "bar-pins.json") || !g_strcmp0(destination, "shortcuts.json")) schedule(data);
+    if (!g_strcmp0(name, "bar-pins.json") || !g_strcmp0(name, "shortcuts.json") || !g_strcmp0(name, "bar-apps.json")
+            || !g_strcmp0(destination, "bar-pins.json") || !g_strcmp0(destination, "shortcuts.json")
+            || !g_strcmp0(destination, "bar-apps.json")) schedule(data);
     g_free(name); g_free(destination);
 }
 
@@ -180,10 +181,8 @@ static void add_action(GtkWidget *menu, Pin *pin, const char *label, const char 
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
 }
 
-static void menu_closed(GtkWidget *menu, gpointer data) {
+static void menu_closed(gpointer data) {
     Pins *p = data;
-    p->menu = NULL;
-    gtk_widget_destroy(menu);
     schedule(p);
 }
 
@@ -192,35 +191,33 @@ static gboolean button_press(GtkWidget *widget, GdkEventButton *event, gpointer 
     if (event->button == 1) { pin->dragged = FALSE; return FALSE; }
     if (event->button != 3) return FALSE;
     Pins *p = pin->owner;
-    if (p->menu) return TRUE;
     GtkWidget *menu = gtk_menu_new();
-    p->menu = menu;
-    GtkWidget *title = gtk_menu_item_new_with_label(pin->name);
-    gtk_widget_set_sensitive(title, FALSE); gtk_menu_shell_append(GTK_MENU_SHELL(menu), title);
+    xetal_popup_track(menu, &p->menu, menu_closed, p);
     gboolean available = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(widget), "available"));
-    add_action(menu, pin, "Open", "launch", available);
-    add_action(menu, pin, "Open in terminal", "terminal", available);
-    add_action(menu, pin, "Edit shortcut…", "edit", available);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    add_action(menu, pin, "Move left", "left", TRUE);
-    add_action(menu, pin, "Move right", "right", TRUE);
-    add_action(menu, pin, "Unpin from bar", "unpin", TRUE);
-    xetal_append_bar_options(menu, widget, TRUE);
-    g_signal_connect(menu, "selection-done", G_CALLBACK(menu_closed), p);
+    add_action(menu, pin, "Unpin from Waybar", "unpin", TRUE);
+    add_action(menu, pin, "Change icon…", "icon", available);
     gtk_widget_show_all(menu);
     gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
     return TRUE;
 }
 
-static GdkPixbuf *load_icon(Pins *p, const char *name) {
-    GdkPixbuf *pixbuf = NULL;
-    if (g_path_is_absolute(name)) pixbuf = gdk_pixbuf_new_from_file_at_scale(name, 22, 22, TRUE, NULL);
-    else {
-        GtkIconInfo *info = gtk_icon_theme_lookup_icon(p->icons, name, 22, GTK_ICON_LOOKUP_FORCE_SIZE);
-        if (info) { pixbuf = gtk_icon_info_load_icon(info, NULL); g_object_unref(info); }
-    }
-    if (!pixbuf) pixbuf = gtk_icon_theme_load_icon(p->icons, "application-x-executable", 22, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
-    return pixbuf;
+static gboolean draw_drop(GtkWidget *widget, cairo_t *cr, gpointer data) {
+    GtkStyleContext *style = gtk_widget_get_style_context(widget);
+    gboolean before = gtk_style_context_has_class(style, "drop-before");
+    if (!before && !gtk_style_context_has_class(style, "drop-after")) return FALSE;
+    GdkRGBA *color = NULL;
+    gtk_style_context_get(style, gtk_widget_get_state_flags(widget),
+                          before ? "border-left-color" : "border-right-color", &color, NULL);
+    if (!color) return FALSE;
+    double x = before ? 2 : gtk_widget_get_allocated_width(widget)-2;
+    double height = gtk_widget_get_allocated_height(widget);
+    /* A solid insertion line stays visible on every theme, independently of
+     * rounded button borders and background transitions. It changes no sizes. */
+    color->alpha = 1;
+    cairo_save(cr); gdk_cairo_set_source_rgba(cr, color); cairo_set_line_width(cr, 3);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    cairo_move_to(cr, x, 5); cairo_line_to(cr, x, height-5); cairo_stroke(cr);
+    cairo_restore(cr); gdk_rgba_free(color); return FALSE;
 }
 
 static void render(Pins *p, const char *text) {
@@ -248,14 +245,15 @@ static void render(Pins *p, const char *text) {
         char *tip = g_strdup_printf("%s%s\nClick to open · Drag to reorder · Right-click for options", pin->name,
                                     available ? "" : " (unavailable)");
         gtk_widget_set_tooltip_text(button, tip); g_free(tip);
-        GdkPixbuf *pixbuf = load_icon(p, json_object_get_string_member(item, "icon"));
-        GtkWidget *image = gtk_image_new_from_pixbuf(pixbuf);
+        GIcon *icon = fusion_app_icon(json_object_get_string_member(item, "icon"));
+        GtkWidget *image = gtk_image_new(); fusion_app_image(image, icon);
         gtk_container_add(GTK_CONTAINER(button), image);
         gtk_box_pack_start(GTK_BOX(p->box), button, FALSE, FALSE, 0);
         g_object_set_data_full(G_OBJECT(button), "pin", pin, free_pin);
         gtk_drag_source_set(button, GDK_BUTTON1_MASK, targets, 1, GDK_ACTION_MOVE);
         gtk_drag_dest_set(button, GTK_DEST_DEFAULT_DROP, targets, 1, GDK_ACTION_MOVE);
-        if (pixbuf) { gtk_drag_source_set_icon_pixbuf(button, pixbuf); g_object_unref(pixbuf); }
+        gtk_drag_source_set_icon_gicon(button, icon); g_object_unref(icon);
+        g_signal_connect_after(button, "draw", G_CALLBACK(draw_drop), pin);
         g_signal_connect(button, "clicked", G_CALLBACK(clicked), pin);
         g_signal_connect(button, "button-press-event", G_CALLBACK(button_press), pin);
         g_signal_connect(button, "drag-begin", G_CALLBACK(drag_begin), pin);
@@ -289,7 +287,6 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
     p->box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
     gtk_widget_set_name(p->box, "xetal-pins");
     gtk_container_add(info->get_root_widget(info->obj), p->box);
-    p->icons = gtk_icon_theme_new(); gtk_icon_theme_set_custom_theme(p->icons, "Papirus-Dark");
     char *directory = g_path_get_dirname(p->helper);
     GFile *file = g_file_new_for_path(directory);
     p->monitor = g_file_monitor_directory(file, G_FILE_MONITOR_WATCH_MOVES, NULL, NULL);
@@ -308,8 +305,8 @@ void wbcffi_deinit(void *instance) {
     if (p->refresh_id) g_source_remove(p->refresh_id);
     if (p->monitor) { g_file_monitor_cancel(p->monitor); g_object_unref(p->monitor); }
     g_signal_handler_disconnect(p->apps, p->apps_handler); g_object_unref(p->apps);
-    if (p->menu) { g_signal_handlers_disconnect_by_data(p->menu, p); gtk_widget_destroy(p->menu); }
-    gtk_widget_destroy(p->box); g_object_unref(p->icons);
+    xetal_popup_close(&p->menu);
+    gtk_widget_destroy(p->box);
     release(p);
 }
 

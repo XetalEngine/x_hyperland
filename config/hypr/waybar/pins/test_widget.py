@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import tempfile
 import time
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 
@@ -67,6 +68,10 @@ else:
             order = lambda: json.loads(state.read_text())['pins']
             drag(24, 146)
             wait_for(lambda: order() == ['b', 'c', 'a'], 'forward drag did not persist: '+str(order()))
+            with Image.open(path/'drop-line.png').convert('RGBA') as picture:
+                x=2 if (path/'drop-side').read_text()=='before' else picture.width-2
+                self_color=picture.getpixel((x,picture.height//2))
+                assert self_color[:3]==(255,125,34),('Insertion line was not visible',self_color)
             time.sleep(.4)
             drag(128, 5)
             wait_for(lambda: order() == ['a', 'b', 'c'], 'backward drag did not persist: '+str(order()))
@@ -87,7 +92,7 @@ else:
             replacement.replace(state); time.sleep(.5)
             xdo('mousemove', '--window', window, 24, 28); xdo('click', 1)
             wait_for(lambda: 'launch c\n' in actions.read_text(), 'atomic state update did not refresh icons')
-            print('PASS: native drag forward/back, cancel, no accidental launch, click, context menu, live refresh')
+            print('PASS: native drag forward/back, visible insertion line, cancel, no accidental launch, click, context menu, live refresh')
         finally:
             proc.terminate(); proc.wait(timeout=5)
             log.seek(0); messages = log.read(); log.close()

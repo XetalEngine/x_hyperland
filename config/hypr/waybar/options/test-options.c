@@ -128,6 +128,41 @@ static GtkWidget *option(GtkWidget *menu, const char *id) {
     }
     g_list_free(children); g_assert_nonnull(found); return found;
 }
+static void update_visibility_tests(void) {
+    change(NULL, TRUE, TRUE);
+    Bar bar=bar_new();
+    GtkWidget *updates=gtk_label_new("UPDATE");gtk_widget_set_name(updates,"custom-updates");
+    gtk_box_pack_start(GTK_BOX(bar.region),updates,FALSE,FALSE,0);gtk_widget_show(updates);refresh(bar.options);
+    /* A pending update stays visible under the old ready-only preference.
+     * The menu must describe what the user sees, not that unrelated flag. */
+    change("custom/updates#ready",FALSE,FALSE);reload_options(bar.options);
+    GtkWidget *menu=g_object_ref_sink(submenu(bar.options));
+    GtkWidget *ready=option(menu,"custom/updates#ready");
+    g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(ready)),==,"Hide Update Ready");
+    gtk_menu_item_activate(GTK_MENU_ITEM(ready));
+    for(int i=0;i<100 && bar.options->saving;++i)pump(10);
+    g_assert_false(gtk_widget_get_visible(slot(bar.options,"custom/updates")->wrapper));
+    g_assert_false(g_hash_table_contains(bar.options->hidden,"custom/updates#ready"));
+    gtk_widget_destroy(menu);g_object_unref(menu);menu=g_object_ref_sink(submenu(bar.options));
+    ready=option(menu,"custom/updates#ready");
+    g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(ready)),==,"Show Update Ready");
+    gtk_menu_item_activate(GTK_MENU_ITEM(ready));
+    for(int i=0;i<100 && bar.options->saving;++i)pump(10);
+    g_assert_true(gtk_widget_get_visible(slot(bar.options,"custom/updates")->wrapper));
+    gtk_widget_destroy(menu);g_object_unref(menu);
+    gtk_widget_hide(updates);ready=g_object_ref_sink(ready_option(bar.options));
+    g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(ready)),==,"Show Update Ready");
+    gtk_widget_destroy(ready);g_object_unref(ready);
+    menu=g_object_ref_sink(gtk_menu_new());append_settings_actions(menu);
+    GList *entries=gtk_container_get_children(GTK_CONTAINER(menu));g_assert_cmpint(g_list_length(entries),==,3);
+    GtkWidget *minimize=g_list_nth_data(entries,1),*start=g_list_nth_data(entries,2);
+    g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(minimize)),==,"Minimized Field Settings");
+    g_assert_true(g_str_has_suffix(g_object_get_data(G_OBJECT(minimize),"action-command"),"--tab theme --theme-section minimize"));
+    g_assert_true(g_str_has_suffix(g_object_get_data(G_OBJECT(start),"action-command"),"--tab theme --theme-section start-menu"));
+    g_list_free(entries);gtk_widget_destroy(menu);g_object_unref(menu);
+    wbcffi_deinit(bar.options);gtk_widget_destroy(bar.window);pump(50);
+    g_print("PASS: update action follows visible button, clears legacy suppression, and settings links target exact sections.\n");
+}
 static void gui_tests(void) {
     Bar a = bar_new(), b = bar_new();
     g_assert_cmpuint(g_slist_length(a.options->slots), ==, 3);
@@ -161,15 +196,15 @@ static void gui_tests(void) {
     gtk_widget_show_all(a.region);
     g_assert_false(gtk_widget_get_visible(slot(a.options, "cpu")->wrapper));
 
-    /* The ready-only choice persists across bars without hiding other updates. */
+    /* One update visibility action stays in sync across bars. */
     GtkWidget *ready = option(menu, "custom/updates#ready");
     g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(ready)), ==, "Hide Update Ready");
     gtk_menu_item_activate(GTK_MENU_ITEM(ready));
     for (int i = 0; i < 100 && a.options->saving; i++) pump(10);
     pump(350);
-    g_assert_true(g_hash_table_contains(a.options->hidden, "custom/updates#ready"));
-    g_assert_true(g_hash_table_contains(b.options->hidden, "custom/updates#ready"));
-    g_assert_false(g_hash_table_contains(a.options->hidden, "custom/updates"));
+    g_assert_true(g_hash_table_contains(a.options->hidden, "custom/updates"));
+    g_assert_true(g_hash_table_contains(b.options->hidden, "custom/updates"));
+    g_assert_false(g_hash_table_contains(a.options->hidden, "custom/updates#ready"));
     g_assert_true(g_hash_table_contains(a.options->hidden, "cpu"));
     GtkWidget *other_menu = g_object_ref_sink(submenu(b.options));
     g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(option(other_menu, "custom/updates#ready"))), ==, "Show Update Ready");
@@ -201,7 +236,7 @@ static void gui_tests(void) {
     g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(ready)), ==, "Show Update Ready");
     gtk_menu_item_activate(GTK_MENU_ITEM(ready));
     for (int i = 0; i < 100 && a.options->saving; i++) pump(10);
-    g_assert_false(g_hash_table_contains(a.options->hidden, "custom/updates#ready"));
+    g_assert_false(g_hash_table_contains(a.options->hidden, "custom/updates"));
     gtk_widget_destroy(menu); g_object_unref(menu);
     menu = g_object_ref_sink(submenu(a.options));
     g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(option(menu, "custom/updates#ready"))), ==, "Hide Update Ready");
@@ -272,7 +307,7 @@ int main(int argc, char **argv) {
     if (!state_only) gtk_init(&argc, &argv);
     directory = g_dir_make_tmp("xetal-bar-options-test-XXXXXX", NULL); g_assert_nonnull(directory);
     state = g_build_filename(directory, "options.json", NULL);
-    state_tests(); if (!state_only) { gui_tests(); workspace_gui_tests(); }
+    state_tests(); if (!state_only) { gui_tests(); workspace_gui_tests(); update_visibility_tests(); }
     char *lock = g_strconcat(state, ".lock", NULL); g_unlink(lock); g_free(lock);
     g_unlink(state); g_rmdir(directory); g_free(state); g_free(directory); return 0;
 }

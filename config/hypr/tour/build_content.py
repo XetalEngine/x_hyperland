@@ -3,8 +3,11 @@
 import json
 from pathlib import Path
 import re
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from effects.minimize.model import DOCK_STYLES
 CHAPTERS = [
     ('start','Start here','01','Small steps you can try now'),
     ('windows','Windows & workspaces','02','Make space for your work'),
@@ -19,16 +22,17 @@ LESSONS = []
 
 
 def lesson(id, chapter, title, summary, where, steps, *, level='Beginner', keys='',
-           note='', tryit='', related='', tags='', image='', clip='', sources=''):
+           note='', tryit='', related='', tags='', image='', clip='', sources='', gallery=None):
     LESSONS.append(dict(id=id, chapter=chapter, title=title, summary=summary, where=where,
         steps=steps, level=level, keys=keys.split('|') if keys else [], note=note, tryit=tryit,
         related=related.split(), tags=tags, image=image, clip=clip, sources=sources.split(),
         minutes=max(1,round(sum(len(s.split()) for s in [summary,*steps,note,tryit])/130))))
+    if gallery: LESSONS[-1]['gallery'] = gallery
 
 
 lesson('window-modes','start','First: choose how windows behave',
     'A workspace is one screenful of windows. Each workspace can use its own mode. Start with these four.',
-    'Taskbar → mode button between Keys and Update',[
+    'Taskbar → mode button beside +, before the open apps',[
     'KDE — the default: overlapping windows with title bars. Click the bar’s gear. Set Apply to: All windows of this app · remembered. Tick Add a title bar above the app to add it; untick to remove it. Click Apply.',
     'Individual — each app keeps its own window behavior. Hold Super over a window to reveal its extra controls.',
     'Force tiling — windows fit beside each other. Open another app and the layout makes room for it.',
@@ -243,15 +247,28 @@ lesson('icons','design','System Icons, Other Icons, and Individual Icons',
     'Apply to update the launcher, desktop, Fusion Files, file dialogs, and other integrated tools. Changing artwork keeps the shortcut’s application and command intact.'],
     related='mix-match desktop-icons file-browser',image='icons.webp',clip='theme-icons',tags='papirus aftermarket custom override individual system icons import pack',sources='icon_themes/page.py icon_themes/model.py')
 
-lesson('minimize','design','Put an app in the minimize dock',
-    'Minimize tucks a window away. The app keeps running.',
+lesson('minimize','design','Choose your minimize style',
+    'Keep apps in an animated desktop dock, a classic edge stack, or inside Waybar. Minimized apps keep running.',
     'Super + Z · Fusion Settings → Theme → Window effects → Minimize',[
-    'Click a window, then press Super + Z. Or click its − button. The window moves into the minimize dock.',
-    'If the dock hides, move the pointer to its screen edge. With Opposite Waybar selected, use the edge opposite your taskbar.',
-    'Click the app’s dock icon to bring its window back.',
-    'To customize it, press Super + K → Theme → Window effects → Minimize. Choose a dock design, position, and hiding effect. Click Apply Minimize.'],
-    keys='Super + Z',tryit='Minimize Files, reveal the dock, then click Files to restore it.',
-    related='window-controls mix-match workspaces',image='dock.webp',clip='minimize',sources='effects/minimize/README.md effects/minimize/model.py')
+    'Press Super + K → Theme → Window effects → Minimize. Choose Animated dock, Inside Waybar, or Classic edge stack. Click Apply Minimize.',
+    'Click a window, then press Super + Z or its − button. Click its icon to restore it.',
+    'Animated dock: choose any design pictured below, its position, and hiding effect. If it hides, move to its edge. Opposite Waybar uses the edge opposite your taskbar.',
+    'Inside Waybar: all open apps stay visible. No effect and Show window titles start enabled. Windows animate into their own icons; Travel time adjusts the motion. Choose Fireball for flames. Click an icon to restore or switch windows.',
+    'Classic edge stack: keep minimized icons at the left or right screen edge. Choose the stacking order in Dock behavior.'],
+    keys='Super + Z',tryit='Minimize Files, then restore it. In Waybar mode its button stays in the same place.',
+    note='The + and window-mode buttons come before the open apps in Waybar. Pictures show example colors; Follow desktop theme uses your chosen theme.',
+    related='window-controls mix-match workspaces',image='dock.webp',clip='minimize',
+    tags='waybar taskbar fireball no effect plain icons dock designs minimize styles gallery text titles classic edge stack',
+    gallery=[dict(title='Inside Waybar · No effect', image='minimize-waybar-none.webp',
+                  caption='Default: plain icons and window titles, with smooth minimize/restore motion and a theme-colored focus background.', style='waybar-none'),
+             dict(title='Inside Waybar · Fireball', image='minimize-waybar.webp',
+                  caption='Apps stay in place when restored. Fireballs mark minimized windows; titles are optional.', style='waybar'),
+             dict(title='Classic edge stack', image='minimize-stack.webp',
+                  caption='Minimized windows stack along the left or right edge.', style='stack'),
+             *[dict(title=title, image='minimize-dock-'+key+'.webp', style=key,
+                    caption='Uses your selected desktop design.' if key=='follow' else 'Animated desktop dock')
+               for key,title in DOCK_STYLES.items()]],
+    sources='effects/minimize/README.md effects/minimize/model.py effects/minimize/gallery.py waybar/workspaces/taskbar.c')
 
 lesson('cube','design','Turn the desktop cube',
     'The cube’s 4–10 sides are separate workspaces. Turn it to reach another set of windows.',

@@ -116,11 +116,12 @@ class FilePolicyTests(unittest.TestCase):
         self.write(self.upstream, favorites,
                    '{"add":["xetal-files-computer.desktop","kitty.desktop","xetal-calculator.desktop"],"hide":[]}')
         saved = {'launcher/bar-pins.json': '{"version":1,"pins":["my-app.desktop"]}',
+                 'launcher/bar-apps.json': '{"version":1,"icons":{"my-app.desktop":"mine.png"},"classes":{}}',
                  'launcher/shortcuts.json': '{"version":1,"overrides":{},"copies":{"mine":{"name":"My tool"}}}',
                  'launcher/favorite-layout.json': '{"version":1,"groups":[]}',
                  'launcher/icons/mine.png': 'my icon'}
         for name, data in saved.items(): self.write(self.live, name, data)
-        for name in ('launcher/bar-pins.json', 'launcher/shortcuts.json'):
+        for name in ('launcher/bar-pins.json', 'launcher/bar-apps.json', 'launcher/shortcuts.json'):
             self.write(self.upstream, name, '{}')
         plan = self.prepare(); engine.apply_plan(self.live, self.stage, plan, self.state)
         self.assertEqual((self.live/favorites).read_text(), personal)

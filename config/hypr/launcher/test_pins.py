@@ -74,11 +74,11 @@ class PinMenuTests(unittest.TestCase):
         before = catalog.favorites()
         def caption():
             return next(a.text() for a in menu.build_context_menu('example.desktop').actions() if a.data() == 'bar-pin')
-        self.assertIn('Pin to bar', caption())
+        self.assertEqual(caption(), 'Pin to Waybar')
         menu.perform('bar-pin', 'example.desktop')
         self.assertEqual(pins.pinned(), ['example.desktop'])
         self.assertEqual(catalog.favorites(), before)
-        self.assertEqual(caption(), 'Unpin from bar')
+        self.assertEqual(caption(), 'Unpin from Waybar')
         menu.perform('bar-pin', 'example.desktop')
         self.assertEqual(pins.pinned(), [])
 

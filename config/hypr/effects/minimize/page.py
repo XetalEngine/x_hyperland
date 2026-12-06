@@ -27,19 +27,29 @@ class MinimizePage(QWidget):
         heading.addStretch()
         self.enabled = QCheckBox('Enable minimizing'); heading.addWidget(self.enabled)
         root.addLayout(heading)
-        description = QLabel('Super + Z sends a window into its Fireball slot. Click to restore it. '
-                             'Choose an animated dock or keep the classic edge stack.')
+        description = QLabel('Super + Z minimizes a window. Click its icon to restore it. '
+                             'Choose a desktop dock, keep apps inside Waybar, or use the classic edge stack.')
         description.setWordWrap(True); description.setObjectName('muted'); root.addWidget(description)
         workspace = QHBoxLayout(); workspace.setSpacing(14)
         self.dock_style = DesignList(); workspace.addWidget(self.dock_style)
         self.dock_preview = PreviewPanel()
-        controls = QTabWidget(); controls.setMinimumWidth(330)
+        self.controls = controls = QTabWidget(); controls.setMinimumWidth(330)
         general = QGroupBox('Minimizer'); self.general_form = form = QFormLayout(general); form.setSpacing(12)
         self.presentation = QComboBox()
         for value,title in model.PRESENTATIONS.items():self.presentation.addItem(title,value)
-        form.addRow('Presentation',self.presentation)
+        presentation_row = QHBoxLayout()
+        presentation_row.addWidget(QLabel('Dock location'))
+        presentation_row.addWidget(self.presentation, 1)
+        root.addLayout(presentation_row)
+        self.waybar_text = QCheckBox('Show window titles beside icons')
+        form.addRow(self.waybar_text)
+        self.waybar_note = QLabel('Open apps stay in Waybar. Click an icon to switch to or restore its window. '
+                                 'No effect keeps plain icons; Fireball adds flames to minimized apps. '
+                                 'This dock stays visible and follows Waybar’s position and size.')
+        self.waybar_note.setWordWrap(True);self.waybar_note.setObjectName('muted');form.addRow(self.waybar_note)
         self.effect = QComboBox()
         self.effect.addItem('Fireball', 'fireball')
+        self.effect.addItem('No effect', 'none')
         # self.effect.addItem('Splat', 'splat')  # Parked for a future revision.
         form.addRow('Minimize effect', self.effect)
         self.edge = QComboBox()
@@ -79,7 +89,7 @@ class MinimizePage(QWidget):
                                'Side proximity also works at shared monitor boundaries.')
         self.dock_note.setWordWrap(True);self.dock_note.setObjectName('muted');dock.addRow(self.dock_note)
         controls.addTab(self.dock_options, 'Dock behavior')
-        controls.setCurrentWidget(self.dock_options if self.baseline['presentation'] == 'dock' else general)
+        controls.setCurrentWidget(self.dock_options if self.baseline['presentation'] != 'stack' else general)
         for layout in (form, dock):
             layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
             layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -100,21 +110,24 @@ class MinimizePage(QWidget):
         self.apply = QPushButton('Apply Minimize'); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); row.addWidget(self.apply)
         root.addLayout(row)
         self.enabled.toggled.connect(self.edited); self.effect.currentIndexChanged.connect(self.edited)
-        for field in (self.edge,self.order,self.presentation,self.dock_edge,self.hide_animation):field.currentIndexChanged.connect(self.edited)
+        self.presentation.currentIndexChanged.connect(self.presentation_changed)
+        for field in (self.edge,self.order,self.dock_edge,self.hide_animation):field.currentIndexChanged.connect(self.edited)
         self.dock_style.valueChanged.connect(self.edited)
         for field in (self.duration,self.size,self.speed,self.hide_delay,self.dock_duration,self.proximity,self.dock_zoom):field.valueChanged.connect(self.edited)
         self.follow_theme.toggled.connect(self.edited);self.auto_hide.toggled.connect(self.edited)
         self.fire_indicator.toggled.connect(self.edited)
+        self.waybar_text.toggled.connect(self.edited)
         if hasattr(QApplication.instance(), 'hypr_theme'):
             QApplication.instance().hypr_theme.changed.connect(self.desktop_changed)
         self.reset()
 
     def values(self):
-        return model.validate(dict(self.baseline,enabled=self.enabled.isChecked(), effect='fireball',
+        return model.validate(dict(self.baseline,enabled=self.enabled.isChecked(), effect=self.effect.currentData(),
                                    edge=self.edge.currentData(), order=self.order.currentData(),
                                    presentation=self.presentation.currentData(),dock_edge=self.dock_edge.currentData(),dock_style=self.dock_style.value(),
                                    auto_hide=self.auto_hide.isChecked(),hide_delay=self.hide_delay.value(),dock_duration=self.dock_duration.value(),
                                    hide_animation=self.hide_animation.currentData(),fire_indicator=self.fire_indicator.isChecked(),
+                                   waybar_text=self.waybar_text.isChecked(),
                                    proximity=self.proximity.value(),dock_zoom=self.dock_zoom.value(),
                                    duration=self.duration.value(), size=self.size.value(), follow_theme=self.follow_theme.isChecked(),
                                    color=self.color, speed=self.speed.value()))
@@ -123,10 +136,21 @@ class MinimizePage(QWidget):
         self.fill(self.baseline)
 
     def use_defaults(self):
-        self.fill(model.DEFAULTS)
+        self.fill(model.defaults(self.presentation.currentData()))
+
+    def presentation_changed(self):
+        if self.loading:return
+        if self.mode=='waybar':self.waybar_effect=self.effect.currentData()
+        self.mode=self.presentation.currentData()
+        self.effect.blockSignals(True)
+        self.effect.setCurrentIndex(self.effect.findData(self.waybar_effect if self.mode=='waybar' else 'fireball'))
+        self.effect.blockSignals(False)
+        self.edited()
 
     def fill(self, values):
         self.loading = True
+        self.mode=values['presentation']
+        self.waybar_effect=values['effect'] if self.mode=='waybar' else model.defaults('waybar')['effect']
         self.enabled.setChecked(values['enabled'])
         self.effect.setCurrentIndex(self.effect.findData(values['effect']))
         self.edge.setCurrentIndex(self.edge.findData(values['edge'])); self.order.setCurrentIndex(self.order.findData(values['order']))
@@ -138,6 +162,7 @@ class MinimizePage(QWidget):
         self.dock_style.setValue(values['dock_style'])
         self.auto_hide.setChecked(values['auto_hide'])
         self.fire_indicator.setChecked(values['fire_indicator'])
+        self.waybar_text.setChecked(values['waybar_text'])
         for key in ('hide_delay','dock_duration','proximity','dock_zoom'):getattr(self,key).setValue(values[key])
         self.loading = False; self.edited()
 
@@ -153,14 +178,29 @@ class MinimizePage(QWidget):
                       self.presentation,self.defaults,self.reload,self.restore):
             field.setEnabled(not self.busy)
         dock=self.presentation.currentData()=='dock'
+        bar=self.presentation.currentData()=='waybar'
+        self.effect.model().item(self.effect.findData('none')).setEnabled(bar)
+        if not bar and self.effect.currentData()=='none':
+            self.effect.blockSignals(True);self.effect.setCurrentIndex(0);self.effect.blockSignals(False)
+        plain=bar and self.effect.currentData()=='none'
+        for field in (self.speed,self.follow_theme):field.setEnabled(not self.busy and not plain)
         self.dock_options.setEnabled(dock and not self.busy)
+        if bar:self.controls.setCurrentIndex(0)
+        self.controls.setTabVisible(1,not bar);self.controls.tabBar().setVisible(not bar)
         self.dock_style.setEnabled(dock and not self.busy)
-        self.general_form.setRowVisible(self.edge,not dock);self.general_form.setRowVisible(self.order,not dock)
+        self.dock_style.setVisible(not bar)
+        self.general_form.setRowVisible(self.edge,not (dock or bar));self.general_form.setRowVisible(self.order,not (dock or bar))
+        self.general_form.setRowVisible(self.size,not bar)
+        for field in (self.dock_edge,self.auto_hide,self.hide_animation,self.hide_delay,self.dock_duration,self.proximity,self.dock_zoom):
+            self.dock_form.setRowVisible(field,not bar)
+        self.general_form.setRowVisible(self.waybar_text,bar)
+        self.general_form.setRowVisible(self.waybar_note,bar)
+        self.waybar_text.setEnabled(not self.busy)
         self.hide_delay.setEnabled(self.auto_hide.isChecked());self.proximity.setEnabled(self.auto_hide.isChecked())
         self.hide_animation.setEnabled(self.auto_hide.isChecked())
-        self.dock_form.setRowVisible(self.fire_indicator,self.hide_animation.currentData()=='burn')
+        self.dock_form.setRowVisible(self.fire_indicator,not bar and self.hide_animation.currentData()=='burn')
         self.fire_indicator.setEnabled(self.auto_hide.isChecked())
-        self.color_button.setEnabled(not self.busy and not self.follow_theme.isChecked())
+        self.color_button.setEnabled(not self.busy and not plain and not self.follow_theme.isChecked())
         self.color_button.setText('Choose… ' + self.color)
         swatch = QPixmap(18, 18); swatch.fill(QColor(self.color)); self.color_button.setIcon(QIcon(swatch))
         self.apply.setEnabled(self.dirty and not self.busy and self.token is not None)
@@ -216,7 +256,8 @@ class MinimizePage(QWidget):
         preview = QDialog(self.window()); preview.setWindowTitle('Minimize preview'); preview.setModal(False)
         preview.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose); preview.resize(520, 300)
         layout = QVBoxLayout(preview); layout.setContentsMargins(28, 24, 28, 24)
-        text = QLabel('Minimize this window to try your dock or edge stack. Move near the dock’s edge to reveal it, then click its Fireball to restore.'); text.setWordWrap(True)
+        text = QLabel('Minimize this window, then click its icon in Waybar to restore it.' if self.baseline['presentation']=='waybar' else
+                      'Minimize this window to try your dock or edge stack. Move near the dock’s edge to reveal it, then click its Fireball to restore.'); text.setWordWrap(True)
         layout.addWidget(text); layout.addStretch()
         minimize = QPushButton('Minimize this window'); minimize.setObjectName('primary'); minimize.clicked.connect(preview.showMinimized)
         layout.addWidget(minimize)

@@ -12,6 +12,9 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/desktop/state/ViewState.hpp>
+#include <hyprland/src/desktop/state/FocusState.hpp>
+#include <hyprland/src/desktop/view/LayerSurface.hpp>
+#include <hyprland/src/config/ConfigValue.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/managers/SessionLockManager.hpp>
@@ -26,7 +29,7 @@
 namespace {
 SP<Fusion057::Command> command;
 SP<Fusion057::Command> fileDragCommand;
-CHyprSignalListener buttonListener;
+CHyprSignalListener buttonListener, keyboardFocusListener;
 bool down = false;
 uint64_t serial = 0;
 std::string press = "{}";
@@ -111,6 +114,48 @@ void captureOrigin() {
     origin = std::format("{{\"x\":{},\"y\":{},\"address\":\"0x{:x}\",\"stableId\":\"{:x}\",\"border\":{}}}",
         pressedPosition.x, pressedPosition.y, reinterpret_cast<uintptr_t>(w.get()), w->metadata().stableID(), w->presentation().borderSize());
 }
+
+void clearOutsideFocus(const IPointer::SButtonEvent& event, const Event::SCallbackInfo& info) {
+    static auto follow = CConfigValue<Config::INTEGER>("input:follow_mouse");
+    if (*follow != 0 || info.cancelled || event.state != WL_POINTER_BUTTON_STATE_PRESSED ||
+        (event.button != BTN_LEFT && event.button != BTN_RIGHT && event.button != BTN_MIDDLE) ||
+        !g_pCompositor->m_sessionActive || g_pSessionLockManager->isSessionLocked() ||
+        !g_pInputManager->m_exclusiveKeyboardLSes.empty() || g_pSeatManager->m_seatGrab ||
+        g_pInputManager->isConstrained() || g_pInputManager->getModsFromAllKBs() ||
+        PROTO::data->dndActive() || g_layoutManager->dragController()->target()) return;
+    auto focused = Desktop::focusState()->window();
+    if (!focused) return;
+    const auto position = Pointer::mgr()->position();
+    if (focused->hasPopupAt(position) || Desktop::viewState()->hitTest().windowAt(position,
+        Desktop::View::ALLOW_FLOATING | Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS)) return;
+    // An on-demand desktop layer can own keyboard input while Hyprland still
+    // considers the previous app active. Its next content click then skips
+    // refocusing that same app. Clear the app's activation on an outside click,
+    // retaining the layer's keyboard focus for desktop icon shortcuts.
+    auto surface = g_pSeatManager->m_state.pointerFocus.lock();
+    auto owner = surface ? Desktop::View::CWLSurface::fromResource(surface) : nullptr;
+    auto view = owner ? owner->view() : nullptr;
+    const bool layer = view && view->type() == Desktop::View::VIEW_TYPE_LAYER_SURFACE;
+    Desktop::focusState()->rawWindowFocus(nullptr, Desktop::FOCUS_REASON_CLICK);
+    if (layer) Desktop::focusState()->rawSurfaceFocus(surface);
+}
+
+void retainFocusOverDesktop(SP<CWLSurfaceResource> surface) {
+    static auto follow = CConfigValue<Config::INTEGER>("input:follow_mouse");
+    if (*follow != 0 || !surface || g_pSessionLockManager->isSessionLocked() ||
+        !g_pInputManager->m_exclusiveKeyboardLSes.empty() || g_pSeatManager->m_seatGrab) return;
+    auto window = Desktop::focusState()->window();
+    if (!window || !window->mapped() || window->isHidden()) return;
+    const auto owner = Desktop::View::CWLSurface::fromResource(surface);
+    const auto view = owner ? owner->view() : nullptr;
+    if (!view || view->type() != Desktop::View::VIEW_TYPE_LAYER_SURFACE) return;
+    const auto layer = Desktop::View::CLayerSurface::fromView(view);
+    if (!layer || layer->m_namespace != "xetal-desktop-menu") return;
+    // Core grants on-demand layers keyboard focus on pointer entry even when
+    // follow_mouse=0. Retain the app's keyboard focus until a real outside click
+    // clears its activation above. Restoring a window surface cannot recurse.
+    Desktop::focusState()->rawSurfaceFocus(window->wlSurface()->resource(), window);
+}
 }
 
 APICALL EXPORT std::string PLUGIN_API_VERSION() { return HYPRLAND_API_VERSION; }
@@ -118,6 +163,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     if (std::string(__hyprland_api_get_hash()) != __hyprland_api_get_client_hash())
         throw std::runtime_error("Rebuild cursor probe for this compositor ABI");
     FileDragActions::start(g_pCompositor->m_wlDisplay);
+    keyboardFocusListener = Event::bus()->m_events.input.keyboard.focus.listen(retainFocusOverDesktop);
     fileDragCommand = Fusion057::registerCommand(handle, {"xetal-file-drag", true, [](Fusion057::OutputFormat, std::string) {
         const auto mods = g_pInputManager->getModsFromAllKBs();
         const bool active = FileDragActions::source.value && PROTO::data->dndActive();
@@ -126,6 +172,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         return std::format("{{\"active\":{},\"action\":\"{}\"}}", active, name);
     }});
     buttonListener = Event::bus()->m_events.input.mouse.button.listen([](IPointer::SButtonEvent event, Event::SCallbackInfo& info) {
+        clearOutsideFocus(event, info);
         if (event.button != BTN_LEFT) return;
         down = event.state == WL_POINTER_BUTTON_STATE_PRESSED && !info.cancelled;
         if (down) { ++serial; press = cursor(); captureOrigin(); }
@@ -162,8 +209,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     });
     Fusion057::addDispatcher(handle,"xetaldrag:end",[](std::string){endGrip();return SDispatchResult{};});
     command = Fusion057::registerCommand(handle, {"xetal-cursor", true, [](Fusion057::OutputFormat, std::string) {
-        return std::format("{{\"current\":{},\"press\":{},\"down\":{},\"serial\":{},\"native_drag\":true,\"dragging\":{},\"origin\":{}}}", cursor(), press, down, serial,!grip.expired(),origin);
+        return std::format("{{\"current\":{},\"press\":{},\"down\":{},\"serial\":{},\"native_drag\":true,\"click_focus_fix\":true,\"dragging\":{},\"origin\":{}}}", cursor(), press, down, serial,!grip.expired(),origin);
     }});
     return {"Xetal Cursor Probe", "Cursor metadata for text-safe floating drags", "XetalEngine", "1.0"};
 }
-APICALL EXPORT void PLUGIN_EXIT() { FileDragActions::stop();buttonListener.reset();endGrip(); }
+APICALL EXPORT void PLUGIN_EXIT() { FileDragActions::stop();buttonListener.reset();keyboardFocusListener.reset();endGrip(); }

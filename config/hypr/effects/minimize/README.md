@@ -5,7 +5,33 @@ into a burning slot on that monitor. Click its Fireball to restore the window.
 The animated dock grows and shrinks with its windows, magnifies hovered icons,
 and slides out of view after an adjustable delay. It appears when the pointer
 approaches its edge. By default, it sits opposite that monitor's Waybar.
-Apps keep running, and grouped windows travel together. The taskbar groups minimized
+Apps keep running, and grouped windows travel together. **Dock location → Inside
+Waybar** keeps all open apps visible, with a Fireball behind each minimized app's
+icon. Click to restore or focus a window; its button stays in place. The + and
+window-mode controls precede the app strip. This mode stays visible;
+it does not auto-hide or draw a separate desktop dock. **Show window titles beside
+icons** adds optional, elided titles; the full title remains available on hover.
+The M1/M2 minimized-workspace labels and duplicate workspace app buttons are
+hidden in this mode. Ordinary workspace numbers remain available. Waybar's position and size govern
+the embedded dock. The desktop dock's preferences are retained when switching back.
+
+Inside Waybar starts with **Minimize effect → No effect** and **Show window titles
+beside icons** enabled. Its controls share one panel, with the title checkbox at
+the top. No effect keeps plain icons without flames; the window still shrinks
+smoothly into its own icon and expands from that icon when restored. **Travel
+time** adjusts both transitions. Fireball adds flames, with separate animation
+speed and color controls. Animated dock and Classic edge stack retain Fireball.
+Saved explicit choices remain intact. **Defaults** resets the selected dock
+location's controls without switching to another location.
+
+The focused app has a subtle background using the desktop theme accent,
+independent of custom flame colors. Clicking the desktop clears that highlight.
+Waybar publishes each icon's logical position in its private session directory;
+the native handler reads a bounded, fresh snapshot at the start of a transition.
+Targets account for bar margins, output scale and scrolling, and expire when
+the bar stops. The render path does not read these files.
+
+With the animated desktop dock or classic stack, the taskbar groups minimized
 apps under **M3**, for example, followed by their app icons: “M” means minimized,
 and “3” is their original workspace. Cube uses its local 1–4 face number.
 Clicking an app icon restores that specific app, focuses it and raises it above
@@ -27,7 +53,7 @@ and classic stack, including windows minimized while the effects are hidden.
 
 **Fusion Settings → Theme → Window effects → Minimize** offers:
 
-- **Animated dock** or **Classic edge stack**. The classic stack keeps its
+- **Animated dock**, **Inside Waybar**, or **Classic edge stack**. The classic stack keeps its
   Left/Right edge and Bottom to top/Top to bottom order.
 - Dock position: **Opposite Waybar**, Bottom, Top, Left or Right. Each output
   has its own dock. Side proximity works across shared monitor boundaries;
@@ -176,6 +202,8 @@ visibility, and `hyprctl xetal-minimize` reports the session's `hidden` state.
 python3 config/hypr/effects/minimize/build.py
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s config/hypr/effects/minimize -v
 python3 tests/check-minimize.py /absolute/path/to/xetal-minimize.so /tmp/new-minimize-test
+python3 tests/check-minimize.py /absolute/path/to/xetal-minimize.so /tmp/new-waybar-test --waybar-only
+xvfb-run -a env GDK_BACKEND=x11 python3 config/hypr/waybar/workspaces/test_minimize.py
 ```
 
 The integration check uses a disposable nested compositor and test apps,

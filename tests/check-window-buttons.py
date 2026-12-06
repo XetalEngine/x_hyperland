@@ -146,7 +146,8 @@ bindm=SUPER,mouse:273,resizewindow
             target = 'address:' + surface['address']
             for action, arg in [('setfloating', target), ('resizewindowpixel', f'exact {w} {h},' + target)]:
                 subprocess.run(['hyprctl', 'dispatch', action, arg], env=parent_env, capture_output=True, check=True)
-            wait(lambda: json.loads(ctl('-j', 'monitors'))[0]['width'] == w)
+            wait(lambda: (json.loads(ctl('-j', 'monitors'))[0]['width'] >= 1100
+                          if '--click-focus-only' in sys.argv else json.loads(ctl('-j', 'monitors'))[0]['width'] == w))
             time.sleep(.3)
         wait(lambda: json.loads(ctl('-j', 'monitors'))); size_output(1280, 900)
         # Parent pointer motion must not interrupt a virtual double-click.
@@ -168,14 +169,15 @@ bindm=SUPER,mouse:273,resizewindow
             env['DBUS_SESSION_BUS_ADDRESS']=bus.stdout.readline().strip()
             assert env['DBUS_SESSION_BUS_ADDRESS'].startswith('unix:')
         fixture='tests/window-buttons/background_client.py' if '--background-only' in sys.argv else 'tests/wobbly/client.py'
-        if '--stacking-only' in sys.argv or '--activation-only' in sys.argv:fixture='tests/window-buttons/stacking_client.py'
+        if any(flag in sys.argv for flag in ('--stacking-only','--activation-only','--click-focus-only')):fixture='tests/window-buttons/stacking_client.py'
         app = spawn([sys.executable, str(REPO / fixture), '-name', 'wobbly-test'],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         def command(op, name='Buttons', process=app):
             process.stdin.write(json.dumps(dict(op=op, name=name)) + '\n'); process.stdin.flush()
             assert process.stdout.readline().strip() == 'ok'
         command('add'); wait(lambda: client())
-        pointer = spawn([str(pointer_path), '1280', '900'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        display=json.loads(ctl('-j','monitors'))[0]
+        pointer = spawn([str(pointer_path), str(display['width']), str(display['height'])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         def point(line):
             pointer.stdin.write(line + '\n'); pointer.stdin.flush(); assert pointer.stdout.readline().strip() == 'ok'
         def reveal(name='Buttons'):
@@ -189,6 +191,70 @@ bindm=SUPER,mouse:273,resizewindow
             c = client(name); m = json.loads(ctl('-j', 'monitors'))[0]
             x, y = c['at']; w, h = c['size']; left, top, right, bottom = m['reserved']
             assert x >= left + 3 and y >= top + 3 and x+w <= m['width']-right-3 and y+h <= m['height']-bottom-3, (c, m)
+
+        if '--click-focus-only' in sys.argv:
+            desktop_keys=root/'desktop-keys.json'
+            spawn([sys.executable,str(REPO/'tests/window-buttons/desktop_client.py'),str(desktop_keys)])
+            wait(desktop_keys.exists)
+            for directory in ('runtime/cursor_probe','effects/wobbly','effects/cube','effects/burn'):
+                source=REPO/'config/hypr'/directory
+                destination=home/'.config/hypr'/directory;destination.mkdir(parents=True,exist_ok=True)
+                for name in ('settings.conf','settings.json','controls.conf'):
+                    if (source/name).exists():shutil.copy2(source/name,destination/name)
+                extra=run(sys.executable,str(REPO/'config/hypr'/directory/'build.py')).splitlines()[-1]
+                response=ctl('plugin','load',extra)
+                assert response=='ok',(directory,extra,response)
+            # The desktop's passive click observers must not consume focusing.
+            for key,value in [('bindin',',mouse:272,event,xetal-launcher-click'),
+                              ('bindin',',mouse:273,event,xetal-launcher-click'),
+                              ('bindin',',mouse:274,event,xetal-launcher-click'),
+                              ('bindn',',mouse:272,event,xetal-floating-drag-press'),
+                              ('bindinr',',mouse:272,event,xetal-floating-drag-release')]:
+                assert ctl('keyword',key,value)=='ok'
+            command('add','Media');wait(lambda:client('Media'))
+            workspace=client()['workspace']['id'];controller_path=workspace_dir/'controller.py'
+            def counts(op='counts'):
+                app.stdin.write(json.dumps({'op':op})+'\n');app.stdin.flush();return json.loads(app.stdout.readline())
+            for mode in ('floating','kde','tile'):
+                run(sys.executable,str(controller_path),'--workspace',str(workspace),'--layout',mode)
+                if mode!='tile':
+                    for name,x in [('Buttons',70),('Media',680)]:
+                        dispatch('resizewindowpixel','exact 450 420,'+address(name))
+                        dispatch('movewindowpixel',f'exact {x} 150,'+address(name))
+                time.sleep(.3)
+                for name,other in [('Buttons','Media'),('Media','Buttons')]*3:
+                    dispatch('focuswindow',address(other));wait(lambda:json.loads(ctl('-j','activewindow'))['title']==other)
+                    c=client(name);x,y=c['at'][0]+c['size'][0]//2,c['at'][1]+c['size'][1]//2
+                    point(f'move {x} {y}');time.sleep(.1)
+                    assert json.loads(ctl('-j','activewindow'))['title']==other,'Click mode focused on hover'
+                    before=counts();point('down 272');point('up 272')
+                    wait(lambda:json.loads(ctl('-j','activewindow'))['title']==name)
+                    wait(lambda:counts()[name]>before[name])
+                if mode!='tile':
+                    # Waybar's foreign-toplevel activation must retain typing
+                    # when the pointer leaves the bar and enters empty desktop.
+                    dispatch('focuswindow',address('Buttons'))
+                    command('activate','Media')
+                    wait(lambda:json.loads(ctl('-j','activewindow')).get('title')=='Media')
+                    # Returning to the same window after clicking empty desktop
+                    # must restore keyboard input, even if its outline stays active.
+                    point('move 600 800');time.sleep(.15)
+                    assert json.loads(ctl('-j','activewindow')).get('title')=='Media'
+                    before=counts('key_counts');point('key 30 1');point('key 30 0')
+                    wait(lambda:counts('key_counts')['Media']>before['Media'])
+                    point('down 272');point('up 272');time.sleep(.15)
+                    assert not json.loads(ctl('-j','activewindow')).get('address'),'Desktop click left the window active'
+                    desktop_before=json.loads(desktop_keys.read_text())['keys']
+                    point('key 30 1');point('key 30 0')
+                    wait(lambda:json.loads(desktop_keys.read_text())['keys']>desktop_before)
+                    c=client('Media');point(f"move {c['at'][0]+200} {c['at'][1]+200}")
+                    time.sleep(.1)
+                    assert not json.loads(ctl('-j','activewindow')).get('address'),'Click mode focused on return hover'
+                    point('down 272');point('up 272');time.sleep(.15)
+                    before=counts('key_counts');point('key 30 1');point('key 30 0')
+                    wait(lambda:counts('key_counts')['Media']>before['Media'])
+                print(mode+': content clicks focus and reach the correct window',flush=True)
+            print('PASS: Click to focus in floating, KDE and tiled modes.',flush=True);return
 
         if '--titlebar-only' in sys.argv:
             workspace=client()['workspace']['id'];controller_path=workspace_dir/'controller.py'

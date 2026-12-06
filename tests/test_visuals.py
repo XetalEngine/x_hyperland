@@ -203,6 +203,9 @@ class CaptureTests(unittest.TestCase):
         self.assertIsNone(resolve_hover({'title':'Example','workspace':3},[CLIENT]))
         minimized={**CLIENT,'hidden':True,'workspace':{'id':-20,'name':'special:xetal-minimized-ws-2'}}
         self.assertEqual(resolve_hover(request,[minimized]),minimized)
+        duplicate={**CLIENT,'address':'0x234'}
+        self.assertEqual(resolve_hover(dict(request,address='0x234'),[CLIENT,duplicate]),duplicate)
+        self.assertIsNone(resolve_hover(dict(request,address='0x999'),[CLIENT]))
 
     def test_expired_hover_and_malformed_requests_are_hidden(self):
         with tempfile.TemporaryDirectory() as directory:

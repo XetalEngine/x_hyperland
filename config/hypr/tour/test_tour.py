@@ -40,6 +40,9 @@ class GuideTests(unittest.TestCase):
                 for source in lesson['sources']:
                     self.assertTrue((ROOT.parent / source).is_file(), source)
                 self.assertTrue((ROOT / 'media' / lesson['image']).is_file())
+                for picture in lesson.get('gallery', []):
+                    self.assertTrue((ROOT / 'media' / picture['image']).is_file(), picture['image'])
+                    self.assertTrue(picture['title'] and picture['caption'])
                 if lesson['clip']:
                     for suffix in ('.mp4', '.webm', '.vtt'):
                         path = ROOT / 'media' / (lesson['clip'] + suffix)
@@ -55,6 +58,14 @@ class GuideTests(unittest.TestCase):
         self.assertIn('record', recorder['title'].lower())
         self.assertIn('Super + Escape', [s['keys'] for s in data['shortcuts']])
         self.assertEqual(data['feedback']['username'], 'xetal')
+
+    def test_all_minimize_designs_have_pictures_and_waybar_instructions(self):
+        lesson = next(l for l in content.content()['lessons'] if l['id']=='minimize')
+        styles = [picture['style'] for picture in lesson['gallery']]
+        self.assertCountEqual(styles, [*content.DOCK_STYLES, 'waybar', 'waybar-none', 'stack'])
+        self.assertIn('all open apps stay visible', ' '.join(lesson['steps']))
+        self.assertIn('Show window titles', ' '.join(lesson['steps']))
+        self.assertIn('No effect', ' '.join(lesson['steps']))
 
     def test_local_url_encodes_paths_without_inheriting_desktop_palette(self):
         with tempfile.TemporaryDirectory(prefix='guide space ') as directory:

@@ -14,6 +14,17 @@ from recording import backend, service
 
 
 class SelectionTests(unittest.TestCase):
+    def test_new_account_records_in_videos_when_xdg_returns_home(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(backend.Path,'home',return_value=Path(directory)):
+            with patch.object(backend,'run',return_value=directory):
+                self.assertEqual(backend.videos_directory(),Path(directory)/'Videos')
+            with patch.object(backend,'run',side_effect=FileNotFoundError):
+                self.assertEqual(backend.videos_directory(),Path(directory)/'Videos')
+            with patch.object(backend,'run',return_value=directory+'/My Videos'):
+                self.assertEqual(backend.videos_directory(),Path(directory)/'My Videos')
+            settings,_=backend.load(Path(directory)/'new-user-settings.json')
+            self.assertEqual(settings['directory'],'')
+
     def test_scaled_rotated_and_negative_coordinates(self):
         monitors = [dict(name='left', x=-1920, y=180, width=1920, height=1080, scale=1),
                     dict(name='main', x=0, y=0, width=3840, height=2160, scale=2),

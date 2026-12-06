@@ -400,6 +400,13 @@ class ThemePage(QWidget):
         self.design.activated.connect(self.preset_activated)
         self.launcher_style.currentIndexChanged.connect(self.changed)
         self.tabs.currentChanged.connect(lambda _:self.tabs.currentWidget().refresh());self.changed()
+    def open_section(self, section):
+        if section=='minimize':
+            self.tabs.setCurrentWidget(self.appearance)
+            self.appearance.tabs.setCurrentWidget(self.appearance.minimize)
+        elif section=='start-menu':
+            self.tabs.setCurrentWidget(self.start_menu_page)
+
     def choice(self):return self.design.currentData(),self.mode.currentData(),self.avatar,self.backdrop,self.background,copy.deepcopy(self.surfaces),dict(self.labels),self.visibility,self.launcher_style.currentData()
     def menu_design(self):
         style=self.launcher_style.currentData()

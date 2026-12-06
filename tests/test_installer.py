@@ -247,6 +247,8 @@ m,_=minimize.load();assert m==minimize.DEFAULTS
 assert m['auto_hide'] and m['hide_delay']==1200 and m['dock_duration']==320
 assert m['dock_zoom']==125 and m['proximity']==12 and m['hide_animation']=='burn'
 assert m['fire_indicator']
+assert m['waybar_text']
+bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_text']
 '''
         subprocess.run([sys.executable,'-c',probe],env=dict(os.environ,PYTHONPATH=str(self.stage)),check=True,capture_output=True)
 
@@ -373,6 +375,17 @@ assert m['fire_indicator']
                          [10023,35980,65535,65535])
         self.assertEqual(json.loads(files['effects/cube/settings.json'])['edge_color'],[39/255,140/255,1.0,1.0])
 
+    def test_recording_defaults_use_the_recipient_videos_folder(self):
+        self.render()
+        recording=json.loads((self.stage/'recording/settings.json').read_text())
+        self.assertEqual(recording['directory'],'')
+        self.assertEqual(recording['fps'],64)
+        # An empty choice is resolved in the new user's login; no build-machine
+        # home path is embedded in the installed recording preferences.
+        self.assertNotIn('/home/xetal',json.dumps(recording))
+        self.assertTrue((self.stage/'theme/settings_widgets.py').is_file())
+        self.assertTrue((self.stage/'control_center/network_page.py').is_file())
+
     def test_places_use_recipient_folders_without_importing_private_bookmarks(self):
         (self.home/'Desktop').mkdir()
         (self.home/'Mes documents').mkdir()
@@ -484,6 +497,7 @@ assert m['fire_indicator']
         self.assertIn('cffi/bar-options',bar['modules-left'])
         self.assertEqual(bar['cffi/bar-options']['module_path'],str(self.target/'waybar/options/options.so'))
         self.assertEqual(bar['cffi/workspace-mode']['module_path'],str(self.target/'waybar/workspaces/mode.so'))
+        self.assertEqual(bar['cffi/running-apps']['module_path'],str(self.target/'waybar/workspaces/taskbar.so'))
         self.assertEqual(json.loads((self.stage/'waybar/options.json').read_text()),
                          {'version':1,'hidden':['cpu','memory','custom/temperature','disk']})
         self.assertIn('custom/network',bar['modules-right'])
@@ -502,8 +516,10 @@ assert m['fire_indicator']
         self.assertIn('text',inventory['files']['launcher/favorites.json'])
         self.assertNotIn('theme/qt6/libxetal.so',inventory['files'])
         bar=json.loads((self.stage/'waybar/config.json').read_text())
+        start=bar['modules-left'].index('hyprland/workspaces')
+        self.assertEqual(bar['modules-left'][start:start+4],['hyprland/workspaces','cffi/new-workspace','cffi/workspace-mode','cffi/running-apps'])
         keys=bar['modules-left'].index('custom/keys')
-        self.assertEqual(bar['modules-left'][keys+1:keys+3],['cffi/workspace-mode','custom/updates'])
+        self.assertEqual(bar['modules-left'][keys+1],'custom/updates')
         self.assertIn('updates.css',(self.stage/'waybar/style.css').read_text())
         self.assertIn('updates/service.py" --activate',(self.stage/'scripts/session.sh').read_text())
 

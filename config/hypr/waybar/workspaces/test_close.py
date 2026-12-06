@@ -22,7 +22,7 @@ def run():
     with tempfile.TemporaryDirectory(prefix='workspace-close-test-') as temp:
         root=Path(temp);binary=root/'widget'
         flags=shlex.split(subprocess.check_output(['pkg-config','--cflags','--libs','gtk+-3.0','gtk-layer-shell-0','json-glib-1.0'],text=True))
-        subprocess.run(['cc','-Wall','-Wextra','-Werror','-Wno-unused-parameter',str(ROOT/'test-close.c'),'-o',str(binary),*flags],check=True)
+        subprocess.run(['cc','-Wall','-Wextra','-Werror','-Wno-unused-parameter',str(ROOT/'test-close.c'),'-o',str(binary),*flags,'-lm'],check=True)
         with (root/'log').open('w+') as log:
             runtime=root/'runtime';state=runtime/'hypr/test/xetal-cube-faces';state.parent.mkdir(parents=True)
             proc=subprocess.Popen([str(binary),temp],stdout=log,stderr=log,

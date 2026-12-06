@@ -6,6 +6,16 @@ The **Recording saved** notification includes **📂 Show in folder**. Click it 
 
 The defaults are **64 FPS**, **desktop audio**, **high quality**, and **MP4** in your XDG Videos folder (`~/Videos` when no folder is configured). **Fusion Settings → Recorder** offers frame rate, quality, automatic/software encoding, desktop/microphone/no audio, filename patterns and a custom save folder. Changes apply to the next recording. The shortcut is editable in Hotkeys.
 
+Recorder groups these controls into recording, video, audio and save-location
+cards. The frame-rate slider has common-rate buttons, and the layout stacks on
+narrow windows. The resolved output folder and filename preview appear together;
+options remain drafts until **Apply recording options**.
+
+Fresh profiles ship an empty custom output directory, resolved for the user who
+installed Hyper Fusion. If XDG Videos is missing or still points to the home
+directory itself, the recorder uses `~/Videos`. Explicit custom or relocated
+Videos folders remain supported. No build-machine home path is shipped.
+
 [![Recorder settings in KDE mode, with an added title bar above the app](../docs/features/kde-recorder.png)](../docs/features/kde-recorder.png)
 
 *Live desktop screenshot supplied by the author.* [Compare KDE title bars and Super overlays →](../FEATURES.md#kde-title-bars-and-super-overlays)

@@ -7,6 +7,7 @@
 #include <string.h>
 #include "../options/workspace_state.h"
 #include "../options/menu.h"
+#include "../options/popup.h"
 
 const size_t wbcffi_version = 2;
 
@@ -143,16 +144,10 @@ static void choose(GtkCheckMenuItem *item, gpointer data) {
                     g_object_get_data(G_OBJECT(item), "workspace-choice"));
 }
 
-static void menu_closed(GtkWidget *menu, gpointer data) {
-    Mode *mode = data;
-    mode->menu = NULL;
-    gtk_widget_destroy(menu);
-}
-
 static void show_choices(Mode *mode, const GdkEvent *event) {
-    if (mode->menu) return;
     mode->dirty = TRUE; refresh(mode);
-    GtkWidget *menu = mode->menu = gtk_menu_new();
+    GtkWidget *menu = gtk_menu_new();
+    xetal_popup_track(menu, &mode->menu, NULL, NULL);
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "xetal-bar-options");
     gboolean numbered = mode->known && mode->workspace > 0;
     char *title = numbered ? g_strdup_printf("Workspace %d", mode->display > 0 ? mode->display : mode->workspace)
@@ -164,7 +159,6 @@ static void show_choices(Mode *mode, const GdkEvent *event) {
     if (numbered)
         append_workspace_choices(menu, mode->workspace, FALSE, mode->layout, !mode->saving, G_CALLBACK(choose), mode);
     xetal_append_bar_options(menu, mode->root, TRUE);
-    g_signal_connect(menu, "selection-done", G_CALLBACK(menu_closed), mode);
     gtk_widget_show_all(menu);
     gtk_menu_popup_at_widget(GTK_MENU(menu), mode->root, GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, event);
 }
@@ -308,10 +302,7 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
 void wbcffi_deinit(void *instance) {
     Mode *mode = instance;
     mode->alive = FALSE;
-    if (mode->menu) {
-        g_signal_handlers_disconnect_by_data(mode->menu, mode);
-        gtk_widget_destroy(mode->menu);
-    }
+    xetal_popup_close(&mode->menu);
     if (mode->timer) g_source_remove(mode->timer);
     if (mode->clock) {
         g_signal_handler_disconnect(mode->clock,mode->paint_handler); g_object_unref(mode->clock);

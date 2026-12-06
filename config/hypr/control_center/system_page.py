@@ -10,8 +10,11 @@ import time
 from PyQt6.QtCore import Qt, QRectF, QPointF, QSize, QTimer
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (QWidget, QLabel, QPushButton, QAbstractButton, QVBoxLayout,
-                            QHBoxLayout, QGridLayout, QScrollArea, QFrame, QSizePolicy, QMessageBox)
+                            QHBoxLayout, QGridLayout, QScrollArea, QFrame, QSizePolicy, QMessageBox,
+                            QCheckBox, QDialog, QDialogButtonBox, QComboBox, QLineEdit, QFileDialog)
 import keys
+import monitor_settings
+import shlex
 import runtime
 from icons import icon
 from sounds.actions import before_power
@@ -162,7 +165,7 @@ class ActionTile(QAbstractButton):
 class SystemPage(QWidget):
     def __init__(self, async_run, launch, navigate):
         super().__init__(); self.async_run=async_run; self.launch=launch; self.navigate=navigate
-        self.busy=False; self.power_busy=False
+        self.busy=False; self.power_busy=False; self.monitor_busy=False
         outer=QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0)
         scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -184,13 +187,23 @@ class SystemPage(QWidget):
         grid=QGridLayout(); grid.setSpacing(10)
         self.monitor=ActionTile('System monitor','Super + Esc  ·  View applications and processes','monitor',self.open_monitor,True)
         grid.addWidget(self.monitor,0,0,1,2); self.tiles.append(self.monitor)
+        monitor_controls=QWidget(); monitor_form=QGridLayout(monitor_controls); monitor_form.setContentsMargins(8,0,8,6)
+        self.monitor_config=QPushButton('Configure…'); self.monitor_config.setIcon(icon('settings',runtime.colors()['Accent'],18))
+        self.monitor_config.clicked.connect(self.configure_monitor)
+        self.monitor_default=QPushButton('Set default'); self.monitor_default.clicked.connect(lambda:self.save_monitor(reset=True))
+        self.monitor_default.setToolTip('Restore the default system monitor and turn off sudo. Your shortcut stays the same.')
+        monitor_form.addWidget(self.monitor_config,0,0); monitor_form.addWidget(self.monitor_default,0,1)
+        self.monitor_sudo=QCheckBox('Run System Monitor as sudo')
+        self.monitor_sudo.setToolTip('Request administrator authentication when launching from here or with the monitor hotkey.')
+        self.monitor_sudo.toggled.connect(lambda checked:self.save_monitor(administrator=checked))
+        monitor_form.addWidget(self.monitor_sudo,1,0,1,2); grid.addWidget(monitor_controls,1,0,1,2)
         actions=[('Capture selection','Choose a screen area','selection',[str(keys.ROOT/'scripts/screenshot.sh'),'area']),
                  ('Capture displays','Save the whole desktop','displays',[str(keys.ROOT/'scripts/screenshot.sh'),'screen']),
                  ('Notifications','View your notification center','notifications',['swaync-client','-t']),
                  ('Lock screen','Keep your session running','lock',['hyprlock','--config',str(keys.ROOT/'hyprlock.conf')])]
         for i,(title,detail,symbol,argv) in enumerate(actions):
             tile=ActionTile(title,detail,symbol,lambda _,a=argv:self.launch(a))
-            grid.addWidget(tile,1+i//2,i%2); self.tiles.append(tile)
+            grid.addWidget(tile,2+i//2,i%2); self.tiles.append(tile)
         tools.addLayout(grid,1); controls.addLayout(tools,1)
         power=QVBoxLayout(); power.setSpacing(10)
         title=QLabel('SESSION & POWER'); title.setObjectName('eyebrow'); power.addWidget(title)
@@ -228,6 +241,61 @@ class SystemPage(QWidget):
             page=window.pages['hotkeys']; page.categories.setCurrentIndex(0)
             page.search.setText(''); page.current_id=keys.MONITOR_ID; page.render()
 
+    def save_monitor(self, expected=None, done=None, **changes):
+        if self.monitor_busy:return
+        self.monitor_busy=True
+        for field in (self.monitor_config,self.monitor_default,self.monitor_sudo):field.setEnabled(False)
+        self.status.setText('Saving System Monitor…')
+        def work():
+            store=keys.Store(); token=expected if expected is not None else store.load()[1]
+            return monitor_settings.change(store,token,**changes)
+        def finish(message):
+            self.monitor_busy=False
+            for field in (self.monitor_config,self.monitor_default,self.monitor_sudo):field.setEnabled(True)
+            self.status.setText(message);self.refresh_monitor()
+        def saved(_):
+            finish('System Monitor saved for this button and its hotkey.')
+            if done:done()
+        self.async_run(work,saved,lambda message:finish(message))
+
+    def configure_monitor(self):
+        try:
+            store=keys.Store(); records,token=store.load()
+            binding=next((b for b in records if b.id==keys.MONITOR_ID),None)
+            if binding is None:binding=next(b for b in keys.parse(store.defaults.read_text()) if b.id==keys.MONITOR_ID)
+            _,command,elevated=keys.application_command(binding.args)
+        except (OSError,keys.ConfigError) as error:self.status.setText(str(error));return
+        dialog=QDialog(self);dialog.setWindowTitle('Configure System Monitor');dialog.resize(580,280)
+        layout=QVBoxLayout(dialog);layout.setContentsMargins(20,18,20,18);layout.setSpacing(12)
+        title=QLabel('Choose your system monitor');title.setObjectName('section');layout.addWidget(title)
+        note=QLabel('This changes the app opened here and by '+binding.shortcut().replace('SUPER','Super').replace('Escape','Esc')+'.')
+        note.setWordWrap(True);layout.addWidget(note)
+        apps=QComboBox();apps.addItem('Current command / choose an installed monitor…',None)
+        for name,value in monitor_settings.choices():apps.addItem(name,value)
+        layout.addWidget(apps)
+        row=QHBoxLayout();entry=QLineEdit(command);entry.setAccessibleName('System Monitor command');row.addWidget(entry,1)
+        browse=QPushButton('Browse…');row.addWidget(browse);layout.addLayout(row)
+        def choose_executable():
+            path,_=QFileDialog.getOpenFileName(dialog,'Choose a system monitor','/usr/bin')
+            if path:entry.setText(shlex.quote(path))
+        browse.clicked.connect(choose_executable)
+        apps.currentIndexChanged.connect(lambda _:entry.setText(apps.currentData()) if apps.currentData() else None)
+        sudo=QCheckBox('Run as sudo');sudo.setChecked(elevated);layout.addWidget(sudo)
+        buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel)
+        buttons.rejected.connect(dialog.reject);layout.addWidget(buttons)
+        buttons.accepted.connect(lambda:self.save_monitor(expected=token,command=entry.text(),administrator=sudo.isChecked(),done=dialog.accept))
+        dialog.exec()
+
+    def refresh_monitor(self):
+        binding=self.monitor_binding()
+        if binding and binding.enabled:
+            shortcut=binding.shortcut().replace('SUPER','Super').replace('Escape','Esc')
+        else:shortcut='Choose a shortcut in Hotkeys'
+        self.monitor.detail=shortcut+'  ·  Applications and processes';self.monitor.update()
+        self.monitor_sudo.blockSignals(True)
+        self.monitor_sudo.setChecked(bool(binding and binding.dispatcher in ('exec','execr') and keys.application_command(binding.args)[2]))
+        self.monitor_sudo.blockSignals(False)
+
     def open_monitor(self):
         binding=self.monitor_binding()
         if binding and binding.dispatcher in ('exec','execr'):
@@ -246,11 +314,7 @@ class SystemPage(QWidget):
 
     def refresh(self):
         if self.busy or not self.isVisible(): return
-        binding=self.monitor_binding()
-        if binding and binding.enabled:
-            shortcut=binding.shortcut().replace('SUPER','Super').replace('Escape','Esc')
-        else: shortcut='Choose a shortcut in Hotkeys'
-        self.monitor.detail=shortcut+'  ·  Applications and processes'; self.monitor.update()
+        if not self.monitor_busy:self.refresh_monitor()
         self.busy=True; self.async_run(snapshot, self.loaded, self.failed)
 
     def loaded(self, data):

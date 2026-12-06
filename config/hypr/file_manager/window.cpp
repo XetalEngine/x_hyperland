@@ -46,6 +46,14 @@ class PlacesTree : public QTreeWidget {
 public:
   explicit PlacesTree(QWidget *parent = nullptr) : QTreeWidget(parent) {
     feedback = new Fusion::DropTargetFeedback(this);
+    setProperty("placeDragSource", QUuid::createUuid().toString());
+    insertion = new QFrame(viewport());
+    insertion->setObjectName("quickAccessInsertionLine");
+    insertion->setAttribute(Qt::WA_TransparentForMouseEvents);
+    insertion->hide();
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, insertion, [this] { clearInsertion(); });
+    connect(model(), &QAbstractItemModel::modelAboutToBeReset, insertion, [this] { clearInsertion(); });
+    connect(model(), &QAbstractItemModel::rowsAboutToBeRemoved, insertion, [this] { clearInsertion(); });
   }
   std::function<void(const QUrl &)> pin;
   std::function<void(int, int)> reorder;
@@ -75,13 +83,20 @@ protected:
     mime->setUrls({QUrl(item->data(0, UrlRole).toString())});
     mime->setData("application/x-fusion-place",
                   QByteArray::number(item->data(0, PinRole).toInt()));
+    mime->setData("application/x-fusion-place-source", property("placeDragSource").toByteArray());
     auto *drag = new QDrag(this);
     drag->setMimeData(mime);
     drag->exec(Qt::MoveAction | Qt::CopyAction);
+    clearInsertion();
+    drag->deleteLater();
   }
   void dragEnterEvent(QDragEnterEvent *event) override {
     feedback->clear();
-    if (event->mimeData()->hasFormat("application/x-fusion-place"))
+    clearInsertion();
+    if (ownPlace(event->mimeData())) {
+      event->setDropAction(Qt::MoveAction); event->accept();
+      showInsertion(event->position().toPoint());
+    } else if (event->mimeData()->hasFormat("application/x-fusion-place"))
       event->acceptProposedAction();
     else if (Fusion::acceptsFileDrop(event->mimeData())) {
       const auto action=Fusion::fileDropAction(event->mimeData(),event->modifiers(),event->possibleActions());
@@ -94,9 +109,14 @@ protected:
     }
   }
   void dragMoveEvent(QDragMoveEvent *event) override {
-    if (event->mimeData()->hasFormat("application/x-fusion-place")) {
+    if (ownPlace(event->mimeData())) {
       feedback->clear();
-      event->acceptProposedAction();
+      if (showInsertion(event->position().toPoint())) {
+        event->setDropAction(Qt::MoveAction); event->accept();
+      } else event->ignore();
+    } else if (event->mimeData()->hasFormat("application/x-fusion-place")) {
+      clearInsertion(); feedback->clear();
+      event->setDropAction(Qt::CopyAction); event->accept();
     } else if (dropFolder(event->position().toPoint()).isValid()) {
       const auto action=Fusion::fileDropAction(event->mimeData(),event->modifiers(),event->possibleActions());
       if (action!=Qt::IgnoreAction) {
@@ -111,15 +131,17 @@ protected:
   }
   void dropEvent(QDropEvent *event) override {
     feedback->clear();
-    if (event->source() == this &&
-        event->mimeData()->hasFormat("application/x-fusion-place")) {
-      auto *item = itemAt(event->position().toPoint());
-      if (item && item->data(0, PinRole).isValid())
-        reorder(event->mimeData()->data("application/x-fusion-place").toInt(),
-                item->data(0, PinRole).toInt());
-      event->acceptProposedAction();
+    if (ownPlace(event->mimeData())) {
+      const int slot = insertionSlot(event->position().toPoint());
+      clearInsertion();
+      if (slot < 0) { event->ignore(); return; }
+      const int from = event->mimeData()->data("application/x-fusion-place").toInt();
+      const int to = slot > from ? slot - 1 : slot;
+      if (from != to && reorder) reorder(from, to);
+      event->setDropAction(Qt::MoveAction); event->accept();
       return;
     }
+    clearInsertion();
     const auto target=dropFolder(event->position().toPoint());
     if (target.isValid() && !event->mimeData()->hasFormat("application/x-fusion-place")) {
       const auto action=Fusion::fileDropAction(event->mimeData(),event->modifiers(),event->possibleActions());
@@ -136,8 +158,58 @@ protected:
       event->setDropAction(Qt::CopyAction);event->accept();
     } else event->ignore();
   }
+  void dragLeaveEvent(QDragLeaveEvent *event) override {
+    clearInsertion(); feedback->clear(); QTreeWidget::dragLeaveEvent(event);
+  }
+  void resizeEvent(QResizeEvent *event) override {
+    clearInsertion(); QTreeWidget::resizeEvent(event);
+  }
 private:
   Fusion::DropTargetFeedback *feedback;
+  QFrame *insertion;
+  QTreeWidgetItem *quickAccess() const {
+    for (int i = 0; i < topLevelItemCount(); ++i)
+      if (topLevelItem(i)->data(0, SectionRole).toString() == "quickAccess") return topLevelItem(i);
+    return nullptr;
+  }
+  bool ownPlace(const QMimeData *mime) const {
+    if (!mime->hasFormat("application/x-fusion-place") ||
+        mime->data("application/x-fusion-place-source") != property("placeDragSource").toByteArray()) return false;
+    bool okay = false;
+    const auto from = mime->data("application/x-fusion-place").toInt(&okay);
+    const auto *group = quickAccess();
+    return okay && group && from >= 0 && from < group->childCount();
+  }
+  int insertionSlot(const QPoint &point) const {
+    const auto *group = quickAccess();
+    const auto *item = itemAt(point);
+    if (!group || !item) return -1;
+    if (item == group) return 0;
+    if (item->parent() != group || !item->data(0, PinRole).isValid()) return -1;
+    const auto bounds = visualItemRect(item);
+    return item->data(0, PinRole).toInt() + (point.y() > bounds.center().y() ? 1 : 0);
+  }
+  bool showInsertion(const QPoint &point) {
+    const int slot = insertionSlot(point);
+    auto *group = quickAccess();
+    if (slot < 0 || !group) { clearInsertion(); return false; }
+    QRect bounds;
+    if (!group->isExpanded() || !group->childCount()) bounds = visualItemRect(group);
+    else bounds = visualItemRect(group->child(qMin(slot, group->childCount() - 1)));
+    const int y = (slot < group->childCount() && group->isExpanded()) ? bounds.top() : bounds.bottom()+1;
+    QColor accent = qApp->property("fusionAccent").value<QColor>();
+    if (!accent.isValid()) accent = palette().color(QPalette::Highlight);
+    accent = palette().color(QPalette::Base).lightness() < 128 ? accent.lighter(160) : accent.darker(130);
+    insertion->setStyleSheet("background: " + accent.name() + "; border: none; border-radius: 1px;");
+    insertion->setGeometry(bounds.left(), qBound(0, y-1, viewport()->height()-3), bounds.width()-3, 3);
+    insertion->setProperty("insertionSlot", slot);
+    insertion->setAccessibleName(slot < group->childCount() ? "Insert before " + group->child(slot)->text(0) : "Insert at end of Quick access");
+    insertion->show(); insertion->raise();
+    return true;
+  }
+  void clearInsertion() {
+    insertion->hide(); insertion->setProperty("insertionSlot", -1); insertion->setAccessibleName({});
+  }
   bool pinArea(const QPoint &point) const {
     const auto *item=itemAt(point);
     return !item || item->data(0,SectionRole).toString()=="quickAccess";

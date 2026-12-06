@@ -3,7 +3,7 @@ import json
 import shlex
 
 PAGES = [
-    ('home','Home','Account and desktop overview','user-home','account dashboard'),
+    ('home','Home','Account and desktop overview','xetal-fusion-settings','account dashboard'),
     ('hotkeys','Hotkeys','Keyboard shortcuts and bindings','preferences-desktop-keyboard-shortcuts','keyboard shortcut keys'),
     ('audio','Audio','Devices, application mixer and system sounds','audio-volume-high','sound speaker microphone output input volume startup shutdown notification chimes sound pack system audio'),
     ('network','Network','Wi-Fi and network connections','network-wireless','wifi wireless ethernet internet'),

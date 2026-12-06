@@ -292,7 +292,19 @@ scale, rotation or mirroring. Apply starts a 20-second preview. Keep saves it;
 Revert, timeout, closing the dialog or loss of the parent app restores the previous
 arrangement. A separate guardian owns rollback. External edits and hotplug changes
 block stale saves. Input controls keyboard layout/repeat and mouse/touchpad behavior.
+Keyboard, mouse and touchpad cards have icons and sliders for repeat rate, delay
+and pointer speed, with visible values and keyboard adjustment. The typing preview
+is never saved; Apply and Discard still control preference changes.
 These settings live in control_center/{displays,input,appearance}.conf.
+
+Network shows each adapter as a computer icon with an explicit status and colored
+badge. Right-click or select an adapter to connect, disconnect, inspect its details,
+edit its active connection or open Control Panel -> Network. Actions target that
+specific interface, including a wired bridge port. System adapters are optional.
+The page refreshes while visible and preserves the selected adapter and Wi-Fi
+access point. Wi-Fi actions use the selected radio and access point, so duplicate
+network names cannot silently select a different device. Password prompts remain
+in NetworkManager's terminal prompt when credentials are needed.
 
 Theme: Dark, Light and High contrast include complete Qt palettes, GTK appearance,
 bar/notification colors and this profile's Dolphin colors. Native Qt 5/6 platform

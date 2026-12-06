@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
 import desktop_settings as settings
 import preferences_page as preferences
 
@@ -17,6 +19,30 @@ def synchronous(work, done, failed):
 
 
 class PreferenceReadbackTests(unittest.TestCase):
+    def test_input_slider_keyboard_changes_only_the_draft_and_discard_restores_precision(self):
+        values = {key: False if kind=='bool' else data[0] if kind in ('int','float') else data[0][1] if kind=='choice'
+                  else 'us' if key=='input:kb_layout' else '' for _,key,_,kind,data in preferences.INPUT}
+        values.update({'input:sensitivity':.37, 'input:repeat_delay':625, 'input:repeat_rate':25})
+        store=Mock(); store.load.return_value=('', 'test-token')
+        with patch.object(settings,'Store',return_value=store), patch.object(settings,'read_options',return_value=values):
+            page=preferences.PreferencesPage('input',synchronous)
+            try:
+                page.refresh()
+                speed=page.fields['input:sensitivity']
+                self.assertEqual(speed.value(),.37)
+                QTest.keyClick(speed.slider,Qt.Key.Key_Right)
+                self.assertAlmostEqual(speed.value(),.42)
+                self.assertTrue(page.dirty)
+                store.save.assert_not_called()
+                page.reset()
+                self.assertEqual(speed.value(),.37)
+                self.assertEqual(page.fields['input:repeat_delay'].value(),625)
+                self.assertFalse(page.dirty)
+                page.typing_test.setText('Keyboard preview')
+                self.assertFalse(page.dirty)
+            finally:
+                page.close(); page.deleteLater()
+
     def test_boolean_gap_and_legacy_responses_preserve_values(self):
         responses = {
             'enabled': {'bool': True}, 'disabled': {'bool': False},

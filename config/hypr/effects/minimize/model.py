@@ -8,7 +8,7 @@ SHAPES = {'random': 'Random per window', 'bloom': 'Bloom', 'star': 'Starburst',
           'web': 'Webbed splash', 'droplets': 'Heavy droplets'}
 SURFACES = {'slime': 'Living slime', 'membrane': 'Alien membrane', 'paint': 'Glossy paint'}
 EDGES = {'left': 'Left', 'right': 'Right'}
-PRESENTATIONS = {'dock': 'Animated dock', 'stack': 'Classic edge stack'}
+PRESENTATIONS = {'dock': 'Animated dock', 'waybar': 'Inside Waybar', 'stack': 'Classic edge stack'}
 DOCK_EDGES = {'auto': 'Opposite Waybar', 'bottom': 'Bottom', 'top': 'Top', 'left': 'Left', 'right': 'Right'}
 DOCK_STYLES = {'follow': 'Follow desktop theme', 'raw': 'Xetal Raw · circuit rail', 'modern': 'Xetal Modern · floating glass',
                'breakpoint': 'BreakPoint · reactor console', 'binaryknife': 'Binary Knife · cut crystal',
@@ -43,25 +43,35 @@ DEFAULTS = dict(enabled=True, effect='fireball', duration=420, size=76,
                 follow_theme=True, color='#39a9ff', shape='random', speed=100, bubbles=70, surface='paint',
                 edge='left', order='bottom-to-top', presentation='dock', dock_edge='auto', dock_style='follow',
                 auto_hide=True, hide_delay=1200, dock_duration=320, proximity=12, dock_zoom=125,
-                hide_animation='burn',fire_indicator=True)
+                hide_animation='burn',fire_indicator=True,waybar_text=True)
 RANGES = dict(duration=(150, 1200), size=(48, 160), speed=(25, 200), bubbles=(0, 100),
               hide_delay=(200,10000), dock_duration=(100,1000), proximity=(2,64), dock_zoom=(100,150))
 DOCK_KEYS = {'presentation','dock_edge','dock_style','auto_hide','hide_delay','dock_duration','proximity','dock_zoom'}
 HIDE_KEYS = {'hide_animation','fire_indicator'}
-PRE_BURN = set(DEFAULTS)-HIDE_KEYS
+PRE_WAYBAR = set(DEFAULTS)-{'waybar_text'}
+PRE_BURN = PRE_WAYBAR-HIDE_KEYS
 PRE_DOCK = PRE_BURN-DOCK_KEYS
 LEGACY = {'enabled', 'effect', 'duration', 'size'}
 PATH = Path(__file__).resolve().with_name('settings.conf')
 
 
+def defaults(presentation='dock'):
+    if presentation not in PRESENTATIONS:
+        raise ValueError('Choose an available dock location.')
+    return dict(DEFAULTS, presentation=presentation,
+                effect='none' if presentation=='waybar' else 'fireball')
+
+
 def validate(values):
-    if set(values)==PRE_DOCK:values=dict(DEFAULTS,**values,presentation='stack',hide_animation='slide',fire_indicator=False)
-    if set(values)==PRE_BURN:values=dict(DEFAULTS,**values,hide_animation='slide',fire_indicator=False)
+    keys = set(values)-{'waybar_text'}
+    if keys==PRE_DOCK:values=dict(DEFAULTS,**values,presentation='stack',hide_animation='slide',fire_indicator=False)
+    elif keys==PRE_BURN:values=dict(DEFAULTS,**values,hide_animation='slide',fire_indicator=False)
+    elif keys==PRE_WAYBAR:values=dict(DEFAULTS,**values)
     if set(values) != set(DEFAULTS):
         raise ValueError('Minimize settings are incomplete or contain unknown options.')
-    if any(type(values[key]) is not bool for key in ('enabled', 'follow_theme', 'auto_hide','fire_indicator')):
+    if any(type(values[key]) is not bool for key in ('enabled', 'follow_theme', 'auto_hide','fire_indicator','waybar_text')):
         raise ValueError('Invalid Minimize switch.')
-    if values['effect'] not in ('fireball', 'splat') or not isinstance(values['shape'], str) or values['shape'] not in SHAPES:
+    if values['effect'] not in ('fireball', 'splat', 'none') or not isinstance(values['shape'], str) or values['shape'] not in SHAPES:
         raise ValueError('Choose a supported effect and splat shape.')
     if not isinstance(values['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', values['color']):
         raise ValueError('Choose a valid effect color.')
@@ -77,7 +87,8 @@ def validate(values):
             raise ValueError(f'{key} must be a whole number between {lo} and {hi}.')
     # Splat is parked for now. Read its old preferences without losing them,
     # but use Fireball until the effect is enabled again in a future release.
-    return dict(values, color=values['color'].lower(), effect='fireball')
+    return dict(values, color=values['color'].lower(),
+                effect='none' if values['effect']=='none' and values['presentation']=='waybar' else 'fireball')
 
 
 def encode(values):
@@ -94,7 +105,7 @@ def decode(text):
         key, sep, value = line.partition('=')
         if not sep or key not in DEFAULTS or key in values:
             raise ValueError('Invalid or duplicate Minimize setting.')
-        if key in ('enabled', 'follow_theme', 'auto_hide','fire_indicator'):
+        if key in ('enabled', 'follow_theme', 'auto_hide','fire_indicator','waybar_text'):
             if value not in ('0', '1'):
                 raise ValueError('Invalid Minimize switch.')
             value = value == '1'

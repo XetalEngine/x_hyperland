@@ -16,7 +16,7 @@ KEEP = frozenset({
     'theme/kitty-colors.conf', 'dolphin/config/kdeglobals',
     'dolphin/data/user-places.xbel', 'dolphin/config/user-dirs.dirs',
     'dolphin/data/konsole/Xetal-Dolphin.profile', 'dolphin/data/konsole/Xetal-Dolphin.colorscheme',
-    'launcher/favorites.json', 'launcher/bar-pins.json', 'launcher/shortcuts.json',
+    'launcher/favorites.json', 'launcher/bar-pins.json', 'launcher/bar-apps.json', 'launcher/shortcuts.json',
     'launcher/favorite-layout.json', 'launcher/floating-sizes.json', 'launcher/window.json',
     'effects/window_close/rules.json',
     'effects/window_close/kde-rules.json',

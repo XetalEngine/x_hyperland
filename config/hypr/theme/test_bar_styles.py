@@ -9,6 +9,19 @@ import runtime
 
 
 class BarStylesTests(unittest.TestCase):
+    def test_repeated_theme_switches_keep_pins_between_mode_and_running_apps(self):
+        config=json.loads((Path(__file__).resolve().parents[1]/'waybar/config.json').read_text())
+        # A saved layout from an older Settings process put pins after updates.
+        config['modules-left'].remove('cffi/app-pins');config['modules-left'].append('cffi/app-pins')
+        commands=copy.deepcopy(config['cffi/app-pins'])
+        for design in designs.DESIGNS:
+            for variation in bar_styles.VARIANTS:
+                config=bar_styles.configure(config,design,variation)
+                modules=config['modules-center' if variation=='centered' else 'modules-left']
+                start=modules.index('cffi/workspace-mode')
+                self.assertEqual(modules[start:start+3],['cffi/workspace-mode','cffi/app-pins','cffi/running-apps'])
+                self.assertEqual(config['cffi/app-pins'],commands)
+
     def test_designs_rearrange_modules_without_losing_user_actions(self):
         original=json.loads((Path(__file__).resolve().parents[1]/'waybar/config.json').read_text())
         original['modules-right'].append('custom/my-widget')
@@ -38,10 +51,15 @@ class BarStylesTests(unittest.TestCase):
                     zone='center' if variation=='centered' else 'left'
                     self.assertIn('hyprland/workspaces',result['modules-'+zone])
                     self.assertIn('cffi/new-workspace',result['modules-'+zone])
+                    group=result['modules-'+zone];start=group.index('hyprland/workspaces')
+                    self.assertEqual(group[start:start+5],['hyprland/workspaces','cffi/new-workspace','cffi/workspace-mode','cffi/app-pins','cffi/running-apps'])
                     left=result['modules-left'];keys=left.index('custom/keys')
-                    self.assertEqual(left[keys+1:keys+3],['cffi/workspace-mode','custom/updates'])
+                    self.assertEqual(left[keys+1],'custom/updates')
                     right=result['modules-right'];notifications=right.index('custom/notifications')
                     self.assertEqual(right[notifications-1],'custom/clipboard')
+                    self.assertEqual(right[-3:],['tray','clock','custom/power'])
+                    self.assertNotIn('clock',result['modules-center'])
+                    self.assertNotIn('clock',result['modules-left'])
                     for key,value in original.items():
                         if isinstance(value,dict):self.assertEqual(result[key],value)
 

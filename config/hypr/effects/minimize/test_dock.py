@@ -12,6 +12,58 @@ from effects.minimize import model,controller
 
 
 class DockTests(unittest.TestCase):
+    def test_waybar_targets_reject_stale_and_invalid_geometry(self):
+        import time
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/'target.cpp';binary=root/'target';snapshot=root/'targets.json'
+            source.write_text('''#include "waybar_targets.hpp"
+#include <cassert>
+int main(int argc,char** argv){auto r=Minimize::waybarTarget(argv[1],"0xabc",1280,800);
+if(argv[2][0]=='1'){assert(r && r->x==125 && r->y==760 && r->w==21 && r->h==21);}
+else assert(!r);}''')
+            subprocess.run(['g++','-std=c++23','-I'+str(ROOT/'native'),str(source),'-ljson-c','-o',str(binary)],check=True,capture_output=True)
+            now=time.monotonic_ns()//1000
+            for stamp,bounds,valid in ((now,[125,760,21,21],True),(now-4000000,[125,760,21,21],False),
+                    (now+4000000,[125,760,21,21],False),(now,[-5,760,21,21],False),
+                    (now,[125,799,21,21],False),(now,[125,760,800,21],False),(now,['125',760,21,21],False)):
+                snapshot.write_text(json.dumps({'time_us':stamp,'windows':{'0xabc':bounds}}))
+                subprocess.run([str(binary),str(snapshot),str(int(valid))],check=True)
+            snapshot.write_text('{broken')
+            subprocess.run([str(binary),str(snapshot),'0'],check=True)
+
+    def test_waybar_migration_and_native_settings_match(self):
+        original = dict(model.DEFAULTS, dock_edge='top', hide_delay=3400)
+        before = model.encode(original).replace('waybar_text=1\n', '')
+        self.assertEqual(model.decode(before), original)
+        selected = dict(original, presentation='waybar', waybar_text=True)
+        self.assertEqual(model.decode(model.encode(selected)), selected)
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/'settings.cpp';binary=root/'settings';config=root/'settings.conf'
+            source.write_text('''#include "settings.hpp"
+#include <cassert>
+int main(int argc,char** argv){auto s=Minimize::readSettings(argv[1],argv[1]);
+assert(s.waybar && !s.dock && s.waybarText && s.autoHide && s.hideDelay==3400);}''')
+            config.write_text(model.encode(selected))
+            subprocess.run(['g++','-std=c++23','-I'+str(ROOT/'native'),str(source),'-o',str(binary)],check=True,capture_output=True)
+            subprocess.run([str(binary),str(config)],check=True)
+
+    def test_plain_icons_are_available_only_inside_waybar(self):
+        selected=dict(model.DEFAULTS, presentation='waybar', effect='none', waybar_text=True)
+        self.assertEqual(model.decode(model.encode(selected)), selected)
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory); source=root/'settings.cpp'; binary=root/'settings'; config=root/'settings.conf'
+            source.write_text('''#include "settings.hpp"
+#include <cassert>
+int main(int argc,char** argv){auto s=Minimize::readSettings(argv[1],argv[1]);
+assert(s.effect==argv[2]);}''')
+            subprocess.run(['g++','-std=c++23','-I'+str(ROOT/'native'),str(source),'-o',str(binary)],check=True,capture_output=True)
+            for presentation in ('waybar','dock','stack'):
+                raw=model.encode(selected).replace('presentation=waybar', 'presentation='+presentation)
+                expected='none' if presentation=='waybar' else 'fireball'
+                self.assertEqual(model.decode(raw)['effect'],expected)
+                config.write_text(raw)
+                subprocess.run([str(binary),str(config),expected],check=True)
+
     def test_existing_dock_preferences_keep_slide_and_new_burn_settings_roundtrip(self):
         previous=dict(model.DEFAULTS,hide_delay=2400,dock_style='gildedhollow',dock_edge='left',dock_zoom=140,
                       hide_animation='slide',fire_indicator=False)

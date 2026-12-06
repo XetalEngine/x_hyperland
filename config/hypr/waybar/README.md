@@ -1,5 +1,48 @@
 # Taskbar
 
+**Theme → Window effects → Minimize → Dock location → Inside Waybar** shows all
+open apps on that display in a stable strip. A Fireball appears behind minimized
+apps; restoring or renaming a window keeps its button in place. Optional window
+titles appear beside the icons, and M1/M2 labels disappear. This mode never
+auto-hides. Click to restore a minimized window or focus an already open app.
+The + button and workspace mode selector precede the app strip in every layout.
+**No effect** shows plain icons and stops flame timers, while retaining optional
+titles and the same app buttons. It defaults to titles on and still animates
+windows into their own icons. The actual focused app has a subtle theme-accent
+background, cleared when no window is focused. Session-local icon geometry
+guides the minimize/restore animation, including moved or scrolled app buttons.
+Every theme and layout places the clock on the
+right, after the system tray and immediately before Power. Explicit module
+visibility choices remain respected.
+Switching back restores the usual minimized-workspace labels and desktop dock.
+Colors follow the Minimize theme/custom accent, and GTK's animation preference
+controls the small flame animation. Unmapped and destroyed task buttons stop
+their timers. `cffi/running-apps` uses `workspaces/taskbar.so`; it reads bounded
+compositor snapshots off the GTK thread and retains widgets by address and PID.
+Native workspace app icons are hidden only after this module is ready. Switching
+back, or running an older configuration, retains the native workspace buttons.
+Hover previews address the exact window, including apps with duplicate titles.
+
+Right-click an open app to **Pin to Waybar** or **Change icon…**. Persistent,
+icon-only pins sit directly after the workspace mode selector and before open
+apps in every theme. Closing an app leaves its pin available; clicking a pin
+switches to an existing window (preferring this display), or launches the app.
+Drag pins to reorder them; a solid theme-colored line marks the insertion point.
+Pins and running apps share their application icon, custom artwork and GTK icon
+theme, including live theme changes. App and pin menus contain only Pin/Unpin
+and Change icon. The bar's background offers Options, Show/Hide Update Ready,
+Minimized Field Settings and Start Menu Settings. The settings links open the
+exact Theme section in an existing or newly opened Fusion Settings window.
+Show/Hide follows the update button's actual visibility and clears any older
+ready-only suppression when explicitly toggled.
+
+Installed desktop IDs and StartupWMClass identify applications, never window
+titles. Unrecognized apps can choose their launcher when pinned. Custom artwork
+is copied into the profile and saved separately in `launcher/bar-apps.json`;
+updates preserve it and `launcher/bar-pins.json`. All displays refresh together.
+Popup dismissal handles lost grabs, unmapping, Escape and output crossings;
+callbacks finish before the menu is destroyed, and later right-clicks can reopen.
+
 CPU, RAM, temperature and disk indicators start hidden. Right-click the taskbar
 and open **Options → System** to enable individual indicators; **Show all items**
 explicitly enables everything. The power popup also contains system metrics.
@@ -42,6 +85,9 @@ in `workspaces/build.sh` includes this code.
 After replacing these shared libraries locally, restart the session-owned Waybar
 child so it loads the new binaries. A configuration reload alone can retain the
 previous libraries in memory; the compositor and other apps need no restart.
+An already open Settings process also caches its theme-layout code. Close and
+refresh that process when updating the layout generator, preserving any draft
+before retiring it, so subsequent theme changes use the updated pin order.
 
 Native pointer/layout checks run in a disposable X server; the integration check
 observes real Waybar frames on two isolated Hyprland outputs:

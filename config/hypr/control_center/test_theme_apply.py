@@ -44,6 +44,21 @@ class ThemeApplyTests(unittest.TestCase):
             self.jobs[-1][0]()
         return apply.call_args.args
 
+    def test_waybar_settings_links_select_the_page_without_losing_a_draft(self):
+        self.page.set_background('my-unsaved-background.png')
+        choice = self.page.choice()
+        for section, target in (('minimize', self.page.appearance),
+                                ('start-menu', self.page.start_menu_page)):
+            with self.subTest(section=section):
+                self.page.open_section(section)
+                self.assertIs(self.page.tabs.currentWidget(), target)
+                if section == 'minimize':
+                    self.assertIs(self.page.appearance.tabs.currentWidget(),
+                                  self.page.appearance.minimize)
+                self.assertEqual(self.page.choice(), choice)
+                self.assertTrue(self.page.dirty)
+                self.assertEqual(self.jobs, [], 'Opening settings must not apply a theme.')
+
     def test_selecting_old_preset_does_not_reapply_current_theme(self):
         self.write_state(design='facadasexu',mode='light',layout='classic',
                          launcher_style='facadasexu',launcher_background_visibility=63)

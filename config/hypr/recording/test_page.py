@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from recording import backend, page
@@ -55,6 +57,17 @@ class RecordingPageTests(unittest.TestCase):
         self.widget.save()
         self.assertIn('elsewhere', self.widget.status.text()); self.assertTrue(self.widget.dirty)
         self.assertEqual(backend.load()[0]['fps'], 24)
+
+    def test_fps_slider_and_videos_default_remain_a_draft_until_applied(self):
+        self.assertEqual(self.widget.directory.text(),'')
+        self.assertIn(self.tmp.name,self.widget.destination_note.text())
+        QTest.keyClick(self.widget.fps.slider,Qt.Key.Key_Right)
+        self.assertEqual(self.widget.fps.value(),65)
+        self.assertTrue(self.widget.dirty)
+        self.assertFalse(self.path.exists())
+        self.widget.save()
+        self.assertEqual(backend.load()[0]['fps'],65)
+        self.assertEqual(backend.load()[0]['directory'],'')
 
 
 if __name__ == '__main__': unittest.main()

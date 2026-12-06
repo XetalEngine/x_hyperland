@@ -12,6 +12,14 @@ Control Panel tool directory. Reading progress and the light/dark reading choice
 use browser-local storage and tolerate storage being disabled. The feedback
 template stays in memory until copied; it never submits or sends a message.
 
+The Minimize lesson includes a picture gallery for all 35 dock
+choices, including Follow desktop theme, plus both Inside Waybar effects and
+Classic edge stack: 38 pictures in total. Style names are searchable. The Waybar pictures and instructions show
+open apps remaining in place, Fireballs only for minimized apps, optional titles,
+and the + and window-mode controls before apps. No effect and titles are the
+Waybar defaults. Plain icons retain smooth minimize/restore motion, and the
+focused app has a subtle theme-colored background. Click any picture to enlarge it.
+
 The guided route starts with KDE, Individual, Force tiling, and Force floating,
 including a keyboard-accessible practice diagram. It then teaches recording,
 Cube, moving windows, YouTube MP3/MP4 downloads, wallpapers, task switching, the
@@ -32,6 +40,10 @@ to verify it. The builder imports the shipped hotkey metadata and Control Panel
 inventory. Do not replace these with a particular user’s saved preferences.
 Run `python3 config/hypr/tour/test_tour.py` and
 `python3 config/hypr/startup/test_projects.py` after changes.
+After adding dock artwork, run `python3 config/hypr/tour/render_minimize.py`.
+This renders local WebP pictures from the actual Settings artwork and preview
+widgets without applying any desktop settings. The bundle test checks that
+every shipped dock choice has its picture.
 
 Keep media local and lightweight: WebP pictures, H.264 MP4 plus VP9 WebM video
 fallbacks, and English WebVTT captions. Videos are silent and have visible
