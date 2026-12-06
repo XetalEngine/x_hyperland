@@ -1,5 +1,26 @@
 # Taskbar
 
+The empty-bar context menu has icons for **Options**, **Show/Hide Update Ready**,
+**Minimized Field Settings**, and **Start Menu Settings**. Update visibility is
+derived from the current bar, and the settings links open their exact sections.
+
+One network shortcut sits at the start of the system tray area, before the
+other tray apps, clock and Power. Every theme and bar arrangement keeps that
+order, including after a theme switch. It opens the network quick panel and
+the full Network settings page. The redundant NetworkManager tray icon is
+hidden with `tray.icons["nm-applet"] = false`; the applet keeps running for
+network authentication and notifications. Other apps retain their tray icons,
+ordering, icon overrides and click behavior.
+
+The network glyph follows the bar foreground instead of using a fixed dark
+Ethernet image. Mystery 98 uses highlighted text for its green tray surface.
+
+Check all theme/mode/scale combinations with:
+
+```sh
+xvfb-run -a env GDK_BACKEND=x11 python3 -m unittest discover -s tests -p test_tray_network.py -v
+```
+
 **Theme → Window effects → Minimize → Dock location → Inside Waybar** shows all
 open apps on that display in a stable strip. A Fireball appears behind minimized
 apps; restoring or renaming a window keeps its button in place. Optional window

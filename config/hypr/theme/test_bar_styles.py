@@ -9,6 +9,15 @@ import runtime
 
 
 class BarStylesTests(unittest.TestCase):
+    def test_one_network_control_keeps_other_tray_icons_and_orders(self):
+        config=json.loads((Path(__file__).resolve().parents[1]/'waybar/config.json').read_text())
+        config['tray']['orders']={'other':-20,'nm-applet':90,'another':5}
+        config['tray']['icons']={'other':'custom-icon','nm-applet':'old-icon'}
+        for design in designs.DESIGNS:
+            result=bar_styles.configure(config,design)
+            self.assertEqual(result['modules-right'][-4:],['custom/network','tray','clock','custom/power'])
+            self.assertEqual(result['tray']['orders'],config['tray']['orders'])
+            self.assertEqual(result['tray']['icons'],{'other':'custom-icon','nm-applet':False})
     def test_repeated_theme_switches_keep_pins_between_mode_and_running_apps(self):
         config=json.loads((Path(__file__).resolve().parents[1]/'waybar/config.json').read_text())
         # A saved layout from an older Settings process put pins after updates.
@@ -57,7 +66,7 @@ class BarStylesTests(unittest.TestCase):
                     self.assertEqual(left[keys+1],'custom/updates')
                     right=result['modules-right'];notifications=right.index('custom/notifications')
                     self.assertEqual(right[notifications-1],'custom/clipboard')
-                    self.assertEqual(right[-3:],['tray','clock','custom/power'])
+                    self.assertEqual(right[-4:],['custom/network','tray','clock','custom/power'])
                     self.assertNotIn('clock',result['modules-center'])
                     self.assertNotIn('clock',result['modules-left'])
                     for key,value in original.items():

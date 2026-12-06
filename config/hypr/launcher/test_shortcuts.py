@@ -28,6 +28,26 @@ QIcon.setThemeName('Papirus-Dark')
 
 
 class ShortcutTests(unittest.TestCase):
+    def test_desktop_copy_resolves_saved_settings_and_refreshes_its_label(self):
+        path=shortcuts.desktop_shortcut(self.entry,self.root/'Desktop')
+        content=path.read_text()
+        self.assertIn('launcher/launch.py',content)
+        self.assertIn('example.desktop',content)
+        self.assertNotIn('hello world',content)
+        self.assertTrue(os.access(path,os.X_OK))
+        self.assertEqual(shortcuts.desktop_shortcut(self.entry,self.root/'Desktop'),path)
+        shortcuts.save(self.entry,{**self.entry.fields,'name':'Updated app','command':'/usr/bin/printf "changed arguments"'})
+        self.assertIn('Name=Updated app',path.read_text())
+        self.assertIn('changed arguments',catalog.applications()['example.desktop'].get_commandline())
+        self.assertNotIn('changed arguments',path.read_text())
+
+    def test_desktop_export_does_not_overwrite_unrelated_files(self):
+        path=shortcuts.desktop_shortcut(self.entry,self.root/'Desktop')
+        path.write_text('personal file')
+        with self.assertRaisesRegex(ValueError,'different file'):
+            shortcuts.desktop_shortcut(self.entry,self.root/'Desktop')
+        self.assertEqual(path.read_text(),'personal file')
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

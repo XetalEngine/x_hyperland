@@ -18,6 +18,24 @@ import install
 import dependencies
 
 
+class VpnDependencyTests(unittest.TestCase):
+    def test_service_only_plugins_do_not_count_as_installed_vpn_editors(self):
+        service_only = subprocess.CompletedProcess([], 1, 'networkmanager-vpn-plugin-openvpn\n', '')
+        with patch.object(dependencies, 'distro', return_value='arch'), \
+             patch.object(dependencies.shutil, 'which', return_value='/usr/bin/pacman'), \
+             patch.object(dependencies.subprocess, 'run', return_value=service_only):
+            problems = dependencies.vpn_runtime_problems()
+        self.assertEqual(len(problems), 3)
+        self.assertTrue(all(package in dependencies.PACKAGES['arch'] for package in dependencies.VPN_PACKAGES))
+
+    def test_full_vpn_gui_packages_satisfy_the_update_and_install_gate(self):
+        installed = subprocess.CompletedProcess([], 0, '\n'.join(dependencies.VPN_PACKAGES)+'\n', '')
+        with patch.object(dependencies, 'distro', return_value='arch'), \
+             patch.object(dependencies.shutil, 'which', return_value='/usr/bin/pacman'), \
+             patch.object(dependencies.subprocess, 'run', return_value=installed):
+            self.assertEqual(dependencies.vpn_runtime_problems(), [])
+
+
 class DependencyEnvironmentTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='xetal-dependency-test-')

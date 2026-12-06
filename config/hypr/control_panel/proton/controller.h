@@ -50,12 +50,13 @@ public:
     const ProtonVersion *proton(const std::string &prefix, const std::string &override = {}) const;
     LaunchSpec command(const Shortcut &shortcut) const;
     pid_t launch(const LaunchSpec &spec);
-    pid_t launchShortcut(const std::string &id);
+    pid_t launchShortcut(const std::string &id, const std::vector<std::string> &extra = {});
     pid_t runTool(const std::string &exe, const std::string &args = {});
     pid_t runTaskManager(const std::string &shortcutId = {});
     bool syncDesktopHandlers();
     pid_t forceStopPrefix();
     bool exportScript(const std::string &id, const QString &path);
+    bool syncShortcutLinks(const std::string &id = {}, const QString &destination = {});
     void stopProcess(pid_t pid, bool force);
     void loadReleases(int number);
     void installRelease(const toolstore::Release &release);

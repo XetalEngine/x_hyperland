@@ -18,7 +18,8 @@ add_library(xetal_proton_page STATIC controller.cpp controller.h desktop.cpp des
 set_target_properties(xetal_proton_page PROPERTIES CXX_STANDARD 20)
 target_link_libraries(xetal_proton_page PUBLIC xetal_proton_core Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Concurrent)
 target_include_directories(xetal_proton_page PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_compile_definitions(xetal_proton_page PRIVATE XETAL_PROTON_BRIDGE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/desktop_bridge.py")
+target_compile_definitions(xetal_proton_page PRIVATE XETAL_PROTON_BRIDGE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/desktop_bridge.py"
+    XETAL_PROTON_LINKS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/shortcut_links.py")
 
 option(BUILD_PROTON_TESTS "Build isolated Proton backend and page tests" OFF)
 if(BUILD_PROTON_TESTS)
@@ -34,6 +35,8 @@ if(BUILD_PROTON_TESTS)
     set_tests_properties(proton_software_cursor PROPERTIES TIMEOUT 60)
     add_test(NAME proton_desktop_handlers COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_desktop_bridge.py")
+    add_test(NAME proton_shortcut_links COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shortcut_links.py")
     find_program(PROTON_OPENSSL openssl REQUIRED)
     add_test(NAME proton_download_recovery COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/download_server.py"

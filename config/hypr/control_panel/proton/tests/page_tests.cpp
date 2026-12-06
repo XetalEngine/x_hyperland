@@ -140,12 +140,25 @@ private slots:
         edit(false,false,true);QCOMPARE(model.config.shortcuts.front().env.at("@software_cursor"),std::string("1"));
         edit(false,true,true);QVERIFY(!model.config.shortcuts.front().env.contains("@software_cursor"));
     }
-    void shortcutExportsTheSelectedPrefixAndPreservesCustomOptions() {
+    void exportedShortcutResolvesSavedSettingsById() {
         tool("Fixture");Controller model;QVERIFY(model.reload());QVERIFY(model.createPrefix("App"));
         const auto app=fixture->path()+"/space name.exe";write(app,"fixture");QVERIFY(model.addShortcut(app,false));
         auto shortcut=model.config.shortcuts.front();shortcut.use_runtime=false;shortcut.env["FUTURE_OPTION"]="value";shortcut.custom_env="MY_OPTION=space value";QVERIFY(model.updateShortcut(shortcut));
         const auto output=fixture->path()+"/launch.sh";QVERIFY(model.exportScript(shortcut.id,output));
-        QFile file(output);QVERIFY(file.open(QIODevice::ReadOnly));const auto script=file.readAll();QVERIFY(script.contains("FUTURE_OPTION=value"));QVERIFY(script.contains(QByteArray::fromStdString(model.current+"/pfx")));QVERIFY(script.contains("'space value'"));QVERIFY(file.permissions()&QFileDevice::ExeOwner);
+        QFile file(output);QVERIFY(file.open(QIODevice::ReadOnly));const auto script=file.readAll();QVERIFY(script.contains("--proton-launch"));QVERIFY(script.contains(QByteArray::fromStdString(shortcut.id)));QVERIFY(!script.contains("FUTURE_OPTION=value"));QVERIFY(!script.contains("'space value'"));QVERIFY(file.permissions()&QFileDevice::ExeOwner);
+    }
+    void appMenuSendsFavoritesAndKeepsPublishedMetadataCurrent() {
+        tool("Fixture");Page page;show(page);auto &model=*page.controller();QVERIFY(model.createPrefix("Links"));
+        const auto exe=fixture->path()+"/Game.exe";write(exe,"fixture");QVERIFY(model.addShortcut(exe,false));
+        auto *desktop=page.findChild<QAction *>("protonSendDesktop");auto *favorite=page.findChild<QAction *>("protonSendFavorite");
+        QVERIFY(desktop);QVERIFY(favorite);QCOMPARE(desktop->text(),QString("Send shortcut to desktop"));
+        favorite->trigger();
+        auto shortcut=model.config.shortcuts.front();
+        const auto path=Desktop::root()+"/desktop/data/applications/xetal-proton-launch-"+Ui::text(shortcut.id)+".desktop";
+        QFile entry(path);QVERIFY(entry.open(QIODevice::ReadOnly));QVERIFY(entry.readAll().contains("--proton-launch"));entry.close();
+        shortcut.name="Renamed shortcut";shortcut.args="--new-options";QVERIFY(model.updateShortcut(shortcut));
+        QVERIFY(entry.open(QIODevice::ReadOnly));const auto text=entry.readAll();QVERIFY(text.contains("Name=Renamed shortcut"));QVERIFY(!text.contains("--new-options"));entry.close();
+        QVERIFY(model.removeShortcut(shortcut.id));QVERIFY(!QFileInfo::exists(path));
     }
     void browserSignInEditorPersistsAndExportsTheMatchingHandler() {
         tool("Fixture");Page page;show(page);auto &model=*page.controller();QVERIFY(model.createPrefix("Sign in"));
@@ -172,7 +185,7 @@ private slots:
         QVERIFY(QFileInfo::exists(Desktop::manifest(selected.id)));QVERIFY(page.findChild<QAction *>("protonRepairHandlers")->isEnabled());
         QVERIFY(model.reload());QVERIFY(model.shortcut(selected.id)->desktop.enabled);
         const auto exported=fixture->path()+"/with-login.sh";QVERIFY(model.exportScript(selected.id,exported));
-        QFile script(exported);QVERIFY(script.open(QIODevice::ReadOnly));const auto data=script.readAll();QVERIFY(data.contains("desktop_bridge.py"));QVERIFY(data.contains("--launch"));
+        QFile script(exported);QVERIFY(script.open(QIODevice::ReadOnly));const auto data=script.readAll();QVERIFY(data.contains("--proton-launch"));QVERIFY(data.contains(QByteArray::fromStdString(selected.id)));
         QVERIFY(model.duplicateShortcut(selected.id));QVERIFY(!model.config.shortcuts.back().desktop.enabled);
         auto disabled=selected;disabled.desktop.enabled=false;QVERIFY(model.updateShortcut(disabled));QVERIFY(!QFileInfo::exists(Desktop::manifest(selected.id)));
     }

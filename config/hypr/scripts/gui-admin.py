@@ -114,16 +114,26 @@ def display_session():
 
 def command(arguments):
     options = []
-    if not sys.stdin.isatty() and os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+    if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
         os.environ['SUDO_ASKPASS'] = str(ROOT/'sudo-askpass.sh')
         options.append('--askpass')
     if os.environ.get('DISPLAY'):
         # Avoid handing bundled Qt applications the session's binary plugins.
         # Root GUI apps use XWayland and their own normal theme/plugin defaults.
-        return ['sudo', *options, '--preserve-env=DISPLAY,XAUTHORITY', '--',
-                'env', '-u', 'QT_PLUGIN_PATH', '-u', 'QT_QPA_PLATFORMTHEME',
-                '-u', 'QT_STYLE_OVERRIDE', '-u', 'WAYLAND_DISPLAY',
-                'QT_QPA_PLATFORM=xcb', *arguments]
+        # Execute the actual program, not /usr/bin/env: a narrowly scoped
+        # sudoers rule must never grant passwordless access to an env wrapper.
+        for key in ('QT_PLUGIN_PATH','QT_QPA_PLATFORMTHEME','QT_STYLE_OVERRIDE','WAYLAND_DISPLAY'):
+            os.environ.pop(key,None)
+        os.environ['QT_QPA_PLATFORM']='xcb'
+        preserve=['DISPLAY','XAUTHORITY','QT_QPA_PLATFORM']
+        if arguments and arguments[0].lower().endswith('.appimage'):
+            sys.path.insert(0,str(ROOT.parent/'control_center'))
+            import monitor_admin
+            import shlex
+            if monitor_admin.options(shlex.join(arguments))['extract']:
+                os.environ['APPIMAGE_EXTRACT_AND_RUN']='1';preserve.append('APPIMAGE_EXTRACT_AND_RUN')
+            else:os.environ.pop('APPIMAGE_EXTRACT_AND_RUN',None)
+        return ['sudo', *options, '--preserve-env='+','.join(preserve), '--', *arguments]
     return ['sudo', *options, '--', *arguments]
 
 
@@ -153,10 +163,26 @@ def main(arguments):
         print('Usage: xsudo.sh command [arguments...]', file=sys.stderr)
         return 2
     try:
-        if not os.environ.get('DISPLAY'):
-            return run(arguments)
-        with display_session() as connected, DisplayLease():
-            return run(arguments, connected)
+        # Keep diagnostics available for launches made through a hotkey.
+        directory=Path(os.environ.get('XDG_STATE_HOME',Path.home()/'.local/state'))/'hyperfusion'
+        directory.mkdir(parents=True,exist_ok=True,mode=0o700)
+        path=directory/'administrator-launch.log'
+        descriptor=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
+        os.fchmod(descriptor,0o600)
+        with os.fdopen(descriptor,'w') as log:
+            saved=os.dup(2)
+            try:
+                os.dup2(log.fileno(),2)
+                if not os.environ.get('DISPLAY'):result=run(arguments)
+                else:
+                    with display_session() as connected, DisplayLease():result=run(arguments,connected)
+            finally:os.dup2(saved,2);os.close(saved)
+        if result:
+            detail=path.read_text(errors='replace')[-1800:].strip()
+            print(detail,file=sys.stderr)
+            subprocess.run(['notify-send','--urgency=critical','Administrator launch failed',
+                            (detail or 'The application could not start.')+'\nLog: '+str(path)],check=False)
+        return result
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         print('Administrator launch: '+str(error), file=sys.stderr)
         return 1

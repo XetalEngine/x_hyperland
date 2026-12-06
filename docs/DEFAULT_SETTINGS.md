@@ -3,6 +3,12 @@
 **Fusion Settings → Default Settings** is the last item in the navigation sidebar.
 It brings **Save System Settings**, **Load**, and **Reset Defaults** together.
 
+Proton's managed desktop/Start Menu launcher registrations and icons belong to
+**KVM & Proton settings**; favorites belong to **Apps menu & taskbar**. System
+Monitor's command, Sudo selection and AppImage compatibility preference belong
+to **Desktop & shortcuts**. Its optional passwordless administrator approval is
+machine-local and excluded from archives; loading settings never grants it.
+
 [README showcase](../README.md#default-settings) · [Desktop gallery](GALLERY.md#default-settings)
 
 The screenshots below show the actual native Qt interface in **Polaris**, captured

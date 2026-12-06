@@ -55,6 +55,32 @@ class NetworkPageTests(unittest.TestCase):
     def adapter(self, device):
         return next(d for d in self.data['adapters'] if d['device'] == device)
 
+    def test_add_vpn_offers_native_wireguard_and_preserves_import_filename(self):
+        self.page.add_vpn.click()
+        dialog = self.page.findChild(network_page.AddVpnDialog)
+        self.assertIsNotNone(dialog)
+        dialog.kind.setCurrentIndex(dialog.kind.findData('wireguard'))
+        dialog.create.click()
+        self.launch.assert_called_once_with(['nm-connection-editor', '--create', '--type', 'wireguard'], isolated=True)
+        dialog = network_page.AddVpnDialog(self.page, self.launch)
+        filename = "/tmp/Work VPN's profile.conf"
+        with patch.object(network_page.QFileDialog, 'getOpenFileName', return_value=(filename, '')):
+            dialog.import_profile.click()
+        self.launch.assert_called_with(['nm-connection-editor', '--import', filename], isolated=True)
+
+    def test_vpn_import_cancel_does_nothing_and_launch_failure_stays_visible(self):
+        dialog = network_page.AddVpnDialog(self.page, self.launch)
+        dialog.open()
+        with patch.object(network_page.QFileDialog, 'getOpenFileName', return_value=('', '')):
+            dialog.import_profile.click()
+        self.launch.assert_not_called()
+        self.assertTrue(dialog.isVisible())
+        self.launch.side_effect = FileNotFoundError('nm-connection-editor is missing')
+        dialog.create.click()
+        self.assertTrue(dialog.isVisible())
+        self.assertIn('nm-connection-editor is missing', dialog.error.text())
+        dialog.reject()
+
     def test_icons_distinguish_status_and_system_adapters_stay_unavailable(self):
         self.assertEqual(self.page.devices.count(), 4)
         online = network_page.adapter_icon(self.adapter('enp1s0')).pixmap(64, 64).toImage()

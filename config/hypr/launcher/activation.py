@@ -27,7 +27,8 @@ class BarActivation(QObject):
 
     def request(self):
         if self.done:return
-        if not self.window.isVisible() or self.window.dismissal_protected():
+        protected=getattr(self.window,'dismissal_protected',lambda:False)
+        if not self.window.isVisible() or protected():
             self.cancel();return
         self.attempts+=1
         self.phase='find'

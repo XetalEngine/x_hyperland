@@ -1,6 +1,8 @@
 #include "controller.h"
 #include "desktop.h"
 #include "src/util.h"
+#include "src/icons.h"
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -8,6 +10,8 @@
 #include <QLockFile>
 #include <QSaveFile>
 #include <QProcess>
+#include <QImage>
+#include <QStandardPaths>
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <filesystem>
@@ -108,7 +112,7 @@ bool Controller::save(const Config &next) {
         saved=data; config=next;
         // Discovery failure must not undo a prefix after its configuration was committed.
         try { scan(); } catch (const std::exception &e) { report("Settings saved; could not refresh tools: "+q(e.what())); }
-        emit changed(); syncDesktopHandlers(); return true;
+        emit changed(); syncDesktopHandlers(); syncShortcutLinks(); return true;
     } catch (const std::exception &e) { report(q(e.what())); return false; }
 }
 const ProtonVersion *Controller::proton(const std::string &prefix, const std::string &override) const {
@@ -264,12 +268,14 @@ pid_t Controller::launch(const LaunchSpec &spec) {
     if (!spec.error.empty()) { report(q(spec.error)); return -1; }
     const auto pid=manager.start(spec); poll(); return pid;
 }
-pid_t Controller::launchShortcut(const std::string &id) {
+pid_t Controller::launchShortcut(const std::string &id, const std::vector<std::string> &extra) {
     const auto *s=shortcut(id); if (!s) return -1;
     const auto selected=*s;const auto spec=command(selected);
     auto next=config; pinDefaults(next); if (next.prefix_proton!=config.prefix_proton && !save(next)) return -1;
     if(selected.desktop.enabled && !syncDesktopHandlers())return -1;
-    return launch(Desktop::managedLaunch(spec,selected));
+    auto managed=Desktop::managedLaunch(spec,selected);
+    managed.argv.insert(managed.argv.end(),extra.begin(),extra.end());
+    return launch(managed);
 }
 pid_t Controller::runTool(const std::string &exe, const std::string &args) {
     Shortcut s; s.prefix=current; s.exe=exe; s.args=args; s.verb="runinprefix"; s.name=exe;
@@ -290,14 +296,58 @@ pid_t Controller::forceStopPrefix() {
 }
 bool Controller::exportScript(const std::string &id,const QString &path) {
     const auto *s=shortcut(id); if (!s) return false;
-    auto spec=command(*s); if (!spec.error.empty()) { report(q(spec.error)); return false; }
-    if(s->desktop.enabled && !syncDesktopHandlers())return false;
-    spec=Desktop::managedLaunch(spec,*s);
     QSaveFile file(path); file.setDirectWriteFallback(false);
-    const auto content=QByteArray::fromStdString(spec_to_script(spec));
+    const auto content=QByteArray::fromStdString("#!/bin/sh\n# Resolve current Proton settings on every launch.\nexec python3 "+
+        util::shell_quote((Desktop::root()+"/control_panel/launch.py").toStdString())+" --proton-launch "+
+        util::shell_quote(id)+" -- \"$@\"\n");
     if (!file.open(QIODevice::WriteOnly) || file.write(content)!=content.size() || !file.commit()) { report("Could not export the launch script."); return false; }
     QFile::setPermissions(path,QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
     report("Launch script exported."); return true;
+}
+
+bool Controller::syncShortcutLinks(const std::string &id,const QString &destination) {
+    using J=nlohmann::json;
+    const auto directory=QFileInfo(q(config_path())).absolutePath();
+    QFile registry(directory+"/shortcut-links.json");
+    if(id.empty() && !registry.exists())return true;
+    J links=J::object();
+    if(registry.open(QIODevice::ReadOnly)) {
+        try {links=J::parse(registry.readAll().toStdString()).value("links",J::object());}
+        catch(const std::exception &e){report("Could not read saved Proton launchers: "+q(e.what()));return false;}
+    }
+    J apps=J::array();
+    for(const auto &s:config.shortcuts) {
+        QString icon;
+        if(s.id==id || links.contains(s.id)) {
+            const auto source=q(s.icon_override.empty()?s.exe:s.icon_override);
+            const QFileInfo file(source);
+            const auto key=QCryptographicHash::hash((source+":"+QString::number(file.size())+":"+
+                QString::number(file.lastModified().toMSecsSinceEpoch())).toUtf8(),QCryptographicHash::Sha256).toHex();
+            const auto target=directory+"/shortcut-icons/"+key+".png";
+            if(QFileInfo::exists(target))icon=target;
+            else {
+                IconImage image;
+                if(load_icon_for_exe(source.toStdString(),image) && image.valid()) {
+                    QDir().mkpath(QFileInfo(target).absolutePath());
+                    if(QImage(image.rgba.data(),image.w,image.h,image.w*4,QImage::Format_RGBA8888).save(target))icon=target;
+                }
+            }
+        }
+        apps.push_back(J{{"id",s.id},{"name",s.name},{"icon",icon.toStdString()}});
+    }
+    J request={{"root",Desktop::root().toStdString()},{"config",config_path()},{"apps",apps}};
+    if(!id.empty())request["send"]={{"id",id},{"destination",destination.toStdString()},
+        {"directory",QStandardPaths::writableLocation(QStandardPaths::DesktopLocation).toStdString()}};
+    auto helper=Desktop::root()+"/control_panel/proton/shortcut_links.py";
+    if(!QFileInfo::exists(helper))helper=QString::fromUtf8(XETAL_PROTON_LINKS_PATH);
+    QProcess process;process.start("python3",{helper});
+    if(!process.waitForStarted(3000)){report("Could not start the Proton shortcut helper.");return false;}
+    process.write(QByteArray::fromStdString(request.dump()));process.closeWriteChannel();
+    if(!process.waitForFinished(15000)){process.kill();process.waitForFinished();report("Proton shortcut update timed out.");return false;}
+    if(process.exitStatus()!=QProcess::NormalExit || process.exitCode()!=0){report(QString::fromUtf8(process.readAllStandardError()).trimmed());return false;}
+    if(!id.empty())report(destination=="desktop"?"Shortcut sent to the desktop. It follows this app's saved Proton settings.":
+        "Added to Start Menu favorites. It follows this app's saved Proton settings.");
+    return true;
 }
 void Controller::stopProcess(pid_t pid,bool force) {
     const auto list=manager.snapshot();

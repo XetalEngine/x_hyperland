@@ -1,5 +1,137 @@
 # Validation
 
+## VPN setup and packaged support — 6 December 2026
+
+The Network page passes 10 fixture tests, including native WireGuard routing,
+literal filenames during import, canceled file selection, and editor launch
+errors. The installer suite passes 46 tests and the update-dependency suite
+passes nine: a service-only plugin does not satisfy GUI support, and missing
+VPN editors request foreground Setup before any desktop activation.
+
+With the packaged plugins installed, Xvfb/private-session checks opened all
+four native editors (OpenVPN, OpenConnect, L2TP and WireGuard) and imported
+disposable OpenVPN/WireGuard profiles into their review windows. All six passed;
+no profile was saved or activated, and the saved connection list was unchanged.
+The actual three plugin libraries also loaded through libNM/GTK. This verifies
+editor availability and import, not a connection to a provider's VPN server.
+
+The Arch/CachyOS package recipe includes the GUI packages and is shared by
+fresh setup, foreground update setup and both ISO dependency paths. See
+[Network and VPN connections](NETWORK.md) for packaging and rebuild requirements.
+
+## Network tray readability and grouping — 6 December 2026
+
+`tests/test_tray_network.py` renders the retained network shortcut with the full
+GTK bar stylesheet and every built-in palette: 34 themes × three modes × 1×/2×
+scale = 204 passing renders. It checks font glyph availability and measures
+visible glyph ink against the actual painted background (at least 3:1 contrast).
+GTK's offscreen capture returns logical pixels at both scales. The suite exposed
+and fixed Mystery 98 light-mode tray foreground contrast.
+
+Six bar-style tests pass, including all theme/arrangement orderings, preservation
+of unrelated tray orders and stylesheet parsing across mixed theme palettes.
+The single network shortcut precedes the tray; the clock remains after the tray
+and immediately before Power. The duplicate NetworkManager applet icon is hidden
+by its exact ID, without stopping the applet or changing other tray overrides.
+
+## Shortcut exports, focus, monitor authorization and theme defaults — 6 December 2026
+
+- Six native Proton CTest suites pass, including the new launcher-link tests
+  and page actions. A real CLI fixture launches the same shortcut ID before and
+  after arguments, environment and working-folder edits and sees the new values.
+  Desktop/favorite exports are idempotent; user deletions and unrelated files are
+  preserved. All 21 Start Menu shortcut tests pass, including dynamic desktop
+  entries and refreshed names.
+- All 31 wallpaper browser tests and 12 shared activation tests pass. The native
+  `tests/check-wallpaper-focus.py` check uses a private compositor with
+  `follow_mouse=0`: cold and cached windows become focused, and a virtual wheel
+  changes selection before any click. The same session passes the native GTK
+  Waybar menu suite; it never acquires the real login seat.
+- The monitor suites pass 15 tests, and the administrator launcher passes nine.
+  Rules are parsed by the installed `visudo` using private fixture files; tests
+  cover validation failure, changed executable digests, revoke, canceled
+  authentication, exact arguments and display permission cleanup. No test
+  installs a rule on the host. TaskManagerOG 1.1.1 also rendered its administrator
+  window under UID 0 in a private user/network namespace and Xvfb using AppImage
+  extraction, both directly and using `fexecve` on an open executable descriptor.
+  This confirms the root-mode GUI path, not host-level privileges.
+- The preset suite passes 41 tests, including all 34 designs × three modes
+  defaulting to Gallery sidebar while an existing explicit layout is preserved.
+  The repo, ISO Studio source and extracted verified online/offline 0.0.0.366
+  payloads already use the same sidebar default. Existing ISO files were not
+  rewritten by these UI changes. The selection-marker preview was rendered with
+  Off, Glass curve and Ink line using the actual Fusion Files stylesheet/icons.
+- Settings-profile coverage includes Proton launcher registrations/artwork and
+  monitor compatibility preferences. Machine-local monitor sudo approval is
+  excluded from archives so loading preferences cannot grant root access.
+
+```sh
+ctest --test-dir config/hypr/control_panel/.build --output-on-failure -R '^proton_'
+QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s config/hypr/launcher -p test_shortcuts.py -v
+QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s config/hypr/wallpaper -p test_browser.py -v
+QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s config/hypr/theme -p test_presets.py -v
+python3 tests/check-wallpaper-focus.py /tmp/new-focus-report
+```
+
+## Quick calendar button readability — 6 December 2026
+
+The compact calendar's `min-height:0` style allowed Qt to compress its buttons
+below their text height. In Modern, a footer button had only four pixels of
+content height for a 17-pixel font. Added explicit calendar button dimensions,
+14-pixel footer labels, readable focus/hover colors and enough preferred popup
+height. Short displays scroll the calendar instead of crushing the controls.
+
+`config/hypr/quick_panel/test_clock.py` renders the complete theme catalog in all
+three modes and checks button font metrics, text content rectangles, viewport
+visibility, focus/hover layouts, short-screen scrolling and both footer actions.
+All 34 themes × 3 modes passed at 1× and 2× scale (204 rendered popups); the full
+quick-panel suite passed all 35 tests at 2×. The Modern popup and footer contact
+sheets for every theme/mode were also inspected. To retain PNGs and measurements,
+set `HYPERFUSION_CLOCK_REPORT` to a report directory when running the suite.
+
+```bash
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_PLUGIN_PATH= python3 -m unittest discover -s config/hypr/quick_panel -p test_clock.py -v
+```
+
+## Updater log following — 6 December 2026
+
+The log now enters follow mode when update progress first appears after release
+notes, not only when the window opens during an active update. Refreshed commit
+notes no longer reset an active log to the top. Scrolling up still pauses
+following, and returning to the bottom resumes it. The text cursor follows the
+tail together with the scrollbar.
+
+Both transition regressions failed before the fix. All 21 updater UI tests pass
+with `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_PLUGIN_PATH= python3 -m
+unittest discover -s config/hypr/updates -p test_ui.py -v`, including existing
+manual-scroll, bounded-log-tail and release-note reading-position checks.
+
+## Modern/Raw theme preparation — 6 December 2026
+
+Reproduced the reported update preparation failure headlessly: 32 of 34 designs
+rendered successfully; Modern and Raw failed because the renderer tried to
+import intentionally nonexistent modules. Live Settings already supported
+both designs. Shared compositor-default dispatch repairs the discrepancy while
+retaining Raw templates and the actual renderer diagnostic.
+See [the cause and maintenance requirements](UPDATES.md#theme-preparation-modern-and-raw).
+
+The corrected [theme suite](../tests/test_theme_rendering.py) passed all 204
+catalog/mode/fresh-or-update render cases, plus installer preservation and
+diagnostic checks (three unittest methods). It also passed with no compositor
+available on PATH. Real `0.0.0.360` → corrected `0.0.0.366` staged upgrades for
+Modern and Raw completed merge, configuration validation and transaction
+activation in disposable homes, retaining saved themes and custom Waybar CSS.
+
+The rebuilt online and offline ISOs passed 136 packed-image checks. Both booted
+to the graphical installer (online BIOS, offline UEFI) and reran the 204 theme
+cases from shipped source. The initial guest attempt found a test-fixture
+dependency on installed Hyprland; only version detection was isolated, and both
+images were rebuilt and checked again. Results are recorded in each local
+builder's `TESTING.md` and the `0.0.0.366` release's `validation.json`.
+These checks did not repeat a full target-disk installation, physical-hardware
+coverage or Secure Boot validation. Historical counts do not replace running
+the catalog-driven suite for future releases.
+
 ## Pinned apps launch new instances — 6 December 2026
 
 Every Waybar pin click now launches its desktop entry again instead of first

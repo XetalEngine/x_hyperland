@@ -196,6 +196,19 @@ For manual Arch runtime recovery when package rollback was enabled and completed
 
 ## Future version changes
 
+Theme preparation is shared by fresh installs and updates. Before changing
+theme dispatch, profile rendering or source packaging, read
+[the Modern/Raw incident and rendering contract](UPDATES.md#theme-preparation-modern-and-raw).
+Modern and Raw intentionally have no separate theme modules; use
+`backend.compositor_defaults()` in both live and headless rendering. Preserve
+Raw templates and the recipient's theme during updates.
+
+Require `python3 -m unittest discover -s tests -p test_theme_rendering.py -v`
+from repository root. Keep this complete-catalog suite runnable without an
+installed compositor, and retain both ISO builders' packaging gates. Repeat it
+inside the final online and offline ISO guests before delivery. A default-theme
+install or successful live theme switch alone does not cover these paths.
+
 Update the runtime manifest only after validating the new compositor, native effect adapters and complete desktop together. Keep the package/signature hashes and commit in agreement. The updater compares the incoming requirement before building and again before activation. A system package change goes through foreground Setup; ordinary background updates continue without sudo. A compositor upgrade or downgrade therefore carries the matching profile and rebuilt plugins with it.
 
 Automatic compositor installation is supported on **Arch Linux and CachyOS x86-64 only**. Retained installer paths for other distributions are unsupported. Pinning Hyprland does not pin the complete operating system; dependency checks and native builds remain necessary on every recipient machine.

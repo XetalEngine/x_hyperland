@@ -24,12 +24,12 @@
     "memory",
     "custom/temperature",
     "disk",
-    "custom/network",
     "group/audio",
     "pulseaudio#microphone",
     "idle_inhibitor",
     "custom/clipboard",
     "custom/notifications",
+    "custom/network",
     "tray",
     "clock",
     "custom/power"
@@ -196,6 +196,7 @@
     "restart-interval": 5
   },
   "tray": {
+    "icons": {"nm-applet": false},
     "icon-size": 19,
     "spacing": 8,
     "show-passive-items": true

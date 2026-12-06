@@ -91,6 +91,20 @@ class DependencyUpdates(unittest.TestCase):
         self.assertFalse((self.state/'runtime-required.json').exists())
         self.assert_live_unchanged()
 
+    def test_missing_vpn_editors_require_setup_before_the_desktop_changes(self):
+        problems = ['Missing VPN editor support: networkmanager-openvpn']
+        self.mocks['check'].return_value = problems
+        with self.assertRaises(update.SetupRequired):
+            update.prepare(self.home, NEW, automatic=True)
+        marker = update.engine.json_file(self.state/'runtime-required.json')
+        self.assertEqual(marker['problems'], problems)
+        self.mocks['install'].assert_not_called()
+        self.assert_live_unchanged()
+        self.mocks['check'].side_effect = [problems, []]
+        update.prepare(self.home, NEW, automatic=False, allow_runtime=True)
+        self.mocks['install'].assert_called_once_with(yes=True)
+        self.assertFalse((self.state/'runtime-required.json').exists())
+
     def test_cancelled_package_install_keeps_desktop_and_setup_retry(self):
         self.request_packages()
         self.mocks['install'].side_effect = RuntimeError('Administrator authentication cancelled')

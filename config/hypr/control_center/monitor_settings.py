@@ -4,6 +4,7 @@ import shlex
 import shutil
 
 import keys
+import monitor_admin
 
 APPLICATIONS = [('Plasma System Monitor','plasma-systemmonitor'), ('GNOME System Monitor','gnome-system-monitor'),
                 ('Mission Center','missioncenter'), ('Xfce Task Manager','xfce4-taskmanager'), ('LXTask','lxtask')]
@@ -13,7 +14,7 @@ def choices():
     return [(name,shlex.quote(path)) for name,command in APPLICATIONS if (path:=shutil.which(command))]
 
 
-def change(store, expected, command=None, administrator=None, reset=False):
+def change(store, expected, command=None, administrator=None, reset=False, extract=None, remember=None):
     records,token=store.load()
     if token!=expected: raise keys.ConfigError('Hotkeys changed elsewhere. Reopen the monitor configuration and try again.')
     default=next(b for b in keys.parse(store.defaults.read_text()) if b.id==keys.MONITOR_ID)
@@ -32,4 +33,10 @@ def change(store, expected, command=None, administrator=None, reset=False):
         binding.args=keys.administrator_command(binding.args,elevated if administrator is None else administrator)
     updated=[binding if b.id==keys.MONITOR_ID else b for b in records]
     if current is None: updated.append(binding)
-    return store.apply(updated,expected)
+    if remember is not None or reset:
+        try:monitor_admin.authorize(command or '',bool(remember) and not reset)
+        except (OSError,ValueError) as error:raise keys.ConfigError(str(error)) from error
+    result=store.apply(updated,expected)
+    if extract is not None and command is not None:monitor_admin.save(command,extract)
+    if reset:monitor_admin.STATE.unlink(missing_ok=True)
+    return result

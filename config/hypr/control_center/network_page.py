@@ -6,7 +6,8 @@ from PyQt6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QFont
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QCheckBox, QListWidget, QListWidgetItem, QListView, QAbstractItemView,
     QStyledItemDelegate, QStyle, QTableWidget, QTableWidgetItem, QHeaderView,
-    QMenu, QDialog, QDialogButtonBox, QTreeWidget, QTreeWidgetItem, QScrollArea, QFrame, QApplication)
+    QMenu, QDialog, QDialogButtonBox, QTreeWidget, QTreeWidgetItem, QScrollArea, QFrame, QApplication,
+    QComboBox, QFileDialog)
 
 import network_backend as backend
 
@@ -92,6 +93,62 @@ class AdapterDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+class AddVpnDialog(QDialog):
+    """Use NetworkManager's editors for secrets, validation and saving."""
+    def __init__(self, parent, launch):
+        super().__init__(parent)
+        self.launch = launch
+        self.setWindowTitle('Add VPN connection')
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setMinimumWidth(440)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(12)
+        layout.addWidget(text('Add a VPN connection', 'brand'))
+        layout.addWidget(text('Choose your VPN type to enter the details from your provider or workplace. '
+                              'If you already have a configuration file, choose Import VPN profile.', 'muted'))
+        layout.addWidget(text('VPN type'))
+        self.kind = QComboBox()
+        for label, kind in (('OpenVPN', 'vpn:org.freedesktop.NetworkManager.openvpn'),
+                            ('WireGuard', 'wireguard'),
+                            ('OpenConnect / Cisco AnyConnect', 'vpn:org.freedesktop.NetworkManager.openconnect'),
+                            ('L2TP / IPsec', 'vpn:org.freedesktop.NetworkManager.l2tp'),
+                            ('Other installed VPN types…', 'vpn')):
+            self.kind.addItem(label, kind)
+        layout.addWidget(self.kind)
+        self.create = QPushButton('Create connection…')
+        self.create.setIcon(QIcon.fromTheme('list-add'))
+        self.create.clicked.connect(lambda: self.open_editor(['--create', '--type', self.kind.currentData()]))
+        layout.addWidget(self.create)
+        self.import_profile = QPushButton('Import VPN profile…')
+        self.import_profile.setIcon(QIcon.fromTheme('document-open'))
+        self.import_profile.clicked.connect(self.import_file)
+        layout.addWidget(self.import_profile)
+        layout.addWidget(text('OpenVPN (.ovpn), WireGuard (.conf), or another supported VPN configuration. '
+                              'You can review the connection before saving it.', 'muted'))
+        self.error = text('')
+        self.error.hide()
+        layout.addWidget(self.error)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def open_editor(self, arguments):
+        try:
+            self.launch(['nm-connection-editor', *arguments], isolated=True)
+        except OSError as error:
+            self.error.setText('Could not open the VPN editor: '+str(error))
+            self.error.show()
+        else:
+            self.accept()
+
+    def import_file(self):
+        filename, _ = QFileDialog.getOpenFileName(self, 'Import VPN profile', str(Path.home()),
+            'VPN configurations (*.ovpn *.conf *.pcf);;All files (*)')
+        if filename:
+            self.open_editor(['--import', filename])
+
+
 class NetworkPage(QWidget):
     def __init__(self, async_run, launch):
         super().__init__()
@@ -120,6 +177,11 @@ class NetworkPage(QWidget):
         self.system_adapters.toggled.connect(self.render_adapters)
         toolbar.addWidget(self.system_adapters)
         toolbar.addStretch()
+        self.add_vpn = QPushButton('Add VPN Connection…')
+        self.add_vpn.setIcon(QIcon.fromTheme('list-add'))
+        self.add_vpn.setToolTip('Create a VPN connection or import a VPN profile.')
+        self.add_vpn.clicked.connect(self.show_add_vpn)
+        toolbar.addWidget(self.add_vpn)
         saved = QPushButton('Saved connections / VPN')
         saved.clicked.connect(lambda: self.open_editor())
         toolbar.addWidget(saved)
@@ -325,6 +387,9 @@ class NetworkPage(QWidget):
 
     def open_editor(self, adapter=None):
         self.launch(['nm-connection-editor', *(['--edit', adapter['uuid']] if adapter and adapter['uuid'] else [])], isolated=True)
+
+    def show_add_vpn(self):
+        AddVpnDialog(self, self.launch).open()
 
     def adapter_menu(self, point):
         item = self.devices.itemAt(point)

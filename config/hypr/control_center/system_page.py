@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QWidget, QLabel, QPushButton, QAbstractButton, QVBo
                             QCheckBox, QDialog, QDialogButtonBox, QComboBox, QLineEdit, QFileDialog)
 import keys
 import monitor_settings
+import monitor_admin
 import shlex
 import runtime
 from icons import icon
@@ -241,7 +242,7 @@ class SystemPage(QWidget):
             page=window.pages['hotkeys']; page.categories.setCurrentIndex(0)
             page.search.setText(''); page.current_id=keys.MONITOR_ID; page.render()
 
-    def save_monitor(self, expected=None, done=None, **changes):
+    def save_monitor(self, expected=None, done=None, failed=None, **changes):
         if self.monitor_busy:return
         self.monitor_busy=True
         for field in (self.monitor_config,self.monitor_default,self.monitor_sudo):field.setEnabled(False)
@@ -256,7 +257,10 @@ class SystemPage(QWidget):
         def saved(_):
             finish('System Monitor saved for this button and its hotkey.')
             if done:done()
-        self.async_run(work,saved,lambda message:finish(message))
+        def failure(message):
+            finish(message)
+            if failed:failed(message)
+        self.async_run(work,saved,failure)
 
     def configure_monitor(self):
         try:
@@ -265,7 +269,7 @@ class SystemPage(QWidget):
             if binding is None:binding=next(b for b in keys.parse(store.defaults.read_text()) if b.id==keys.MONITOR_ID)
             _,command,elevated=keys.application_command(binding.args)
         except (OSError,keys.ConfigError) as error:self.status.setText(str(error));return
-        dialog=QDialog(self);dialog.setWindowTitle('Configure System Monitor');dialog.resize(580,280)
+        dialog=QDialog(self);dialog.setWindowTitle('Configure System Monitor');dialog.resize(640,440)
         layout=QVBoxLayout(dialog);layout.setContentsMargins(20,18,20,18);layout.setSpacing(12)
         title=QLabel('Choose your system monitor');title.setObjectName('section');layout.addWidget(title)
         note=QLabel('This changes the app opened here and by '+binding.shortcut().replace('SUPER','Super').replace('Escape','Esc')+'.')
@@ -281,9 +285,39 @@ class SystemPage(QWidget):
         browse.clicked.connect(choose_executable)
         apps.currentIndexChanged.connect(lambda _:entry.setText(apps.currentData()) if apps.currentData() else None)
         sudo=QCheckBox('Run as sudo');sudo.setChecked(elevated);layout.addWidget(sudo)
+        extract=QCheckBox('Extract AppImage before launching as sudo');layout.addWidget(extract)
+        extract.setToolTip('Avoids FUSE mount restrictions. Temporary extracted files are removed when the AppImage exits.')
+        remember=QCheckBox('Remember administrator authorization for this app');layout.addWidget(remember)
+        details=QLabel('Authenticate once when saving. Authorization is limited to this executable without arguments; updating the app requires approval again.')
+        details.setWordWrap(True);details.setObjectName('muted');layout.addWidget(details)
+        def refresh_options():
+            text=entry.text()
+            extract.setChecked(monitor_admin.options(text)['extract'])
+            extract.setVisible(monitor_admin.is_appimage(text))
+            extract.setEnabled(sudo.isChecked())
+            try:eligible=len(monitor_admin.arguments(text))==1
+            except ValueError:eligible=False
+            remember.setEnabled(sudo.isChecked() and eligible)
+            remember.setChecked(monitor_admin.remembered(text))
+        entry.editingFinished.connect(refresh_options)
+        apps.currentIndexChanged.connect(lambda _:refresh_options())
+        browse.clicked.connect(refresh_options)
+        def update_enabled(checked):
+            extract.setEnabled(checked)
+            try:eligible=len(monitor_admin.arguments(entry.text()))==1
+            except ValueError:eligible=False
+            remember.setEnabled(checked and eligible)
+        sudo.toggled.connect(update_enabled)
+        refresh_options()
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel)
         buttons.rejected.connect(dialog.reject);layout.addWidget(buttons)
-        buttons.accepted.connect(lambda:self.save_monitor(expected=token,command=entry.text(),administrator=sudo.isChecked(),done=dialog.accept))
+        message=QLabel();message.setWordWrap(True);layout.addWidget(message)
+        def failed(text):message.setText(text);buttons.setEnabled(True)
+        def save():
+            buttons.setEnabled(False);message.setText('Saving… Complete the administrator prompt if one appears.')
+            self.save_monitor(expected=token,command=entry.text(),administrator=sudo.isChecked(),
+                extract=extract.isChecked(),remember=sudo.isChecked() and remember.isChecked(),done=dialog.accept,failed=failed)
+        buttons.accepted.connect(save)
         dialog.exec()
 
     def refresh_monitor(self):

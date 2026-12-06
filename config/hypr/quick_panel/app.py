@@ -63,8 +63,9 @@ def label(text='', name='', center=False):
     return control
 
 
-def button(text, title, callback):
+def button(text, title, callback, name=''):
     control = QPushButton(text); control.setToolTip(title); control.setAccessibleName(title)
+    if name: control.setObjectName(name)
     control.setCursor(Qt.CursorShape.PointingHandCursor); control.clicked.connect(callback)
     return control
 
@@ -89,12 +90,12 @@ class ClockPage(QWidget):
         clock, clock_layout = card(); self.time = label('', 'clock', True); self.today_label = label('', 'muted', True)
         clock_layout.addWidget(self.time); clock_layout.addWidget(self.today_label); layout.addWidget(clock)
         month, month_layout = card(); controls = QHBoxLayout(); controls.setSpacing(3)
-        controls.addWidget(button('‹', 'Previous month', lambda: self.shift(-1)))
+        controls.addWidget(button('‹', 'Previous month', lambda: self.shift(-1), 'calendarNavigation'))
         self.month_label = label('', 'section', True); controls.addWidget(self.month_label, 1)
-        controls.addWidget(button('›', 'Next month', lambda: self.shift(1)))
-        controls.addSpacing(12); controls.addWidget(button('‹', 'Previous year', lambda: self.shift(-12)))
+        controls.addWidget(button('›', 'Next month', lambda: self.shift(1), 'calendarNavigation'))
+        controls.addSpacing(12); controls.addWidget(button('‹', 'Previous year', lambda: self.shift(-12), 'calendarNavigation'))
         self.year_label = label('', 'section', True); controls.addWidget(self.year_label)
-        controls.addWidget(button('›', 'Next year', lambda: self.shift(12))); month_layout.addLayout(controls)
+        controls.addWidget(button('›', 'Next year', lambda: self.shift(12), 'calendarNavigation')); month_layout.addLayout(controls)
         grid = QGridLayout(); grid.setSpacing(3); self.days = []
         for i, day in enumerate(('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')):
             grid.addWidget(label(day, 'weekday', True), 0, i)
@@ -103,8 +104,8 @@ class ClockPage(QWidget):
             control.setMinimumSize(28, 28); self.days.append(control); grid.addWidget(control, i // 7 + 1, i % 7)
         month_layout.addLayout(grid); layout.addWidget(month)
         self.selected_label = label('', 'muted', True); layout.addWidget(self.selected_label)
-        actions = QHBoxLayout(); actions.addWidget(button('Today', 'Jump to today', self.today)); actions.addStretch()
-        actions.addWidget(button('Full calendar ↗', 'Open the full calendar in Fusion Settings', open_calendar))
+        actions = QHBoxLayout(); actions.addWidget(button('Today', 'Jump to today', self.today, 'calendarAction')); actions.addStretch()
+        actions.addWidget(button('Full calendar ↗', 'Open the full calendar in Fusion Settings', open_calendar, 'calendarAction'))
         layout.addLayout(actions); layout.addStretch(); self.tick(); self.refresh_month()
 
     def tick(self):
@@ -477,11 +478,15 @@ class Popup(QWidget):
             QPushButton#radioToggle:checked {{background:{c['Highlight']}; color:{c['HighlightedText']}; border-color:{c['Accent']};}}
             QPushButton#networkManage {{background:transparent; color:{c['Accent']}; font-size:11px;}}
             QPushButton#networkManage:hover {{background:{c['Button']};}}
-            QPushButton#day {{background:transparent; padding:2px;}}
+            QPushButton#calendarNavigation {{font-size:14px; color:{c['ButtonText']}; min-width:16px; min-height:20px; padding:4px;}}
+            QPushButton#calendarAction {{font-size:14px; font-weight:600; color:{c['ButtonText']}; border-color:{c['Midlight']}; min-height:20px; padding:6px 12px;}}
+            QPushButton#calendarNavigation:hover, QPushButton#calendarNavigation:focus,
+            QPushButton#calendarAction:hover, QPushButton#calendarAction:focus {{background:{c['Highlight']}; color:{c['HighlightedText']}; border-color:{c['Accent']};}}
+            QPushButton#day {{font-size:13px; background:transparent; padding:2px; min-height:22px;}}
             QPushButton#day[outside="true"] {{color:{c['Disabled']};}}
             QPushButton#day[today="true"] {{border-color:{c['Accent']};}}
             QPushButton#day[selected="true"] {{background:{c['Highlight']}; color:{c['HighlightedText']};}}
-            QPushButton#day:hover {{background:{c['Button']}; border-color:{c['Accent']};}}
+            QPushButton#day:hover, QPushButton#day:focus {{background:{c['Button']}; color:{c['ButtonText']}; border-color:{c['Accent']};}}
             QSlider::groove:horizontal {{height:5px; background:{c['Mid']}; border-radius:2px;}}
             QSlider::sub-page:horizontal {{background:{c['Accent']}; border-radius:2px;}}
             QSlider::handle:horizontal {{background:{c['Accent']}; width:10px; margin:-4px 0; border-radius:5px;}}

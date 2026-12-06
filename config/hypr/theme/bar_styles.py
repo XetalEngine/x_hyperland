@@ -117,9 +117,12 @@ def configure(config,style,variation=None):
     used=set(sum(zones,[]));zones[2]+=[m for m in all_modules if m not in used]
     # A consistent status corner across every theme and workspace arrangement.
     # Keep personal modules, and retain explicit visibility choices.
-    tail=['tray','clock','custom/power']
+    tail=['custom/network','tray','clock','custom/power']
     zones=[[m for m in zone if m not in tail] for zone in zones]
     zones[2]+=[m for m in tail if m in available]
+    if 'tray' in available and isinstance(result.get('tray'),dict):
+        icons=result['tray'].setdefault('icons',{})
+        if isinstance(icons,dict):icons['nm-applet']=False
     for zone,modules in zip(('left','center','right'),zones):result['modules-'+zone]=modules
     floating=variation!='full' or style in ('modern','tidalglass','candycloud','hollowgrove','gildedhollow')
     result.update(height=42 if style in ('candycloud','tidalglass') else 40 if floating else 38,spacing=2)
@@ -133,9 +136,12 @@ def stylesheet(p,style,root=None,variation=None):
     variation=variant(variation,style)
     root=root or Path(__file__).resolve().parent
     a,b,w,t,m,h=p['Accent'],p['Base'],p['Window'],p['Text'],p['Midlight'],p['Highlight']
+    tray_text=p['HighlightedText'] if style=='mystery98' else t
     common=f'''
 /* Independent Waybar design: {style}. All click targets and visibility choices are retained. */
 window#waybar {{color:{t};}}
+#tray, #tray image, #custom-network {{color:{tray_text};}}
+#tray {{border-left:none; margin-left:0; padding-left:2px;}}
 #custom-launcher, #custom-keys, #new-workspace, #clock, #audio, #xetal-pins .pin, #workspaces button {{color:{t};}}
 #workspaces button.active {{background:{h}; color:{p['HighlightedText']};}}
 #workspaces button:hover, #custom-launcher:hover, #custom-keys:hover, #xetal-pins .pin:hover {{background:{p['Mid']};}}

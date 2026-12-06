@@ -43,7 +43,7 @@ SYSTEM_IDS = frozenset(BY_ID) - USER_IDS
 # preferences. All updater-owned preference files are added below as well.
 PROFILE_DIRS = {
     'desktop': ('control_center/state',),
-    'virtualization': ('kvm/state',),
+    'virtualization': ('kvm/state', 'desktop/data/applications'),
     'appearance': ('icon_themes/custom', 'icon_themes/imported', 'theme/backgrounds', 'theme/state'),
     'windows': ('runtime/window_memory/state', 'workspaces/state'),
     'launcher': ('launcher/icons',),
@@ -88,6 +88,8 @@ def profile_category(name):
     from updates.file_policy import KEEP, PREFERENCES
     if transient(name) or name.startswith('.xetal-'): return None
     if name in EXTRA_FILES: return EXTRA_FILES[name]
+    if name.startswith('desktop/data/applications/'):
+        return 'virtualization' if Path(name).name.startswith('xetal-proton-launch-') else None
     if name in ('dolphin/config/kdeglobals', 'dolphin/data/konsole/Xetal-Dolphin.colorscheme'): return 'appearance'
     if name.startswith(('control_panel/state/rdp/', 'control_panel/state/vnc/')): return 'remote'
     for group, prefixes in PROFILE_DIRS.items():
@@ -140,6 +142,9 @@ def home_category(name):
 
 
 def system_category(name):
+    # This is an explicitly approved, machine-local executable digest. Loading
+    # a settings archive must never grant passwordless administrator access.
+    if name.startswith('etc/sudoers.d/hyperfusion-monitor-'):return None
     if (name in SYSTEM_IDENTITY or name.startswith(('etc/passwd-', 'etc/shadow-', 'etc/group-', 'etc/gshadow-',
             'etc/ssh/ssh_host_', 'etc/ssl/private/', 'etc/pacman.d/gnupg/', 'etc/ca-certificates/extracted/'))
             or transient(name)): return None

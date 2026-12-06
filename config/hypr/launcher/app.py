@@ -955,6 +955,7 @@ class Menu(QWidget):
             add('Unpin from Waybar' if on_bar else 'Pin to Waybar',
                 'window-unpin' if on_bar else 'window-pin', 'bar-pin')
             add('Duplicate into Favorites…', 'edit-copy', 'duplicate')
+            add('Add desktop shortcut', 'user-desktop', 'desktop-shortcut')
             if app_id in self.pinned:
                 sizes = menu.addMenu('Tile size')
                 current = favorite_layout.find_tile(self.favorite_layout, app_id)[1]['size']
@@ -1041,6 +1042,9 @@ class Menu(QWidget):
                 catalog.pin(app_id, action == 'pin' and app_id not in self.pinned)
                 self.refresh_apps(app_id)
                 if action == 'unpin': self.report('Removed from Favorites.')
+            elif action == 'desktop-shortcut':
+                shortcuts.desktop_shortcut(entry)
+                self.report('Desktop shortcut added. It uses this app’s saved launch settings.')
             elif action == 'bar-pin':
                 enabled = app_id not in pins.pinned()
                 pins.pin(app_id, enabled)

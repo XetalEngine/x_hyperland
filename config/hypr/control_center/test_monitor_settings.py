@@ -2,7 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import keys
 import monitor_settings
@@ -11,6 +11,9 @@ import monitor_settings
 class MonitorSettingsTests(unittest.TestCase):
     def setUp(self):
         self.temporary=tempfile.TemporaryDirectory();self.addCleanup(self.temporary.cleanup)
+        for key in ('STATE','RECORD','POLICY'):
+            changed=patch.object(monitor_settings.monitor_admin,key,Path(self.temporary.name)/key)
+            changed.start();self.addCleanup(changed.stop)
         self.default=keys.Binding(keys.MONITOR_ID,'Open system monitor','Applications',True,'SUPER','Escape','exec',
                                   '~/.config/hypr/scripts/system-monitor.py')
         self.current=replace(self.default,mods='SUPER SHIFT',key='M',args='[float] "/opt/My Monitor" --all')

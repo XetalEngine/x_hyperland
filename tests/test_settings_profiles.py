@@ -40,11 +40,14 @@ class SettingsTests(unittest.TestCase):
         self.assertIsNone(catalog.profile_category('.xetal-update.json'))
         self.assertIsNone(catalog.profile_category('.xetal-install.json'))
         self.assertEqual(catalog.profile_category('my-bindings.conf'), 'desktop')
+        self.assertIsNone(catalog.system_category('etc/sudoers.d/hyperfusion-monitor-1000'))
 
     def test_window_and_private_app_inventory(self):
         cases = {'runtime/window_memory/state/windows.json': 'windows', 'effects/window_close/kde-rules.json': 'windows',
                  'effects/window_close/behavior-settings.json': 'windows', 'file_manager/state/settings.ini': 'files',
-                 'control_panel/state/rdp/connections.json': 'remote', 'calculator/state/settings.ini': 'tools'}
+                 'control_panel/state/rdp/connections.json': 'remote', 'calculator/state/settings.ini': 'tools',
+                 'desktop/data/applications/xetal-proton-launch-test.desktop':'virtualization',
+                 'control_center/state/system-monitor.json':'desktop'}
         for name, group in cases.items(): self.assertEqual(catalog.profile_category(name), group)
         self.assertEqual(catalog.home_category('.local/state/hyperfusion/monitor-picture.json'), 'power')
         self.assertEqual(catalog.home_category('.local/share/xetal-kvm/presets/gaming.json'), 'virtualization')

@@ -188,6 +188,40 @@ class UpdateUiTests(unittest.TestCase):
                         service.publish(phase='available', current='1'*40, latest='2'*40,
                                         github={'base':'1'*40, 'relation':'ahead'})
 
+    def test_starting_update_after_reading_notes_follows_new_output(self):
+        service.publish(title='\n'.join(f'Release note {i}' for i in range(180)))
+        window = self.window(); bar = window.details.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        bar.setValue(bar.maximum()//3)
+        window.prepare.click()
+        self.assertEqual(service.take_request(), 'prepare')
+        log = self.state/'update.log'
+        log.write_text(''.join(f'Building component {i}\n' for i in range(180)))
+        service.publish(phase='preparing'); window.refresh(); self.application.processEvents()
+        self.assertEqual(bar.value(), bar.maximum())
+        with log.open('a') as stream: stream.write('New compiler output\n'*20)
+        window.refresh(); self.application.processEvents()
+        self.assertEqual(bar.value(), bar.maximum())
+
+    def test_changed_notes_do_not_interrupt_log_following_or_manual_scroll(self):
+        service.publish(phase='preparing')
+        log = self.state/'update.log'
+        log.write_text(''.join(f'Building component {i}\n' for i in range(180)))
+        window = self.window(); bar = window.details.verticalScrollBar()
+        service.publish(title='Confirmed newest release')
+        with log.open('a') as stream: stream.write('New compiler output\n'*20)
+        window.refresh(); self.application.processEvents()
+        self.assertEqual(bar.value(), bar.maximum())
+        bar.setValue(bar.maximum()//3); position = bar.value()
+        service.publish(title='Refreshed release description')
+        with log.open('a') as stream: stream.write('More compiler output\n'*20)
+        window.refresh(); self.application.processEvents()
+        self.assertEqual(bar.value(), position)
+        bar.setValue(bar.maximum())
+        with log.open('a') as stream: stream.write('Validation finished\n')
+        window.refresh(); self.application.processEvents()
+        self.assertEqual(bar.value(), bar.maximum())
+
     def test_log_opens_at_end_follows_growth_and_preserves_manual_scroll(self):
         service.publish(phase='preparing')
         log = self.state/'update.log'

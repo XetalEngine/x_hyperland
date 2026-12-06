@@ -13,6 +13,13 @@ choose one.
 has focus. If a folder or display dialog is open, Esc cancels that dialog first.
 An active wallpaper apply finishes before the browser can close.
 
+Opening with **Super+W** explicitly focuses and raises that exact selector
+window, including a cached instance, so scrolling works immediately with
+click-to-focus enabled. `launcher/activation.py` resolves the current process's
+window and only retries its initial map; closing or interacting cancels pending
+activation. Do not add a focus timer that keeps stealing focus after opening.
+The native check is `python3 tests/check-wallpaper-focus.py /tmp/new-focus-report`.
+
 The center card starts with the current wallpaper of the display where the
 selector opens. Cached copies resolve back to their source image in your
 collection. If that image is outside your selected folders, it appears as

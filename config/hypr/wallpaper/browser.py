@@ -30,6 +30,7 @@ from wallpaper.tabs import TabNameDialog, DeleteTabDialog
 from wallpaper.jobs import Jobs
 from wallpaper.motion import FrameAnimation, WindowFrames
 from session_ui import ram_cache
+from launcher.activation import BarActivation
 
 
 def label(text, name=''):
@@ -603,13 +604,22 @@ def place(window):
     window.carousel.reduced_motion=window.reduced_motion
 
 
+def request_focus(window):
+    window.raise_(); window.activateWindow()
+    # Wayland's activation request alone has no keyboard serial after IPC or
+    # a global hotkey. Resolve and focus only this process's mapped window.
+    previous=getattr(window,'activation',None)
+    if previous: previous.cancel(); previous.deleteLater()
+    window.activation=BarActivation(window); window.activation.start()
+
+
 def show_browser(window):
     if window.floating:
         place(window)
         # Wayland position rules apply when mapping. Remap this one surface so
         # Show also recenters an already-open browser on the selected monitor.
         window.hide()
-    window.show(); window.raise_(); window.activateWindow(); window.carousel.setFocus()
+    window.show(); window.carousel.setFocus(); request_focus(window)
 
 
 def main():
@@ -642,7 +652,7 @@ def main():
             nonlocal window
             if window.busy: return
             if window.dialog:
-                window.dialog.raise_(); window.dialog.activateWindow(); return
+                request_focus(window.dialog); return
             try:
                 options = library.read()
                 if options['style'] != window.style:

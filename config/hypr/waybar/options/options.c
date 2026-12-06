@@ -259,7 +259,8 @@ static gboolean updates_visible(Options *o) {
 
 static GtkWidget *ready_option(Options *o) {
     gboolean hidden = !updates_visible(o);
-    GtkWidget *item = gtk_menu_item_new_with_label(hidden ? "Show Update Ready" : "Hide Update Ready");
+    GtkWidget *item = xetal_icon_menu_item(hidden ? "Show Update Ready" : "Hide Update Ready",
+                                         hidden ? "view-reveal-symbolic" : "view-conceal-symbolic");
     gtk_widget_set_sensitive(item, !o->saving);
     gtk_widget_set_tooltip_text(item, hidden
         ? "Show the desktop update button when an update or restart is available."
@@ -412,12 +413,13 @@ static void execute(GtkMenuItem *item, gpointer data) {
     if (error) { g_warning("Xetal bar action: %s", error->message); g_error_free(error); }
 }
 
-static void add_action(GtkWidget *menu, const char *title, const char *command) {
-    GtkWidget *item = gtk_menu_item_new_with_label(title);
+static GtkWidget *add_action(GtkWidget *menu, const char *title, const char *command) {
+    GtkWidget *item = xetal_icon_menu_item(title, NULL);
     char *copy = g_strdup(command);
     g_object_set_data_full(G_OBJECT(item), "action-command", copy, g_free);
     g_signal_connect(item, "activate", G_CALLBACK(execute), copy);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    return item;
 }
 
 static void append_settings_actions(GtkWidget *menu) {
@@ -426,8 +428,8 @@ static void append_settings_actions(GtkWidget *menu) {
     char *minimize = g_strconcat(quoted, " --tab theme --theme-section minimize", NULL);
     char *start = g_strconcat(quoted, " --tab theme --theme-section start-menu", NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    add_action(menu, "Minimized Field Settings", minimize);
-    add_action(menu, "Start Menu Settings", start);
+    xetal_menu_item_icon(add_action(menu, "Minimized Field Settings", minimize), "window-minimize-symbolic");
+    xetal_menu_item_icon(add_action(menu, "Start Menu Settings", start), "view-grid-symbolic");
     g_free(minimize); g_free(start); g_free(quoted); g_free(script);
 }
 

@@ -1,5 +1,17 @@
 # AI theme creation — Hyper Fusion
 
+All built-in presets use **Gallery sidebar** (`layout: sidebar`) by default,
+including fresh repo installs and both ISO editions. Keep `layouts.default()`
+and `presets.builtin()` consistent for every design and mode. Explicit saved
+user layouts survive updates and partial theme changes. The catalog regression
+is `theme/test_presets.py::PresetTests.test_every_builtin_uses_gallery_sidebar_without_changing_saved_layout`
+(run the whole `test_presets.py` suite).
+
+The Design page's selection-marker sample is a **Fusion Files sidebar preview**,
+not folder-launch buttons. `selection_marker.py` reuses
+`file_manager/appearance.py` for actual theme materials, row spacing and icons.
+Keep its explanatory text, tree groups and selection behavior when changing it.
+
 Read this before adding or extending a Hyper Fusion theme, even if you have no
 conversation context. A complete theme is a coordinated desktop design, not
 just a palette or a mockup. **Every new theme must include three distinct,
@@ -25,6 +37,31 @@ finished wallpapers.** Keep this document current when the architecture changes.
 
 All paths in the following sections are relative to `config/hypr/`, unless a
 path explicitly starts with `tools/`, `tests/`, or another repository root file.
+
+## Keep fresh-install and update rendering compatible
+
+**A theme working in Settings does not prove it can survive an update or fresh
+installation.** The December 2026 Modern/Raw failure came from different live
+and headless rendering paths, not missing theme assets. Xetal Modern (`modern`)
+and Xetal Raw (`raw`) intentionally have no `theme/modern.py` or `theme/raw.py`.
+
+- Use `theme/backend.py::compositor_defaults(colors, design)` for both live
+  Apply and `theme/render_defaults.py`. Never restore an unconditional
+  `importlib.import_module(design)` in the headless renderer.
+- Preserve Raw's lock-screen/startup templates, saved theme choices on updates,
+  and the renderer's actual error diagnostic. Do not substitute a default theme
+  or add dummy theme modules to conceal a rendering failure.
+- Run `tests/test_theme_rendering.py` from repository root after theme, renderer
+  or installer changes. It exercises the complete catalog in dark, light and
+  contrast modes through both fresh-install and update rendering. A single
+  default-theme smoke test is insufficient.
+- Keep that suite independent of an installed/running compositor. Use its
+  disposable profiles; the renderer writes files and must not be tested against
+  the user's live profile.
+
+Read [the incident, shared rendering contract and release checks](docs/UPDATES.md#theme-preparation-modern-and-raw)
+before changing these paths. Both online and offline ISOs must pass the same
+checks from their bundled source, including in booted final-image guests.
 
 ## Design the entire visual language
 
@@ -201,6 +238,16 @@ question, success and notification). Use bounded volume, short duration, fades a
 clipping. Existing event enable switches, volume and selected sound pack must be
 preserved unless the user selects Sounds in Apply preset.
 
+## Waybar network and status corner
+
+Keep one network shortcut immediately before the tray, then the clock and Power.
+`bar_styles.configure` enforces this order and hides the redundant applet icon
+with `tray.icons["nm-applet"] = false`, preserving other tray overrides/orders.
+Do not stop NetworkManager or its applet to hide the icon. Use the theme's bar
+foreground for the network glyph; Mystery 98 needs highlighted text on its
+green surface, including in light mode. Check all palettes and both scales with
+`xvfb-run -a env GDK_BACKEND=x11 python3 -m unittest discover -s tests -p test_tray_network.py -v`.
+
 ## Builds and verification
 
 From repository root, with the project's documented dependencies installed:
@@ -221,6 +268,8 @@ source. Setup builds them for the recipient's installed libraries.
 Run the relevant existing suites, with headless Qt selected **for that process**:
 
 ```bash
+python3 -m unittest discover -s tests -p test_theme_rendering.py -v
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_PLUGIN_PATH= python3 -m unittest discover -s config/hypr/quick_panel -p test_clock.py -v
 QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_PLUGIN_PATH= python3 -m unittest discover -s config/hypr/theme
 QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_PLUGIN_PATH= python3 -m unittest discover -s config/hypr/icon_themes
 QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_PLUGIN_PATH= python3 -m unittest discover -s config/hypr/cursors
@@ -296,5 +345,9 @@ limits; do not call an offscreen preview a live desktop test.
 - [ ] Eight matching sounds with valid metadata and preserved user preferences.
 - [ ] **Exactly three distinct finished wallpapers**, registered and visually inspected.
 - [ ] Selective Apply preset behavior intact; Icons still unchecked by default.
+- [ ] Complete theme catalog passes fresh-install and update rendering in all
+      three modes; Modern/Raw and preserved user choices remain covered.
+- [ ] Quick calendar buttons fit their text in every palette at normal and high
+      DPI; compact popup styles must not shrink content below the font height.
 - [ ] Native builds, relevant regressions and real rendering checks pass.
 - [ ] Source/live installation distinction, backups and remaining limitations reported.

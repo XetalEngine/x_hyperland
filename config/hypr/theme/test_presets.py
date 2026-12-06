@@ -37,6 +37,13 @@ class PresetTests(unittest.TestCase):
             self.assertEqual(presets.builtin(design,root=self.root)['theme']['mode'],'dark')
             self.assertEqual(presets.builtin(design,'light',self.root)['theme']['mode'],'light')
 
+    def test_every_builtin_uses_gallery_sidebar_without_changing_saved_layout(self):
+        for design in runtime.DESIGNS:
+            for mode in runtime.MODES:
+                with self.subTest(design=design,mode=mode):
+                    self.assertEqual(presets.builtin(design,mode,self.root)['theme']['layout'],'sidebar')
+        self.assertEqual(presets.current(self.root)['theme']['layout'],'classic')
+
     def test_shipped_edge_resize_defaults_allow_every_theme_to_reach_component_selection(self):
         appearance=(Path(__file__).resolve().parents[1]/'control_center/appearance.conf').read_text()
         path=self.root/'control_center/appearance.conf';path.write_text(appearance)

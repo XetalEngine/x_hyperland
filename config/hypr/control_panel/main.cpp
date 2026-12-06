@@ -5,6 +5,7 @@
 #include "disk_visualizer.h"
 #include "deb_page.h"
 #include "wheel_guard.h"
+#include "proton/controller.h"
 #include "../theme/icon_theme.hpp"
 #include <QJsonDocument>
 #include <QLocalServer>
@@ -35,6 +36,26 @@ static bool panelIdle(const QApplication &app) {
 }
 
 int main(int argc, char **argv) {
+  if (argc == 4 && std::strcmp(argv[1], "--proton-shortcut") == 0) {
+    QCoreApplication app(argc, argv);
+    XetalProton::Controller model;
+    if (model.reload() && model.syncShortcutLinks(argv[2], QString::fromUtf8(argv[3]))) return 0;
+    std::fprintf(stderr, "%s\n", model.notice.toUtf8().constData());
+    return 1;
+  }
+  if (argc > 2 && std::strcmp(argv[1], "--proton-launch") == 0) {
+    QCoreApplication app(argc, argv);
+    XetalProton::Controller model;
+    std::vector<std::string> extra;
+    for (int i = 3; i < argc; ++i) {
+      if (i == 3 && std::strcmp(argv[i], "--") == 0) continue;
+      extra.emplace_back(argv[i]);
+    }
+    if (model.reload() && model.launchShortcut(argv[2], extra) > 0) return 0;
+    auto message = model.notice.isEmpty() ? QByteArray("The saved Proton shortcut no longer exists.") : model.notice.toUtf8();
+    std::fprintf(stderr, "%s\n", message.constData());
+    return 1;
+  }
   if (argc > 1 && (std::strcmp(argv[1], "--window-enum-x11") == 0 ||
                    std::strcmp(argv[1], "--window-enum-hyprland") == 0 ||
                    std::strcmp(argv[1], "--window-enum-wayland") == 0)) {

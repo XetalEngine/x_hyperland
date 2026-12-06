@@ -14,7 +14,7 @@ Opening the window starts a fresh GitHub check. **Update!** stays hidden until t
 
 Clicking **Update!** keeps one update request active while it checks the branch again, selects the newest commit, downloads, builds and validates it. A newer release published while the window was open replaces the earlier candidate. The button stays **Updating…** through the handoff from checking to downloading. A stale button or another window's check cannot turn that request into a check-only action or overwrite it. A failed check or a branch that is no longer ahead starts no download; its result stays visible. An already-prepared older release remains separate from the newly available version.
 
-The main button changes from **Update!** to **Updating…**, then **Restart** once the update has finished building and validating. The log opens at its newest output and follows new lines; scrolling up pauses following until you return to the bottom. Restart asks you to save your work and confirm, then uses the normal system restart request. If authorization or a shutdown inhibitor blocks it, the update remains ready and the button allows another attempt. Updates never restart the computer automatically.
+The main button changes from **Update!** to **Updating…**, then **Restart** once the update has finished building and validating. The log opens at its newest output and follows new lines, including when an update starts after you have been reading release notes. Refreshing those notes does not interrupt log following. Scrolling up in the log pauses following until you return to the bottom. Restart asks you to save your work and confirm, then uses the normal system restart request. If authorization or a shutdown inhibitor blocks it, the update remains ready and the button allows another attempt. Updates never restart the computer automatically.
 
 If an older installation is missing packages required by a new release, the
 incoming release opens Setup as part of the same requested update and lists
@@ -30,6 +30,10 @@ report a successful update without a completed profile.
 Arch-family Setup uses its coordinated system package upgrade, so begin that
 step when ready for package changes. Cancellation or failed dependency checks
 do not activate an incomplete desktop.
+
+This includes VPN editor support: the dependency check requires the full
+OpenVPN, OpenConnect and L2TP GUI plugin packages. A service-only VPN package
+does not satisfy the check. See the [Network and VPN guide](NETWORK.md).
 
 ![Desktop updates](screenshots/desktop-updates.png)
 
@@ -117,6 +121,77 @@ or administrator authentication is needed.
 Activation has a journal, per-file atomic writes and a backup of changed files. The next startup recovers an interrupted transaction. **Roll back** queues the previous completed version for next login. It refuses to overwrite files edited since that update; inspect the message before resolving any difference.
 
 The required native Burn/Cube/Minimize ABI is checked by their builders. A missing adapter or failed build blocks the prepared desktop. Foreground Setup retains a signed copy of the previous compositor before replacement and restores it if preparation fails or is cancelled. A queued profile is checked against the installed compositor again at activation. On Fedora, the exact bundled library/tool/header versions are checked too, including during profile rollback; a changed runtime requires foreground Setup even if Hyprland itself has the same version and commit. Rollback refuses a backup requiring a different compositor; use that release's Setup to restore the matching pair. [Package pin and recovery details](INSTALLER.md).
+
+## Theme preparation: Modern and Raw
+
+On 6 December 2026, a reported `0.0.0.360` → `0.0.0.366` update stopped at
+`theme/render_defaults.py`. Headless reproduction found that Xetal Modern
+(`modern`) and Xetal Raw (`raw`) failed with `ModuleNotFoundError`; the other
+32 designs passed. **The theme assets were present.** These two designs
+intentionally have no `modern.py` or `raw.py`: their compositor defaults belong
+to the shared backend. The renderer incorrectly imported every design ID as a
+module, while live Settings already handled these exceptions. Earlier checks
+of HP4 and Hollow Grove missed the problem because both have theme modules.
+
+`installer/update.py::prepare()` renders a separate upstream profile with
+`preserve_theme=True` before merging, building or activating it. Preserving the
+recipient's Modern/Raw selection exposed the broken dispatch. This failure
+occurred before installed desktop files were replaced. The screenshot's generic
+“returned non-zero exit status 1” identified the failed step, not its Python
+cause; do not assume every renderer exit has this same cause.
+
+Keep these requirements when changing themes, installation or updates:
+
+- Both live Apply and the headless renderer call
+  [`backend.compositor_defaults(colors, design)`](../config/hypr/theme/backend.py).
+  It supplies Modern's defaults, returns no compositor overrides for Raw, and
+  delegates other known designs to their modules. Do not reintroduce an
+  unconditional design-module import in
+  [`render_defaults.py`](../config/hypr/theme/render_defaults.py), add dummy
+  Modern/Raw modules, or reset the user's theme to work around an error.
+- Raw rendering retains `theme/hyprlock-raw.conf` and
+  `theme/startup-raw.conf` as the lock-screen and startup-terminal templates.
+  Updates retain `preserve_theme=True` and personal settings. Fresh rendering
+  initializes effect defaults with `--effect-defaults`; updates do not.
+- [`installer/install.py::render()`](../installer/install.py) must preserve the
+  renderer's stderr/stdout diagnostic in `Theme preparation failed`. Do not
+  replace it with only a `CalledProcessError` command summary. Inspect the
+  underlying traceback in `~/.local/state/xetal-hyprland/updates/update.log`.
+
+Run this regression suite from repository root:
+
+```bash
+python3 -m unittest discover -s tests -p test_theme_rendering.py -v
+```
+
+[`tests/test_theme_rendering.py`](../tests/test_theme_rendering.py) reads the
+complete `DESIGNS` catalog and runs the real CLI renderer in disposable profiles:
+every design × dark/light/contrast × fresh/update. At the repair this meant
+**204 render cases across 34 themes**, inside three unittest methods, plus
+installer checks for preserved Modern/Raw settings and surfaced diagnostics.
+Keep discovery catalog-driven as themes are added; do not freeze it to 34 or
+mock successful rendering. The standalone renderer writes into its profile:
+do not run it against `~/.config/hypr/` just to test it.
+
+The suite must work without a desktop session or installed Hyprland. The live
+ISO uses Openbox before the target compositor is installed. Its fixture mocks
+only `install.hypr_compat.uses_lua` to select this release's entry format;
+runtime detection has separate tests. An initial ISO guest check exposed this
+fixture dependency and was corrected. Do not install/start Hyprland to make
+these tests pass, or weaken production runtime checks. The renderer, imports
+and palette generation remain real; only the diagnostic test injects a failure.
+The suite also passes with `PATH=/nonexistent /usr/bin/python3 -S -m unittest
+discover -s tests -p test_theme_rendering.py -v`.
+
+The `theme-rendering` job in
+[`installer-compatibility.yml`](../.github/workflows/installer-compatibility.yml)
+runs this suite. CustomArchIso's `build.py` and ISO Studio's
+`studio/engine/build.py` also require and run the bundled suite before packaging
+each edition, recording `theme_preparation.passed` in the image manifest. Keep
+these gates: missing or failing tests must stop the build. Before delivering a
+release, repeat the suite from shipped source in **both booted final ISOs**;
+host-only success is insufficient. Record results and limitations in
+[validation](VALIDATION.md#modernraw-theme-preparation--6-december-2026).
 
 ## Files and session ownership
 

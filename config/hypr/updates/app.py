@@ -6,7 +6,7 @@ import sys
 import time
 
 from PyQt6.QtCore import Qt, QTimer, QProcess
-from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                             QPushButton, QPlainTextEdit, QProgressBar, QMessageBox)
 import service
@@ -55,7 +55,7 @@ class Window(QWidget):
         self.queued_action = None; self.queued_id = None; self.request_error = ''
         self.restart_process = None; self.restarting = False
         self.check_requested_at = float('inf'); self.check_on_idle = False
-        self.notes_text = None
+        self.notes_text = None; self.showing_log = False
         layout = QVBoxLayout(self); layout.setContentsMargins(24, 20, 24, 22); layout.setSpacing(14)
         header = QHBoxLayout(); label = QLabel('XETAL  /  DESKTOP UPDATES'); label.setObjectName('eyebrow')
         header.addWidget(label, 1); header.addWidget(window_controls(self)); layout.addLayout(header)
@@ -223,12 +223,15 @@ class Window(QWidget):
             position = bar.value(); follow = position >= bar.maximum()-2
             new_notes = notes != self.notes_text
             self.details.setPlainText(text)
-            # New notes open at the top. An active log still opens at its tail
-            # and follows growth without interrupting someone reading earlier.
-            initial_log = has_log and self.notes_text is None
-            bar.setValue(bar.maximum() if initial_log else 0 if new_notes else
-                         bar.maximum() if has_log and follow else position)
+            # Entering progress starts following even after reading release
+            # notes. Refreshing those notes must not interrupt an active log.
+            if has_log and (not self.showing_log or follow):
+                self.details.moveCursor(QTextCursor.MoveOperation.End)
+                bar.setValue(bar.maximum())
+            else:
+                bar.setValue(0 if not has_log and new_notes else position)
             self.notes_text = notes
+        self.showing_log = has_log
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and event.position().y() < 110 and self.windowHandle():

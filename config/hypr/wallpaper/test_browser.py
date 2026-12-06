@@ -129,7 +129,8 @@ class BrowserTests(unittest.TestCase):
     def test_applied_wallpaper_remains_reusable_when_cached(self):
         from wallpaper import browser
         self.window.preview=False
-        with patch.object(browser.ram_cache,'enabled',return_value=True), patch.object(self.app,'quit') as quit:
+        with patch.object(browser.ram_cache,'enabled',return_value=True), patch.object(self.app,'quit') as quit, \
+             patch.object(browser,'BarActivation') as activation:
             self.window.set_busy(True)
             self.window.applied()
             self.assertFalse(self.window.isVisible())
@@ -138,6 +139,8 @@ class BrowserTests(unittest.TestCase):
             quit.assert_not_called()
             browser.show_browser(self.window)
             self.assertTrue(self.window.isVisible())
+            activation.assert_called_once_with(self.window)
+            activation.return_value.start.assert_called_once()
             self.window.release_if_idle(); quit.assert_not_called()
             self.window.close(); self.window.release_if_idle(); quit.assert_called_once()
 

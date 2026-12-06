@@ -74,6 +74,8 @@ void Page::buildLibrary() {
     action("Browser sign-in…","protonBrowserSignIn","internet-web-browser",[this]{editShortcut(true);});
     action("Task Manager in this environment","protonMenuTaskManager","utilities-system-monitor",[this]{model.runTaskManager(selectedShortcut);});
     appMenu->addSeparator();
+    action("Send shortcut to desktop","protonSendDesktop","user-desktop",[this]{model.syncShortcutLinks(selectedShortcut,"desktop");});
+    action("Send to Start Menu favorites","protonSendFavorite","starred",[this]{model.syncShortcutLinks(selectedShortcut,"favorite");});
     action("Export launcher…","protonExport","document-save-as",[this]{exportShortcut();});
     action("Duplicate","protonDuplicate","edit-copy",[this]{model.duplicateShortcut(selectedShortcut);});
     action("Launch command…","protonShowCommand","utilities-terminal",[this]{showCommand();});

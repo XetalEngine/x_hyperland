@@ -9,6 +9,10 @@ including gawk; no startup download or new shell package is needed. See the
 
 Run `./x_hyperinstall.sh --check` before installing. The package recipes are in [`installer/dependencies.py`](../installer/dependencies.py); the same file checks executable versions, Python imports, development libraries, Qt private headers and the portal/authentication helpers.
 
+VPN support includes the GUI plugins in the desktop recipe and update checks;
+see [Network and VPN connections](NETWORK.md) before changing those dependencies
+or collecting an offline ISO package set.
+
 | Area | Required components |
 | --- | --- |
 | Desktop | Exact Arch Linux/CachyOS runtime and commit from the manifest: Hyprland 0.57.2. Hyprpaper 0.8+, Hyprlock, Waybar 0.15+, Kitty 0.49+, Dolphin, Konsole's Qt 6 embedded terminal, SwayNotificationCenter |
@@ -20,7 +24,7 @@ Run `./x_hyperinstall.sh --check` before installing. The package recipes are in 
 | Fusion Files search | Python 3 and ripgrep (`rg`) for cancellable text/regex searches; filename search uses the Python standard library |
 | Media downloader | yt-dlp, FFmpeg/ffprobe, and a supported Deno, Node.js or QuickJS runtime; wl-paste for selected links |
 | Video playback on Arch | VLC and `vlc-plugin-ffmpeg`, which supplies VLC's H.264 decoder for screen recordings and other common video codecs |
-| Network | NetworkManager/nmcli, network-manager-applet, nm-connection-editor, BlueZ/bluetoothctl, Blueman |
+| Network | NetworkManager/nmcli, network-manager-applet, nm-connection-editor; the GUI VPN packages `networkmanager-openvpn`, `networkmanager-openconnect`, `networkmanager-l2tp`; BlueZ/bluetoothctl, Blueman. WireGuard uses NetworkManager's native editor. |
 | Remote desktop | FreeRDP 3 client libraries and Secret Service tools for outgoing RDP; TigerVNC for outgoing VNC; WayVNC and the pinned hypr-rdp build for incoming session sharing |
 | Video wallpapers | FFmpeg/ffprobe, mpv/libmpv and the pinned mpvpaper build |
 | Phone, power and monitor controls | KDE Connect, Hypridle, DDCUtil and brightnessctl; hardware features depend on the available kernel/monitor interfaces |

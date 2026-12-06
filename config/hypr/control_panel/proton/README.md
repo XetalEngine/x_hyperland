@@ -68,6 +68,26 @@ Companion downloads such as Luxtorpeda, Steam Tinker Launch, Boxtron and Roberta
 retain their upstream purpose; they are not offered as Windows Proton runners.
 Prefixes separate application environments; they are not a security sandbox.
 
+## Desktop and Start Menu shortcuts
+
+The library's app context menu includes **Send shortcut to desktop** and
+**Send to Start Menu favorites**. These launchers, and newly exported scripts,
+store the Proton shortcut ID instead of copying its launch command. Every
+launch reads the current saved executable, arguments, environment, working
+folder, Proton override and software-cursor choice. Renaming an app or changing
+its icon refreshes its managed desktop and menu entries when saved. Removing a
+Proton shortcut removes only its own managed links; it never deletes unrelated
+desktop files. User-deleted desktop links and unpinned favorites stay removed
+until explicitly exported/pinned again. Old exported scripts made before this
+feature must be exported again to gain dynamic settings.
+
+The Start Menu also offers **Add desktop shortcut** for normal apps and custom
+shortcut copies. Those launch through the current Start Menu properties. Native
+Proton entries delegate to the same Proton export path. Launcher metadata lives
+beside the Proton configuration in `shortcut-links.json`; icon artwork lives in
+`shortcut-icons/`. Default Settings includes this configuration and the managed
+application entries under KVM & Proton; favorites remain in Apps menu & taskbar.
+
 ## Software cursor
 
 In **App settings → Program**, enable **Use software cursor (Hyprland)** for an

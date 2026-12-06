@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import uuid
 import sys
+from urllib.parse import quote
 
 from gi.repository import Gio, GLib
 import floating as floating_windows
@@ -257,6 +258,7 @@ def save(entry, fields):
         else:
             data['overrides'].pop(entry.app_id, None)
     write_state(data)
+    refresh_desktop_links(entry.app_id, values, data)
     return entry.app_id
 
 
@@ -273,6 +275,56 @@ def reset(entry):
     data = read_state()
     data['overrides'].pop(entry.app_id, None)
     write_state(data)
+    refresh_desktop_links(entry.app_id, fields_for(entry.base), data)
+
+
+def refresh_desktop_links(ident, fields, data):
+    for name in data.get('desktop_links', {}).get(ident, []):
+        path = Path(name)
+        if path.is_file() and not path.is_symlink() and ('X-HyperFusion-Shortcut='+ident+'\n') in path.read_text():
+            write_desktop_link(path, ident, fields)
+
+
+def write_desktop_link(path, ident, fields):
+    if any(ord(c)<32 for c in ident):
+        raise ValueError('Invalid shortcut identifier.')
+    marker = 'X-HyperFusion-Shortcut='+ident+'\n'
+    if (path.exists() or path.is_symlink()) and (path.is_symlink() or marker not in path.read_text()):
+        raise ValueError('A different file already uses this desktop shortcut name.')
+    def value(text):
+        return str(text).replace('\\','\\\\').replace('\n','\\n').replace('\r','')
+    def argument(text):
+        text=text.replace('%','%%')
+        text=''.join('\\'+c if c in '\\"`$' else c for c in text)
+        return '"'+text.replace('\\','\\\\')+'"'
+    command=' '.join(argument(v) for v in (sys.executable,str(ROOT/'launcher/launch.py'),'--app',quote(ident,safe='')))
+    content=('[Desktop Entry]\nType=Application\nName='+value(fields['name'])+'\nExec='+command+'\n'
+             'Icon='+value(fields['icon'] or 'application-x-executable')+'\nTerminal=false\n'+marker)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    fd,temporary=tempfile.mkstemp(prefix='.desktop-shortcut-',dir=path.parent)
+    try:
+        with os.fdopen(fd,'w') as stream:
+            stream.write(content); stream.flush(); os.fsync(stream.fileno()); os.fchmod(stream.fileno(),0o755)
+        os.replace(temporary,path)
+    finally:
+        if os.path.exists(temporary):os.unlink(temporary)
+
+
+def desktop_shortcut(entry, directory=None):
+    desktop=Path(directory or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) or Path.home()/'Desktop')
+    # Managed Proton entries keep their own names/icons synchronized as well.
+    proton=entry.base.get_string('X-XetalProton-Launcher') if entry.base and not entry.changes and not entry.custom else None
+    if proton and directory is None:
+        result=subprocess.run([sys.executable,str(ROOT/'control_panel/launch.py'),'--proton-shortcut',proton,'desktop'],
+                              capture_output=True,text=True,timeout=20)
+        if result.returncode:raise ValueError(result.stderr.strip() or 'Could not create the Proton desktop shortcut.')
+        return desktop/('xetal-proton-launch-'+proton+'.desktop')
+    path=desktop/('hyperfusion-app-'+hashlib.sha256(entry.app_id.encode()).hexdigest()[:24]+'.desktop')
+    write_desktop_link(path,entry.app_id,entry.fields)
+    data=read_state(); paths=data.setdefault('desktop_links',{}).setdefault(entry.app_id,[])
+    if str(path) not in paths:paths.append(str(path))
+    write_state(data)
+    return path
 
 
 def remove_copy(entry):

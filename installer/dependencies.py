@@ -77,6 +77,10 @@ PACKAGES = {
         libtasn1-6-dev libgmp-dev libglib2.0-dev libgnutls28-dev libseccomp-dev libfuse3-dev libei-dev libeis-dev
         tpm2-tools dmidecode pciutils usbutils mtools dosfstools util-linux bsdextrautils parted xz-utils kmod python3-cryptography libkeyutils1 libsecret-tools freerdp3-dev libcurl4-openssl-dev libarchive-dev cabextract'''.split(),
 }
+# Include the GUI packages, not just the service-only plugin packages. Without
+# them nm-connection-editor silently omits VPN from its connection-type picker.
+VPN_PACKAGES = ['networkmanager-openvpn', 'networkmanager-openconnect', 'networkmanager-l2tp']
+PACKAGES['arch'] += VPN_PACKAGES
 DESKTOP_SERVICE_PACKAGES = {
     'arch': 'wayvnc tigervnc kdeconnect mpv hypridle ddcutil meson ninja rust clang libpipewire pam mesa libpulse libxkbcommon libva'.split(),
     'fedora': 'wayvnc tigervnc kde-connect mpv mpv-devel hypridle ddcutil meson ninja-build rust cargo clang clang-devel pipewire-devel pam-devel mesa-libgbm-devel pulseaudio-libs-devel libxkbcommon-devel libva-devel'.split(),
@@ -274,6 +278,14 @@ def software_catalog_problems():
     return []
 
 
+def vpn_runtime_problems():
+    if distro() != 'arch' or not shutil.which('pacman'):
+        return []
+    result = subprocess.run(['pacman', '-Qq', *VPN_PACKAGES], capture_output=True, text=True, timeout=10)
+    installed = set(result.stdout.splitlines())
+    return ['Missing VPN editor support: '+package for package in VPN_PACKAGES if package not in installed]
+
+
 def check(runtime=True):
     prepare_environment()
     errors=platform_problems(auto_packages=False)
@@ -285,6 +297,7 @@ def check(runtime=True):
                if not shutil.which(command) and not (command == 'vncviewer' and shutil.which('xtigervncviewer'))]
     errors += x11_runtime_problems()
     errors += software_catalog_problems()
+    errors += vpn_runtime_problems()
     compiler_error = native_toolchain.problem()
     if compiler_error:
         errors.append('C++ compiler cannot compile/link (including cc1plus and C++ headers): '+compiler_error)
