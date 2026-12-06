@@ -1,5 +1,42 @@
 # Validation
 
+## Disk Visualizer selection and deletion — 5 December 2026
+
+System Cleaner now accepts Delete and Shift+Delete in the disk tree and map,
+with the existing permanent-deletion confirmation and Cancel as the default.
+Ctrl-click toggles selected items and Shift-click selects a range; map ranges
+are between sibling tiles. Right-clicking a selected tile preserves the batch.
+The helper validates all selected targets before removal and eliminates nested
+duplicates. The successful-operation path refreshes materialized rows by ID,
+removes deleted branches, and updates cached totals and map contents without
+resetting the tree. Expanded and collapsed rows, scroll position, and the
+current map folder survive. Pagination excludes loaded IDs after size changes.
+
+Validation passed: **30 Python scanner tests** and **7 Qt checks** (five test
+cases plus initialization and cleanup). The complete native Control Panel also
+built successfully. Disposable fixtures cover actual Ctrl/Shift clicks,
+keyboard deletion and cancellation, path-editor shortcut isolation, batch
+context-menu deletion from the map, retained row identities/expansion/scroll,
+nested selection deduplication, invalid-batch rejection, hard-link ownership,
+pagination after deletion, and the helper's pipe protocol. Personal files and
+the ISO library were not used as deletion fixtures.
+
+Build and checks:
+
+```sh
+cd config/hypr/control_panel
+python3 -B -m unittest test_disk_scan
+cmake -S backend -B .build -DBUILD_DISK_VISUALIZER_TESTS=ON
+cmake --build .build --target disk_visualizer_tests CachyOsTools --parallel 4
+QT_QPA_PLATFORM=offscreen dbus-run-session -- .build/disk_visualizer_tests
+```
+
+The updated helper, source and executable are installed in the live profile;
+the previous files are backed up under
+`~/.local/state/hyperfusion/manual-updates/disk-visualizer-20261205-193803/`.
+Test logs and the fixture screenshot are in
+`~/.cache/hyperfusion/disk-visualizer-fix-20261205/`.
+
 ## Samba shares after reboot and computers with the same name — 4 December 2026
 
 The host and test VM both identify as `hyperfusion`. The VM advertised

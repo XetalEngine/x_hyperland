@@ -34,10 +34,11 @@ public:
   QVector<Tile> tiles;
   QJsonObject root;
   QString metric = "allocated";
-  qint64 selected = 0;
+  QSet<qint64> selected;
   int hovered = -1;
   QVariantAnimation reveal;
-  std::function<void(QJsonObject)> choose, enter;
+  std::function<void(QJsonObject, Qt::KeyboardModifiers)> choose;
+  std::function<void(QJsonObject)> enter;
   std::function<void(QJsonObject, QPoint)> context;
   explicit DiskMap(QWidget *parent) : QWidget(parent), reveal(this) {
     setObjectName("diskTreemap");
@@ -135,7 +136,7 @@ protected:
     }
     // Selection is drawn last so nested blocks cannot obscure the outline.
     p.setBrush(Qt::NoBrush);
-    for (const auto &tile : tiles) if (id(tile.node) == selected) {
+    for (const auto &tile : tiles) if (tile.node["kind"] != "remainder" && selected.contains(id(tile.node))) {
       p.setPen(QPen(QColor(235,245,255,210), 2)); p.drawRoundedRect(tile.rect.adjusted(1,1,-1,-1), 4,4);
     }
   }
@@ -154,7 +155,8 @@ protected:
   void mousePressEvent(QMouseEvent *event) override {
     const int at = hit(event->position());
     if (at < 0) return;
-    if (choose) choose(tiles[at].node);
+    if (choose && (event->button() != Qt::RightButton || !selected.contains(id(tiles[at].node))))
+      choose(tiles[at].node, event->modifiers());
     if (event->button() == Qt::RightButton && context) context(tiles[at].node, event->globalPosition().toPoint());
   }
   void mouseDoubleClickEvent(QMouseEvent *event) override {
@@ -183,6 +185,7 @@ struct DiskVisualizer::Impl {
   DiskMap *map;
   QHBoxLayout *crumbs;
   QJsonObject root, focus, selection;
+  QMap<qint64, QJsonObject> selections;
   QHash<qint64, QTreeWidgetItem *> items;
 
   Impl(DiskVisualizer *owner, std::function<bool()> auth) : q(owner), authenticate(std::move(auth)), helper(owner), trash(owner) {
@@ -220,6 +223,9 @@ struct DiskVisualizer::Impl {
     tree = new QTreeWidget(split); tree->setObjectName("diskTree"); tree->setHeaderLabels({"Folder / files", "Size", "%"});
     tree->setMinimumWidth(260); tree->setAlternatingRowColors(true); tree->setUniformRowHeights(true); tree->setIconSize(QSize(20,20)); tree->setIndentation(20);
     tree->setTextElideMode(Qt::ElideMiddle); tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    tree->setSelectionBehavior(QAbstractItemView::SelectRows);
+    tree->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     tree->header()->setStretchLastSection(false); tree->header()->setSectionResizeMode(0,QHeaderView::Stretch);
     tree->header()->setSectionResizeMode(1,QHeaderView::Fixed); tree->header()->setSectionResizeMode(2,QHeaderView::Fixed);
     tree->setColumnWidth(1,94); tree->setColumnWidth(2,56);
@@ -250,19 +256,37 @@ struct DiskVisualizer::Impl {
     auto *upKey = new QShortcut(QKeySequence("Alt+Up"),q); upKey->setContext(Qt::WidgetWithChildrenShortcut);
     QObject::connect(upKey,&QShortcut::activated,up,&QPushButton::click);
     QObject::connect(tree,&QTreeWidget::itemExpanded,q,[this](QTreeWidgetItem *item){ if (item->data(0,Qt::UserRole+1).toString() == "unloaded") loadChildren(item,0); });
-    QObject::connect(tree,&QTreeWidget::currentItemChanged,q,[this](QTreeWidgetItem *item){ if (item && item->data(0,Qt::UserRole).isValid()) select(item->data(0,Qt::UserRole).toJsonObject()); });
+    QObject::connect(tree,&QTreeWidget::itemSelectionChanged,q,[this]{
+      ++selectionSequence; selections.clear();
+      for (auto *item : tree->selectedItems()) {
+        const auto node = item->data(0,Qt::UserRole).toJsonObject();
+        if (node.contains("id")) selections[id(node)] = node;
+      }
+      const auto current = tree->currentItem() ? tree->currentItem()->data(0,Qt::UserRole).toJsonObject() : QJsonObject();
+      selection = selections.value(id(current),selections.isEmpty() ? QJsonObject() : selections.first());
+      updateSelection();
+    });
     QObject::connect(tree,&QTreeWidget::itemDoubleClicked,q,[this](QTreeWidgetItem *item){
       if (item->data(0,Qt::UserRole+1).toString() == "more") loadChildren(item->parent(),item->data(1,Qt::UserRole).toInt());
       else { const auto node = item->data(0,Qt::UserRole).toJsonObject(); if (container(node)) showView(id(node)); }
     });
     QObject::connect(tree,&QTreeWidget::customContextMenuRequested,q,[this](QPoint point){ if (auto *item = tree->itemAt(point)) menu(item->data(0,Qt::UserRole).toJsonObject(),tree->viewport()->mapToGlobal(point)); });
-    map->choose = [this](QJsonObject node){ select(node); };
+    map->choose = [this](QJsonObject node,Qt::KeyboardModifiers modifiers){ select(node,modifiers); };
     map->enter = [this](QJsonObject node){ showView(id(node)); };
     map->context = [this](QJsonObject node,QPoint point){ menu(node,point); };
     QObject::connect(openButton,&QPushButton::clicked,q,[this]{ openSelection(); });
-    QObject::connect(copyButton,&QPushButton::clicked,q,[this]{ QApplication::clipboard()->setText(selection["path"].toString()); });
+    QObject::connect(copyButton,&QPushButton::clicked,q,[this]{
+      QStringList paths; for (const auto &node : selections) paths << node["path"].toString();
+      QApplication::clipboard()->setText(paths.join('\n'));
+    });
     QObject::connect(trashButton,&QPushButton::clicked,q,[this]{ removeSelection(false); });
     QObject::connect(deleteButton,&QPushButton::clicked,q,[this]{ removeSelection(true); });
+    for (auto *widget : QList<QWidget *>{tree,map}) for (const auto &keys : {QKeySequence(Qt::Key_Delete),QKeySequence(Qt::SHIFT | Qt::Key_Delete)}) {
+      auto *shortcut = new QShortcut(keys,widget);
+      shortcut->setContext(Qt::WidgetWithChildrenShortcut); shortcut->setAutoRepeat(false);
+      QObject::connect(shortcut,&QShortcut::activated,deleteButton,&QPushButton::click);
+    }
+    deleteButton->setToolTip("Delete or Shift+Delete · confirmation required");
     QObject::connect(&helper,&QProcess::readyReadStandardOutput,q,[this]{
       buffer += helper.readAllStandardOutput();
       int newline;
@@ -337,7 +361,7 @@ struct DiskVisualizer::Impl {
       status->setText("Choose a starting folder inside the selected mounted partition."); return;
     }
     ++scanSequence; ++selectionSequence; ++viewSequence;
-    scannedPath = path; complete = false; root = {}; focus = {}; selection = {}; tree->clear(); items.clear(); map->setMap({},metric());
+    scannedPath = path; complete = false; root = {}; focus = {}; selection = {}; selections.clear(); tree->clear(); items.clear(); map->selected.clear(); map->setMap({},metric());
     clearCrumbs(); up->setEnabled(false); details->setText("Building the disk index…"); summary->setText("Reading filesystem metadata");
     setBusy(true); status->setText("Starting scan…");
     send({{"op","scan"},{"path",path},{"cross",cross->isChecked()}},[this](QJsonObject reply){
@@ -352,15 +376,20 @@ struct DiskVisualizer::Impl {
       resetTree(); showView(1);
     });
   }
-  QTreeWidgetItem *append(QTreeWidgetItem *parent,const QJsonObject &node) {
-    auto *item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(tree);
+  void updateItem(QTreeWidgetItem *item,const QJsonObject &node) {
     item->setText(0,node["name"].toString()); item->setIcon(0,nodeIcon(node)); item->setData(0,Qt::UserRole,node);
     item->setText(1,bytes(node[metric()].toDouble())); item->setTextAlignment(1,Qt::AlignRight | Qt::AlignVCenter);
     const auto total = root[metric()].toDouble();
     item->setText(2,total ? QString::number(node[metric()].toDouble()*100./total,'f',1) + "%" : "—"); item->setTextAlignment(2,Qt::AlignRight | Qt::AlignVCenter);
     item->setToolTip(0,node["path"].toString() + (node["status"].toString().isEmpty() ? "" : "\n" + node["status"].toString()));
     if (node["kind"] == "files") { auto f = item->font(0); f.setItalic(true); item->setFont(0,f); }
-    if (!node["status"].toString().isEmpty()) item->setForeground(0,q->palette().color(QPalette::PlaceholderText));
+    item->setForeground(0,node["status"].toString().isEmpty() ? QBrush() : QBrush(q->palette().color(QPalette::PlaceholderText)));
+    if (id(node) == 1) item->setText(0,scannedPath);
+  }
+  QTreeWidgetItem *append(QTreeWidgetItem *parent,const QJsonObject &node) {
+    if (auto *existing = items.value(id(node))) { updateItem(existing,node); return existing; }
+    auto *item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(tree);
+    updateItem(item,node);
     items[id(node)] = item;
     if (node["children"].toBool()) { item->setData(0,Qt::UserRole+1,"unloaded"); auto *dummy = new QTreeWidgetItem(item); dummy->setText(0,"Loading…"); }
     return item;
@@ -374,11 +403,16 @@ struct DiskVisualizer::Impl {
     if (!complete || busy) return;
     const auto node = item->data(0,Qt::UserRole).toJsonObject(); const auto nodeId = id(node);
     item->setData(0,Qt::UserRole+1,"loading");
-    if (!offset) qDeleteAll(item->takeChildren());
+    if (!offset) { while (item->childCount()) removeItem(item->child(0)); }
     else if (item->childCount() && item->child(item->childCount()-1)->data(0,Qt::UserRole+1).toString() == "more") delete item->takeChild(item->childCount()-1);
     const auto measureAtStart = metric();
     const int scan = scanSequence;
-    send({{"op","children"},{"node",nodeId},{"metric",metric()},{"offset",offset}},[this,nodeId,measureAtStart,scan,done](QJsonObject reply){
+    QJsonArray loaded;
+    for (int i=0; i<item->childCount(); ++i) {
+      const auto child = item->child(i)->data(0,Qt::UserRole).toJsonObject();
+      if (child.contains("id")) loaded.append(double(id(child)));
+    }
+    send({{"op","children"},{"node",nodeId},{"metric",metric()},{"offset",offset},{"loaded",loaded}},[this,nodeId,measureAtStart,scan,done](QJsonObject reply){
       auto *parent = items.value(nodeId); if (!parent || metric() != measureAtStart || scan != scanSequence) return;
       parent->setData(0,Qt::UserRole+1,"loaded");
       if (!reply["ok"].toBool()) { status->setText(reply["error"].toString()); return; }
@@ -392,13 +426,13 @@ struct DiskVisualizer::Impl {
   void clearCrumbs() {
     while (auto *item = crumbs->takeAt(0)) { if (item->widget()) item->widget()->deleteLater(); delete item; }
   }
-  void showView(qint64 nodeId) {
+  void showView(qint64 nodeId,bool selectFocus = true) {
     if (!complete || busy || !nodeId) return;
     const int generation = ++viewSequence;
-    send({{"op","view"},{"node",nodeId},{"metric",metric()}},[this,generation](QJsonObject reply){
+    send({{"op","view"},{"node",nodeId},{"metric",metric()}},[this,generation,selectFocus](QJsonObject reply){
       if (generation != viewSequence) return;
       if (!reply["ok"].toBool()) { status->setText(reply["error"].toString()); return; }
-      focus = reply["map"].toObject(); select(focus); map->setMap(focus,metric());
+      focus = reply["map"].toObject(); if (selectFocus) select(focus); map->setMap(focus,metric());
       mapTitle->setText("DISK MAP   /   " + bytes(focus[metric()].toDouble()) + "   /   double-click to explore");
       clearCrumbs();
       for (auto value : reply["crumbs"].toArray()) {
@@ -412,28 +446,67 @@ struct DiskVisualizer::Impl {
       emit q->viewReady();
     });
   }
-  void select(QJsonObject node) {
+  void updateSelection() {
+    map->selected = QSet<qint64>(selections.keyBegin(),selections.keyEnd()); map->update();
+    if (selections.isEmpty()) details->setText("Select a tile or tree item to see its path and size.");
+    else if (selections.size() > 1) details->setText(QString("%1 items selected\nCtrl-click to add or remove items · Shift-click to select a range").arg(selections.size()));
+    else {
+      const auto node = selections.first();
+      details->setText(node["path"].toString() + (node["kind"] == "files" ? " / Files" : "") + "\n" +
+          bytes(node["allocated"].toDouble()) + " on disk  ·  " + bytes(node["size"].toDouble()) + " apparent" +
+          (node["files"].toDouble() > 1 ? "  ·  " + QLocale().toString(qint64(node["files"].toDouble())) + " files" : "") +
+          (node["status"].toString().isEmpty() ? "" : "  ·  " + node["status"].toString()));
+    }
+    updateActions();
+  }
+  void syncTreeSelection(bool scroll = false) {
+    QSignalBlocker block(tree);
+    for (auto it = items.cbegin(); it != items.cend(); ++it) it.value()->setSelected(selections.contains(it.key()));
+    if (auto *item = items.value(id(selection))) {
+      tree->setCurrentItem(item,0,QItemSelectionModel::NoUpdate);
+      if (scroll) tree->scrollToItem(item);
+    }
+  }
+  void select(QJsonObject node,Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
     if (!node.contains("id")) return;
-    selection = node; map->selected = id(node); map->update();
+    const auto previous = selection;
+    const bool toggle = modifiers.testFlag(Qt::ControlModifier);
+    const bool range = modifiers.testFlag(Qt::ShiftModifier);
+    if (!toggle) selections.clear();
+    bool ranged = false;
+    if (range && previous["parent"] == node["parent"] && node["kind"] != "remainder") {
+      QList<QJsonObject> siblings;
+      int first = -1, last = -1;
+      for (const auto &tile : map->tiles) if (tile.node["kind"] != "remainder" && tile.node["parent"] == node["parent"]) {
+        if (id(tile.node) == id(previous)) first = siblings.size();
+        if (id(tile.node) == id(node)) last = siblings.size();
+        siblings.append(tile.node);
+      }
+      if (first >= 0 && last >= 0) {
+        for (int i=qMin(first,last); i<=qMax(first,last); ++i) selections[id(siblings[i])] = siblings[i];
+        ranged = true;
+      }
+    }
+    if (!ranged) {
+      if (toggle && selections.contains(id(node))) selections.remove(id(node));
+      else selections[id(node)] = node;
+    }
+    selection = selections.value(id(node),selections.isEmpty() ? QJsonObject() : selections.first());
     const int generation = ++selectionSequence;
-    if (auto *item = items.value(id(node))) { QSignalBlocker block(tree); tree->setCurrentItem(item); tree->scrollToItem(item); }
-    else if (complete && !busy) {
-      send({{"op","trail"},{"node",id(node)}},[this,generation](QJsonObject reply){
+    syncTreeSelection(true);
+    if (!items.contains(id(selection)) && selection.contains("id") && complete && !busy) {
+      send({{"op","trail"},{"node",id(selection)}},[this,generation](QJsonObject reply){
         if (generation == selectionSequence && reply["ok"].toBool()) revealTree(reply["crumbs"].toArray(),0,generation);
       });
     }
-    details->setText(node["path"].toString() + (node["kind"] == "files" ? " / Files" : "") + "\n" +
-        bytes(node["allocated"].toDouble()) + " on disk  ·  " + bytes(node["size"].toDouble()) + " apparent" +
-        (node["files"].toDouble() > 1 ? "  ·  " + QLocale().toString(qint64(node["files"].toDouble())) + " files" : "") +
-        (node["status"].toString().isEmpty() ? "" : "  ·  " + node["status"].toString()));
-    updateActions();
+    updateSelection();
   }
   void revealTree(QJsonArray trail,int position,int generation) {
     if (generation != selectionSequence || position >= trail.size()) return;
     const auto node = trail[position].toObject();
     auto *item = items.value(id(node)); if (!item) return;
     if (position == trail.size()-1) {
-      QSignalBlocker block(tree); tree->setCurrentItem(item); tree->scrollToItem(item); return;
+      syncTreeSelection(true); return;
     }
     const auto state = item->data(0,Qt::UserRole+1).toString();
     { QSignalBlocker block(tree); item->setExpanded(true); }
@@ -441,10 +514,15 @@ struct DiskVisualizer::Impl {
     else if (state == "loaded") revealTree(trail,position+1,generation);
   }
   void updateActions() {
-    const bool available = complete && !busy && selection.contains("id");
-    openButton->setEnabled(available); copyButton->setEnabled(available);
-    const bool removable = available && id(selection) > 1 && selection["kind"] != "remainder";
-    trashButton->setEnabled(removable && selection["utf8"].toBool()); deleteButton->setEnabled(removable);
+    const bool available = complete && !busy && !selections.isEmpty();
+    openButton->setEnabled(available && selections.size() == 1); copyButton->setEnabled(available);
+    copyButton->setText(selections.size() > 1 ? "Copy paths" : "Copy path");
+    bool removable = available, utf8 = true;
+    for (const auto &node : selections) {
+      removable &= id(node) > 1 && node["kind"] != "remainder";
+      utf8 &= node["utf8"].toBool();
+    }
+    trashButton->setEnabled(removable && utf8); deleteButton->setEnabled(removable);
   }
   void openSelection() {
     const auto path = selection["path"].toString();
@@ -452,27 +530,92 @@ struct DiskVisualizer::Impl {
   }
   void menu(QJsonObject node,QPoint position) {
     if (!node.contains("id") || busy) return;
-    select(node); QMenu menu(q);
-    if (container(node)) { auto *zoom = menu.addAction(QIcon::fromTheme("zoom-in"),"Explore this folder"); QObject::connect(zoom,&QAction::triggered,q,[this,node]{ showView(id(node)); }); }
-    auto *open = menu.addAction(openButton->icon(),"Open containing folder"); QObject::connect(open,&QAction::triggered,openButton,&QPushButton::click);
-    auto *copy = menu.addAction(copyButton->icon(),"Copy path"); QObject::connect(copy,&QAction::triggered,copyButton,&QPushButton::click);
+    if (!selections.contains(id(node))) select(node);
+    QMenu menu(q);
+    if (selections.size() == 1 && container(node)) { auto *zoom = menu.addAction(QIcon::fromTheme("zoom-in"),"Explore this folder"); QObject::connect(zoom,&QAction::triggered,q,[this,node]{ showView(id(node)); }); }
+    auto *open = menu.addAction(openButton->icon(),"Open containing folder"); open->setEnabled(openButton->isEnabled()); QObject::connect(open,&QAction::triggered,openButton,&QPushButton::click);
+    auto *copy = menu.addAction(copyButton->icon(),copyButton->text()); QObject::connect(copy,&QAction::triggered,copyButton,&QPushButton::click);
     menu.addSeparator();
     auto *toTrash = menu.addAction(trashButton->icon(),"Send to Trash"); toTrash->setEnabled(trashButton->isEnabled()); QObject::connect(toTrash,&QAction::triggered,trashButton,&QPushButton::click);
     auto *remove = menu.addAction(deleteButton->icon(),"Delete permanently…"); remove->setEnabled(deleteButton->isEnabled()); QObject::connect(remove,&QAction::triggered,deleteButton,&QPushButton::click);
     menu.exec(position);
   }
+  void removeItem(QTreeWidgetItem *item) {
+    while (item->childCount()) removeItem(item->child(0));
+    const auto node = item->data(0,Qt::UserRole).toJsonObject();
+    if (node.contains("id")) items.remove(id(node));
+    delete item;
+  }
+  void refreshTree(QJsonObject result,QPointer<QWidget> restoreFocus) {
+    QJsonArray visible;
+    for (auto ident : items.keys()) visible.append(double(ident));
+    send({{"op","nodes"},{"nodes",visible}},[this,result,restoreFocus](QJsonObject reply){
+      if (!reply["ok"].toBool()) { setBusy(false); status->setText(reply["error"].toString()); return; }
+      QHash<qint64,QJsonObject> live;
+      for (auto node : reply["nodes"].toArray()) live[id(node.toObject())] = node.toObject();
+      const auto *top = tree->itemAt(QPoint(1,1));
+      const qint64 anchor = top ? id(top->data(0,Qt::UserRole).toJsonObject()) : 0;
+      const int topOffset = top ? tree->visualItemRect(top).top() : 0;
+      const int scroll = tree->verticalScrollBar()->value(), horizontal = tree->horizontalScrollBar()->value();
+      auto fallback = selection;
+      while (!live.contains(id(fallback)) && items.contains(id(fallback))) {
+        auto *parent = items.value(id(fallback))->parent();
+        fallback = parent ? parent->data(0,Qt::UserRole).toJsonObject() : root;
+      }
+      root = result["root"].toObject();
+      {
+        QSignalBlocker block(tree);
+        for (auto ident : items.keys()) if (!live.contains(ident)) if (auto *item = items.value(ident)) removeItem(item);
+        for (auto it=live.cbegin(); it!=live.cend(); ++it) if (auto *item=items.value(it.key())) {
+          updateItem(item,it.value());
+          if (!it.value()["children"].toBool()) {
+            while (item->childCount()) removeItem(item->child(0));
+            item->setData(0,Qt::UserRole+1,"loaded");
+          }
+        }
+        for (auto it=selections.begin(); it!=selections.end();) {
+          if (!live.contains(it.key())) it=selections.erase(it);
+          else { it.value()=live.value(it.key()); ++it; }
+        }
+        if (selections.isEmpty()) {
+          selection = live.value(id(fallback),root); selections[id(selection)] = selection;
+        } else selection = selections.value(id(selection),selections.first());
+        syncTreeSelection();
+      }
+      tree->doItemsLayout();
+      if (auto *item=items.value(anchor)) tree->verticalScrollBar()->setValue(tree->verticalScrollBar()->value()+tree->visualItemRect(item).top()-topOffset);
+      else tree->verticalScrollBar()->setValue(scroll);
+      tree->horizontalScrollBar()->setValue(horizontal);
+      summary->setText(bytes(root[metric()].toDouble()) + " · " + QLocale().toString(qint64(root["files"].toDouble())) + " files");
+      setBusy(false); updateSelection();
+      if (restoreFocus) restoreFocus->setFocus(Qt::OtherFocusReason);
+      status->setText(QString("%1 entries · %2 item(s) deleted · Map updated without rescanning")
+          .arg(QLocale().toString(qint64(result["entries"].toDouble()))).arg(result["removed_count"].toInt()));
+      showView(qint64(result["view"].toDouble()),false);
+    });
+  }
   void removeSelection(bool permanent) {
-    if (busy || !complete) return;
-    const auto node = selection;
-    send({{"op","validate"},{"node",id(node)}},[this,node,permanent](QJsonObject reply){
-      if (!reply["ok"].toBool()) { QMessageBox::warning(q,"Cannot remove this item",reply["error"].toString()); return; }
+    if (busy || !complete || !(permanent ? deleteButton : trashButton)->isEnabled()) return;
+    QJsonArray targets;
+    for (auto ident : selections.keys()) targets.append(double(ident));
+    QPointer<QWidget> restoreFocus = QApplication::focusWidget();
+    ++selectionSequence; ++viewSequence;
+    setBusy(true); cancelButton->setEnabled(false);
+    send({{"op","validate"},{"nodes",targets}},[this,permanent,restoreFocus](QJsonObject reply){
+      if (!reply["ok"].toBool()) { setBusy(false); if (restoreFocus) restoreFocus->setFocus(); QMessageBox::warning(q,"Cannot remove this selection",reply["error"].toString()); return; }
+      QJsonArray targets; QStringList paths; double allocated = 0;
+      for (auto value : reply["nodes"].toArray()) {
+        const auto node=value.toObject(); targets.append(double(id(node))); paths << node["path"].toString(); allocated += node["allocated"].toDouble();
+      }
       QMessageBox question(QMessageBox::Warning,permanent ? "Delete permanently" : "Send to Trash",
-          (permanent ? "Permanently delete this item and everything inside it?\n\n" : "Move this item and its contents to your Trash?\n\n") + node["path"].toString() +
-          "\n\n" + bytes(node["allocated"].toDouble()) + " on disk" + (permanent ? "\nThis cannot be undone." : "\nIf Trash is unavailable, the item will be left in place."),QMessageBox::Cancel,q);
+          (permanent ? QString("Permanently delete %1 selected item(s) and their contents?\n\n").arg(paths.size()) : QString("Move %1 selected item(s) and their contents to your Trash?\n\n").arg(paths.size())) + paths.mid(0,8).join('\n') +
+          (paths.size()>8 ? "\n… See Details for all selected paths." : "") +
+          "\n\n" + bytes(allocated) + " on disk" + (permanent ? "\nThis cannot be undone." : "\nIf Trash is unavailable, affected items will be left in place."),QMessageBox::Cancel,q);
       question.setTextFormat(Qt::PlainText);
+      if (paths.size()>8) question.setDetailedText(paths.join('\n'));
       auto *accept = question.addButton(permanent ? "Delete permanently" : "Send to Trash",QMessageBox::DestructiveRole); question.setDefaultButton(QMessageBox::Cancel);
-      question.exec(); if (question.clickedButton() != accept) return;
-      ++scanSequence; ++selectionSequence; ++viewSequence;
+      question.exec(); if (question.clickedButton() != accept) { setBusy(false); if (restoreFocus) restoreFocus->setFocus(); return; }
+      ++selectionSequence; ++viewSequence;
       setBusy(true); cancelButton->setEnabled(false); status->setText(permanent ? "Deleting selected item…" : "Moving selected item to Trash…");
       auto rescan = [this](QString error) {
         setBusy(false);
@@ -480,14 +623,9 @@ struct DiskVisualizer::Impl {
         folder->setText(scannedPath); startScan();
       };
       if (permanent) {
-        send({{"op","delete"},{"node",id(node)},{"view",id(focus)}},[this,rescan](QJsonObject result){
+        send({{"op","delete"},{"nodes",targets},{"view",id(focus)}},[this,rescan,restoreFocus](QJsonObject result){
           if (!result["ok"].toBool()) { rescan(result["error"].toString()); return; }
-          root = result["root"].toObject(); selection = {}; focus = {};
-          map->setMap({},metric()); clearCrumbs(); up->setEnabled(false);
-          setBusy(false);
-          status->setText(QString("%1 entries · Item deleted · Map updated without rescanning")
-                           .arg(QLocale().toString(qint64(result["entries"].toDouble()))));
-          resetTree(); showView(qint64(result["view"].toDouble()));
+          refreshTree(result,restoreFocus);
         });
       } else {
         // Trash may move the bytes into another folder inside the scanned
@@ -499,7 +637,7 @@ struct DiskVisualizer::Impl {
           rescan(code == 0 && state == QProcess::NormalExit ? QString() : "Could not move this item to your Trash. No permanent-delete fallback was used.\n" + QString::fromUtf8(trash.readAllStandardError()));
         });
         QObject::connect(&trash,&QProcess::errorOccurred,q,[rescan](QProcess::ProcessError error){ if (error == QProcess::FailedToStart) rescan("Could not start the Trash helper. Nothing was deleted."); });
-        trash.start(gio,{"trash","--",node["path"].toString()}); // Always the desktop user, never root's Trash.
+        trash.start(gio,QStringList{"trash","--"}+paths); // Always the desktop user, never root's Trash.
       }
     });
   }

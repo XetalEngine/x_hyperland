@@ -249,12 +249,17 @@ class DiskIndex:
                     bool(row["kind"] == "dir" and (row["dirs"] or row["direct_files"])),
                 "utf8": row["path"].decode("utf-8", "replace").encode("utf-8") == row["path"]}
 
-    def children(self, db, ident, metric="allocated", offset=0, limit=250):
+    def children(self, db, ident, metric="allocated", offset=0, limit=250, loaded=None):
         metric = "size" if metric == "size" else "allocated"
         operator = "!=" if ident < 0 else "="
+        # Already displayed rows can move in size order after deletion (for
+        # example when a counted hard link moves to another branch). Continue
+        # from their IDs rather than skipping an obsolete numerical offset.
+        excluded = list(dict.fromkeys(int(value) for value in (loaded or []) if int(value) > 0))
+        clause = " AND id NOT IN (" + ",".join("?" for _ in excluded) + ")" if excluded else ""
         rows = db.execute(f"SELECT id FROM nodes WHERE parent=? AND kind {operator} 'dir' "
-                          f"ORDER BY {metric} DESC,name LIMIT ? OFFSET ?",
-                          (abs(ident), limit + 1, max(0, offset))).fetchall()
+                          f"{clause} ORDER BY {metric} DESC,name LIMIT ? OFFSET ?",
+                          (abs(ident), *excluded, limit + 1, 0 if loaded is not None else max(0, offset))).fetchall()
         more = len(rows) > limit
         result = [self.node(db, row[0]) for row in rows[:limit]]
         if ident > 0 and not more:
@@ -262,6 +267,40 @@ class DiskIndex:
             if group["files"]:
                 result.append(group)
         return {"nodes": result, "more": more, "offset": offset + min(limit, len(rows))}
+
+    def selected_targets(self, db, identifiers):
+        """Validate the whole selection and remove nested duplicate targets."""
+        identifiers = list(dict.fromkeys(int(value) for value in identifiers))
+        if not identifiers:
+            raise ValueError("Select a file or folder first.")
+        if any(value <= 1 for value in identifiers):
+            raise ValueError("Choose individual files or subfolders, not the scan root or Files groups.")
+        selected = set(identifiers)
+        targets = [value for value in identifiers
+                   if not any(node["id"] in selected for node in self.ancestors(db, value)[:-1])]
+        for value in targets:
+            self.validate_target(db, value)
+        return targets
+
+    def refresh_nodes(self, db, identifiers):
+        """Refresh only materialized rows, preserving the cached scan's IDs."""
+        result = []
+        for value in dict.fromkeys(int(value) for value in identifiers):
+            try:
+                node = self.node(db, value)
+            except ValueError:
+                continue
+            if value < 0 and not node["files"]:
+                continue
+            result.append(node)
+        return result
+
+    def remove_selected(self, db, identifiers, view=1):
+        targets = self.selected_targets(db, identifiers)
+        for ident in targets:
+            result = self.remove(db, ident, view)
+            view = result["view"]
+        return {**result, "removed_count": len(targets)}
 
     def ancestors(self, db, ident):
         result = []
@@ -499,17 +538,21 @@ def serve():
                     ident = int(request.get("node", 1))
                     metric = "size" if request.get("metric") == "size" else "allocated"
                     if operation == "children":
-                        result = index.children(db, ident, metric, int(request.get("offset", 0)))
+                        result = index.children(db, ident, metric, int(request.get("offset", 0)),
+                                                loaded=request.get("loaded"))
+                    elif operation == "nodes":
+                        result = {"nodes": index.refresh_nodes(db, request["nodes"])}
                     elif operation == "view":
                         result = {"map": index.map(db, ident, metric),
                                   "crumbs": index.ancestors(db, ident)}
                     elif operation == "trail":
                         result = {"crumbs": index.ancestors(db, ident)}
                     elif operation == "validate":
-                        index.validate_target(db, ident)
-                        result = {"node": index.node(db, ident)}
+                        targets = index.selected_targets(db, request.get("nodes", [ident]))
+                        result = {"node": index.node(db, targets[0]),
+                                  "nodes": [index.node(db, value) for value in targets]}
                     elif operation == "delete":
-                        result = index.remove(db, ident, int(request.get("view", 1)))
+                        result = index.remove_selected(db, request.get("nodes", [ident]), int(request.get("view", 1)))
                     else:
                         raise ValueError("Unknown disk operation.")
             working.clear()

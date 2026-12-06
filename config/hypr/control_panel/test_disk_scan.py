@@ -226,6 +226,66 @@ class DiskScanTests(unittest.TestCase):
         self.assertEqual(refreshed["root"]["size"], 22)
         self.assertEqual(refreshed["root"]["files"], 1)
 
+    def test_batch_deletion_deduplicates_nested_selections(self):
+        nested = self.file("remove/nested/file", 50)
+        sibling = self.file("second/file", 20)
+        keep = self.file("keep/file", 7)
+        self.scan()
+        parent_id, child_id = self.ident(nested.parents[1]), self.ident(nested)
+        sibling_id = self.ident(sibling.parent)
+        self.assertEqual(self.index.selected_targets(self.db, [child_id, parent_id, sibling_id, parent_id]),
+                         [parent_id, sibling_id])
+        result = self.index.remove_selected(self.db, [child_id, parent_id, sibling_id], view=child_id)
+        self.assertEqual(result["removed_count"], 2)
+        self.assertEqual(result["view"], 1)
+        self.assertFalse(nested.parents[1].exists())
+        self.assertFalse(sibling.parent.exists())
+        self.assertEqual(keep.read_bytes(), b"x" * 7)
+        self.assert_matches_fresh_scan()
+
+    def test_invalid_batch_is_rejected_before_any_removal(self):
+        first = self.file("first", 10)
+        changed = self.file("changed", 20)
+        self.scan()
+        first_id, changed_id = self.ident(first), self.ident(changed)
+        changed.write_text("modified after scanning")
+        for identifiers in ([first_id, changed_id], [first_id, 1], [first_id, -1], [first_id, 999999], []):
+            with self.subTest(identifiers=identifiers), self.assertRaises(ValueError):
+                self.index.remove_selected(self.db, identifiers)
+            self.assertTrue(first.exists())
+            self.assertTrue(changed.exists())
+
+    def test_refresh_loaded_nodes_drops_removed_rows_and_updates_hard_links(self):
+        original = self.file("first/file", 9000)
+        (self.path / "second").mkdir()
+        os.link(original, self.path / "second/alias")
+        self.scan()
+        owners = self.db.execute("SELECT id,parent FROM nodes WHERE linked=1 ORDER BY size DESC").fetchall()
+        owner, survivor = owners
+        loaded = [1, owner["id"], owner["parent"], -owner["parent"],
+                  survivor["id"], survivor["parent"], -survivor["parent"]]
+        self.index.remove_selected(self.db, [owner["id"]])
+        nodes = {n["id"]: n for n in self.index.refresh_nodes(self.db, loaded)}
+        self.assertNotIn(owner["id"], nodes)
+        self.assertNotIn(-owner["parent"], nodes)
+        self.assertEqual(nodes[survivor["id"]]["size"], 9000)
+        self.assertEqual(nodes[-survivor["parent"]]["size"], 9000)
+        self.assertEqual(nodes[1]["files"], 1)
+
+    def test_load_more_after_deletion_never_skips_or_duplicates_rows(self):
+        for number in range(255):
+            self.file(f"folder-{number:03}/file", 300-number)
+        self.scan()
+        first = self.index.children(self.db, 1, "size")
+        loaded = [n["id"] for n in first["nodes"]]
+        # A loaded folder moves below unseen rows after losing its file.
+        self.index.remove_selected(self.db, [self.ident(self.path / "folder-000/file"), loaded[1]])
+        remaining = self.index.children(self.db, 1, "size", offset=250, loaded=loaded)
+        ids = [n["id"] for n in remaining["nodes"]]
+        self.assertEqual(len(ids), 5)
+        self.assertFalse(set(ids) & set(loaded))
+        self.assertFalse(remaining["more"])
+
     def test_disappearing_child_is_already_removed(self):
         for operation in ("stat", "unlink"):
             with self.subTest(operation=operation):
@@ -415,12 +475,15 @@ class DiskScanTests(unittest.TestCase):
             response = exchange(request)
             if request["op"] == "children":
                 folder_id = response["nodes"][0]["id"]
-        removed = exchange({"op": "delete", "request": 4, "node": folder_id, "view": folder_id})
+        selected = exchange({"op": "validate", "request": 7, "nodes": [folder_id, folder_id]})
+        self.assertEqual([n["id"] for n in selected["nodes"]], [folder_id])
+        removed = exchange({"op": "delete", "request": 4, "nodes": [folder_id], "view": folder_id})
         self.assertEqual(removed["root"]["files"], 0)
         self.assertEqual(removed["entries"], 1)
         self.assertEqual(removed["view"], 1)
         self.assertEqual(exchange({"op": "children", "request": 5, "node": 1})["nodes"], [])
         self.assertEqual(exchange({"op": "view", "request": 6, "node": 1})["map"]["size"], 0)
+        self.assertEqual([n["id"] for n in exchange({"op": "nodes", "request": 8, "nodes": [1, folder_id]})["nodes"]], [1])
         proc.stdin.close()
         self.assertEqual(proc.wait(timeout=5), 0)
         self.assertEqual(proc.stderr.read(), b"")

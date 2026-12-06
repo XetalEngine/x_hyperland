@@ -2,6 +2,15 @@
 
 Native floating Qt/C++ panel, opened from Apps above Fusion Settings. See the [feature map and integration guide](../../../docs/CONTROL-PANEL.md).
 
+**System Cleaner → Disk Visualizer** supports Ctrl-click and Shift-click
+selection. Delete and Shift+Delete open the permanent-deletion confirmation
+while the tree or map has focus. Batch removal validates every target, counts
+selected descendants only once, and updates the existing tree rows and disk
+map without collapsing folders or resetting scroll position. The helper keeps
+its cached scan; loaded rows refresh by ID, including hard-link accounting.
+Checks: `python3 -m unittest test_disk_scan` in this directory, plus
+`-DBUILD_DISK_VISUALIZER_TESTS=ON` and `ctest -R '^disk_visualizer$'`.
+
 **System Tweaks** uses searchable, theme-colored cards with inline choices,
 current and saved values, **Save & apply**, and **Restore previous**. Each system
 choice is persisted; settings that need a reboot say **Save for reboot**.
