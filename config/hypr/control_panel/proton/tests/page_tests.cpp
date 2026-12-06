@@ -122,6 +122,24 @@ private slots:
         model.releases={stable,beta,wrong};model.changed();QCOMPARE(page.findChild<QTableWidget *>("protonReleases")->rowCount(),1);
         page.findChild<QLineEdit *>("protonReleaseSearch")->setText("does not exist");QCOMPARE(page.findChild<QTableWidget *>("protonReleases")->rowCount(),0);
     }
+    void softwareCursorCheckboxIsInProgramAndSavesOnlyOnAccept() {
+        tool("Fixture");Page page;show(page);auto &model=*page.controller();QVERIFY(model.createPrefix("Cursor"));
+        const auto exe=fixture->path()+"/Game.exe";write(exe,"fixture");QVERIFY(model.addShortcut(exe,false));
+        auto edit=[&](bool checked,bool save,bool expected){
+            bool inspected=false;
+            QTimer::singleShot(30,[&]{
+                auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());if(!dialog)return;
+                auto *check=dialog->findChild<QCheckBox *>("protonSoftwareCursor");auto *tabs=dialog->findChild<QTabWidget *>();
+                if(check && tabs){inspected=true;QCOMPARE(check->isChecked(),expected);QVERIFY(tabs->widget(0)->isAncestorOf(check));check->setChecked(checked);}
+                auto *buttons=dialog->findChild<QDialogButtonBox *>();QTest::mouseClick(buttons->button(save?QDialogButtonBox::Save:QDialogButtonBox::Cancel),Qt::LeftButton);
+            });
+            QTest::mouseClick(page.findChild<QPushButton *>("protonEditShortcut"),Qt::LeftButton);QVERIFY(inspected);
+        };
+        edit(true,true,false);QCOMPARE(model.config.shortcuts.front().env.at("@software_cursor"),std::string("1"));
+        QVERIFY(model.reload());QCOMPARE(model.config.shortcuts.front().env.at("@software_cursor"),std::string("1"));
+        edit(false,false,true);QCOMPARE(model.config.shortcuts.front().env.at("@software_cursor"),std::string("1"));
+        edit(false,true,true);QVERIFY(!model.config.shortcuts.front().env.contains("@software_cursor"));
+    }
     void shortcutExportsTheSelectedPrefixAndPreservesCustomOptions() {
         tool("Fixture");Controller model;QVERIFY(model.reload());QVERIFY(model.createPrefix("App"));
         const auto app=fixture->path()+"/space name.exe";write(app,"fixture");QVERIFY(model.addShortcut(app,false));

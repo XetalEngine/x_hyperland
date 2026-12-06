@@ -232,6 +232,9 @@ void Page::editShortcut(bool browserSignIn) {
     int runnerIndex=runner->findData(text(draft.proton));if(runnerIndex<0){runner->addItem("Unavailable: "+text(draft.proton),text(draft.proton));runnerIndex=runner->count()-1;}runner->setCurrentIndex(runnerIndex);form->addRow("Proton override:",runner);
     auto *verb=new QComboBox;verb->setObjectName("protonVerb");verb->addItems({"run","waitforexitandrun","runinprefix"});verb->setCurrentText(text(draft.verb));form->addRow("Launch verb:",verb);
     auto *runtime=new QCheckBox("Use the managed UMU runtime");runtime->setObjectName("protonUseRuntime");runtime->setChecked(draft.use_runtime);form->addRow(runtime);
+    auto *softwareCursor=new QCheckBox("Use software cursor (Hyprland)");softwareCursor->setObjectName("protonSoftwareCursor");softwareCursor->setChecked(draft.env["@software_cursor"]=="1");form->addRow(softwareCursor);
+    softwareCursor->setToolTip("Helps with missing or invisible cursors in games. Temporarily changes Hyprland's cursor rendering and restores your previous setting after the app session ends.");
+    auto *cursorHelp=new QLabel("Restores your previous cursor setting when this app exits. For launcher shortcuts, quit the launcher too, including its tray icon. Other apps using this option keep it enabled until they finish.");cursorHelp->setWordWrap(true);form->addRow(cursorHelp);
     auto *explain=new QLabel("run allows related applications in the same prefix. waitforexitandrun waits for existing prefix programs to finish. runinprefix runs a Wine helper.");explain->setWordWrap(true);form->addRow(explain);
     auto *integration=new QWidget;auto *integrationLayout=new QVBoxLayout(integration);pages->addTab(integration,"Browser sign-in");
     hint("Let your Linux browser return sign-in links to this Windows app. Use the installed application's executable and start sign-in from that app.",integrationLayout);
@@ -268,6 +271,7 @@ void Page::editShortcut(bool browserSignIn) {
     connect(buttons,&QDialogButtonBox::accepted,&dialog,[&,this]{
         draft.name=name->text().trimmed().toStdString();draft.exe=exe->text().toStdString();draft.args=args->text().toStdString();draft.workdir=workdir->text().toStdString();draft.icon_override=icon->text().toStdString();
         draft.prefix=prefix->currentData().toString().toStdString();draft.proton=runner->currentData().toString().toStdString();draft.verb=verb->currentText().toStdString();draft.use_runtime=runtime->isChecked();
+        if(softwareCursor->isChecked())draft.env["@software_cursor"]="1";else draft.env.erase("@software_cursor");
         draft.desktop.enabled=receive->isChecked();draft.desktop.schemes=schemes->text().trimmed().toStdString();draft.desktop.argument=argument->text().toStdString();
         draft.desktop.include_args=includeArgs->isChecked();draft.desktop.make_default=makeDefault->isChecked();draft.desktop.private_output=privateOutput->isChecked();
         for(const auto &[key,widget]:options) {

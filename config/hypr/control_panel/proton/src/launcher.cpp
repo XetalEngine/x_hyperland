@@ -11,6 +11,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <cctype>
+#include <cstdlib>
 
 extern char** environ;
 
@@ -97,6 +98,14 @@ LaunchSpec build_launch(const ProtonVersion& proton, const std::string& prefix_p
 
     // command
     std::vector<std::string> cmd;
+    if (opt("@software_cursor") == "1") {
+        const char *root=std::getenv("XETAL_HYPR_ROOT");
+        auto helper=std::filesystem::path(root && *root ? root : util::home_dir()+"/.config/hypr")/
+            "control_panel/proton/software_cursor.py";
+        if(!util::file_exists(helper.string()))helper=XETAL_PROTON_CURSOR_PATH;
+        if(!util::file_exists(helper.string())) { s.error="The software cursor helper is missing. Update or repair Hyper Fusion.";return s; }
+        cmd={"python3",helper.string(),"--"};
+    }
     for (auto& w : wrappers) for (auto& a : util::split_args(w)) cmd.push_back(a);
     if (use_runtime) {
         cmd.push_back(umu);

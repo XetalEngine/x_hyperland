@@ -62,6 +62,15 @@ void offline_tests(const fs::path& root) {
     check(save_config(config), "save config");
     auto restored = load_config();
     check(restored.prefixes[0].path == "/some/existing/prefix" && restored.prefix_proton == config.prefix_proton, "preserve existing prefix and tool paths");
+    Shortcut cursor_app;cursor_app.id=new_id();cursor_app.env["@software_cursor"]="1";cursor_app.env["@wrapper"]="env CUSTOM=preserved";
+    config.shortcuts={cursor_app};check(save_config(config),"save software cursor option");
+    check(load_config().shortcuts[0].env==cursor_app.env,"software cursor and custom wrapper round trip independently");
+    cursor_app.env.erase("@software_cursor");cursor_app.env["@wrapper"]=util::shell_quote(util::config_dir()+"/hyprland-software-cursor");
+    config.shortcuts={cursor_app};check(save_config(config),"save legacy cursor fixture");
+    auto migrated=load_config().shortcuts[0];
+    check(migrated.env.at("@software_cursor")=="1" && !migrated.env.contains("@wrapper"),"known legacy helper becomes the checkbox");
+    cursor_app.env["@wrapper"]+=" --custom-argument";config.shortcuts={cursor_app};check(save_config(config),"save custom wrapper fixture");
+    check(load_config().shortcuts[0].env==cursor_app.env,"migration leaves custom wrapper chains untouched");
 
     json catalog = json::array({
         {{"tag_name", "GE-42"}, {"name", "GE 42"}, {"prerelease", true}, {"assets", json::array({
@@ -166,6 +175,17 @@ void offline_tests(const fs::path& root) {
     auto spec = build_launch(info.protons[0], prefix, "/tmp/Program Files/app.exe", "--flag 'two words'", "run", true, {{"XETAL_TEST_OUTPUT", (root / "launch.txt").string()}}, "", root.string(), "Example app");
     check(spec.error.empty(), spec.error);
     check(spec.argv.size() == 4 && spec.argv[0] == launcher.entrypoint && spec.argv[3] == "two words", "UMU command preserves arguments");
+    const auto cursor_profile=root/"profile with spaces";
+    const auto cursor_helper=cursor_profile/"control_panel/proton/software_cursor.py";
+    fs::create_directories(cursor_helper.parent_path());util::write_file(cursor_helper.string(),"# fixture helper\n");
+    const auto prior_root=std::getenv("XETAL_HYPR_ROOT");const std::string saved_root=prior_root?prior_root:"";
+    setenv("XETAL_HYPR_ROOT",cursor_profile.c_str(),1);
+    auto cursor_spec=build_launch(info.protons[0],prefix,"/tmp/Program Files/app.exe","'two words'","run",true,
+        {{"@software_cursor","1"},{"@wrapper","env CUSTOM=value"}},"",root.string(),"Cursor app");
+    if(prior_root)setenv("XETAL_HYPR_ROOT",saved_root.c_str(),1);else unsetenv("XETAL_HYPR_ROOT");
+    check(cursor_spec.error.empty(),cursor_spec.error);
+    check(cursor_spec.argv==std::vector<std::string>{"python3",cursor_helper.string(),"--","env","CUSTOM=value",launcher.entrypoint,"/tmp/Program Files/app.exe","two words"},"cursor helper wraps the whole launch and preserves spaced paths");
+    check(!cursor_spec.env.contains("@software_cursor") && spec_to_script(cursor_spec).find(util::shell_quote(cursor_helper.string()))!=std::string::npos,"checkbox is internal and exported launchers retain the helper");
     check(spec.env.at("PROTONPATH") == util::dirname(tool.entrypoint) && spec.env.at("UMU_FOLDERS_PATH") == util::runtimes_dir(), "managed tool and runtime env");
     check(spec.env.at("STEAM_COMPAT_CLIENT_INSTALL_PATH").empty() && spec.env.at("STEAM_COMPAT_LIBRARY_PATHS").empty(), "launch does not use Steam");
     ProcessManager process;

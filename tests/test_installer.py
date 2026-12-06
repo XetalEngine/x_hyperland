@@ -517,7 +517,7 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         self.assertNotIn('theme/qt6/libxetal.so',inventory['files'])
         bar=json.loads((self.stage/'waybar/config.json').read_text())
         start=bar['modules-left'].index('hyprland/workspaces')
-        self.assertEqual(bar['modules-left'][start:start+4],['hyprland/workspaces','cffi/new-workspace','cffi/workspace-mode','cffi/running-apps'])
+        self.assertEqual(bar['modules-left'][start:start+5],['hyprland/workspaces','cffi/new-workspace','cffi/workspace-mode','cffi/app-pins','cffi/running-apps'])
         keys=bar['modules-left'].index('custom/keys')
         self.assertEqual(bar['modules-left'][keys+1],'custom/updates')
         self.assertIn('updates.css',(self.stage/'waybar/style.css').read_text())

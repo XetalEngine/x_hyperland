@@ -9,6 +9,7 @@ add_library(xetal_proton_core STATIC
     src/launcher.cpp src/steam.cpp src/tools.cpp src/util.cpp)
 set_target_properties(xetal_proton_core PROPERTIES CXX_STANDARD 20)
 target_include_directories(xetal_proton_core PUBLIC src third_party)
+target_compile_definitions(xetal_proton_core PRIVATE XETAL_PROTON_CURSOR_PATH="${CMAKE_CURRENT_SOURCE_DIR}/software_cursor.py")
 target_link_libraries(xetal_proton_core PUBLIC CURL::libcurl LibArchive::LibArchive
     OpenSSL::Crypto Threads::Threads)
 
@@ -28,6 +29,9 @@ if(BUILD_PROTON_TESTS)
     target_link_libraries(proton_core_tests PRIVATE xetal_proton_core)
     add_test(NAME proton_core COMMAND proton_core_tests)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME proton_software_cursor COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_software_cursor.py")
+    set_tests_properties(proton_software_cursor PROPERTIES TIMEOUT 60)
     add_test(NAME proton_desktop_handlers COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_desktop_bridge.py")
     find_program(PROTON_OPENSSL openssl REQUIRED)

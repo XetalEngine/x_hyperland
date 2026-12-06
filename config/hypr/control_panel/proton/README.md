@@ -54,7 +54,7 @@ Recoverable downloads can be resumed by selecting the same release again.
 | Prefixes | Create, import, rename, choose storage root, measure disk usage, open C: or prefix folder, remove from list, optionally delete managed prefix files |
 | Library | Search, add, drag and drop, launch, app settings, duplicate, remove, executable icons and icon override, icon size, optional launch after adding |
 | Windows tools | Under Settings: run a file once, initialize/repair, winecfg, regedit, Windows Control Panel, Explorer, cmd, graceful stop and force-stop wineserver; Task Manager also has a Library icon button and per-app context action |
-| Launch settings | Per-prefix Proton and per-shortcut override, three verbs, optional UMU runtime, all original graphics/CPU/input/logging options, GameMode/gamescope/custom wrappers, custom environment |
+| Launch settings | Per-prefix Proton and per-shortcut override, three verbs, optional UMU runtime, temporary Hyprland software cursor, all original graphics/CPU/input/logging options, GameMode/gamescope/custom wrappers, custom environment |
 | Commands | Under More: launch command dialog with read-only preview and clipboard copy, executable `.sh` export |
 | Browser sign-in | Per-app custom URL schemes, URL argument template, optional normal arguments, Hyprland default handlers, output privacy, handler repair and exports |
 | Downloads | All 13 original providers, search, variants, prereleases, CPU compatibility, older release pages, upstream notes, progress, cancel, retry/resume, checksum verification and staged archive extraction |
@@ -67,6 +67,27 @@ Recoverable downloads can be resumed by selecting the same release again.
 Companion downloads such as Luxtorpeda, Steam Tinker Launch, Boxtron and Roberta
 retain their upstream purpose; they are not offered as Windows Proton runners.
 Prefixes separate application environments; they are not a security sandbox.
+
+## Software cursor
+
+In **App settings → Program**, enable **Use software cursor (Hyprland)** for an
+app with a missing or invisible cursor. Save and launch the shortcut again.
+No wrapper command is needed. The option is saved with the shortcut and works
+with custom wrappers, exported launchers and browser sign-in launches.
+
+This temporarily changes cursor rendering for the Hyprland session. It follows
+the app assigned to the shortcut: a direct game restores the previous setting
+when it exits; a Battle.net shortcut keeps the option active until Battle.net
+exits, including its tray icon. With overlapping opted-in apps, the last one
+to exit restores the original setting. An existing software-cursor preference
+stays enabled, and manual cursor changes made during play are preserved.
+
+The bundled `software_cursor.py` uses a separate restore guard so normal exit,
+failed launches, termination and force-stop all release the override. It does
+not change configuration files, and it launches normally outside Hyprland.
+The original single-purpose `XetalProton/hyprland-software-cursor` wrapper is
+recognized when loading settings and appears as the checkbox; Save writes the
+new option. Other custom wrapper commands remain independent.
 
 ## Browser sign-in and app links
 

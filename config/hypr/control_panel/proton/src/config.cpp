@@ -4,6 +4,7 @@
 #include <random>
 #include <chrono>
 #include <unistd.h>
+#include <filesystem>
 
 using json = nlohmann::json;
 
@@ -51,6 +52,15 @@ Config load_config() {
             }
             if (s.contains("env") && s["env"].is_object())
                 for (auto& [k, v] : s["env"].items()) if (v.is_string()) sc.env[k] = v.get<std::string>();
+            // Recognize only the original single-purpose helper. Keep custom
+            // commands and wrapper chains intact; saving persists the checkbox.
+            if (const auto it=sc.env.find("@wrapper");it!=sc.env.end()) {
+                const auto words=util::split_args(it->second);
+                if(words.size()==1 && std::filesystem::path(words[0]).lexically_normal()==
+                    std::filesystem::path(util::config_dir()+"/hyprland-software-cursor").lexically_normal()) {
+                    sc.env.try_emplace("@software_cursor","1");sc.env.erase(it);
+                }
+            }
             c.shortcuts.push_back(sc);
         }
     }
