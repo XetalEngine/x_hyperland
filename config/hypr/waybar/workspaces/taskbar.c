@@ -28,10 +28,12 @@ typedef struct {
     char *socket, *activate, *active, *target_dir, *target_path, *target_contents, *app_helper;
     char *order_path, *order_contents;
     GdkDragContext *drag_context;
-    GtkWidget *drop_button;
-    gboolean drop_after;
+    GtkWidget *drop_button, *drag_button;
+    GPtrArray *drag_original;
+    gboolean drop_after, drag_committed, motion_allocating, motion_pending;
     int order_monitor, drag_x;
-    guint drag_scroll_timer;
+    guint drag_scroll_timer, motion_tick;
+    gint64 motion_started;
     gint64 published;
     int monitor;
     GdkRGBA style_accent;
@@ -45,6 +47,9 @@ typedef struct {
     char *address, *app_class, *initial_class;
     gint64 pid;
     gboolean seen, minimized, dragged;
+    GtkAllocation motion_target;
+    double motion_x, motion_from, press_x, press_y;
+    gboolean motion_ready;
 } TaskWindow;
 
 typedef struct { char *clients, *monitors, *active; } Snapshot;
@@ -69,6 +74,7 @@ static gboolean valid_address(const char *address) {
     return g_ascii_strtoull(address, NULL, 16) != 0;
 }
 
+#include "taskbar_motion.h"
 #include "taskbar_order.h"
 
 static void release(Taskbar *bar) {
@@ -240,7 +246,10 @@ static GtkWidget *app_menu(TaskWindow *window) {
     return menu;
 }
 static gboolean app_press(GtkWidget *widget,GdkEventButton *event,gpointer data) {
-    if(event->button==1) ((TaskWindow *)data)->dragged=FALSE;
+    if(event->button==1) {
+        TaskWindow *window=data;window->dragged=FALSE;
+        window->press_x=event->x;window->press_y=event->y;
+    }
     if(event->button!=3) return FALSE;
     GtkWidget *menu=app_menu(data);gtk_widget_show_all(menu);
     gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);return TRUE;
@@ -469,11 +478,15 @@ static void refresh_style(Taskbar *bar) {
     char *style = g_strdup_printf(
         "#running-apps, #running-apps viewport {background:transparent; border:0; padding:0; margin:0;}"
         "#running-apps button.running-task {padding:0 2px; margin:0 1px; min-width:0; border-radius:6px;"
-        " background-image:none; background-color:transparent; border:1px solid alpha(currentColor,0.2); box-shadow:none;}"
+        " background-image:none; background-color:transparent; border:1px solid alpha(currentColor,0.2); box-shadow:none;"
+        " transition:background-color 180ms ease, border-color 180ms ease;}"
         "#running-apps button.running-task:hover {background-color:alpha(currentColor,0.12); border-color:alpha(currentColor,0.6);}"
         "#running-apps button.running-task.active {background-color:alpha(%s,0.18); border-color:alpha(%s,0.45);"
         " box-shadow:inset 0 -2px alpha(%s,0.75);}"
-        "#running-apps button.running-task:focus {border-color:currentColor;}", accent, accent, accent);
+        "#running-apps button.running-task:focus {border-color:currentColor;}"
+        "#running-apps button.running-task.dragging {background-color:alpha(%s,0.07); border-color:alpha(%s,0.35); box-shadow:none;}"
+        "#running-apps button.running-task > box {transition:opacity 180ms ease;}"
+        "#running-apps button.running-task.dragging > box {opacity:0.28;}", accent, accent, accent, accent, accent);
     GtkCssProvider *css = g_object_get_data(G_OBJECT(bar->root), "taskbar-css");
     gtk_css_provider_load_from_data(css, style, -1, NULL);
     bar->style_accent = bar->settings.accent;bar->styled = TRUE;
@@ -528,11 +541,13 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
         bar->target_dir = g_build_filename(runtime,"hypr",signature,NULL);
     }
     bar->root = gtk_scrolled_window_new(NULL, NULL); gtk_widget_set_name(bar->root, "running-apps");
+    task_drop_attach(bar);
     gtk_widget_set_no_show_all(bar->root, TRUE);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(bar->root), GTK_POLICY_EXTERNAL, GTK_POLICY_NEVER);
     gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(bar->root), TRUE);
     gtk_scrolled_window_set_max_content_width(GTK_SCROLLED_WINDOW(bar->root), 640);
     bar->box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
+    g_signal_connect_after(bar->box,"size-allocate",G_CALLBACK(task_motion_allocated),bar);
     gtk_container_add(GTK_CONTAINER(bar->root), bar->box); gtk_widget_show(bar->box);
     gtk_container_add(info->get_root_widget(info->obj), bar->root);
     g_signal_connect(bar->root, "scroll-event", G_CALLBACK(scroll), bar);
@@ -551,6 +566,9 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
 void wbcffi_deinit(void *instance) {
     Taskbar *bar = instance; bar->alive = FALSE;
     if(bar->drag_context)gtk_drag_cancel(bar->drag_context);
+    if(bar->motion_tick)gtk_widget_remove_tick_callback(bar->box,bar->motion_tick);
+    bar->motion_tick=0;
+    g_clear_pointer(&bar->drag_original,g_ptr_array_unref);
     task_drop_clear(bar);
     if(bar->drag_scroll_timer)g_source_remove(bar->drag_scroll_timer);
     g_clear_object(&bar->drag_context);

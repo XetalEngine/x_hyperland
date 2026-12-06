@@ -40,28 +40,45 @@ def run():
         def command(value):
             target=path/'command';target.write_text(value)
             wait(lambda:not target.exists(),'Command was not consumed');time.sleep(.12)
+            wait(lambda:not report()['animating'] and not report()['pending'],'Layout animation did not settle')
         def point(address,portion=.5):
             b=next(b for b in report()['buttons'] if b['address']==address)
             return b['x']+round(b['width']*portion),b['y']+b['height']//2
         try:
             window=wait(lambda:subprocess.run(['xdotool','search','--name','^Fusion task reorder test$'],capture_output=True,text=True).stdout.strip(),'Test window did not appear')
             wait(lambda:(path/'report.json').exists(),'No report');time.sleep(.3)
+            frames=[]
             def drag(source,target,after=True,cancel=False,during=None):
                 x,y=point(source);end,ey=point(target,.8 if after else .15)
                 xdo('mousemove','--window',window,x,y);xdo('mousedown',1);time.sleep(.1)
                 for step in range(x,end,5 if end>x else -5):
                     xdo('mousemove','--window',window,step,y);time.sleep(.012)
+                    frames.append(report())
                 xdo('mousemove','--window',window,end,ey);time.sleep(.2)
                 if during:during()
                 if cancel:xdo('key','Escape')
                 xdo('mouseup',1);time.sleep(.2)
+                wait(lambda:not report()['dragging'] and not report()['animating'] and not report()['pending'],'Drag did not settle')
             expect(['0x10','0x20','0x30'])
+            before=next(b['x'] for b in report()['buttons'] if b['address']=='0x20')
+            input_offset=report()['buttons'][0]['event_x']-report()['buttons'][0]['x']
             drag('0x10','0x30');expect(['0x20','0x30','0x10'])
+            after=next(b['x'] for b in report()['buttons'] if b['address']=='0x20')
+            intermediate={b['x'] for frame in frames if frame['dragging'] for b in frame['buttons']
+                          if b['address']=='0x20' and after<b['x']<before}
+            assert len(intermediate)>=2,('Neighbors did not slide through intermediate positions while dragging',intermediate)
+            assert all(abs(b['event_x']-b['x']-input_offset)<=1 for frame in frames for b in frame['buttons']),'Input regions did not follow animated buttons'
+            assert any(frame['dragging'] and [b['address'] for b in frame['buttons']]!=['0x10','0x20','0x30'] for frame in frames),'Order did not preview before release'
             with Image.open(path/'line.png').convert('RGB') as picture:
                 edge=picture.width-2 if (path/'line-side').read_text()=='after' else 2
                 assert picture.getpixel((edge,picture.height//2))==(60,140,220),'Insertion line does not match theme accent'
             drag('0x10','0x20',after=False);expect(['0x10','0x20','0x30'])
             drag('0x10','0x30',cancel=True);expect(['0x10','0x20','0x30'])
+            wait(lambda:not report()['animating'],'Cancel animation did not settle')
+            assert [row['address'] for row in json.loads((path/'xetal-waybar-order-0.json').read_text())]==['0x10','0x20','0x30'],'Canceled preview was saved'
+            command('motion-off');frames.clear();drag('0x10','0x30');expect(['0x20','0x30','0x10'])
+            assert not any(frame['animating'] for frame in frames),'Reduced-motion setting was ignored'
+            drag('0x10','0x20',after=False);expect(['0x10','0x20','0x30']);command('motion-on')
             assert not (path/'actions').exists(),'Dragging activated an app'
             x,y=point('0x20');xdo('mousemove','--window',window,x,y);xdo('click',1)
             wait(lambda:(path/'actions').exists(),'Normal click did not activate');assert (path/'actions').read_text()=='0x20\n'
@@ -90,9 +107,11 @@ def run():
             saved.write_text('{broken');command('restart');expect(['0x20','0x40'])
             drag('0x20','0x40',during=lambda:command('restart'));expect(['0x20','0x40'])
             assert process.poll() is None
-            print('PASS: pointer reorder both directions, theme insertion line, edge scrolling/drop, cancellation, click/menu, minimized windows, title/focus stability, restart persistence, additions, closures, PID reuse and teardown during drag')
+            print('PASS: live animated reorder, intermediate positions, reduced motion, theme insertion line, edge scrolling/drop, cancellation/rollback, click/menu, minimized windows, restart persistence, additions, closures, PID reuse and teardown during drag')
         finally:
-            if sys.exc_info()[0] and process.poll() is None and (path/'report.json').exists():print('Final fixture state:',report())
+            if sys.exc_info()[0] and process.poll() is None and (path/'report.json').exists():
+                print('Final fixture state:',report())
+                print('Recent frames:',frames[-8:])
             if process.poll() is None:process.terminate()
             process.wait(timeout=5);log.seek(0);output=log.read();log.close()
             if output:print(output)

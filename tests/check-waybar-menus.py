@@ -174,6 +174,21 @@ debug:enable_stdout_logs = true
         event(f'move {end} {y}');run('grim','-o','LEFT',root/'reorder-insertion.png');event('button 0')
         reordered=original[1:]+original[:1]
         wait(lambda:[b['address'] for b in buttons('task')]==reordered)
+        # The order previews during a drag. Escape rolls it back, and a new
+        # drag must work immediately without a stale native drag grab.
+        for cancel in (True,False):
+            first,last=buttons('task')[0],buttons('task')[-1]
+            sx=first['x']+first['width']//2;end=last['x']+last['width']-5
+            event(f'move {sx} {y}');event('button 1')
+            for x in range(sx,end,12):event(f'move {x} {y}')
+            event(f'move {end} {y}')
+            preview=reordered[1:]+reordered[:1]
+            wait(lambda:[b['address'] for b in buttons('task')]==preview)
+            if cancel:key(1)
+            event('button 0')
+            if not cancel:reordered=preview
+            wait(lambda:[b['address'] for b in buttons('task')]==reordered)
+            time.sleep(.3)
         left_id=next(m['id'] for m in json.loads(ctl('-j','monitors')) if m['name']=='LEFT')
         targets=ipc.parent/f'xetal-waybar-targets-{left_id}.json'
         def targets_follow_order():
@@ -188,7 +203,7 @@ debug:enable_stdout_logs = true
         bar=spawn(['waybar','-c',root/'waybar.json','-s',root/'bar.css'],'waybar-restarted')
         wait(lambda:[b['address'] for b in buttons('task')]==reordered)
         wait(targets_follow_order)
-        print('PASS: real Wayland task drag updates exact minimize targets and survives a Waybar restart',flush=True)
+        print('PASS: real Wayland animated preview, Escape rollback/retry, exact minimize targets and Waybar restart',flush=True)
         for process in (second,third):process.terminate();process.wait(timeout=5)
         wait(lambda:len(buttons('task'))==1)
         app.terminate();app.wait(timeout=5);wait(lambda:not buttons('task'))

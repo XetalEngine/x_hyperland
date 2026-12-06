@@ -34,12 +34,17 @@ static void command(void) {
     else if(!strcmp(text,"icons")){bar->settings.text=FALSE;bar->settings.checked=g_get_monotonic_time()+G_USEC_PER_SEC*60;}
     else if(!strcmp(text,"wide"))gtk_window_resize(GTK_WINDOW(top),1200,80);
     else if(!strcmp(text,"narrow"))gtk_window_resize(GTK_WINDOW(top),130,80);
+    else if(!strcmp(text,"motion-off"))g_object_set(gtk_settings_get_default(),"gtk-enable-animations",FALSE,NULL);
+    else if(!strcmp(text,"motion-on"))g_object_set(gtk_settings_get_default(),"gtk-enable-animations",TRUE,NULL);
     g_free(text);
 }
 static gboolean report(gpointer unused) {
     command();reconcile(bar,clients,0);update_visibility(bar);
     JsonBuilder *builder=json_builder_new();json_builder_begin_object(builder);
     json_builder_set_member_name(builder,"dragging");json_builder_add_boolean_value(builder,bar->drag_context!=NULL);
+    json_builder_set_member_name(builder,"animating");json_builder_add_boolean_value(builder,bar->motion_tick!=0);
+    json_builder_set_member_name(builder,"committed");json_builder_add_boolean_value(builder,bar->drag_committed);
+    json_builder_set_member_name(builder,"pending");json_builder_add_boolean_value(builder,bar->motion_pending);
     json_builder_set_member_name(builder,"width");json_builder_add_int_value(builder,gtk_widget_get_allocated_width(bar->root));
     json_builder_set_member_name(builder,"drag_x");json_builder_add_int_value(builder,bar->drag_x);
     json_builder_set_member_name(builder,"upper");json_builder_add_double_value(builder,gtk_adjustment_get_upper(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(bar->root))));
@@ -55,6 +60,10 @@ static gboolean report(gpointer unused) {
         json_builder_set_member_name(builder,"y");json_builder_add_int_value(builder,y);
         json_builder_set_member_name(builder,"width");json_builder_add_int_value(builder,gtk_widget_get_allocated_width(button));
         json_builder_set_member_name(builder,"height");json_builder_add_int_value(builder,gtk_widget_get_allocated_height(button));
+        int ex=0,ey=0;GdkWindow *event_window=gtk_button_get_event_window(GTK_BUTTON(button));
+        if(event_window)gdk_window_get_origin(event_window,&ex,&ey);
+        json_builder_set_member_name(builder,"event_x");json_builder_add_int_value(builder,ex);
+        json_builder_set_member_name(builder,"event_y");json_builder_add_int_value(builder,ey);
         json_builder_end_object(builder);
     }
     g_list_free(children);json_builder_end_array(builder);json_builder_end_object(builder);
@@ -62,23 +71,29 @@ static gboolean report(gpointer unused) {
     char *contents=json_generator_to_data(generator,NULL),*path=g_build_filename(directory,"report.json",NULL);
     g_file_set_contents_full(path,contents,-1,G_FILE_SET_CONTENTS_CONSISTENT,0600,NULL);
     g_free(path);g_free(contents);json_node_free(node);g_object_unref(generator);g_object_unref(builder);
+    return G_SOURCE_CONTINUE;
+}
+static gboolean capture_line(GtkWidget *widget,cairo_t *unused,gpointer data) {
+    /* Capture after GTK has allocated/painted this frame, not between layout
+     * invalidation and allocation when an animated preview is being moved. */
     if(bar->drop_button) {
         GtkWidget *button=bar->drop_button;int width=gtk_widget_get_allocated_width(button),height=gtk_widget_get_allocated_height(button);
         cairo_surface_t *surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
         cairo_t *cr=cairo_create(surface);gtk_widget_draw(button,cr);cairo_destroy(cr);
-        path=g_build_filename(directory,"line.png",NULL);cairo_surface_write_to_png(surface,path);g_free(path);cairo_surface_destroy(surface);
+        char *path=g_build_filename(directory,"line.png",NULL);cairo_surface_write_to_png(surface,path);g_free(path);cairo_surface_destroy(surface);
         path=g_build_filename(directory,"line-side",NULL);g_file_set_contents(path,bar->drop_after?"after":"before",-1,NULL);g_free(path);
     }
-    return G_SOURCE_CONTINUE;
+    return FALSE;
 }
 int main(int argc,char **argv) {
     gtk_init(&argc,&argv);g_assert_cmpint(argc,==,2);g_unsetenv("HYPRLAND_INSTANCE_SIGNATURE");directory=argv[1];
     helper=g_build_filename(directory,"helper.py",NULL);activate_path=g_build_filename(directory,"activate.py",NULL);
     char *settings=g_build_filename(directory,"minimize.conf",NULL),*colors=g_build_filename(directory,"current.colors",NULL);
     g_setenv("XETAL_MINIMIZE_CONFIG",settings,TRUE);g_setenv("XETAL_MINIMIZE_COLORS",colors,TRUE);g_free(settings);g_free(colors);
-    g_object_set(gtk_settings_get_default(),"gtk-enable-animations",FALSE,NULL);
+    g_object_set(gtk_settings_get_default(),"gtk-enable-animations",TRUE,NULL);
     top=gtk_window_new(GTK_WINDOW_TOPLEVEL);gtk_window_set_title(GTK_WINDOW(top),"Fusion task reorder test");
     gtk_window_set_default_size(GTK_WINDOW(top),800,80);host=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);gtk_container_add(GTK_CONTAINER(top),host);
+    g_signal_connect_after(host,"draw",G_CALLBACK(capture_line),NULL);
     parser=json_parser_new();g_assert_true(json_parser_load_from_data(parser,
       "[{\"address\":\"0x10\",\"pid\":1,\"mapped\":true,\"monitor\":0,\"class\":\"kitty\",\"title\":\"Window A\",\"workspace\":{\"name\":\"1\"}},"
       "{\"address\":\"0x20\",\"pid\":2,\"mapped\":true,\"monitor\":0,\"class\":\"kitty\",\"title\":\"Window B\"},"

@@ -1,5 +1,36 @@
 # Validation
 
+## Animated Waybar app reordering — 6 December 2026
+
+Open-app reordering now previews the destination during the drag. Existing
+buttons glide to their new positions over 220 ms with cubic easing, while a
+slightly lifted tile uses the actual app icon, title, bar background and theme
+accent. The original tile dims; its insertion line stays fully legible. Input
+regions move with the painted buttons, but insertion tests use final positions
+to avoid oscillation. A stable strip-wide GTK destination prevents moving
+buttons from breaking an active drag. Crowded strips still scroll at the edge.
+
+Only a successful drop saves the order. Escape and rejected drops slide back
+to the original order; the strip handles rollback rather than also running
+GTK's return animation against a moving source. Hover previews are suppressed
+during a drag. GTK's animation preference disables the movement. Frame-clock
+callbacks stop at rest and are removed during teardown; minimize targets are
+republished at the final allocation.
+
+Validation passes: native module build, GTK lifecycle suite, and real-pointer
+tests for intermediate animated positions with matching input regions, reduced
+motion, the theme-colored line, edge scrolling, Escape rollback/retry, normal
+click/menu behavior, minimized windows, restart persistence, closures, PID reuse
+and teardown during a drag. The isolated Wayland suite verifies live preview,
+Escape followed by another drag, exact minimize targets and restart retention.
+`git diff --check` passes.
+
+Installed the module/source into the live profile and refreshed Waybar through
+its existing supervisor. Preference hashes, all three displays' saved app
+orders and minimized windows remained unchanged; the new module is loaded and
+Hyprland reports no configuration errors. Backup and verification manifest:
+`~/.local/state/hyperfusion/manual-updates/waybar-drag-motion-20261206-034543/`.
+
 ## Reorder open Waybar apps and audit saved settings — 6 December 2026
 
 Open-app buttons support dragging before/after another window, with a solid

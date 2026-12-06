@@ -23,9 +23,13 @@ Native workspace app icons are hidden only after this module is ready. Switching
 back, or running an older configuration, retains the native workspace buttons.
 Hover previews address the exact window, including apps with duplicate titles.
 
-Drag open-app buttons to reorder them on their display. A theme-colored line
-marks the drop position, and holding near the edge scrolls a crowded strip.
-Dragging does not activate or restore a window; Escape cancels it. Focus,
+Drag open-app buttons to reorder them on their display. A lifted, theme-colored
+tile follows the pointer while neighboring buttons glide aside with a short
+ease-out animation. The dimmed original marks its prospective slot, and a solid
+accent line keeps the insertion point clear. Holding near the edge scrolls a
+crowded strip. Release settles the tile into place; Escape animates back to the
+original order without saving the preview. GTK's animation preference also
+controls this movement. Dragging does not activate or restore a window. Focus,
 title changes, minimizing and restoring retain the order. New windows append
 and closed windows disappear. Session-local order files also retain the layout
 through theme changes and Waybar restarts; they are discarded with the login.
