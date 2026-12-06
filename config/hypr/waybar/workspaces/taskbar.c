@@ -19,13 +19,19 @@ const size_t wbcffi_version = 2;
 
 typedef struct {
     GtkWidget *root, *box, *menu;
-    GHashTable *windows, *icons, *catalog;
+    GHashTable *windows, *icons, *catalog, *order;
     GFileMonitor *app_monitor;
     GAppInfoMonitor *apps;
     gulong apps_handler;
     GCancellable *cancel;
     BarMinimize settings;
     char *socket, *activate, *active, *target_dir, *target_path, *target_contents, *app_helper;
+    char *order_path, *order_contents;
+    GdkDragContext *drag_context;
+    GtkWidget *drop_button;
+    gboolean drop_after;
+    int order_monitor, drag_x;
+    guint drag_scroll_timer;
     gint64 published;
     int monitor;
     GdkRGBA style_accent;
@@ -38,7 +44,7 @@ typedef struct {
     GtkWidget *button, *box, *image, *label;
     char *address, *app_class, *initial_class;
     gint64 pid;
-    gboolean seen, minimized;
+    gboolean seen, minimized, dragged;
 } TaskWindow;
 
 typedef struct { char *clients, *monitors, *active; } Snapshot;
@@ -63,9 +69,12 @@ static gboolean valid_address(const char *address) {
     return g_ascii_strtoull(address, NULL, 16) != 0;
 }
 
+#include "taskbar_order.h"
+
 static void release(Taskbar *bar) {
     if (--bar->refs) return;
     g_object_unref(bar->cancel); g_free(bar->socket); g_free(bar->activate); g_free(bar->active);
+    g_hash_table_unref(bar->order);g_free(bar->order_path);g_free(bar->order_contents);
     g_free(bar->target_dir);g_free(bar->target_path);g_free(bar->target_contents);g_free(bar->app_helper);g_free(bar);
 }
 static void snapshot_free(gpointer data) {
@@ -231,6 +240,7 @@ static GtkWidget *app_menu(TaskWindow *window) {
     return menu;
 }
 static gboolean app_press(GtkWidget *widget,GdkEventButton *event,gpointer data) {
+    if(event->button==1) ((TaskWindow *)data)->dragged=FALSE;
     if(event->button!=3) return FALSE;
     GtkWidget *menu=app_menu(data);gtk_widget_show_all(menu);
     gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);return TRUE;
@@ -243,6 +253,7 @@ static gboolean app_keyboard_menu(GtkWidget *widget,gpointer data) {
 
 static void activate(GtkButton *button, gpointer data) {
     TaskWindow *window = data;
+    if (window->dragged || !window->owner->alive) return;
     publish_targets(window->owner);
     const char *argv[] = {"python3", window->owner->activate, window->address, NULL};
     GError *error = NULL;
@@ -252,6 +263,8 @@ static void activate(GtkButton *button, gpointer data) {
 }
 static void free_window(gpointer data) {
     TaskWindow *window = data;
+    if(window->owner->drop_button==window->button)task_drop_clear(window->owner);
+    g_signal_handlers_disconnect_by_data(window->button,window);
     gtk_widget_destroy(window->button);
     g_free(window->address); g_free(window->app_class); g_free(window->initial_class); g_free(window);
 }
@@ -274,9 +287,11 @@ static TaskWindow *add_window(Taskbar *bar, const char *address, gint64 pid) {
     GtkStyleContext *style = gtk_widget_get_style_context(window->button);
     gtk_style_context_add_class(style, "taskbar-window"); gtk_style_context_add_class(style, "running-task");
     g_object_set_data_full(G_OBJECT(window->button), "fusion-preview-address", g_strdup(address), g_free);
+    g_object_set_data(G_OBJECT(window->button), "fusion-task-window", window);
     g_signal_connect(window->button, "clicked", G_CALLBACK(activate), window);
     g_signal_connect(window->button, "button-press-event", G_CALLBACK(app_press), window);
     g_signal_connect(window->button, "popup-menu", G_CALLBACK(app_keyboard_menu), window);
+    task_drag_attach(window);
     gtk_box_pack_start(GTK_BOX(bar->box), window->button, FALSE, FALSE, 0);
     gtk_widget_show_all(window->button);
     g_hash_table_insert(bar->windows, window->address, window); return window;
@@ -306,6 +321,10 @@ static gboolean minimized_client(JsonObject *client) {
         g_str_has_prefix(string_member(json_node_get_object(node), "name"), "special:xetal-minimized-ws-");
 }
 static void reconcile(Taskbar *bar, JsonArray *clients, int monitor) {
+    /* Keep the drag source alive until GTK releases its grab. The next complete
+     * snapshot reconciles any windows that closed or changed monitors meanwhile. */
+    if (bar->drag_context) return;
+    task_order_load(bar, monitor);
     GHashTableIter iter; gpointer value; g_hash_table_iter_init(&iter, bar->windows);
     while (g_hash_table_iter_next(&iter, NULL, &value)) ((TaskWindow *)value)->seen = FALSE;
     for (guint i = 0; i < json_array_get_length(clients); ++i) {
@@ -336,13 +355,14 @@ static void reconcile(Taskbar *bar, JsonArray *clients, int monitor) {
         if (!minimized && !g_strcmp0(address, bar->active)) gtk_style_context_add_class(style, "active");
         else gtk_style_context_remove_class(style, "active");
         if (minimized) gtk_style_context_add_class(style, "minimized"); else gtk_style_context_remove_class(style, "minimized");
-        atk_object_set_description(gtk_widget_get_accessible(window->button), minimized ? "Minimized · Click to restore" : "Open · Click to switch to this window");
+        atk_object_set_description(gtk_widget_get_accessible(window->button), minimized ? "Minimized · Click to restore · Drag to reorder" : "Open · Click to switch to this window · Drag to reorder");
         JsonNode *workspace = json_object_get_member(client, "workspace");
         long id = workspace && JSON_NODE_HOLDS_OBJECT(workspace) ? int_member(json_node_get_object(workspace), "id", 0) : 0;
         fusion_preview_attach(window->button, id); present(window);
     }
     g_hash_table_iter_init(&iter, bar->windows);
     while (g_hash_table_iter_next(&iter, NULL, &value)) if (!((TaskWindow *)value)->seen) g_hash_table_iter_remove(&iter);
+    task_order_restore(bar);task_order_save(bar);
 }
 static void update_visibility(Taskbar *bar) {
     gboolean ready = bar->ready && bar->settings.enabled;
@@ -483,7 +503,8 @@ static gboolean scroll(GtkWidget *widget, GdkEventScroll *event, gpointer data) 
 }
 
 void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entries, size_t length) {
-    Taskbar *bar = g_new0(Taskbar, 1); bar->refs = 1; bar->alive = TRUE;bar->monitor=-1;
+    Taskbar *bar = g_new0(Taskbar, 1); bar->refs = 1; bar->alive = TRUE;bar->monitor=-1;bar->order_monitor=-1;
+    bar->order = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
     bar->cancel = g_cancellable_new(); bar_minimize_init(&bar->settings);
     bar->windows = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, free_window);
     bar->icons = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_object_unref);
@@ -529,6 +550,10 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
 }
 void wbcffi_deinit(void *instance) {
     Taskbar *bar = instance; bar->alive = FALSE;
+    if(bar->drag_context)gtk_drag_cancel(bar->drag_context);
+    task_drop_clear(bar);
+    if(bar->drag_scroll_timer)g_source_remove(bar->drag_scroll_timer);
+    g_clear_object(&bar->drag_context);
     clear_targets(bar);
     xetal_popup_close(&bar->menu);
     g_source_remove(bar->timer); g_cancellable_cancel(bar->cancel);

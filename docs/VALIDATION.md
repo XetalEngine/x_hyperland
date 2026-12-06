@@ -1,5 +1,43 @@
 # Validation
 
+## Reorder open Waybar apps and audit saved settings — 6 December 2026
+
+Open-app buttons support dragging before/after another window, with a solid
+theme-accent insertion line and edge scrolling for a crowded strip. Dragging
+does not launch, activate or restore windows. Ordering uses window address/PID
+identities, keeps duplicate titles independent, and retains positions through
+focus, rename, minimize and restore. New windows append and closed windows are
+pruned. Private atomic session files retain each display's order through theme
+changes and Waybar restarts. The native minimize target geometry follows the
+new button allocation. GTK teardown cancels pending drags safely.
+
+Default Settings already registers the recent persistent preferences through
+the shared update ownership registry. Its category descriptions now explicitly
+identify System Monitor/sudo, Minimize controls, pin order/custom artwork,
+Quick Access order and Recorder options. A real archive round trip restores
+all of these together, including custom icon bytes and launcher associations.
+Factory defaults now explicitly clear Waybar icon overrides/associations so
+they cannot be copied from a personalized source profile. Running-window order
+stays in the compositor session rather than exporting ephemeral process IDs.
+
+Validation: native Waybar modules build cleanly; the GTK taskbar lifecycle and
+real-pointer reorder suites pass, including both drag directions, the accent
+line's pixels, crowded-strip scrolling/drop, canceled drags, normal clicks,
+minimized windows, source closure, PID reuse and teardown during a drag. The
+isolated Wayland menu suite also passes, verifies exact native minimize targets
+after a real pointer drag, and confirms the order survives a Waybar restart.
+Default Settings passes 31 backend/archive tests and 6 offscreen UI tests.
+`git diff --check` passes.
+
+Installed the taskbar module/source and settings catalog/factory changes into
+the live profile. Waybar restarted under its existing supervisor and loaded
+the new module; the inactive Settings cache was retired. All saved preference
+hashes and minimized windows were unchanged, each display wrote a private
+`0600` session order file, and Hyprland reported no configuration errors.
+Rollback files and the verification manifest are in
+`~/.local/state/hyperfusion/manual-updates/waybar-task-order-20261206-032816/`.
+Existing factory archives were not rebuilt from the personalized live profile.
+
 ## Matching Waybar icons, settings links and pin order — 6 December 2026
 
 Pinned and running apps now use the same canonical application icon and GTK

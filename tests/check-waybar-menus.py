@@ -163,6 +163,34 @@ debug:enable_stdout_logs = true
         run('grim','-o','LEFT',root/'pinned-open.png')
         click_kind('task');wait(lambda:menu_labels());assert menu_labels()==[['Unpin from Waybar','Change icon…']],menu_labels()
         key(1);wait(lambda:not menu_labels())
+        second=spawn(['kitty','--class','fixture','--title','Second','sh','-c','sleep 60'],'second')
+        third=spawn(['kitty','--class','fixture','--title','Third','sh','-c','sleep 60'],'third')
+        wait(lambda:len(buttons('task'))==3);time.sleep(.3)
+        original=[b['address'] for b in buttons('task')]
+        first,last=buttons('task')[0],buttons('task')[-1]
+        sx=first['x']+first['width']//2;end=last['x']+last['width']-5;y=first['y']+first['height']//2
+        event(f'move {sx} {y}');event('button 1')
+        for x in range(sx,end,10):event(f'move {x} {y}')
+        event(f'move {end} {y}');run('grim','-o','LEFT',root/'reorder-insertion.png');event('button 0')
+        reordered=original[1:]+original[:1]
+        wait(lambda:[b['address'] for b in buttons('task')]==reordered)
+        left_id=next(m['id'] for m in json.loads(ctl('-j','monitors')) if m['name']=='LEFT')
+        targets=ipc.parent/f'xetal-waybar-targets-{left_id}.json'
+        def targets_follow_order():
+            if not targets.exists():return False
+            positions=json.loads(targets.read_text())['windows']
+            if not all(address in positions for address in reordered):return False
+            return all(positions[a][0]<positions[b][0] for a,b in zip(reordered,reordered[1:]))
+        wait(targets_follow_order)
+        run('grim','-o','LEFT',root/'reordered.png')
+        bar.terminate();bar.wait(timeout=5)
+        for name in ('observe-0.json','observe-1000.json'):(root/name).unlink(missing_ok=True)
+        bar=spawn(['waybar','-c',root/'waybar.json','-s',root/'bar.css'],'waybar-restarted')
+        wait(lambda:[b['address'] for b in buttons('task')]==reordered)
+        wait(targets_follow_order)
+        print('PASS: real Wayland task drag updates exact minimize targets and survives a Waybar restart',flush=True)
+        for process in (second,third):process.terminate();process.wait(timeout=5)
+        wait(lambda:len(buttons('task'))==1)
         app.terminate();app.wait(timeout=5);wait(lambda:not buttons('task'))
         assert buttons('pin'),'Pin disappeared with closed app'
         run('grim','-o','LEFT',root/'pinned-closed.png')

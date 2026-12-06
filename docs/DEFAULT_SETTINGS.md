@@ -28,13 +28,13 @@ category again and writes the archive to the location you choose.
 
 | Category | Contents |
 | --- | --- |
-| Desktop & shortcuts | Hotkeys, input, displays, context menus, calendar, notifications and custom configuration includes |
+| Desktop & shortcuts | Hotkeys, System Monitor application/sudo choice, keyboard/mouse/touchpad settings, displays, context menus, calendar, notifications and custom configuration includes |
 | Themes & artwork | Theme, colors, wallpapers, cursors, icon packs, custom presets and referenced artwork |
-| Windows & workspaces | Effects, snapping, title-bar protection, workspace layouts, app rules, individual KDE title bars and remembered geometry |
-| Apps menu & taskbar | Favorites, shortcuts, pins, floating launch sizes, taskbar and task switcher |
+| Windows & workspaces | Effects, Minimize location/effect/titles/travel time, snapping, title-bar protection, workspace layouts, app rules, individual KDE title bars and remembered geometry |
+| Apps menu & taskbar | Favorites, shortcuts, pin order, custom app icons and launcher associations, floating launch sizes, taskbar layout/visibility and task switcher |
 | Audio & system sounds | Selected devices, channel volumes, mute, WirePlumber preferences, sound packs and event choices |
-| Fusion Files & default apps | Views, toolbar window buttons, appearance, window geometry, bookmarks, templates, saved searches, automount and file associations |
-| Control Panel & desktop tools | Panel window buttons, shown/hidden tools and other preferences, calculator, clipboard pins, recorder, startup dashboard and updater preferences |
+| Fusion Files & default apps | Quick Access order, views, toolbar window buttons, appearance, window geometry, bookmarks, templates, saved searches, automount and file associations |
+| Control Panel & desktop tools | Panel window buttons, shown/hidden tools and other preferences, calculator, clipboard pins, Recorder video/audio/output/filename options, startup dashboard and updater preferences |
 | Terminal & shell | Terminal design, fetch, shell configuration and aliases |
 | RDP, VNC & phone | Connections, hosting settings, passwords, certificates, KDE Connect and wallet files |
 | KVM & Proton settings | Machine definitions, presets, last setup, tool paths and prefix configuration |
@@ -48,6 +48,13 @@ category again and writes the archive to the location you choose.
 Archives have the `.hfsettings` extension. They are private files with permissions
 `0600`, **not encrypted**. They can contain connection passwords, keys and personal
 preferences. Keep them somewhere private and load archives you trust.
+
+Waybar's custom icons include their saved artwork. Factory defaults clear personal
+icon overrides and launcher associations. The order of currently running taskbar
+windows is session state: it survives theme changes and Waybar restarts during
+that login. Window addresses and process IDs are not portable settings and are
+not included in an archive. Pinned-app order is a persistent preference and is
+included under **Apps menu & taskbar**.
 
 Fusion Files' **Show window buttons** choice is included under **Fusion Files &
 default apps**, together with the other preferences in `file_manager/state`.

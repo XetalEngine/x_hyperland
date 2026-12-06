@@ -70,6 +70,40 @@ class SettingsTests(unittest.TestCase):
         archive.restore_files(recovery, objects, self.roots, ['windows'], self.base/'undo')
         self.assertTrue(extra.exists()); self.assertEqual(json.loads(memory.read_text()), {'changed': True})
 
+    def test_recent_desktop_preferences_save_and_load_together(self):
+        from effects.minimize import model as minimize
+        picture=self.put('profile','launcher/icons/task-icon.png',b'custom icon fixture')
+        values={
+            'launcher/bar-pins.json':{'version':1,'pins':['xetal-control-panel.desktop','xetal-files.desktop']},
+            'launcher/bar-apps.json':{'version':1,'icons':{'xetal-files.desktop':str(picture)},'classes':{'custom-files':'xetal-files.desktop'}},
+            'waybar/options.json':{'version':1,'position':'bottom','hidden':['custom/updates']},
+            'waybar/config.json':{'modules-left':['cffi/workspace-mode','cffi/app-pins','cffi/running-apps']},
+            'effects/minimize/settings.conf':minimize.encode(dict(minimize.defaults('waybar'),duration=650,waybar_text=False)).encode(),
+            'control_center/input.conf':b'input {\n follow_mouse = 0\n sensitivity = 0.25\n repeat_delay = 450\n}\n',
+            'keybindings.conf':b'bindd = SUPER, Escape, System monitor, exec, xsudo.sh missioncenter\n',
+            'recording/settings.json':{'fps':120,'audio':'microphone','quality':'high','encoder':'auto','directory':'~/Videos','filename':'Session-{date}_{time}'},
+            'file_manager/state/settings.ini':b'[places]\npins=Projects, Downloads\n',
+            'theme/state.json':{'design':'hp4','bar_variant':'centered','launcher_style':'modern'},
+            'theme/icons.json':{'version':1,'system':'builtin:hp4','other':'theme:Papirus-Dark','overrides':{}},
+        }
+        expected={name:self.put('profile',name,value).read_bytes() for name,value in values.items()}
+        expected['launcher/icons/task-icon.png']=picture.read_bytes()
+        groups=['desktop','appearance','windows','launcher','tools','files']
+        document,blobs=backend.preview(groups,self.roots)
+        names={row['path']:row['category'] for row in document['files'] if row['scope']=='profile'}
+        for name in expected:self.assertIn(name,names)
+        self.assertEqual(names['launcher/bar-apps.json'],'launcher')
+        self.assertEqual(names['effects/minimize/settings.conf'],'windows')
+        self.assertEqual(names['keybindings.conf'],'desktop')
+        saved=self.base/'recent.hfsettings';archive.write(saved,document,blobs)
+        for name in expected:(self.profile/name).unlink()
+        document,blobs=archive.read(saved)
+        backend.load(document,blobs,groups,roots=self.roots,state=self.state,live=False)
+        self.assertTrue(backend.activate(self.roots,self.state,render=False))
+        for name,data in expected.items():
+            with self.subTest(name=name):self.assertEqual((self.profile/name).read_bytes(),data)
+        self.assertEqual(minimize.decode((self.profile/'effects/minimize/settings.conf').read_text())['duration'],650)
+
     def test_hidden_wallpapers_roundtrip_and_reset_in_existing_wallpaper_category(self):
         # Keep the previous category so existing wallpaper backups stay valid.
         name = 'wallpaper/state/browser.json'; group = catalog.profile_category(name)
@@ -272,11 +306,13 @@ class SettingsTests(unittest.TestCase):
         self.put('profile', 'wallpaper/default.json', {'image':'binaryknife/workstation-2.png','fit':'cover'})
         self.put('profile', 'runtime/window_memory/state/windows.json', {'personal':True})
         self.put('profile', 'theme/custom-presets.json', {'secret':True})
+        self.put('profile', 'launcher/bar-apps.json', {'version':1,'icons':{'personal.desktop':'private.png'},'classes':{'private':'personal.desktop'}})
         target = self.base/'factory.hfsettings'; factory.build(self.profile, target, self.home)
         doc, blobs = archive.read(target); names = {r['path']:r for r in doc['files']}
         self.assertNotIn('runtime/window_memory/state/windows.json', names); self.assertNotIn('theme/custom-presets.json', names)
         self.assertEqual(json.loads(blobs[names['theme/state.json']['sha256']])['design'], 'hp4')
         self.assertEqual(json.loads(blobs[names['launcher/bar-pins.json']['sha256']])['pins'], [])
+        self.assertEqual(json.loads(blobs[names['launcher/bar-apps.json']['sha256']]),{'version':1,'icons':{},'classes':{}})
         self.assertEqual(set(doc['categories']), catalog.USER_IDS)
 
     def test_legacy_install_does_not_invent_factory_settings(self):

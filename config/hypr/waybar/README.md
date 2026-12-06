@@ -23,6 +23,14 @@ Native workspace app icons are hidden only after this module is ready. Switching
 back, or running an older configuration, retains the native workspace buttons.
 Hover previews address the exact window, including apps with duplicate titles.
 
+Drag open-app buttons to reorder them on their display. A theme-colored line
+marks the drop position, and holding near the edge scrolls a crowded strip.
+Dragging does not activate or restore a window; Escape cancels it. Focus,
+title changes, minimizing and restoring retain the order. New windows append
+and closed windows disappear. Session-local order files also retain the layout
+through theme changes and Waybar restarts; they are discarded with the login.
+Minimize/restore targets follow the reordered buttons.
+
 Right-click an open app to **Pin to Waybar** or **Change icon…**. Persistent,
 icon-only pins sit directly after the workspace mode selector and before open
 apps in every theme. Closing an app leaves its pin available; clicking a pin

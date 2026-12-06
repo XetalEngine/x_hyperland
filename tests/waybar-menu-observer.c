@@ -38,6 +38,7 @@ static void walk(GtkWidget *widget,GtkWidget *top,JsonBuilder *b,gboolean menus)
             gtk_style_context_has_class(style,"pin")?"pin":name);text(b,"name",name);
         number(b,"x",x);number(b,"y",y);number(b,"width",gtk_widget_get_allocated_width(widget));
         number(b,"height",gtk_widget_get_allocated_height(widget));
+        text(b,"address",g_object_get_data(G_OBJECT(widget),"fusion-preview-address"));
         GtkWidget *image=find_image(widget);
         if(image && gtk_image_get_storage_type(GTK_IMAGE(image))==GTK_IMAGE_GICON) {
             GIcon *icon=NULL;gtk_image_get_gicon(GTK_IMAGE(image),&icon,NULL);char *value=g_icon_to_string(icon);

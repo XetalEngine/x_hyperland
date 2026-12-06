@@ -9,6 +9,7 @@ LAUNCHER_DEFAULTS = {
     'favorites.json': {'add': ['xetal-files-computer.desktop', 'kitty.desktop', 'xetal-calculator.desktop', 'xmusic.desktop'], 'hide': []},
     'shortcuts.json': {'version': 1, 'overrides': {'xetal-calculator.desktop': {'floating': True}}, 'copies': {}},
     'bar-pins.json': {'version': 1, 'pins': []},
+    'bar-apps.json': {'version': 1, 'icons': {}, 'classes': {}},
     'window.json': {'width': 980, 'height': 720},
 }
 THEME_DEFAULTS = dict(design='hp4', mode='dark', layout='sidebar', wallpaper_theme='hp4',
