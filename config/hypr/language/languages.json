@@ -1,4 +1,6 @@
 {
   "en_US": {"name": "English (United States)", "flag": "us.png", "locale": "en_US.UTF-8"},
-  "pt_BR": {"name": "Português (Brasil)", "flag": "br.png", "locale": "pt_BR.UTF-8"}
+  "pt_BR": {"name": "Português (Brasil)", "flag": "br.png", "locale": "pt_BR.UTF-8"},
+  "es_ES": {"name": "Español (España)", "flag": "es.png", "locale": "es_ES.UTF-8"},
+  "de_DE": {"name": "Deutsch (Deutschland)", "flag": "de.png", "locale": "de_DE.UTF-8"}
 }

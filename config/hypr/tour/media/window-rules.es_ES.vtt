@@ -1,0 +1,17 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+Teclas rápidas → Botones de la ventana: controles globales
+
+00:00:02.000 --> 00:00:04.000
+Reglas de la ventana: comportamiento guardado para las aplicaciones coincidentes
+
+00:00:04.000 --> 00:00:07.000
+Haga coincidir una clase de aplicación; deje el título en blanco para todas sus ventanas
+
+00:00:07.000 --> 00:00:09.000
+El tamaño y la posición flotantes siguen la regla · El forzamiento del espacio de trabajo tiene prioridad
+
+00:00:09.000 --> 00:00:10.000
+El comportamiento se aplica en la siguiente apertura; los ajustes del botón se aplican inmediatamente
+

@@ -14,6 +14,8 @@ the point of this program is that copying the directory copies everything.
 import os
 import json
 
+from ui_language import tr_ui
+
 from PyQt6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QLabel,
                              QComboBox, QPushButton, QDialog, QColorDialog,
                              QGridLayout, QDialogButtonBox)
@@ -370,7 +372,7 @@ class ThemeDialog(QDialog):
 
     def __init__(self, parent, accent, background, text, on_change):
         super().__init__(parent)
-        self.setWindowTitle("Appearance")
+        self.setWindowTitle(tr_ui("Appearance"))
         self.accent, self.background, self.text = accent, background, text
         self._on_change = on_change
         self._original = (accent, background, text)
@@ -390,8 +392,8 @@ class ThemeDialog(QDialog):
         grid.setColumnStretch(1, 1)
         lay.addLayout(grid)
 
-        note = QLabel("Leaving Background on “System (default)” keeps the "
-                      "desktop’s own palette and only recolours the accents.")
+        note = QLabel(tr_ui("Leaving Background on “System (default)” keeps the "
+                      "desktop’s own palette and only recolours the accents."))
         note.setWordWrap(True)
         note.setStyleSheet("color: #888;")
         lay.addWidget(note)
@@ -442,21 +444,21 @@ class ThemeBar(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
-        lay.addWidget(QLabel("Theme:"))
+        lay.addWidget(QLabel(tr_ui("Theme:")))
 
         self.combo = QComboBox()
         self.combo.addItems([p[0] for p in THEME_PRESETS])
         self.combo.setCurrentIndex(preset if 0 <= preset < len(THEME_PRESETS) else 0)
-        self.combo.setToolTip("Application colour scheme. Matches the presets "
-                              "in the CachyOsTools app.")
+        self.combo.setToolTip(tr_ui("Application colour scheme. Matches the presets "
+                              "in the CachyOsTools app."))
         # activated, not currentIndexChanged: this sits in a toolbar and the
         # wheel-over-a-combo problem is the same one the Disks tab had.
         self.combo.activated.connect(self._preset_chosen)
         self.combo.wheelEvent = lambda e: e.ignore()
         lay.addWidget(self.combo)
 
-        b = QPushButton("Colours…")
-        b.setToolTip("Pick the accent, background and text colours by hand")
+        b = QPushButton(tr_ui("Colours…"))
+        b.setToolTip(tr_ui("Pick the accent, background and text colours by hand"))
         b.clicked.connect(self._open_dialog)
         lay.addWidget(b)
 

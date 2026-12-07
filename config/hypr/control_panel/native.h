@@ -83,7 +83,7 @@ protected:
 private:
   MainWindow *owner;
   QStackedWidget *stack;
-  QWidget *home;
+  QScrollArea *homeScroll;
   QWidget *isoActions;
   QScrollArea *body;
   QCheckBox *startupScreen;

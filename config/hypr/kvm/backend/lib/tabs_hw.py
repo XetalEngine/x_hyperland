@@ -10,6 +10,8 @@ top-level flags, each with what it costs you to change it.
 import os
 import re
 
+from ui_language import tr_ui
+
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
                              QCheckBox, QComboBox, QPushButton, QLineEdit,
                              QScrollArea, QGridLayout, QFormLayout, QFileDialog,
@@ -137,10 +139,10 @@ class PassthroughTab(QScrollArea):
         lay = QVBoxLayout(w)
 
         compact_page(w)
-        heading = QLabel("PCI & USB devices")
+        heading = QLabel(tr_ui("PCI & USB devices"))
         heading.setObjectName("compactTitle")
         lay.addWidget(heading)
-        description = QLabel("Choose devices on the left; manage assignments on the right. Pass every member of a PCI device’s IOMMU group together.")
+        description = QLabel(tr_ui("Choose devices on the left; manage assignments on the right. Pass every member of a PCI device’s IOMMU group together."))
         description.setWordWrap(True)
         lay.addWidget(description)
 
@@ -161,7 +163,7 @@ class PassthroughTab(QScrollArea):
         addcol = QVBoxLayout()
         addcol.setSpacing(6)
 
-        gbox = QGroupBox("Add a GPU   (adds every function at once)")
+        gbox = QGroupBox(tr_ui("Add a GPU   (adds every function at once)"))
         gl = QGridLayout(gbox)
         gl.setContentsMargins(8, 4, 8, 6)
         self.gpu_combo = QComboBox()
@@ -169,19 +171,19 @@ class PassthroughTab(QScrollArea):
             fns = ", ".join(f["slot"].rsplit(":", 1)[-1] for f in g["functions"])
             self.gpu_combo.addItem(f"{g['slot']}  {g['device']}   (functions {fns})", g["slot"])
         self._wide_popup(self.gpu_combo)
-        gl.addWidget(QLabel("GPU:"), 0, 0)
+        gl.addWidget(QLabel(tr_ui("GPU:")), 0, 0)
         gl.addWidget(self.gpu_combo, 0, 1)
 
         self.rom = QLineEdit()
-        self.rom.setPlaceholderText("Auto-dump on Add GPU, or select a ROM")
-        gl.addWidget(QLabel("ROM:"), 1, 0)
+        self.rom.setPlaceholderText(tr_ui("Auto-dump on Add GPU, or select a ROM"))
+        gl.addWidget(QLabel(tr_ui("ROM:")), 1, 0)
         gl.addWidget(self.rom, 1, 1)
-        b = QPushButton("Browse...")
+        b = QPushButton(tr_ui("Browse..."))
         b.setFixedWidth(80)
         b.clicked.connect(self._browse_rom)
         gl.addWidget(b, 1, 2)
 
-        add = QPushButton("Add this GPU")
+        add = QPushButton(tr_ui("Add this GPU"))
         add.clicked.connect(self._add_gpu)
         gl.addWidget(add, 0, 2)
         gl.setColumnStretch(1, 1)
@@ -210,16 +212,16 @@ class PassthroughTab(QScrollArea):
             full="Every PCI function on the machine, bridges included. Use this "
                  "when what you want is not in one of the categories above.")
 
-        self.pci_box = QGroupBox("Assigned PCI devices (vfio-pci)")
+        self.pci_box = QGroupBox(tr_ui("Assigned PCI devices (vfio-pci)"))
         self.pci_lay = QVBoxLayout(self.pci_box)
 
         # ---- USB ------------------------------------------------------------
-        ubox = QGroupBox("Add a USB device")
+        ubox = QGroupBox(tr_ui("Add a USB device"))
         uv = QVBoxLayout(ubox)
         uv.setContentsMargins(8, 4, 8, 6)
-        unote = QLabel("Individual devices. The host keeps the port.")
-        ubox.setToolTip("Individual devices rather than a whole controller. The "
-                        "host keeps the port; only this device moves.")
+        unote = QLabel(tr_ui("Individual devices. The host keeps the port."))
+        ubox.setToolTip(tr_ui("Individual devices rather than a whole controller. The "
+                        "host keeps the port; only this device moves."))
         unote.setWordWrap(True)
         unote.setStyleSheet("color: #888;")
         uv.addWidget(unote)
@@ -231,25 +233,25 @@ class PassthroughTab(QScrollArea):
         uv.addWidget(self.usb_new)
 
         self.usb_by = QComboBox()
-        self.usb_by.addItem("by vendor:product id (survives replug)", "id")
-        self.usb_by.addItem("by host device node (this port only)", "node")
+        self.usb_by.addItem(tr_ui("by vendor:product id (survives replug)"), "id")
+        self.usb_by.addItem(tr_ui("by host device node (this port only)"), "node")
         self._wide_popup(self.usb_by)
         usb_actions = QHBoxLayout()
         usb_actions.addWidget(self.usb_by, 1)
         uv.addLayout(usb_actions)
 
-        b = QPushButton("Add selected")
+        b = QPushButton(tr_ui("Add selected"))
         b.clicked.connect(self._add_usb)
         usb_actions.addWidget(b)
 
         addcol.addWidget(ubox)
 
-        b = QPushButton("Rescan host")
+        b = QPushButton(tr_ui("Rescan host"))
         b.clicked.connect(self._do_rescan)
         addcol.addWidget(b)
         addcol.addStretch()
 
-        self.usb_box = QGroupBox("Assigned USB devices (usb-host)")
+        self.usb_box = QGroupBox(tr_ui("Assigned USB devices (usb-host)"))
         self.usb_lay = QVBoxLayout(self.usb_box)
 
         self.warn = QPlainTextEdit()
@@ -282,7 +284,7 @@ class PassthroughTab(QScrollArea):
 
 
     def _browse_rom(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Select ROM file", os.path.expanduser("~"),
+        p, _ = QFileDialog.getOpenFileName(self, tr_ui("Select ROM file"), os.path.expanduser("~"),
                                            "ROM (*.rom *.bin);;All files (*)")
         if p:
             self.rom.setText(p)
@@ -298,7 +300,7 @@ class PassthroughTab(QScrollArea):
                     continue
                 combo.addItem(label, slot)
             if not combo.count():
-                combo.addItem("none of these on this machine", None)
+                combo.addItem(tr_ui("none of these on this machine"), None)
                 combo.setEnabled(False)
             else:
                 combo.setEnabled(True)
@@ -369,15 +371,15 @@ class PassthroughTab(QScrollArea):
         g.addWidget(QLabel(dev.get("id", "?")), 0, 0)
         g.addWidget(lbl, 0, 1, 1, 5)
 
-        rm = QPushButton("Remove")
+        rm = QPushButton(tr_ui("Remove"))
         rm.clicked.connect(lambda: self._remove(dev))
         g.addWidget(rm, 0, 6)
 
         bus = QLineEdit(str(dev.get("bus", "")))
-        bus.setPlaceholderText("automatic")
+        bus.setPlaceholderText(tr_ui("automatic"))
         bus.textChanged.connect(lambda t, d=dev: self._set(d, "bus", t))
         addr = QLineEdit(str(dev.get("addr", "")))
-        addr.setPlaceholderText("auto")
+        addr.setPlaceholderText(tr_ui("auto"))
         addr.textChanged.connect(lambda t, d=dev: self._set(d, "addr", t))
         # These hold "pci.5" and "0x0". Sized to their contents rather than to
         # whatever is left over, which is what freed the width for the romfile.
@@ -385,19 +387,19 @@ class PassthroughTab(QScrollArea):
         addr.setMaximumWidth(80)
 
         rom = QLineEdit(str(dev.get("romfile", "")))
-        rom.setPlaceholderText("romfile (optional)")
+        rom.setPlaceholderText(tr_ui("romfile (optional)"))
         rom.textChanged.connect(lambda t, d=dev: self._set(d, "romfile", t))
         br = QPushButton("...")
         br.setMaximumWidth(32)
         br.clicked.connect(lambda _, e=rom: self._pick_rom(e))
 
-        mf = QCheckBox("multifunction")
+        mf = QCheckBox(tr_ui("multifunction"))
         mf.setChecked(bool(dev.get("multifunction")))
         mf.stateChanged.connect(lambda s, d=dev: self._set(d, "multifunction", bool(s)))
 
-        g.addWidget(QLabel("guest bus:"), 1, 0)
+        g.addWidget(QLabel(tr_ui("guest bus:")), 1, 0)
         g.addWidget(bus, 1, 1)
-        g.addWidget(QLabel("addr:"), 1, 2)
+        g.addWidget(QLabel(tr_ui("addr:")), 1, 2)
         g.addWidget(addr, 1, 3)
         g.addWidget(mf, 1, 4)
         g.addWidget(rom, 1, 5)
@@ -442,19 +444,19 @@ class PassthroughTab(QScrollArea):
         g.addWidget(lbl, 0, 1, 1, 3)
 
         port = QLineEdit(str(dev.get("port", "")))
-        port.setPlaceholderText("auto")
+        port.setPlaceholderText(tr_ui("auto"))
         port.setMaximumWidth(60)
         port.textChanged.connect(lambda t, d=dev: self._set(d, "port", t))
-        g.addWidget(QLabel("guest port:"), 0, 4)
+        g.addWidget(QLabel(tr_ui("guest port:")), 0, 4)
         g.addWidget(port, 0, 5)
 
-        rm = QPushButton("Remove")
+        rm = QPushButton(tr_ui("Remove"))
         rm.clicked.connect(lambda: self._remove(dev))
         g.addWidget(rm, 0, 6)
         return w
 
     def _pick_rom(self, edit):
-        p, _ = QFileDialog.getOpenFileName(self, "Select ROM file", os.path.expanduser("~"),
+        p, _ = QFileDialog.getOpenFileName(self, tr_ui("Select ROM file"), os.path.expanduser("~"),
                                            "ROM (*.rom *.bin);;All files (*)")
         if p:
             edit.setText(p)
@@ -483,7 +485,7 @@ class PassthroughTab(QScrollArea):
         return f"{prefix}{n}"
 
     def _mac_usb_controls(self):
-        group = QGroupBox("Mac input compatibility")
+        group = QGroupBox(tr_ui("Mac input compatibility"))
         form = QFormLayout(group)
         controllers = [d for d in self.cfg.devices if not d.get("_disabled") and
                        d.get("driver") in ("nec-usb-xhci", "qemu-xhci", "usb-ehci", "ich9-usb-ehci1")]
@@ -491,14 +493,14 @@ class PassthroughTab(QScrollArea):
         self.mac_input_buses = {}
         for dev in controllers:
             ident = dev.get("id", "")
-            form.addRow("USB controller", QLabel(f"{ident} · {dev['driver']}"))
+            form.addRow(tr_ui("USB controller"), QLabel(f"{ident} · {dev['driver']}"))
             if dev["driver"] in ("nec-usb-xhci", "qemu-xhci"):
                 for key, label in (("p2", "USB 2 ports"), ("p3", "USB 3 ports")):
                     spin = QSpinBox()
                     spin.setRange(0, max(15, int(dev.get(key, 4))))
                     spin.setValue(int(dev.get(key, 4)))
-                    spin.setToolTip("Keep enough ports for the keyboard, tablet and passed USB devices. "
-                                    "macOS normally supports up to 15 ports per controller; retain your working allocation.")
+                    spin.setToolTip(tr_ui("Keep enough ports for the keyboard, tablet and passed USB devices. "
+                                    "macOS normally supports up to 15 ports per controller; retain your working allocation."))
                     spin.valueChanged.connect(lambda value, d=dev, k=key: (d.__setitem__(k, value), self.changed.emit()))
                     self.mac_usb_ports[(ident, key)] = spin
                     form.addRow(f"{ident} {label}", spin)
@@ -506,7 +508,7 @@ class PassthroughTab(QScrollArea):
             if dev.get("_disabled") or dev.get("driver") not in ("usb-kbd", "usb-tablet"):
                 continue
             combo = QComboBox()
-            combo.addItem("Automatic", "")
+            combo.addItem(tr_ui("Automatic"), "")
             for controller in controllers:
                 bus = controller.get("id", "") + ".0"
                 combo.addItem(bus, bus)
@@ -522,11 +524,11 @@ class PassthroughTab(QScrollArea):
                 self.changed.emit()
             combo.currentIndexChanged.connect(select)
             self.mac_input_buses[dev.get("id", dev["driver"])] = combo
-            form.addRow("Virtual keyboard bus" if dev["driver"] == "usb-kbd" else "Virtual tablet bus", combo)
+            form.addRow(tr_ui("Virtual keyboard bus") if dev["driver"] == "usb-kbd" else tr_ui("Virtual tablet bus"), combo)
         smc = any(d.get("driver") == "isa-applesmc" and not d.get("_disabled") for d in self.cfg.devices)
-        form.addRow("Apple SMC", QLabel("Configured" if smc else "Missing — load a prepared Mac preset"))
-        note = QLabel("These are the preset's guest USB ports and input devices. Virtual GPU has its own "
-                      "viewer input controller. Keep the working controller and routing when using physical input.")
+        form.addRow(tr_ui("Apple SMC"), QLabel(tr_ui("Configured") if smc else tr_ui("Missing — load a prepared Mac preset")))
+        note = QLabel(tr_ui("These are the preset's guest USB ports and input devices. Virtual GPU has its own "
+                      "viewer input controller. Keep the working controller and routing when using physical input."))
         note.setWordWrap(True)
         form.addRow(note)
         return group
@@ -612,11 +614,11 @@ class PassthroughTab(QScrollArea):
         v.addLayout(actions)
 
         # The card title already says what this adds.
-        b = QPushButton("Add selected")
+        b = QPushButton(tr_ui("Add selected"))
         if not combo.count():
             # An empty category is said out loud rather than shown as a live
             # control that silently does nothing when clicked.
-            combo.addItem("none of these on this machine", None)
+            combo.addItem(tr_ui("none of these on this machine"), None)
             combo.setEnabled(False)
             b.setEnabled(False)
         b.clicked.connect(lambda _, c=combo: self._add_pci(c))
@@ -773,13 +775,13 @@ class MachineTab(QScrollArea):
         lay = QVBoxLayout(w)
 
         compact_page(w)
-        heading = QLabel("Machine & network")
+        heading = QLabel(tr_ui("Machine & network"))
         heading.setObjectName("compactTitle")
         lay.addWidget(heading)
         self.sections = section_tabs(lay)
-        _, overview = section_page(self.sections, "Machine & network")
-        _, advanced = section_page(self.sections, "Advanced arguments")
-        _, diagnostics = section_page(self.sections, "Argument coverage")
+        _, overview = section_page(self.sections, tr_ui("Machine & network"))
+        _, advanced = section_page(self.sections, tr_ui("Advanced arguments"))
+        _, diagnostics = section_page(self.sections, tr_ui("Argument coverage"))
         columns = QHBoxLayout()
         columns.setSpacing(10)
         machine_column, network_column = QVBoxLayout(), QVBoxLayout()
@@ -789,7 +791,7 @@ class MachineTab(QScrollArea):
         columns.addLayout(network_column, 2)
         overview.addLayout(columns, 1)
 
-        mbox = QGroupBox("Machine")
+        mbox = QGroupBox(tr_ui("Machine"))
         mv = QVBoxLayout(mbox)
 
         # Machine type and Extra stay full width; the flag list in between is the
@@ -797,7 +799,7 @@ class MachineTab(QScrollArea):
         topf = QFormLayout()
         self.mtype = QLineEdit(self.cfg.data["machine"]["type"])
         self.mtype.textChanged.connect(self._push_machine)
-        topf.addRow("Machine type:", self.mtype)
+        topf.addRow(tr_ui("Machine type:"), self.mtype)
         mv.addLayout(topf)
 
         og = QGridLayout()
@@ -817,7 +819,7 @@ class MachineTab(QScrollArea):
                 w2.textEdited.connect(self._push_machine)
             else:
                 w2 = QComboBox()
-                w2.addItem("(not set)", None)
+                w2.addItem(tr_ui("(not set)"), None)
                 for v in choices:
                     w2.addItem(v, v)
                 cur = opts.get(name)
@@ -831,26 +833,26 @@ class MachineTab(QScrollArea):
             og.addWidget(lbl, i // 2, column)
             og.addWidget(w2, i // 2, column + 1)
             self.mwidgets[name] = w2
-        options_box = QGroupBox("Machine options")
+        options_box = QGroupBox(tr_ui("Machine options"))
         options_layout = QVBoxLayout(options_box)
         options_layout.addLayout(og)
 
         botf = QFormLayout()
         self.mpass = QLineEdit()
-        self.mpass.setPlaceholderText("extra machine options, key=value,key=value")
+        self.mpass.setPlaceholderText(tr_ui("extra machine options, key=value,key=value"))
         self.mpass.textChanged.connect(self._push_machine)
-        botf.addRow("Extra:", self.mpass)
+        botf.addRow(tr_ui("Extra:"), self.mpass)
         options_layout.addLayout(botf)
         machine_column.addWidget(mbox)
         machine_column.addWidget(options_box)
         machine_column.addStretch()
 
         # ---- globals ---------------------------------------------------------
-        gbox = QGroupBox("-global overrides")
+        gbox = QGroupBox(tr_ui("-global overrides"))
         gl = QVBoxLayout(gbox)
         globals_help = QLabel(
-            "Raw QOM property overrides, one per line. host-x86_64-cpu.model-id "
-            "rewrites the CPU brand string the guest reads from CPUID 8000_0002-4.")
+            tr_ui("Raw QOM property overrides, one per line. host-x86_64-cpu.model-id "
+            "rewrites the CPU brand string the guest reads from CPUID 8000_0002-4."))
         globals_help.setWordWrap(True)
         gl.addWidget(globals_help)
         self.globals_edit = QPlainTextEdit()
@@ -862,74 +864,74 @@ class MachineTab(QScrollArea):
         gl.addWidget(self.globals_edit)
 
         # ---- networking -------------------------------------------------------
-        nbox = QGroupBox("Networking")
+        nbox = QGroupBox(tr_ui("Networking"))
         nf = QFormLayout(nbox)
-        description = QLabel('Bridged Ethernet puts the guest on your wired network. NAT shares the host connection and also works over Wi-Fi.')
+        description = QLabel(tr_ui('Bridged Ethernet puts the guest on your wired network. NAT shares the host connection and also works over Wi-Fi.'))
         description.setWordWrap(True)
         nf.addRow(description)
         net = self.cfg.network
         self.net_mode = QComboBox()
-        self.net_mode.addItem('Bridged Ethernet', 'tap')
-        self.net_mode.addItem('NAT — share the host connection', 'user')
+        self.net_mode.addItem(tr_ui('Bridged Ethernet'), 'tap')
+        self.net_mode.addItem(tr_ui('NAT — share the host connection'), 'user')
         self.net_mode.setCurrentIndex(self.net_mode.findData(net.get('mode', 'tap')))
         self.net_mode.currentIndexChanged.connect(self._push_net)
-        nf.addRow('Connection:', self.net_mode)
+        nf.addRow(tr_ui('Connection:'), self.net_mode)
         self.net_if = QLineEdit(net.get("ifname", ""))
-        self.net_if.setToolTip("Tap device created by the start hook and removed "
-                               "by revert.")
+        self.net_if.setToolTip(tr_ui("Tap device created by the start hook and removed "
+                               "by revert."))
         self.net_if.textEdited.connect(self._push_net)
-        nf.addRow("Tap interface:", self.net_if)
+        nf.addRow(tr_ui("Tap interface:"), self.net_if)
 
         self.net_br = QComboBox()
         self.net_br.setEditable(True)
         for b in hostinfo.net_bridges():
             self.net_br.addItem(b, b)
         self.net_br.setEditText(net.get("bridge", ""))
-        self.net_br.setToolTip('The host bridge used by the guest, usually br0.')
+        self.net_br.setToolTip(tr_ui('The host bridge used by the guest, usually br0.'))
         self.net_br.currentTextChanged.connect(self._push_net)
         bridge_row = QHBoxLayout()
         bridge_row.addWidget(self.net_br, 1)
-        self.btn_create_bridge = QPushButton('Create Bridge')
-        self.btn_create_bridge.setToolTip('Create a bridge from the connected Ethernet adapter. Preserves its IP/DNS settings and rolls back if activation fails.')
+        self.btn_create_bridge = QPushButton(tr_ui('Create Bridge'))
+        self.btn_create_bridge.setToolTip(tr_ui('Create a bridge from the connected Ethernet adapter. Preserves its IP/DNS settings and rolls back if activation fails.'))
         self.btn_create_bridge.clicked.connect(lambda: self.create_bridge.emit(self.net_br.currentText().strip() or 'br0'))
         bridge_row.addWidget(self.btn_create_bridge)
-        nf.addRow('Host bridge:', bridge_row)
+        nf.addRow(tr_ui('Host bridge:'), bridge_row)
         self.net_status = QLabel()
         self.net_status.setWordWrap(True)
         nf.addRow(self.net_status)
 
         self.net_mac = QLineEdit()
-        self.net_mac.setToolTip("Guest NIC MAC. The first three bytes are the "
+        self.net_mac.setToolTip(tr_ui("Guest NIC MAC. The first three bytes are the "
                                 "vendor OUI; a random one that is not a real OUI "
-                                "is itself a signal.")
+                                "is itself a signal."))
         self.net_mac.textEdited.connect(self._push_mac)
         macrow = QHBoxLayout()
         macrow.setContentsMargins(0, 0, 0, 0)
         macrow.addWidget(self.net_mac, 1)
-        mb = QPushButton("Regen")
+        mb = QPushButton(tr_ui("Regen"))
         mb.setFixedWidth(70)
-        mb.setToolTip("New MAC keeping the existing vendor OUI")
+        mb.setToolTip(tr_ui("New MAC keeping the existing vendor OUI"))
         mb.clicked.connect(self._regen_mac)
         macrow.addWidget(mb)
         mh = QWidget(); mh.setLayout(macrow)
-        nf.addRow("NIC MAC:", mh)
+        nf.addRow(tr_ui("NIC MAC:"), mh)
 
         self.net_model = QLineEdit()
-        self.net_model.setToolTip("QEMU NIC device model, e.g. e1000e. virtio-net "
-                                  "is faster but paravirtual and visible as such.")
+        self.net_model.setToolTip(tr_ui("QEMU NIC device model, e.g. e1000e. virtio-net "
+                                  "is faster but paravirtual and visible as such."))
         self.net_model.textEdited.connect(self._push_mac)
-        nf.addRow("NIC model:", self.net_model)
+        nf.addRow(tr_ui("NIC model:"), self.net_model)
 
         self.net_raw = QLineEdit()
-        self.net_raw.setToolTip("The -netdev argument as it will be emitted.")
+        self.net_raw.setToolTip(tr_ui("The -netdev argument as it will be emitted."))
         self.net_raw.setReadOnly(True)
-        nf.addRow("-netdev:", self.net_raw)
+        nf.addRow(tr_ui("-netdev:"), self.net_raw)
         network_column.addWidget(nbox)
         network_column.addStretch()
         advanced.addWidget(gbox)
 
         # ---- simple flags -----------------------------------------------------
-        sbox = QGroupBox("Top-level flags")
+        sbox = QGroupBox(tr_ui("Top-level flags"))
         sf = QGridLayout(sbox)
         for c, st in ((1, 1), (4, 1)):
             sf.setColumnStretch(c, st)
@@ -977,7 +979,7 @@ class MachineTab(QScrollArea):
         advanced.addWidget(sbox)
 
         # ---- boolean flags ------------------------------------------------------
-        bbox = QGroupBox("Switches (no value)")
+        bbox = QGroupBox(tr_ui("Switches (no value)"))
         bf = QHBoxLayout(bbox)
         self.bwidgets = {}
         for name, desc in BOOL_FLAGS:
@@ -992,11 +994,11 @@ class MachineTab(QScrollArea):
         advanced.addStretch()
 
         # ---- completeness --------------------------------------------------------
-        cbox = QGroupBox("Coverage")
+        cbox = QGroupBox(tr_ui("Coverage"))
         cl = QVBoxLayout(cbox)
         coverage_help = QLabel(
-            "Every argument the launcher will emit, and where it is edited. "
-            "Anything listed as unreachable is a gap in this app, not in QEMU.")
+            tr_ui("Every argument the launcher will emit, and where it is edited. "
+            "Anything listed as unreachable is a gap in this app, not in QEMU."))
         coverage_help.setWordWrap(True)
         cl.addWidget(coverage_help)
         self.coverage = QPlainTextEdit()
@@ -1004,7 +1006,7 @@ class MachineTab(QScrollArea):
         self.coverage.setFont(QFont(MONO, 9))
         self.coverage.setMinimumHeight(180)
         cl.addWidget(self.coverage)
-        b = QPushButton("Re-check coverage")
+        b = QPushButton(tr_ui("Re-check coverage"))
         b.clicked.connect(self.check_coverage)
         cl.addWidget(b)
         diagnostics.addWidget(cbox, 1)
@@ -1108,7 +1110,7 @@ class MachineTab(QScrollArea):
         self.net_status.setText(
             f'Bridge {bridge} is missing. Create Bridge will configure your connected Ethernet adapter and select it here.'
             if bridged and missing else f'Using host bridge {bridge}.' if bridged else
-            'NAT is ready. No host bridge or network changes are needed.')
+            tr_ui('NAT is ready. No host bridge or network changes are needed.'))
 
     def _push_net(self, *_):
         if self._loading:
@@ -1134,7 +1136,7 @@ class MachineTab(QScrollArea):
         try:
             self.net_raw.setText(argv[argv.index("-netdev") + 1])
         except ValueError:
-            self.net_raw.setText("(no netdev)")
+            self.net_raw.setText(tr_ui("(no netdev)"))
         for name in self.readonly_rows:
             if name in self.swidgets:
                 self.swidgets[name].setText(str(self.cfg.simple.get(name, "") or ""))

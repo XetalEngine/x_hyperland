@@ -171,7 +171,12 @@ def greeter_files(source):
     for name in ('__init__.py', 'app.py', 'keyring_session.py', 'launch.py', 'model.py',
                  'power.py', 'profile.py', 'protocol.py'):
         yield Path(name), source/'login'/name
-    for name in ('__init__.py', 'fusion_language.py', 'languages.json', 'pt_BR.json'):
+    registry = json.loads((source/'language/languages.json').read_text())
+    for code in registry:
+        if not re.fullmatch(r'[a-z]{2,3}(?:_[A-Z]{2})?', code):
+            raise ValueError('Invalid language code in the desktop registry.')
+    for name in ('__init__.py', 'fusion_language.py', 'languages.json',
+                 *(code+'.json' for code in registry if code != 'en_US')):
         path = Path('language')/name
         yield path, source/path
 

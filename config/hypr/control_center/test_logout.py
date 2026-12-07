@@ -147,6 +147,17 @@ class LanguageLogoutTests(unittest.TestCase):
                 self.assertEqual(fusion_language.saved_language(), 'pt_BR')
                 self.runner.assert_not_called()
 
+    def test_new_languages_offer_an_explicit_logout_choice(self):
+        for code, now, later in [('es_ES', 'Cerrar sesión ahora', 'Cerrar sesión más tarde'),
+                                 ('de_DE', 'Jetzt abmelden', 'Später abmelden')]:
+            with self.subTest(code=code):
+                dialog = self.apply(code)
+                self.assertEqual((dialog.logout.text(), dialog.cancel.text()), (now, later))
+                self.assertTrue(dialog.cancel.isDefault())
+                dialog.cancel.click()
+                self.assertEqual(fusion_language.saved_language(), code)
+                self.runner.assert_not_called()
+
     def test_now_dispatches_once_after_saving(self):
         dialog = self.apply('en_US')
         self.assertEqual((dialog.logout.text(), dialog.cancel.text()), ('Log out now', 'Log out later'))

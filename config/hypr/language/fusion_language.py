@@ -26,8 +26,10 @@ def system_language(environment=None):
         code = candidate.split('.')[0].split('@')[0].replace('-', '_')
         if code in LANGUAGES:
             return code
-        if code in ('en', 'pt'):
-            return {'en': 'en_US', 'pt': 'pt_BR'}[code]
+        language = code.partition('_')[0]
+        for supported in LANGUAGES:
+            if supported.partition('_')[0] == language:
+                return supported
     return DEFAULT
 
 

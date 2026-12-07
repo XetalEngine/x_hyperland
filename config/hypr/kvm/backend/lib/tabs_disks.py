@@ -12,6 +12,8 @@ physical device.
 
 import os
 
+from ui_language import tr_ui
+
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
                              QCheckBox, QComboBox, QSpinBox, QPushButton, QLineEdit,
                              QScrollArea, QGridLayout, QFormLayout, QFileDialog,
@@ -171,25 +173,25 @@ class DiskRow(QGroupBox):
         self.path.activated.connect(self._on_pick)
         b = QPushButton("…")
         b.setFixedWidth(30)
-        b.setToolTip("Browse for a block device or image file")
+        b.setToolTip(tr_ui("Browse for a block device or image file"))
         b.clicked.connect(self._browse)
 
-        self.active = QCheckBox("Is Active")
+        self.active = QCheckBox(tr_ui("Is Active"))
         self.active.setToolTip(
-            "Include this disk in the VM. Uncheck to keep its settings at the end "
-            "of this page. Check again to use the last active slot on its controller.")
+            tr_ui("Include this disk in the VM. Uncheck to keep its settings at the end "
+            "of this page. Check again to use the last active slot on its controller."))
         self.active.toggled.connect(self._on_active)
         self.active.toggled.connect(self.update)
 
-        self.btn_remove = QPushButton("Remove")
+        self.btn_remove = QPushButton(tr_ui("Remove"))
         self.btn_remove.setFixedWidth(64)
         self.btn_remove.setToolTip(
-            "Remove this disk. The highest remaining SATA port or NVMe namespace "
-            "on the same controller takes its slot.")
+            tr_ui("Remove this disk. The highest remaining SATA port or NVMe namespace "
+            "on the same controller takes its slot."))
         self.btn_remove.clicked.connect(lambda: self.removed.emit(self))
         host = QHBoxLayout()
         host.setSpacing(6)
-        host.addWidget(QLabel("Device:"))
+        host.addWidget(QLabel(tr_ui("Device:")))
         host.addWidget(self.path, 1)
         host.addWidget(b)
         host.addWidget(self.active)
@@ -199,11 +201,11 @@ class DiskRow(QGroupBox):
 
         self.style = QComboBox()
         self.style.setFixedWidth(100)
-        self.style.addItem("by-id", "by-id")
-        self.style.addItem("/dev node", "dev")
-        self.style.setToolTip("by-id survives reboots and controller reordering. "
+        self.style.addItem(tr_ui("by-id"), "by-id")
+        self.style.addItem(tr_ui("/dev node"), "dev")
+        self.style.setToolTip(tr_ui("by-id survives reboots and controller reordering. "
                               "A few boards never create the symlink, so the kernel "
-                              "name stays available.")
+                              "name stays available."))
         self.style.activated.connect(self._on_style)
 
         # Keep the path style and resolved node together, with the remaining
@@ -220,15 +222,15 @@ class DiskRow(QGroupBox):
         prow = QHBoxLayout()
         prow.setContentsMargins(0, 0, 0, 0)
         prow.setSpacing(6)
-        prow.addWidget(QLabel("Path:"))
+        prow.addWidget(QLabel(tr_ui("Path:")))
         prow.addWidget(self.style)
         prow.addWidget(self.lbl_resolved, 1)
         prow.addSpacing(4)
-        prow.addWidget(QLabel("Label:"))
+        prow.addWidget(QLabel(tr_ui("Label:")))
         prow.addWidget(self.lbl_drive_label, 1)
-        self.btn_mac_format = QPushButton("Mac Format…")
-        self.btn_mac_format.setToolTip("Prepare this whole disk with a GUID partition map and APFS. "
-                                      "Review the drive and confirm the erase before starting.")
+        self.btn_mac_format = QPushButton(tr_ui("Mac Format…"))
+        self.btn_mac_format.setToolTip(tr_ui("Prepare this whole disk with a GUID partition map and APFS. "
+                                      "Review the drive and confirm the erase before starting."))
         self.btn_mac_format.clicked.connect(lambda: self.owner.format_mac_disk(self) if self.owner else None)
         prow.addWidget(self.btn_mac_format)
         g.addLayout(prow, r, 0, 1, 6)
@@ -246,7 +248,7 @@ class DiskRow(QGroupBox):
 
         self.busline = QLineEdit()
         self.busline.setFixedWidth(88)
-        self.busline.setPlaceholderText("ide.0 / nvme0")
+        self.busline.setPlaceholderText(tr_ui("ide.0 / nvme0"))
         self.busline.textEdited.connect(self._push)
         self.busline.editingFinished.connect(self._on_bus_done)
 
@@ -254,13 +256,13 @@ class DiskRow(QGroupBox):
         self.nsid.setFixedWidth(54)
         self.nsid.setRange(0, 256)
         self.nsid.setSpecialValueText("-")
-        self.nsid.setToolTip("NVMe namespace id")
+        self.nsid.setToolTip(tr_ui("NVMe namespace id"))
         self.nsid.valueChanged.connect(self._push)
         self.boot = QSpinBox()
         self.boot.setFixedWidth(54)
         self.boot.setRange(0, 65535)
         self.boot.setSpecialValueText("-")
-        self.boot.setToolTip("Boot index. Must be unique or QEMU refuses to start.")
+        self.boot.setToolTip(tr_ui("Boot index. Must be unique or QEMU refuses to start."))
         self.boot.valueChanged.connect(self._push)
         sub = QHBoxLayout()
         sub.setContentsMargins(0, 0, 0, 0)
@@ -294,13 +296,13 @@ class DiskRow(QGroupBox):
             self.discard.addItem(name, name)
             self.discard.setItemData(self.discard.count() - 1, desc, Qt.ItemDataRole.ToolTipRole)
         self.discard.activated.connect(self._push)
-        self.ro = QCheckBox("Read only")
-        self.ro.setToolTip("Open the host device read only")
+        self.ro = QCheckBox(tr_ui("Read only"))
+        self.ro.setToolTip(tr_ui("Open the host device read only"))
         self.ro.stateChanged.connect(self._push)
         options = QHBoxLayout()
         options.setSpacing(6)
-        for label, widget in (("Cache:", self.cache), ("I/O mode:", self.aio),
-                              ("Discard:", self.discard)):
+        for label, widget in ((tr_ui("Cache:"), self.cache), (tr_ui("I/O mode:"), self.aio),
+                              (tr_ui("Discard:"), self.discard)):
             options.addWidget(QLabel(label))
             options.addWidget(widget, 1)
         options.addWidget(self.ro)
@@ -309,24 +311,24 @@ class DiskRow(QGroupBox):
 
         # --- identity --------------------------------------------------------
         self.serial = QLineEdit()
-        self.serial.setPlaceholderText("guest-visible serial")
+        self.serial.setPlaceholderText(tr_ui("guest-visible serial"))
         self.serial.textEdited.connect(self._push)
         srow = QHBoxLayout()
         srow.setContentsMargins(0, 0, 0, 0)
         srow.setSpacing(6)
-        srow.addWidget(QLabel("Serial:"))
+        srow.addWidget(QLabel(tr_ui("Serial:")))
         srow.addWidget(self.serial, 1)
-        self.btn_serial = QPushButton("Regen")
+        self.btn_serial = QPushButton(tr_ui("Regen"))
         self.btn_serial.setFixedWidth(76)
         self.btn_serial.clicked.connect(self.regen_serial)
         srow.addWidget(self.btn_serial)
 
         self.rot = QComboBox()
         self.rot.setFixedWidth(110)
-        self.rot.addItem("rot: n/a", None)
-        self.rot.addItem("rot: SSD", 1)
-        self.rot.addItem("rot: HDD", 7200)
-        self.rot.setToolTip("rotation_rate reported to the guest. 1 means solid state.")
+        self.rot.addItem(tr_ui("rot: n/a"), None)
+        self.rot.addItem(tr_ui("rot: SSD"), 1)
+        self.rot.addItem(tr_ui("rot: HDD"), 7200)
+        self.rot.setToolTip(tr_ui("rotation_rate reported to the guest. 1 means solid state."))
         self.rot.activated.connect(self._push)
         srow.addWidget(self.rot)
 
@@ -397,7 +399,7 @@ class DiskRow(QGroupBox):
             self.active_changed.emit(self, active)
 
     def _browse(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Select block device or image",
+        p, _ = QFileDialog.getOpenFileName(self, tr_ui("Select block device or image"),
                                            "/dev/disk/by-id")
         if p:
             self.path.setEditText(p)
@@ -442,18 +444,18 @@ class DiskRow(QGroupBox):
         if not p:
             self.lbl_resolved.setText("")
         elif not os.path.exists(p):
-            self.lbl_resolved.setText("MISSING")
+            self.lbl_resolved.setText(tr_ui("MISSING"))
             self.lbl_resolved.setStyleSheet("color: #e06c75;")
         else:
             real = os.path.realpath(p)
             labels = self.host_labels.get(real, {})
-            self.lbl_resolved.setText(f"-> {real}" if real != p else "ok")
+            self.lbl_resolved.setText(f"-> {real}" if real != p else tr_ui("ok"))
             self.lbl_resolved.setStyleSheet("color: #888;")
             self.lbl_resolved.setToolTip(real)
         self.lbl_drive_label.setText(", ".join(dict.fromkeys(labels.values())) or "—")
         self.lbl_drive_label.setToolTip(
             "\n".join(f"{device}: {label}" for device, label in labels.items())
-            or "No filesystem label found")
+            or tr_ui("No filesystem label found"))
         verified = self.bd.get("_mac_format", {})
         if (self.cfg.profile == "macos" and p and os.path.exists(p)
                 and verified.get("target", {}).get("realpath") == os.path.realpath(p)):
@@ -529,16 +531,16 @@ class DiskRow(QGroupBox):
         self.serial.setEnabled(can)
         self.btn_serial.setEnabled(can or is_ns)
         if is_ns:
-            self.serial.setPlaceholderText("nvme-ns has no serial - see the "
-                                           "controller above")
-            self.btn_serial.setText("New UUID")
-            self.btn_serial.setToolTip("A namespace is identified by its UUID, not "
-                                       "a serial. This generates a new one.")
+            self.serial.setPlaceholderText(tr_ui("nvme-ns has no serial - see the "
+                                           "controller above"))
+            self.btn_serial.setText(tr_ui("New UUID"))
+            self.btn_serial.setToolTip(tr_ui("A namespace is identified by its UUID, not "
+                                       "a serial. This generates a new one."))
         else:
-            self.serial.setPlaceholderText("guest-visible serial")
-            self.btn_serial.setText("Regen")
-            self.btn_serial.setToolTip("New random serial, same length as the "
-                                       "current one (or 12 characters if empty)")
+            self.serial.setPlaceholderText(tr_ui("guest-visible serial"))
+            self.btn_serial.setText(tr_ui("Regen"))
+            self.btn_serial.setToolTip(tr_ui("New random serial, same length as the "
+                                       "current one (or 12 characters if empty)"))
 
     # -------------------------------------------------------------- push ---
     def _push(self, *_):
@@ -619,8 +621,8 @@ class DiskRow(QGroupBox):
             name = name[:41] + "..."
         status = "Inactive · " if self.dev.get("_inactive") else ""
         self.setTitle(f"{status}{self.dev.get('id','disk')}   {self.frontend.currentText()}   {name}")
-        self.busline.setToolTip("Inactive: no slot assigned. This controller will be used when reactivated."
-                                if self.dev.get("_inactive") else "Guest controller / port")
+        self.busline.setToolTip(tr_ui("Inactive: no slot assigned. This controller will be used when reactivated.")
+                                if self.dev.get("_inactive") else tr_ui("Guest controller / port"))
 
 
 class DisksTab(QScrollArea):
@@ -644,8 +646,8 @@ class DisksTab(QScrollArea):
         self.lay.setSpacing(6)
 
         head = QLabel(
-            "Choose a host device or image for each disk, then set how the guest sees it. "
-            "Uncheck Is Active to keep a disk for later. NVMe controllers stay with their active namespaces.")
+            tr_ui("Choose a host device or image for each disk, then set how the guest sees it. "
+            "Uncheck Is Active to keep a disk for later. NVMe controllers stay with their active namespaces."))
         head.setWordWrap(True)
         self.lay.addWidget(head)
 
@@ -666,22 +668,22 @@ class DisksTab(QScrollArea):
         self.lay.addWidget(self.grid_host)
 
         btns = QHBoxLayout()
-        add = QPushButton("Add disk")
+        add = QPushButton(tr_ui("Add disk"))
         add.setObjectName("accent")
         add.clicked.connect(self.add_disk)
         btns.addWidget(add)
-        addiso = QPushButton("Add ISO (CD-ROM)")
-        addiso.setToolTip("Attach an .iso file as a read-only SATA optical drive "
-                          "(ide-cd). Use it for an installer or a driver disc.")
+        addiso = QPushButton(tr_ui("Add ISO (CD-ROM)"))
+        addiso.setToolTip(tr_ui("Attach an .iso file as a read-only SATA optical drive "
+                          "(ide-cd). Use it for an installer or a driver disc."))
         addiso.clicked.connect(self.add_iso)
         btns.addWidget(addiso)
-        addc = QPushButton("Add NVMe controller")
-        addc.setToolTip("Namespaces attach to a controller. A second one makes "
-                        "the guest see two separate NVMe devices.")
+        addc = QPushButton(tr_ui("Add NVMe controller"))
+        addc.setToolTip(tr_ui("Namespaces attach to a controller. A second one makes "
+                        "the guest see two separate NVMe devices."))
         addc.clicked.connect(self.add_controller_with_slot)
         btns.addWidget(addc)
-        add_virtual = QPushButton("Add Virtual Disk")
-        add_virtual.setToolTip("Create a new disk image or attach an existing raw .img or .raw disk.")
+        add_virtual = QPushButton(tr_ui("Add Virtual Disk"))
+        add_virtual.setToolTip(tr_ui("Create a new disk image or attach an existing raw .img or .raw disk."))
         add_virtual.clicked.connect(self.add_virtual_disk)
         btns.addWidget(add_virtual)
         btns.addStretch()
@@ -689,12 +691,12 @@ class DisksTab(QScrollArea):
         btns.addWidget(self.lbl_count)
         self.lay.insertLayout(1, btns)
         maintenance = QHBoxLayout()
-        rescan = QPushButton("Rescan host disks")
+        rescan = QPushButton(tr_ui("Rescan host disks"))
         rescan.clicked.connect(self._rescan)
         maintenance.addWidget(rescan)
-        regen = QPushButton("Regenerate all serials")
-        regen.setToolTip("New random serial for every disk and every NVMe "
-                         "controller. Lengths are preserved.")
+        regen = QPushButton(tr_ui("Regenerate all serials"))
+        regen.setToolTip(tr_ui("New random serial for every disk and every NVMe "
+                         "controller. Lengths are preserved."))
         regen.clicked.connect(self.regen_all_serials)
         maintenance.addWidget(regen)
         maintenance.addStretch()
@@ -805,18 +807,18 @@ class DisksTab(QScrollArea):
         g.setHorizontalSpacing(6)
 
         ser = QLineEdit(str(ctrl.get("serial", "")))
-        ser.setToolTip("The controller's own serial. This is what the guest shows "
+        ser.setToolTip(tr_ui("The controller's own serial. This is what the guest shows "
                        "as the NVMe device serial; the namespaces under it have "
-                       "no serial of their own.")
+                       "no serial of their own."))
         ser.textEdited.connect(lambda t, c=ctrl: self._set_ctrl(c, "serial", t))
-        g.addWidget(QLabel("Serial:"), 0, 0)
+        g.addWidget(QLabel(tr_ui("Serial:")), 0, 0)
         g.addWidget(ser, 0, 1, 1, 2)
-        rb = QPushButton("Regen")
+        rb = QPushButton(tr_ui("Regen"))
         rb.setFixedWidth(80)
         rb.clicked.connect(lambda _, c=ctrl, e=ser: self._regen_ctrl(c, e))
         g.addWidget(rb, 0, 3)
 
-        rm = QPushButton("Remove")
+        rm = QPushButton(tr_ui("Remove"))
         rm.setFixedWidth(70)
         rm.clicked.connect(lambda _, c=ctrl: self._remove_ctrl(c))
         g.addWidget(rm, 0, 4)
@@ -827,9 +829,9 @@ class DisksTab(QScrollArea):
         addr = QLineEdit(str(ctrl.get("addr", "")))
         addr.setFixedWidth(70)
         addr.textEdited.connect(lambda t, c=ctrl: self._set_ctrl(c, "addr", t))
-        g.addWidget(QLabel("Bus:"), 1, 0)
+        g.addWidget(QLabel(tr_ui("Bus:")), 1, 0)
         g.addWidget(bus, 1, 1)
-        g.addWidget(QLabel("addr:"), 1, 2)
+        g.addWidget(QLabel(tr_ui("addr:")), 1, 2)
         g.addWidget(addr, 1, 3)
 
         ns = [d for d in self.cfg.devices if d.get("driver") == "nvme-ns"
@@ -839,7 +841,7 @@ class DisksTab(QScrollArea):
                      or "no namespaces attached")
         lbl.setWordWrap(True)
         lbl.setStyleSheet("color: #888;")
-        g.addWidget(QLabel("Namespaces:"), 2, 0)
+        g.addWidget(QLabel(tr_ui("Namespaces:")), 2, 0)
         g.addWidget(lbl, 2, 1, 1, 4)
         g.setColumnStretch(1, 1)
         return w
@@ -863,7 +865,7 @@ class DisksTab(QScrollArea):
         if ns:
             from PyQt6.QtWidgets import QMessageBox
             if QMessageBox.question(
-                    self, "Remove controller",
+                    self, tr_ui("Remove controller"),
                     f"{ctrl.get('id')} still has {len(ns)} namespace(s), including inactive disks "
                     f"({', '.join(d.get('id','?') for d in ns)}).\n\n"
                     f"Remove the controller and those disks with it?"
@@ -910,7 +912,7 @@ class DisksTab(QScrollArea):
                 self.changed.emit()
             dialog.deleteLater()
         except Exception as error:
-            QMessageBox.warning(self, "Mac Format", str(error))
+            QMessageBox.warning(self, tr_ui("Mac Format"), str(error))
 
     # ------------------------------------------------------- allocation ---
     def nvme_controllers(self):
@@ -1011,9 +1013,9 @@ class DisksTab(QScrollArea):
         """Attach a new or existing image only after the dialog succeeds."""
         bus = self.free_ide_port()
         if bus not in {f"ide.{n}" for n in range(6)}:
-            QMessageBox.warning(self, "No free SATA port",
-                                "All six SATA ports are in use. Remove or deactivate an unused SATA disk, "
-                                "or move one to an NVMe controller before adding a virtual disk.")
+            QMessageBox.warning(self, tr_ui("No free SATA port"),
+                                tr_ui("All six SATA ports are in use. Remove or deactivate an unused SATA disk, "
+                                "or move one to an NVMe controller before adding a virtual disk."))
             return
         from virtual_disk_dialog import VirtualDiskDialog
         dialog = VirtualDiskDialog(self, attached_paths=[
@@ -1043,7 +1045,7 @@ class DisksTab(QScrollArea):
         empty.
         """
         iso, _ = QFileDialog.getOpenFileName(
-            self, "Select ISO image", os.path.expanduser("~"),
+            self, tr_ui("Select ISO image"), os.path.expanduser("~"),
             "ISO images (*.iso *.img);;All files (*)")
         if not iso:
             return
@@ -1100,7 +1102,7 @@ class DisksTab(QScrollArea):
             row._loading = True
             row.active.setChecked(not row.dev.get("_disabled"))
             row._loading = False
-            QMessageBox.warning(self, "Cannot activate disk", str(error))
+            QMessageBox.warning(self, tr_ui("Cannot activate disk"), str(error))
             return
         self.reload()
         self.changed.emit()
@@ -1115,7 +1117,7 @@ class DisksTab(QScrollArea):
         n = (len([r for r in self.rows if r.dev.get("driver") in SERIAL_CAPABLE])
              + len(self.nvme_controllers()))
         if QMessageBox.question(
-                self, "Regenerate all serials",
+                self, tr_ui("Regenerate all serials"),
                 f"Give all {n} devices new random serials?\n\n"
                 f"The guest may recognize these disks as new hardware."
                 ) != QMessageBox.StandardButton.Yes:

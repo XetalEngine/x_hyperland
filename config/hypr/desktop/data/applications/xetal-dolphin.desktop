@@ -1,8 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Dolphin (Xetal session)
+Name[es]=Dolphin (sesión de Xetal)
+Name[de]=Dolphin (Xetal-Sitzung)
 Name[pt_BR]=Golfinho (sessão Xetal)
 Comment=Open folders with the Hyprland Dolphin profile
+Comment[es]=Abra carpetas con el perfil de Dolphin para Hyprland
+Comment[de]=Ordner mit dem Dolphin-Profil für Hyprland öffnen
 Comment[pt_BR]=Pastas abertas com o perfil Hyprland Dolphin
 Exec=@HOME@/.config/hypr/scripts/dolphin.sh %U
 Icon=system-file-manager

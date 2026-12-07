@@ -37,7 +37,8 @@ class AccountHeader(QWidget):
 
     def refresh(self,account,*,busy=False):
         signed_in=bool(account.token)
-        text='Logged in as '+account.user.get('username','Echo user') if signed_in else 'Echo · Not logged in'
+        text = (tr_ui('Signed in as {name}').format(name=account.user.get('username') or 'Echo')
+                if signed_in else tr_ui('Echo · Not logged in'))
         self.status.setText(self.status.fontMetrics().elidedText(text,Qt.TextElideMode.ElideRight,187))
         self.status.setToolTip(text);self.status.setAccessibleName(text)
         self.login.setVisible(not signed_in);self.logout.setVisible(signed_in)

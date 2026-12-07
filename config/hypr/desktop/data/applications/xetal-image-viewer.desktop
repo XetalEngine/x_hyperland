@@ -2,6 +2,8 @@
 Type=Application
 Name=Fusion Viewer
 Comment=View pictures, zoom, and browse the images in a folder
+Comment[es]=Vea imágenes, amplíelas y explore las demás imágenes de la carpeta
+Comment[de]=Bilder anzeigen, vergrößern und die Bilder eines Ordners durchblättern
 Comment[pt_BR]=Veja fotos, zoom e navegue pelas imagens em uma pasta
 Exec=@HOME@/.config/hypr/scripts/image-viewer.sh -- %F
 Icon=image-x-generic

@@ -126,10 +126,10 @@ PanelController::PanelController(MainWindow *window)
   layout->addWidget(header);
   stack = new QStackedWidget(rootWidget);
   layout->addWidget(stack, 1);
-  auto *homeScroll = new QScrollArea(stack);
+  homeScroll = new QScrollArea(stack);
   homeScroll->setFrameShape(QFrame::NoFrame);
   homeScroll->setWidgetResizable(true);
-  home = new QWidget(homeScroll);
+  auto *home = new QWidget(homeScroll);
   auto *homeLayout = new QVBoxLayout(home);
   homeLayout->setContentsMargins(0, 0, 8, 0);
   homeLayout->setSpacing(18);
@@ -491,7 +491,7 @@ void PanelController::theme() {
   themeProcess->closeWriteChannel();
 }
 void PanelController::arrange() {
-  const int columns = qBound(2, (home->width() - 28) / 300, 4);
+  const int columns = qBound(2, (homeScroll->widget()->width() - 28) / 300, 4);
   int shown = 0, total = 0;
   auto query = search->text().trimmed();
   for (auto &group : groups) {
@@ -542,12 +542,17 @@ void PanelController::open(const QString &id) {
     owner->findChild<SoftwarePage *>()->openSection(id == "remove" ? 1 : id == "repair" ? 2 : 0);
     return;
   }
-  if (id.isEmpty()) {
+  if (id.isEmpty() || id == "home") {
     isoActions->hide();
     stack->setCurrentIndex(0);
     current.clear();
     crumb->setText(FusionI18n::text("All tools"));
     back->setEnabled(false);
+    if (id == "home") {
+      search->clear();
+      homeScroll->verticalScrollBar()->setValue(0);
+      homeScroll->horizontalScrollBar()->setValue(0);
+    }
     return;
   }
   for (const auto &group : groups)

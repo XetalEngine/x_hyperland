@@ -4,6 +4,8 @@ from pathlib import Path
 import shutil
 import time
 
+from ui_language import tr_ui
+
 from PyQt6.QtCore import QSignalBlocker, QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
@@ -38,50 +40,50 @@ class DualGPUTab(QScrollArea):
         self.setWidget(content)
         layout = QVBoxLayout(content)
 
-        launch = QGroupBox("Launch")
+        launch = QGroupBox(tr_ui("Launch"))
         body = QVBoxLayout(launch)
-        note = QLabel("Give Windows an unused physical GPU while Linux keeps its desktop GPU. "
+        note = QLabel(tr_ui("Give Windows an unused physical GPU while Linux keeps its desktop GPU. "
                       "Use the iGPU for lighter work, or a spare graphics card for more performance. "
-                      "This uses the same guest disks, CPU, RAM size, firmware and TPM identity.")
+                      "This uses the same guest disks, CPU, RAM size, firmware and TPM identity."))
         note.setWordWrap(True)
         if mac:
-            note.setText("Give macOS an unused physical GPU with a compatible installed macOS driver. "
-                         "Linux keeps its desktop GPU. OpenCore, disks and private NVRAM are shared with Single GPU.")
+            note.setText(tr_ui("Give macOS an unused physical GPU with a compatible installed macOS driver. "
+                         "Linux keeps its desktop GPU. OpenCore, disks and private NVRAM are shared with Single GPU."))
         body.addWidget(note)
         row = QHBoxLayout()
-        self.btn_launch = QPushButton("Launch VM")
+        self.btn_launch = QPushButton(tr_ui("Launch VM"))
         self.btn_launch.setObjectName("accentBig")
         self.btn_launch.setMinimumSize(160, 38)
         self.btn_launch.clicked.connect(self._launch)
         row.addWidget(self.btn_launch)
-        for title, callback in (("Preflight check", self._preflight), ("Preview command", self._preview),
-                                ("Setup guide", self._guide)):
+        for title, callback in ((tr_ui("Preflight check"), self._preflight), (tr_ui("Preview command"), self._preview),
+                                (tr_ui("Setup guide"), self._guide)):
             button = QPushButton(title)
             button.clicked.connect(callback)
             row.addWidget(button)
-        self.floating = QCheckBox('Floating')
+        self.floating = QCheckBox(tr_ui('Floating'))
         self.floating.setChecked(opts['floating'])
-        self.floating.setToolTip('Open the VM screen as a floating window. Uncheck to tile it. Applies to the viewer and setup console.')
+        self.floating.setToolTip(tr_ui('Open the VM screen as a floating window. Uncheck to tile it. Applies to the viewer and setup console.'))
         row.addWidget(self.floating)
         row.addStretch()
         body.addLayout(row)
         row = QHBoxLayout()
-        self.btn_viewer = QPushButton("Open viewer")
+        self.btn_viewer = QPushButton(tr_ui("Open viewer"))
         self.btn_viewer.clicked.connect(self._open_viewer)
-        self.btn_console = QPushButton("Open setup console")
+        self.btn_console = QPushButton(tr_ui("Open setup console"))
         self.btn_console.clicked.connect(self._open_console)
-        self.btn_shutdown = QPushButton("Shut down guest")
+        self.btn_shutdown = QPushButton(tr_ui("Shut down guest"))
         self.btn_shutdown.clicked.connect(lambda: self._control("system_powerdown"))
-        self.btn_restart = QPushButton("Restart guest…")
-        self.btn_restart.setToolTip("Reset the virtual machine immediately")
+        self.btn_restart = QPushButton(tr_ui("Restart guest…"))
+        self.btn_restart.setToolTip(tr_ui("Reset the virtual machine immediately"))
         self.btn_restart.clicked.connect(lambda: self._control("system_reset"))
-        self.btn_stop = QPushButton("Force off…")
+        self.btn_stop = QPushButton(tr_ui("Force off…"))
         self.btn_stop.clicked.connect(lambda: self._control("quit"))
         for button in (self.btn_viewer, self.btn_console, self.btn_shutdown, self.btn_restart, self.btn_stop):
             row.addWidget(button)
         row.addStretch()
         body.addLayout(row)
-        self.state = QLabel("Ready")
+        self.state = QLabel(tr_ui("Ready"))
         self.state.setObjectName("muted")
         self.state.setWordWrap(True)
         body.addWidget(self.state)
@@ -90,29 +92,29 @@ class DualGPUTab(QScrollArea):
         self.log.setFont(QFont("Monospace", 10))
         self.log.setMinimumHeight(130)
         self.log.setMaximumHeight(180)
-        self.log.setPlaceholderText("GPU checks and launch output appear here.")
+        self.log.setPlaceholderText(tr_ui("GPU checks and launch output appear here."))
         body.addWidget(self.log)
         layout.addWidget(launch)
 
-        group = QGroupBox("Guest GPU")
+        group = QGroupBox(tr_ui("Guest GPU"))
         form = QFormLayout(group)
         row = QHBoxLayout()
         self.gpu = QComboBox()
         self.gpu.setMinimumContentsLength(24)
         self.gpu.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.gpu.setAccessibleName("Unused GPU for the guest")
+        self.gpu.setAccessibleName(tr_ui("Unused GPU for the guest"))
         row.addWidget(self.gpu, 1)
-        self.btn_refresh = QPushButton("Refresh GPUs")
+        self.btn_refresh = QPushButton(tr_ui("Refresh GPUs"))
         self.btn_refresh.clicked.connect(lambda: self.refresh_gpus())
         row.addWidget(self.btn_refresh)
-        form.addRow("GPU / iGPU", row)
-        self.gpu_audio = QCheckBox("Include the GPU's HDMI / DisplayPort audio")
+        form.addRow(tr_ui("GPU / iGPU"), row)
+        self.gpu_audio = QCheckBox(tr_ui("Include the GPU's HDMI / DisplayPort audio"))
         self.gpu_audio.setChecked(opts["gpu_audio"])
-        self.gpu_audio.setToolTip("Optional when audio has a separate IOMMU group. Leave it unchecked "
-                                 "to keep Linux audio services on that device. SPICE audio is a separate option.")
+        self.gpu_audio.setToolTip(tr_ui("Optional when audio has a separate IOMMU group. Leave it unchecked "
+                                 "to keep Linux audio services on that device. SPICE audio is a separate option."))
         form.addRow(self.gpu_audio)
-        audio_note = QLabel("HDMI audio is optional. If WirePlumber holds only the separate audio device, "
-                            "leave this unchecked to use the GPU while Linux keeps its audio.")
+        audio_note = QLabel(tr_ui("HDMI audio is optional. If WirePlumber holds only the separate audio device, "
+                            "leave this unchecked to use the GPU while Linux keeps its audio."))
         audio_note.setWordWrap(True)
         audio_note.setObjectName("muted")
         form.addRow(audio_note)
@@ -121,23 +123,23 @@ class DualGPUTab(QScrollArea):
         self.detected.setObjectName("muted")
         form.addRow(self.detected)
         self.romfile = QLineEdit(opts["romfile"])
-        self.romfile.setPlaceholderText("Optional — a ROM for this selected GPU")
+        self.romfile.setPlaceholderText(tr_ui("Optional — a ROM for this selected GPU"))
         row = QHBoxLayout()
         row.addWidget(self.romfile, 1)
-        browse = QPushButton("Browse…")
+        browse = QPushButton(tr_ui("Browse…"))
         browse.clicked.connect(self._browse_rom)
         row.addWidget(browse)
-        form.addRow("GPU ROM", row)
-        note = QLabel("Detected GPUs stay visible; unavailable entries explain what is using them. "
+        form.addRow(tr_ui("GPU ROM"), row)
+        note = QLabel(tr_ui("Detected GPUs stay visible; unavailable entries explain what is using them. "
                       "Only available GPUs can be selected. Active displays, device users and shared IOMMU "
                       "groups are checked again before launch. The selected GPU's original driver is restored "
-                      "after shutdown. A GPU disabled in BIOS appears only after enabling it and rebooting.")
+                      "after shutdown. A GPU disabled in BIOS appears only after enabling it and rebooting."))
         note.setWordWrap(True)
         note.setObjectName("muted")
         form.addRow(note)
         layout.addWidget(group)
 
-        display = QGroupBox("Display and integration")
+        display = QGroupBox(tr_ui("Display and integration"))
         form = QFormLayout(display)
         self.viewer = QComboBox()
         for value, label in dual_gpu.VIEWERS.items():
@@ -145,8 +147,8 @@ class DualGPUTab(QScrollArea):
                 continue
             self.viewer.addItem(label, value)
         self.viewer.setCurrentIndex(max(0, self.viewer.findData(opts["viewer"])))
-        form.addRow("View guest", self.viewer)
-        self.auto_open = QCheckBox("Open selected viewer after launch")
+        form.addRow(tr_ui("View guest"), self.viewer)
+        self.auto_open = QCheckBox(tr_ui("Open selected viewer after launch"))
         self.auto_open.setChecked(opts["auto_open"])
         form.addRow(self.auto_open)
         row = QHBoxLayout()
@@ -171,9 +173,9 @@ class DualGPUTab(QScrollArea):
         self.port.setValue(opts["port"])
         self.port_label = QLabel()
         form.addRow(self.port_label, self.port)
-        self.clipboard = QCheckBox("Share clipboard")
-        self.file_transfer = QCheckBox("Allow file transfer")
-        self.audio = QCheckBox("Play guest audio through the viewer")
+        self.clipboard = QCheckBox(tr_ui("Share clipboard"))
+        self.file_transfer = QCheckBox(tr_ui("Allow file transfer"))
+        self.audio = QCheckBox(tr_ui("Play guest audio through the viewer"))
         for widget, key in ((self.clipboard, "clipboard"), (self.file_transfer, "file_transfer"),
                             (self.audio, "audio")):
             widget.setChecked(opts[key])
@@ -187,7 +189,7 @@ class DualGPUTab(QScrollArea):
                 continue
             self.audio_mode.addItem(title, value)
         self.audio_mode.setCurrentIndex(max(0, self.audio_mode.findData(opts["audio_mode"])))
-        form.addRow("Audio method", self.audio_mode)
+        form.addRow(tr_ui("Audio method"), self.audio_mode)
         self.audio_note = QLabel()
         self.audio_note.setWordWrap(True)
         self.audio_note.setObjectName("muted")
@@ -198,28 +200,28 @@ class DualGPUTab(QScrollArea):
         form.addRow(self.viewer_note)
         layout.addWidget(display)
 
-        group = QGroupBox("Keyboard and mouse")
+        group = QGroupBox(tr_ui("Keyboard and mouse"))
         form = QFormLayout(group)
         self.input_mode = QComboBox()
-        self.input_mode.addItem("Viewer window", "viewer")
-        self.input_mode.addItem("evdev — share a Linux keyboard and mouse", "evdev")
+        self.input_mode.addItem(tr_ui("Viewer window"), "viewer")
+        self.input_mode.addItem(tr_ui("evdev — share a Linux keyboard and mouse"), "evdev")
         self.input_mode.setCurrentIndex(max(0, self.input_mode.findData(opts["input_mode"])))
-        form.addRow("Input method", self.input_mode)
+        form.addRow(tr_ui("Input method"), self.input_mode)
         self.evdev_keyboard, self.evdev_mouse = QComboBox(), QComboBox()
         for role, combo in (("keyboard", self.evdev_keyboard), ("mouse", self.evdev_mouse)):
             combo.setMinimumContentsLength(24)
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            combo.setAccessibleName("evdev " + role)
+            combo.setAccessibleName(tr_ui("evdev ") + role)
             form.addRow(role.capitalize(), combo)
         self.evdev_toggle = QComboBox()
         for value, title in input_devices.TOGGLES.items():
             self.evdev_toggle.addItem(title, value)
         self.evdev_toggle.setCurrentIndex(max(0, self.evdev_toggle.findData(opts["evdev_toggle"])))
-        form.addRow("Switch Linux / macOS" if mac else "Switch Linux / Windows", self.evdev_toggle)
-        self.btn_inputs = QPushButton("Refresh input devices")
+        form.addRow(tr_ui("Switch Linux / macOS") if mac else tr_ui("Switch Linux / Windows"), self.evdev_toggle)
+        self.btn_inputs = QPushButton(tr_ui("Refresh input devices"))
         self.btn_inputs.clicked.connect(lambda: self.refresh_inputs())
         form.addRow(self.btn_inputs)
-        self.lg_capture = QCheckBox("Capture keyboard and mouse when Looking Glass opens")
+        self.lg_capture = QCheckBox(tr_ui("Capture keyboard and mouse when Looking Glass opens"))
         self.lg_capture.setChecked(opts["lg_capture"])
         form.addRow(self.lg_capture)
         if mac:
@@ -230,53 +232,53 @@ class DualGPUTab(QScrollArea):
         form.addRow(self.input_note)
         layout.addWidget(group)
 
-        group = QGroupBox("USB / PCI passthrough")
+        group = QGroupBox(tr_ui("USB / PCI passthrough"))
         body = QVBoxLayout(group)
-        note = QLabel("Select physical devices for this Dual GPU preset. The guest has exclusive use while "
+        note = QLabel(tr_ui("Select physical devices for this Dual GPU preset. The guest has exclusive use while "
                       "the VM runs; PCI drivers are restored on shutdown. A USB controller includes all "
-                      "devices connected to its ports. For keyboard/mouse sharing, use evdev above instead.")
+                      "devices connected to its ports. For keyboard/mouse sharing, use evdev above instead."))
         note.setWordWrap(True)
         body.addWidget(note)
         self.usb_devices, self.pci_devices = QListWidget(), QListWidget()
-        for label, widget in (("Individual USB devices", self.usb_devices),
-                              ("PCI devices — onboard audio, USB controllers, unused network/serial cards", self.pci_devices)):
+        for label, widget in ((tr_ui("Individual USB devices"), self.usb_devices),
+                              (tr_ui("PCI devices — onboard audio, USB controllers, unused network/serial cards"), self.pci_devices)):
             body.addWidget(QLabel(label))
             widget.setAccessibleName(label)
             widget.setMinimumHeight(130)
             widget.setMaximumHeight(200)
             body.addWidget(widget)
-        self.btn_devices = QPushButton("Refresh USB / PCI devices")
+        self.btn_devices = QPushButton(tr_ui("Refresh USB / PCI devices"))
         self.btn_devices.clicked.connect(lambda: self.refresh_devices())
         body.addWidget(self.btn_devices)
-        note = QLabel("For a USB headset/DAC, select it in the USB list. For motherboard analog/S/PDIF "
+        note = QLabel(tr_ui("For a USB headset/DAC, select it in the USB list. For motherboard analog/S/PDIF "
                       "outputs, select the onboard audio controller in the PCI list. For HDMI/DisplayPort "
                       "sound, use the Guest GPU audio checkbox. Choose that output in the guest's Sound settings. "
                       "Physical audio does not need viewer audio enabled. Mounted storage, active network "
-                      "interfaces, evdev conflicts and shared IOMMU groups are checked before launch.")
+                      "interfaces, evdev conflicts and shared IOMMU groups are checked before launch."))
         note.setWordWrap(True)
         note.setObjectName("muted")
         body.addWidget(note)
         layout.addWidget(group)
 
-        shared = QGroupBox("Shared preset options")
+        shared = QGroupBox(tr_ui("Shared preset options"))
         form = QFormLayout(shared)
         self.memory = QComboBox()
-        self.memory.addItem("Preset memory backing (same RAM size)", "preset")
-        self.memory.addItem("Ordinary RAM (same RAM size)", "ordinary")
+        self.memory.addItem(tr_ui("Preset memory backing (same RAM size)"), "preset")
+        self.memory.addItem(tr_ui("Ordinary RAM (same RAM size)"), "ordinary")
         self.memory.setCurrentIndex(max(0, self.memory.findData(opts["memory"])))
-        form.addRow("Memory", self.memory)
+        form.addRow(tr_ui("Memory"), self.memory)
         self.network = QComboBox()
-        for label, value in (("Preset network (private tap on the same bridge)", "preset"),
-                             ("User networking (NAT)", "user"), ("Disconnected", "off")):
+        for label, value in ((tr_ui("Preset network (private tap on the same bridge)"), "preset"),
+                             (tr_ui("User networking (NAT)"), "user"), (tr_ui("Disconnected"), "off")):
             self.network.addItem(label, value)
         self.network.setCurrentIndex(max(0, self.network.findData(opts["network"])))
-        form.addRow("Networking", self.network)
-        self.pinning = QCheckBox("Use preset CPU affinity")
+        form.addRow(tr_ui("Networking"), self.network)
+        self.pinning = QCheckBox(tr_ui("Use preset CPU affinity"))
         self.pinning.setChecked(opts["pinning"])
         form.addRow(self.pinning)
-        note = QLabel("These options are saved with this preset for Dual GPU launches. "
+        note = QLabel(tr_ui("These options are saved with this preset for Dual GPU launches. "
                       "Single GPU start/revert scripts and host reboot are skipped. "
-                      "This mode does not apply the Virtual GPU firmware-resolution override.")
+                      "This mode does not apply the Virtual GPU firmware-resolution override."))
         note.setWordWrap(True)
         note.setObjectName("muted")
         form.addRow(note)
@@ -311,7 +313,7 @@ class DualGPUTab(QScrollArea):
         selected = self.gpu.currentData() if selected is None else selected
         blocker = QSignalBlocker(self.gpu)
         self.gpu.clear()
-        self.gpu.addItem("Choose an unused GPU…", "")
+        self.gpu.addItem(tr_ui("Choose an unused GPU…"), "")
         try:
             self.inventory = gpu_inventory.discover(audio=self.gpu_audio.isChecked())
             for gpu in self.inventory:
@@ -320,7 +322,7 @@ class DualGPUTab(QScrollArea):
                 self.gpu.addItem(f"{gpu['name']} — {gpu['slot']}{suffix}", gpu["slot"])
                 item = self.gpu.model().item(self.gpu.count() - 1)
                 item.setEnabled(gpu["available"])
-                item.setToolTip("\n".join(gpu["reasons"]) or "Available; checked again before launch")
+                item.setToolTip("\n".join(gpu["reasons"]) or tr_ui("Available; checked again before launch"))
             index = self.gpu.findData(selected)
             if selected and index < 0:
                 self.gpu.addItem(f"{selected} — unavailable (see below)", selected)
@@ -473,23 +475,23 @@ class DualGPUTab(QScrollArea):
                 f"The selected devices control {guest} when the VM starts. Press {shortcut} together, "
                 f"then release them, to switch both devices between {guest} and Linux. "
                 "Closing the viewer does not release the devices; the switch shortcut or stopping the VM does. "
-                + ("No physical USB passthrough is needed." if mac else
-                   "Keep Looking Glass uncaptured in this mode. No physical USB passthrough is needed."))
+                + (tr_ui("No physical USB passthrough is needed.") if mac else
+                   tr_ui("Keep Looking Glass uncaptured in this mode. No physical USB passthrough is needed.")))
         elif looking_glass:
             self.input_note.setText(
-                "Press Scroll Lock in Looking Glass to capture or release keyboard and mouse. "
+                tr_ui("Press Scroll Lock in Looking Glass to capture or release keyboard and mouse. "
                 "The matching Windows IDD supports input directly; the setup fallback uses SPICE. "
-                "No physical USB passthrough is needed.")
+                "No physical USB passthrough is needed."))
         else:
             self.input_note.setText(
-                "Use the console window for keyboard and mouse, or choose evdev to switch "
-                "a Linux keyboard and mouse between the host and guest.")
+                tr_ui("Use the console window for keyboard and mouse, or choose evdev to switch "
+                "a Linux keyboard and mouse between the host and guest."))
         self.auto_open.setEnabled(viewer != "physical")
-        self.auto_open.setText("Open selected viewer after launch" if not looking_glass else
-                               "Open Looking Glass after launch (setup console if the client is missing)")
+        self.auto_open.setText(tr_ui("Open selected viewer after launch") if not looking_glass else
+                               tr_ui("Open Looking Glass after launch (setup console if the client is missing)"))
         for check in (self.clipboard, self.file_transfer, self.audio):
             check.setEnabled(viewer != "vnc")
-            check.setToolTip("Requires SPICE and compatible guest tools" if viewer == "vnc" else "")
+            check.setToolTip(tr_ui("Requires SPICE and compatible guest tools") if viewer == "vnc" else "")
         item = self.audio_mode.model().item(self.audio_mode.findData("lg-usb"))
         if item is not None:
             item.setEnabled(looking_glass)
@@ -514,11 +516,11 @@ class DualGPUTab(QScrollArea):
             text += " Open the setup console for viewer audio, or use a physical sound device below."
         self.audio_note.setText(text)
         if mac:
-            self.audio_note.setText("Select the output in macOS System Settings > Sound. "
+            self.audio_note.setText(tr_ui("Select the output in macOS System Settings > Sound. "
                                    "Virtual HDA needs a compatible macOS driver. Physical USB or GPU audio can be selected below. "
-                                   "VNC carries display and input only.")
-        self.port_label.setText("Local VNC port" if viewer == "vnc" else "Local SPICE port")
-        self.resolution_label.setText("Size frame buffer for" if looking_glass else "Console preferred size")
+                                   "VNC carries display and input only."))
+        self.port_label.setText(tr_ui("Local VNC port") if viewer == "vnc" else tr_ui("Local SPICE port"))
+        self.resolution_label.setText(tr_ui("Size frame buffer for") if looking_glass else tr_ui("Console preferred size"))
         size = dual_gpu.shared_memory_size(self.width.value(), self.height.value()) // 1024**2
         prefix = f"Looking Glass frame buffer: {size} MiB. " if looking_glass else ""
         guest = "macOS" if self.cfg.profile == "macos" else "Windows"
@@ -544,7 +546,7 @@ class DualGPUTab(QScrollArea):
         self.viewer_note.setText(text)
 
     def _browse_rom(self):
-        path, _ = QFileDialog.getOpenFileName(self, "GPU ROM", "", "ROM files (*.rom *.bin);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, tr_ui("GPU ROM"), "", "ROM files (*.rom *.bin);;All files (*)")
         if path:
             self.romfile.setText(path)
 
@@ -562,7 +564,7 @@ class DualGPUTab(QScrollArea):
         checks = self._preflight()
         errors = [message for severity, message in checks if severity == "error"]
         if errors:
-            QMessageBox.critical(self, "Cannot launch", "\n\n".join(errors[:8]))
+            QMessageBox.critical(self, tr_ui("Cannot launch"), "\n\n".join(errors[:8]))
             return
         self.btn_launch.setEnabled(False)
         self._auto_minimize = False
@@ -574,13 +576,13 @@ class DualGPUTab(QScrollArea):
             self._auto_open = self.auto_open.isChecked() and self.viewer.currentData() != "physical"
             self._submission_deadline = time.monotonic() + 20
             self._last_output = None
-            self.state.setText("Starting…")
+            self.state.setText(tr_ui("Starting…"))
             self.log.appendPlainText("\nLaunch submitted. Checking GPU ownership…")
         except Exception as exc:
             self._submission_deadline = 0
             self.btn_launch.setEnabled(True)
             self.log.appendPlainText(f"\nLaunch failed: {exc}")
-            QMessageBox.critical(self, "Dual GPU launch failed", str(exc))
+            QMessageBox.critical(self, tr_ui("Dual GPU launch failed"), str(exc))
         finally:
             self._submitting = False
 
@@ -606,7 +608,7 @@ class DualGPUTab(QScrollArea):
             button.setEnabled(running)
         viewer = self.run.get("options", {}).get("viewer", "looking-glass")
         self.btn_viewer.setEnabled(running and viewer != "physical")
-        self.btn_viewer.setText("Open Looking Glass" if running and viewer == "looking-glass" else "Open viewer")
+        self.btn_viewer.setText(tr_ui("Open Looking Glass") if running and viewer == "looking-glass" else tr_ui("Open viewer"))
         if state:
             self.state.setText(state.get("message", state.get("state", "")))
             output = virtual_gpu.read_log(self.run)
@@ -640,7 +642,7 @@ class DualGPUTab(QScrollArea):
             dual_gpu.open_viewer(run)
             return True
         except Exception as exc:
-            QMessageBox.information(self, "Open viewer", str(exc))
+            QMessageBox.information(self, tr_ui("Open viewer"), str(exc))
             return False
 
     def _open_console(self):
@@ -652,18 +654,18 @@ class DualGPUTab(QScrollArea):
             virtual_gpu.open_viewer(dict(opts, floating=self.floating.isChecked()))
             return True
         except Exception as exc:
-            QMessageBox.information(self, "Setup console", str(exc))
+            QMessageBox.information(self, tr_ui("Setup console"), str(exc))
             return False
 
     def _control(self, command):
-        if command == "system_reset" and QMessageBox.warning(self, "Restart guest",
-                "Restart the virtual machine now? This immediately resets the guest, so unsaved "
-                "work may be lost. For a normal shutdown and restart, use Restart inside the guest.",
+        if command == "system_reset" and QMessageBox.warning(self, tr_ui("Restart guest"),
+                tr_ui("Restart the virtual machine now? This immediately resets the guest, so unsaved "
+                "work may be lost. For a normal shutdown and restart, use Restart inside the guest."),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
             return
-        if command == "quit" and QMessageBox.warning(self, "Force off guest",
-                "This immediately cuts power to the guest. Unsaved guest work may be lost.",
+        if command == "quit" and QMessageBox.warning(self, tr_ui("Force off guest"),
+                tr_ui("This immediately cuts power to the guest. Unsaved guest work may be lost."),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
             return
@@ -672,13 +674,13 @@ class DualGPUTab(QScrollArea):
             self.state.setText({"system_powerdown": "Shutdown requested…",
                                 "system_reset": "Restart requested…", "quit": "Stopping…"}[command])
         except Exception as exc:
-            QMessageBox.warning(self, "Guest control", str(exc))
+            QMessageBox.warning(self, tr_ui("Guest control"), str(exc))
 
     def _preview(self):
         try:
             text = dual_gpu.preview(self.cfg)
         except Exception as exc:
-            QMessageBox.warning(self, "Command preview", str(exc))
+            QMessageBox.warning(self, tr_ui("Command preview"), str(exc))
             return
         self._dialog("Dual GPU command", text)
 

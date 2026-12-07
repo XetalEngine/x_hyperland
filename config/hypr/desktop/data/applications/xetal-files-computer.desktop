@@ -1,8 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=My Computer
+Name[es]=Este equipo
+Name[de]=Dieser PC
 Name[pt_BR]=Meu Computador
 Comment=This PC — browse all connected drives in Fusion Files
+Comment[es]=Este equipo — explore todas las unidades conectadas con Fusion Files
+Comment[de]=Dieser PC – alle angeschlossenen Laufwerke in Fusion Files durchsuchen
 Comment[pt_BR]=Meu Computador — explore as unidades conectadas no Fusion Files
 Exec=@HYPR@/scripts/files.sh --this-pc
 Icon=computer

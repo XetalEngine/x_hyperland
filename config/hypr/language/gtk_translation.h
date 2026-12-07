@@ -1,27 +1,42 @@
 #pragma once
 #include <json-glib/json-glib.h>
+#include <string.h>
+
+static inline gchar *fusion_gtk_language(JsonObject *registry) {
+    g_autofree gchar *preference = g_build_filename(g_get_user_config_dir(), "hypr", "control_center", "state", "language", NULL);
+    gchar *saved = NULL;
+    if (g_file_get_contents(preference, &saved, NULL, NULL) && json_object_has_member(registry, g_strstrip(saved)))
+        return saved;
+    g_free(saved);
+    g_autoptr(GList) supported = json_object_get_members(registry);
+    const gchar *const *languages = g_get_language_names();
+    for (guint i = 0; languages[i]; ++i) {
+        g_autofree gchar *locale = g_strndup(languages[i], strcspn(languages[i], ".@"));
+        g_strdelimit(locale, "-", '_');
+        if (json_object_has_member(registry, locale)) return g_strdup(locale);
+        const gsize base_len = strcspn(locale, "_");
+        for (const GList *entry = supported; entry; entry = entry->next) {
+            const gchar *code = (const gchar *)entry->data;
+            if (base_len == strcspn(code, "_") && strncmp(locale, code, base_len) == 0)
+                return g_strdup(code);
+        }
+    }
+    return g_strdup("en_US");
+}
 
 static inline const char *fusion_gtk_text(const char *source) {
     static gsize initialized;
     static JsonParser *catalog;
     if (g_once_init_enter(&initialized)) {
-        g_autofree gchar *preference = g_build_filename(g_get_user_config_dir(), "hypr", "control_center", "state", "language", NULL);
+        g_autofree gchar *directory = g_build_filename(g_get_user_config_dir(), "hypr", "language", NULL);
+        g_autofree gchar *registry_path = g_build_filename(directory, "languages.json", NULL);
+        g_autoptr(JsonParser) registry = json_parser_new();
         g_autofree gchar *code = NULL;
-        g_file_get_contents(preference, &code, NULL, NULL);
-        if (code) g_strstrip(code);
-        if (!code || (!g_str_equal(code, "en_US") && !g_str_equal(code, "pt_BR"))) {
-            g_clear_pointer(&code, g_free);
-            const gchar *const *languages = g_get_language_names();
-            for (guint i = 0; languages[i]; ++i) {
-                if (g_str_has_prefix(languages[i], "pt_BR") || g_str_equal(languages[i], "pt")) {
-                    code = g_strdup("pt_BR");
-                    break;
-                }
-                if (g_str_has_prefix(languages[i], "en")) break;
-            }
-        }
-        if (g_strcmp0(code, "pt_BR") == 0) {
-            g_autofree gchar *file = g_build_filename(g_get_user_config_dir(), "hypr", "language", "pt_BR.json", NULL);
+        if (json_parser_load_from_file(registry, registry_path, NULL) && JSON_NODE_HOLDS_OBJECT(json_parser_get_root(registry)))
+            code = fusion_gtk_language(json_node_get_object(json_parser_get_root(registry)));
+        if (code && !g_str_equal(code, "en_US")) {
+            g_autofree gchar *name = g_strconcat(code, ".json", NULL);
+            g_autofree gchar *file = g_build_filename(directory, name, NULL);
             catalog = json_parser_new();
             if (!json_parser_load_from_file(catalog, file, NULL) ||
                 !JSON_NODE_HOLDS_OBJECT(json_parser_get_root(catalog))) g_clear_object(&catalog);

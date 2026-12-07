@@ -10,23 +10,25 @@
 #include <QTranslator>
 
 namespace FusionI18n {
-inline QString preference() {
+inline QString preference(const QStringList &supported) {
     QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                + "/hypr/control_center/state/language");
     if (!file.open(QIODevice::ReadOnly)) return {};
     const auto code = QString::fromUtf8(file.read(32)).trimmed();
-    return code == "pt_BR" || code == "en_US" ? code : QString{};
+    return supported.contains(code) ? code : QString{};
 }
 
-inline QString systemLanguage() {
-    QStringList requested = qEnvironmentVariable("LANGUAGE").split(':', Qt::SkipEmptyParts);
-    requested.append(QLocale::system().name());
-    for (QString code : requested) {
-        code = code.section('.', 0, 0).replace('-', '_');
-        if (code == "pt" || code == "pt_BR") return "pt_BR";
-        if (code == "en" || code == "en_US") return "en_US";
-    }
-    return "en_US";
+inline QString matchLocale(QString code, const QStringList &supported) {
+    code = code.section('.', 0, 0).section('@', 0, 0).replace('-', '_');
+    if (supported.contains(code)) return code;
+    const auto base = code.section('_', 0, 0);
+    for (const auto &candidate : supported)
+        if (candidate.section('_', 0, 0) == base) return candidate;
+    return {};
+}
+inline QString &activeLanguage() {
+    static QString code = QStringLiteral("en_US");
+    return code;
 }
 
 inline QJsonObject &messages() {
@@ -46,11 +48,33 @@ public:
         return messages().value(QString::fromUtf8(source)).toString();
     }
 };
-inline void install(QCoreApplication &app, const QString &root, QString code = {}) {
-    if (code.isEmpty()) code = preference();
-    if (code.isEmpty()) code = systemLanguage();
+inline QStringList supportedLanguages(const QString &root) {
+    QFile registry(root + "/language/languages.json");
+    if (!registry.open(QIODevice::ReadOnly)) return {};
+    return QJsonDocument::fromJson(registry.readAll()).object().keys();
+}
+inline QString install(QCoreApplication &app, const QString &root, QString overrideCode = {}, QString legacyCode = {}) {
+    const auto supported = supportedLanguages(root);
+    QString code = matchLocale(overrideCode, supported);
+    if (code.isEmpty()) code = preference(supported);
+    if (code.isEmpty()) code = matchLocale(legacyCode, supported);
+    if (code.isEmpty()) {
+        auto requested = qEnvironmentVariable("LANGUAGE").split(':', Qt::SkipEmptyParts);
+        for (const auto &key : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+            const auto locale = qEnvironmentVariable(key);
+            if (!locale.isEmpty()) { requested.append(locale); break; }
+        }
+        requested.append(QLocale::system().name());
+        for (const auto &locale : requested) {
+            code = matchLocale(locale, supported);
+            if (!code.isEmpty()) break;
+        }
+    }
+    if (code.isEmpty()) code = QStringLiteral("en_US");
+    activeLanguage() = code;
+    messages() = {};
     QLocale::setDefault(QLocale(code));
-    if (code != "pt_BR") return;
+    if (code == "en_US") return code;
     QFile file(root + "/language/" + code + ".json");
     if (file.open(QIODevice::ReadOnly)) messages() = QJsonDocument::fromJson(file.readAll()).object();
     auto *qt = new QTranslator(&app);
@@ -62,5 +86,6 @@ inline void install(QCoreApplication &app, const QString &root, QString code = {
     if (qt->load(QLocale(code), "qtbase", "_", directory))
         app.installTranslator(qt);
     app.installTranslator(new Translator(&app));
+    return code;
 }
 }

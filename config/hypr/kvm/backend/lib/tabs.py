@@ -7,6 +7,8 @@ unreadable.
 
 import os
 
+from ui_language import tr_ui
+
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
                              QCheckBox, QComboBox, QSpinBox, QPushButton, QFormLayout,
                              QPlainTextEdit, QScrollArea, QGridLayout, QLineEdit,
@@ -55,17 +57,17 @@ class PinningTab(QScrollArea):
 
         # --- SMT ---------------------------------------------------------
         sl = QHBoxLayout()
-        intro = QLabel("Choose the physical cores for your VM.")
+        intro = QLabel(tr_ui("Choose the physical cores for your VM."))
         intro.setToolTip(
-            "Cores are grouped by their shared L3 cache (a CCD on Ryzen). "
+            tr_ui("Cores are grouped by their shared L3 cache (a CCD on Ryzen). "
             "Keeping the guest in one group avoids cross-CCD latency. On many "
-            "X3D CPUs, only one group has the stacked cache.")
+            "X3D CPUs, only one group has the stacked cache."))
         sl.addWidget(intro, 1)
         self.smt_mode = QComboBox()
-        self.smt_mode.addItem("Both threads of each core (SMT on)", "both")
-        self.smt_mode.addItem("First thread only (guest sees no SMT)", "single")
+        self.smt_mode.addItem(tr_ui("Both threads of each core (SMT on)"), "both")
+        self.smt_mode.addItem(tr_ui("First thread only (guest sees no SMT)"), "single")
         self.smt_mode.currentIndexChanged.connect(self.recalc)
-        sl.addWidget(QLabel("Per selected core:"))
+        sl.addWidget(QLabel(tr_ui("Per selected core:")))
         sl.addWidget(self.smt_mode)
         lay.addLayout(sl)
 
@@ -81,7 +83,7 @@ class PinningTab(QScrollArea):
             gl.setSpacing(6)
 
             btns = QHBoxLayout()
-            for label, val in (("All", True), ("None", False)):
+            for label, val in ((tr_ui("All"), True), (tr_ui("None"), False)):
                 b = QPushButton(label)
                 b.clicked.connect(lambda _, c=cores, v=val: self._set_group(c, v))
                 btns.addWidget(b)
@@ -111,44 +113,44 @@ class PinningTab(QScrollArea):
 
         # --- emulator / iothread placement -------------------------------
         # Keep placement fields aligned and independent of the cache explanation.
-        place = QGroupBox("Emulator and I/O threads")
+        place = QGroupBox(tr_ui("Emulator and I/O threads"))
         pv = QVBoxLayout(place)
-        note = QLabel("Keep device emulation and I/O on the host's spare cores.")
+        note = QLabel(tr_ui("Keep device emulation and I/O on the host's spare cores."))
         note.setToolTip(
-            "These carry device emulation and disk submission. Put them on cores the "
-            "guest does NOT own, or they steal time from pinned vCPUs.")
+            tr_ui("These carry device emulation and disk submission. Put them on cores the "
+            "guest does NOT own, or they steal time from pinned vCPUs."))
         note.setWordWrap(True)
         pv.addWidget(note)
 
         prow = QFormLayout()
 
         self.emu_mode = QComboBox()
-        self.emu_mode.addItem("Host leftover cores (recommended)", "leftover")
-        self.emu_mode.addItem("Other CCD, if one is free", "othergroup")
-        self.emu_mode.addItem("Manual cpuset", "manual")
+        self.emu_mode.addItem(tr_ui("Host leftover cores (recommended)"), "leftover")
+        self.emu_mode.addItem(tr_ui("Other CCD, if one is free"), "othergroup")
+        self.emu_mode.addItem(tr_ui("Manual cpuset"), "manual")
         self.emu_mode.currentIndexChanged.connect(self.recalc)
-        prow.addRow("Emulator placement:", self.emu_mode)
+        prow.addRow(tr_ui("Emulator placement:"), self.emu_mode)
 
         self.emu_manual = QLineEdit()
-        self.emu_manual.setPlaceholderText("e.g. 15,31")
+        self.emu_manual.setPlaceholderText(tr_ui("e.g. 15,31"))
         self.emu_manual.setToolTip(
-            "Only used when placement is set to Manual cpuset.")
+            tr_ui("Only used when placement is set to Manual cpuset."))
         self.emu_manual.textChanged.connect(self.recalc)
-        prow.addRow("Manual cpuset:", self.emu_manual)
+        prow.addRow(tr_ui("Manual cpuset:"), self.emu_manual)
 
         self.io_count = QSpinBox()
         self.io_count.setRange(0, 8)
         self.io_count.setValue(2)
         self.io_count.setFixedWidth(70)
         self.io_count.setToolTip(
-            "How many '-object iothread' entries the command line carries. "
+            tr_ui("How many '-object iothread' entries the command line carries. "
             "Changing this adds or removes them, and each one gets its own "
             "host CPU and the I/O thread policy set below.\n\n"
             "An iothread only does work for a device that names it "
             "(iothread=<id> on a virtio-blk or virtio-scsi device); one that "
-            "nothing references is created, pinned, and then idle.")
+            "nothing references is created, pinned, and then idle."))
         self.io_count.valueChanged.connect(self.recalc)
-        prow.addRow("I/O threads:", self.io_count)
+        prow.addRow(tr_ui("I/O threads:"), self.io_count)
         pv.addLayout(prow)
         pv.addStretch()
 
@@ -157,25 +159,25 @@ class PinningTab(QScrollArea):
         midrow.addWidget(place, 1)
 
         # --- guest cache topology -----------------------------------------
-        topo_box = QGroupBox("Guest cache topology")
+        topo_box = QGroupBox(tr_ui("Guest cache topology"))
         tf = QVBoxLayout(topo_box)
-        intro = QLabel("Let the guest see the cache groups used by its cores.")
+        intro = QLabel(tr_ui("Let the guest see the cache groups used by its cores."))
         intro.setToolTip(
-            "A Ryzen CCD is an L3 domain, and moving a thread across that "
+            tr_ui("A Ryzen CCD is an L3 domain, and moving a thread across that "
             "boundary costs far more than moving it within one. QEMU describes "
             "the guest as a single L3 domain no matter how the cores were "
             "picked, so a guest spanning two CCDs cannot see the split and "
             "schedules across it freely. Turning this on maps one guest die "
-            "per CCD and tells the guest its L3 follows the die.")
+            "per CCD and tells the guest its L3 follows the die."))
         intro.setWordWrap(True)
         tf.addWidget(intro)
 
-        self.chk_l3 = QCheckBox("Describe the L3 split to the guest")
+        self.chk_l3 = QCheckBox(tr_ui("Describe the L3 split to the guest"))
         self.chk_l3.setToolTip(
-            "Emits dies=N on -smp and smp-cache.0.cache=l3,smp-cache.0.topology=die "
+            tr_ui("Emits dies=N on -smp and smp-cache.0.cache=l3,smp-cache.0.topology=die "
             "on -machine. Needs topoext on the CPU, which this config already sets.\n\n"
             "Off changes nothing at all: the command line is byte for byte what it "
-            "was before.")
+            "was before."))
         self.chk_l3.stateChanged.connect(self.recalc)
         tf.addWidget(self.chk_l3)
 
@@ -187,7 +189,7 @@ class PinningTab(QScrollArea):
         lay.addLayout(midrow)
 
         # --- scheduling ---------------------------------------------------
-        sched = QGroupBox("Scheduling")
+        sched = QGroupBox(tr_ui("Scheduling"))
         sv = QVBoxLayout(sched)
         policies = QHBoxLayout()
         policies.setSpacing(18)
@@ -213,9 +215,9 @@ class PinningTab(QScrollArea):
         trow = QHBoxLayout()
         trow.setSpacing(6)
         self.rt_mode = QComboBox()
-        self.rt_mode.addItem("Disable throttling (-1)", "disable")
-        self.rt_mode.addItem("Cap RT threads at a quota", "quota")
-        self.rt_mode.addItem("Leave the host value alone", "leave")
+        self.rt_mode.addItem(tr_ui("Disable throttling (-1)"), "disable")
+        self.rt_mode.addItem(tr_ui("Cap RT threads at a quota"), "quota")
+        self.rt_mode.addItem(tr_ui("Leave the host value alone"), "leave")
         self.rt_mode.setFixedWidth(230)
         self.rt_mode.setItemData(
             0, "echo -1 > /proc/sys/kernel/sched_rt_runtime_us. RT threads run "
@@ -243,7 +245,7 @@ class PinningTab(QScrollArea):
             f"threads may hold a CPU. The kernel default is 950000.")
         self.rt_quota.valueChanged.connect(self.recalc)
 
-        rt_label, quota_label = QLabel("RT throttling:"), QLabel("quota:")
+        rt_label, quota_label = QLabel(tr_ui("RT throttling:")), QLabel(tr_ui("quota:"))
         # The whole row only means something under fifo/rr, so it is greyed as
         # a unit rather than sitting there looking like a live setting.
         self._rt_row = [rt_label, self.rt_mode, quota_label, self.rt_quota]
@@ -264,7 +266,7 @@ class PinningTab(QScrollArea):
         lay.addWidget(sched)
 
         # --- result --------------------------------------------------------
-        res = QGroupBox("Generated pinning")
+        res = QGroupBox(tr_ui("Generated pinning"))
         rl = QVBoxLayout(res)
         self.summary = QLabel("")
         self.summary.setWordWrap(True)
@@ -304,13 +306,13 @@ class PinningTab(QScrollArea):
         spin.setRange(0, 99)
         spin.setValue(prio)
         spin.setFixedWidth(58)
-        spin.setToolTip("Real-time priority. Ignored by batch, idle and other.")
+        spin.setToolTip(tr_ui("Real-time priority. Ignored by batch, idle and other."))
         spin.valueChanged.connect(self.recalc)
 
         name = QLabel(label + ":")
         row.addWidget(name)
         row.addWidget(combo)
-        row.addWidget(QLabel("prio:"))
+        row.addWidget(QLabel(tr_ui("prio:")))
         row.addWidget(spin)
         return combo, spin
 
@@ -507,13 +509,13 @@ class PinningTab(QScrollArea):
                 f"<code>smp-cache.0.cache=l3,smp-cache.0.topology=die</code> to -machine.")
         elif want_l3:
             self.l3_note.setText(
-                "Selected cores all sit in one CCD, so there is no L3 split to "
+                tr_ui("Selected cores all sit in one CCD, so there is no L3 split to "
                 "describe and nothing is emitted. This matters once cores from "
-                "both CCDs are ticked.")
+                "both CCDs are ticked."))
         else:
             self.l3_note.setText(
-                "Off. The guest sees one L3 domain covering every vCPU, which is "
-                "QEMU's default and what this VM has always run with.")
+                tr_ui("Off. The guest sees one L3 domain covering every vCPU, which is "
+                "QEMU's default and what this VM has always run with."))
 
         rt_mode = self.rt_mode.currentData()
         rt_runtime = {"disable": -1, "leave": None}.get(rt_mode, self.rt_quota.value())
@@ -551,14 +553,14 @@ class PinningTab(QScrollArea):
             self.rt_warn.setText("")
         elif rt_runtime is None:
             self.rt_warn.setText(
-                "Real time policy selected and the host value left alone. If "
+                tr_ui("Real time policy selected and the host value left alone. If "
                 "kernel.sched_rt_runtime_us is not -1 the kernel throttles these "
-                "threads and the guest stutters; the launch checks and warns.")
+                "threads and the guest stutters; the launch checks and warns."))
         elif rt_runtime < 0:
             self.rt_warn.setText(
-                "Real time policy selected. The start hook writes "
+                tr_ui("Real time policy selected. The start hook writes "
                 "kernel.sched_rt_runtime_us = -1, so these threads are never "
-                "throttled, and the revert hook puts the old value back.")
+                "throttled, and the revert hook puts the old value back."))
         else:
             share = rt_runtime * 100 / launcher.RT_PERIOD_US
             self.rt_warn.setText(
@@ -643,43 +645,43 @@ class MemoryTab(QScrollArea):
         columns.addLayout(right, 3)
         lay.addLayout(columns)
 
-        g = QGroupBox("Guest RAM")
+        g = QGroupBox(tr_ui("Guest RAM"))
         f = QFormLayout(g)
         self.gb = QSpinBox()
         self.gb.setRange(1, 1024)
         self.gb.setSuffix(" GiB")
         self.gb.setValue(self._current_gib())
         self.gb.valueChanged.connect(self.recalc)
-        f.addRow("Size:", self.gb)
+        f.addRow(tr_ui("Size:"), self.gb)
         self.lbl_host_ram = QLabel("")
-        f.addRow("Host has:", self.lbl_host_ram)
+        f.addRow(tr_ui("Host has:"), self.lbl_host_ram)
         left.addWidget(g)
 
-        hp = QGroupBox("Hugepage backing")
+        hp = QGroupBox(tr_ui("Hugepage backing"))
         if self.cfg.profile == "macos":
-            note = QLabel("After changing VM RAM, open Mac & OpenCore and sync the custom memory description "
-                          "before applying the new boot configuration.")
+            note = QLabel(tr_ui("After changing VM RAM, open Mac & OpenCore and sync the custom memory description "
+                          "before applying the new boot configuration."))
             note.setWordWrap(True)
             left.addWidget(note)
         hf = QFormLayout(hp)
         # Let the field column take the available width so the mem-path box and
         # the status labels use it instead of being squeezed and wrapping.
         hf.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        self.use_hp = QCheckBox("Back guest RAM with hugepages")
+        self.use_hp = QCheckBox(tr_ui("Back guest RAM with hugepages"))
         self.use_hp.setChecked(bool(mem["hugepages"]))
-        self.use_hp.setToolTip("Fewer TLB misses and no page-fault storm at boot. "
-                               "Off falls back to ordinary anonymous memory.")
+        self.use_hp.setToolTip(tr_ui("Fewer TLB misses and no page-fault storm at boot. "
+                               "Off falls back to ordinary anonymous memory."))
         if self.cfg.profile == "macos":
-            self.use_hp.setText("Use static hugepages")
-            self.use_hp.setToolTip("Use an existing pool, or enable temporary allocation for this VM run. "
-                                   "Ordinary RAM can already use transparent hugepages; measure both before choosing.")
+            self.use_hp.setText(tr_ui("Use static hugepages"))
+            self.use_hp.setToolTip(tr_ui("Use an existing pool, or enable temporary allocation for this VM run. "
+                                   "Ordinary RAM can already use transparent hugepages; measure both before choosing."))
         self.use_hp.stateChanged.connect(self.recalc)
         hf.addRow(self.use_hp)
         if self.cfg.profile == "macos":
-            self.temporary_hp = QCheckBox("Allocate 2 MiB pages for this run; release added pages afterward")
+            self.temporary_hp = QCheckBox(tr_ui("Allocate 2 MiB pages for this run; release added pages afterward"))
             self.temporary_hp.setChecked(bool(mem.get("temporary", False)))
-            self.temporary_hp.setToolTip("Reserve pages before GPU handoff, then restore the previous pool size after QEMU exits. "
-                                         "Uses a private mount under macos/run; no persistent host changes.")
+            self.temporary_hp.setToolTip(tr_ui("Reserve pages before GPU handoff, then restore the previous pool size after QEMU exits. "
+                                         "Uses a private mount under macos/run; no persistent host changes."))
             self.temporary_hp.toggled.connect(self._temporary_changed)
             hf.addRow(self.temporary_hp)
 
@@ -692,33 +694,33 @@ class MemoryTab(QScrollArea):
         idx = self.pagesize.findData(mem["pagesize"])
         self.pagesize.setCurrentIndex(idx if idx >= 0 else 0)
         self.pagesize.currentIndexChanged.connect(self.recalc)
-        hf.addRow("Page size:", self.pagesize)
+        hf.addRow(tr_ui("Page size:"), self.pagesize)
 
         self.mem_path = QLineEdit(mem["mem_path"])
-        self.mem_path.setToolTip("Directory on a hugetlbfs mount. The page size "
+        self.mem_path.setToolTip(tr_ui("Directory on a hugetlbfs mount. The page size "
                                  "the guest gets is the one that mount was made "
-                                 "with, not the dropdown above.")
+                                 "with, not the dropdown above."))
         self.mem_path.textEdited.connect(self.recalc)
-        hf.addRow("mem-path:", self.mem_path)
+        hf.addRow(tr_ui("mem-path:"), self.mem_path)
 
         # These are short single-line status strings. Word-wrap made them wrap to
         # two lines inside a form row that stays one line tall, clipping the
         # second line; the field column is wide enough to hold them unwrapped.
         self.lbl_mount = QLabel("")
-        hf.addRow("Mount:", self.lbl_mount)
+        hf.addRow(tr_ui("Mount:"), self.lbl_mount)
 
         self.lbl_pages = QLabel("")
-        hf.addRow("Pages required:", self.lbl_pages)
+        hf.addRow(tr_ui("Pages required:"), self.lbl_pages)
         self.lbl_hp_state = QLabel("")
-        hf.addRow("Pool right now:", self.lbl_hp_state)
+        hf.addRow(tr_ui("Pool right now:"), self.lbl_hp_state)
 
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         for text, slot, tip in (
-                ("Allocate now (and verify)", self._allocate,
-                 "Write the pool size and read back what the kernel actually gave"),
-                ("Free hugepages", self._free, "Return the pool to zero"),
-                ("Refresh", self.recalc, "Re-read the pools")):
+                (tr_ui("Allocate now (and verify)"), self._allocate,
+                 tr_ui("Write the pool size and read back what the kernel actually gave")),
+                (tr_ui("Free hugepages"), self._free, tr_ui("Return the pool to zero")),
+                (tr_ui("Refresh"), self.recalc, tr_ui("Re-read the pools"))):
             if self.cfg.profile == "macos" and text != "Refresh":
                 continue
             b = QPushButton(text)
@@ -735,26 +737,26 @@ class MemoryTab(QScrollArea):
         self.alloc_log.setFont(QFont(MONO, 10))
         self.alloc_log.setMinimumHeight(80)
         self.alloc_log.setMaximumHeight(100)
-        self.alloc_log.setPlaceholderText("Hugepage allocation results appear here.")
+        self.alloc_log.setPlaceholderText(tr_ui("Hugepage allocation results appear here."))
         hf.addRow(self.alloc_log)
         right.addWidget(hp)
 
-        opts = QGroupBox("Backend options")
+        opts = QGroupBox(tr_ui("Backend options"))
         ov = QVBoxLayout(opts)
         of = QFormLayout()
         ov.addLayout(of)
-        self.prealloc = QCheckBox("prealloc  (touch every page up front; avoids first-touch stalls)")
+        self.prealloc = QCheckBox(tr_ui("prealloc  (touch every page up front; avoids first-touch stalls)"))
         self.prealloc.setChecked(True)
-        self.share = QCheckBox("share  (shared mapping; needed for vhost-user)")
-        self.locked = QCheckBox("mem-lock  (mlock guest RAM, never swapped)")
-        self.discard = QCheckBox("discard-data  (release pages back on shutdown)")
-        self.balloon = QCheckBox("memballoon  (paravirtual device; a virtualisation tell)")
+        self.share = QCheckBox(tr_ui("share  (shared mapping; needed for vhost-user)"))
+        self.locked = QCheckBox(tr_ui("mem-lock  (mlock guest RAM, never swapped)"))
+        self.discard = QCheckBox(tr_ui("discard-data  (release pages back on shutdown)"))
+        self.balloon = QCheckBox(tr_ui("memballoon  (paravirtual device; a virtualisation tell)"))
         for checkbox, label in (
-                (self.prealloc, "Preallocate guest RAM"),
-                (self.share, "Share memory with other backends"),
-                (self.locked, "Lock guest RAM in memory"),
-                (self.discard, "Release pages on shutdown"),
-                (self.balloon, "Memory balloon device")):
+                (self.prealloc, tr_ui("Preallocate guest RAM")),
+                (self.share, tr_ui("Share memory with other backends")),
+                (self.locked, tr_ui("Lock guest RAM in memory")),
+                (self.discard, tr_ui("Release pages on shutdown")),
+                (self.balloon, tr_ui("Memory balloon device"))):
             checkbox.setToolTip(checkbox.text())
             checkbox.setText(label)
         if self.cfg.profile == "macos":
@@ -770,10 +772,10 @@ class MemoryTab(QScrollArea):
         left.addWidget(opts, 1)
 
         if self.cfg.profile == "macos":
-            self.capture = QCheckBox("Record performance diagnostics during Single GPU runs")
+            self.capture = QCheckBox(tr_ui("Record performance diagnostics during Single GPU runs"))
             self.capture.setChecked(bool(self.cfg.data.get("performance", {}).get("capture", False)))
-            self.capture.setToolTip("Record QEMU memory mappings, thread affinity, CPU activity and PCIe link state for up to "
-                                    "30 minutes. Reports stay in macos/performance/reports. No host tuning or guest changes.")
+            self.capture.setToolTip(tr_ui("Record QEMU memory mappings, thread affinity, CPU activity and PCIe link state for up to "
+                                    "30 minutes. Reports stay in macos/performance/reports. No host tuning or guest changes."))
             self.capture.toggled.connect(self._capture_changed)
             of.addRow(self.capture)
         # Keep the options together at the top while the card fills the left
@@ -818,7 +820,7 @@ class MemoryTab(QScrollArea):
 
         self.pagesize.setEnabled(use)
         self.mem_path.setEnabled(use)
-        self.lbl_pages.setText(f"{pages} x {_size_name(psize)}" if use else "n/a")
+        self.lbl_pages.setText(f"{pages} x {_size_name(psize)}" if use else tr_ui("n/a"))
 
         # --- object -------------------------------------------------------
         ram = self._ram_obj()
@@ -876,7 +878,7 @@ class MemoryTab(QScrollArea):
         mnt = hostinfo.mount_for(path) if use and path else None
         if use:
             if not mnt:
-                self.lbl_mount.setText("no hugetlbfs mount contains this path")
+                self.lbl_mount.setText(tr_ui("no hugetlbfs mount contains this path"))
                 warn.append(f"{path} is not on a hugetlbfs mount, so QEMU gets "
                             f"ordinary pages. Mounted: "
                             f"{', '.join(m['mount'] for m in hostinfo.hugetlbfs_mounts()) or 'none'}.")
@@ -897,7 +899,7 @@ class MemoryTab(QScrollArea):
             if not pool:
                 warn.append("Selected page size has no kernel pool; allocation will fail.")
         else:
-            self.lbl_mount.setText("hugepages off")
+            self.lbl_mount.setText(tr_ui("hugepages off"))
             warn.append("Without hugepages the guest takes a TLB-miss penalty and "
                         "a long first-touch stall.")
 
@@ -909,9 +911,9 @@ class MemoryTab(QScrollArea):
             findings = launcher.mac_memory.checks(launcher.mac_memory.spec(self.cfg))
             warn = [message for _severity, message in findings]
             if not use:
-                self.lbl_mount.setText("Static pages off; transparent pages may still be used")
+                self.lbl_mount.setText(tr_ui("Static pages off; transparent pages may still be used"))
             if use and self.temporary_hp.isChecked():
-                self.lbl_mount.setText("Private hugetlbfs prepared for this run")
+                self.lbl_mount.setText(tr_ui("Private hugetlbfs prepared for this run"))
                 self.alloc_log.setPlainText("Temporary allocation runs before GPU handoff. Added pages and the private mount are "
                                            "released after QEMU exits, including launch failures. Existing pools are preserved.")
             else:

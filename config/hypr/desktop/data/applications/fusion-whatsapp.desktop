@@ -2,6 +2,8 @@
 Type=Application
 Name=WhatsApp
 Comment=Messages, voice clips and videos through WhatsApp Web
+Comment[es]=Mensajes, notas de voz y vídeos con WhatsApp Web
+Comment[de]=Nachrichten, Sprachnachrichten und Videos über WhatsApp Web
 Comment[pt_BR]=Mensagens, clipes de voz e vídeos através do WhatsApp Web
 Icon=whatsapp
 Exec=sh -c "exec \"$HOME/.config/hypr/scripts/whatsapp.sh\" \"$1\"" sh %u

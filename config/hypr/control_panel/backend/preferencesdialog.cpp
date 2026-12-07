@@ -1,4 +1,5 @@
 #include "../native.h"
+#include "../../language/translation.hpp"
 #include "../../theme/about.hpp"
 #include <QProcess>
 #include "preferencesdialog.h"
@@ -133,7 +134,8 @@ QVariantMap AppPreferences::read(QSettings &settings) {
         if (!color.isEmpty() && QColor(color).isValid()) values[key] = QColor(color).name();
         else if (!color.isEmpty() || key == "theme/accent") values[key] = defaults()[key];
     }
-    if (!QStringList{"en", "pt_BR", "de"}.contains(values["language/code"].toString())) values["language/code"] = "en";
+    if (FusionI18n::matchLocale(values["language/code"].toString(), FusionI18n::supportedLanguages(HyperPanel::root())).isEmpty())
+        values["language/code"] = "en";
     if (!QStringList{"nano", "kate", "mousepad", "geany"}.contains(values["defaults/config/editor"].toString())) values["defaults/config/editor"] = "nano";
     QStringList visible;
     for (const auto &tab : tabs()) if (values["tabs/" + tab.id].toBool()) visible << tab.id;

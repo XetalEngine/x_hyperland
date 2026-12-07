@@ -173,15 +173,21 @@ class RuntimeRefreshTests(unittest.TestCase):
         self.chown.assert_any_call(runtime,os.getuid(),os.getgid())
 
     def test_language_update_reaches_the_enabled_system_greeter(self):
+        registry = self.source/'language/languages.json'
+        registry.parent.mkdir(parents=True)
+        registry.write_bytes((REPO/'config/hypr/language/languages.json').read_bytes())
         for _, original in system_login.greeter_files(self.source):
             original.parent.mkdir(parents=True, exist_ok=True)
-            original.write_text(original.name)
+            if original != registry:
+                original.write_text(original.name)
         identity = {**self.identity, 'interface_sha256': 'new-interface'}
         with patch.object(system_login, 'runtime_identity', return_value=identity), \
              patch.object(system_login, 'run', return_value=subprocess.CompletedProcess([],0,'config ok','')):
             backup = system_login.refresh_runtime(self.source)
         self.assertEqual((self.code/'app.py').read_text(), 'app.py')
-        self.assertEqual((self.code/'language/pt_BR.json').read_text(), 'pt_BR.json')
+        for code in json.loads(registry.read_text()):
+            if code != 'en_US':
+                self.assertEqual((self.code/'language'/f'{code}.json').read_text(), f'{code}.json')
         self.assertEqual((self.code/'launch.py').stat().st_mode & 0o777, 0o755)
         self.assertIn('existing greeter UI', (backup/'files'/str(self.code).lstrip('/')/'app.py').read_text())
 

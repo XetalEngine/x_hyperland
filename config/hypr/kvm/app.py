@@ -59,7 +59,7 @@ class KVMSettings(VMStart2):
         self.theme_bar.hide()
         brand=self.findChild(QLabel,'appLogo');brand.setPixmap(vmstart2.QPixmap());brand.setText(tr_ui('KVM Settings'))
         brand.setAccessibleName(tr_ui('KVM Settings'));brand.setToolTip(tr_ui('Windows and Apple virtual machines'))
-        brand.setStyleSheet('font-size:21px; font-weight:700;');brand.setFixedWidth(196)
+        brand.setStyleSheet('font-size:21px; font-weight:700;');brand.setFixedWidth(brand.sizeHint().width())
         bar=self.centralWidget().layout().itemAt(0).layout()
         self.chip=QLabel();self.chip.setPixmap(icon('chip',desktop_theme.colors()['Accent'],30).pixmap(30,30));bar.insertWidget(0,self.chip)
         self.window_controls=window_controls(self);bar.addWidget(self.window_controls)
@@ -101,7 +101,7 @@ class KVMSettings(VMStart2):
 
     def open_interface_settings(self):
         from navigation import PAGES
-        entries = [(key, self.navigation.items[key].text(), self.navigation.items[key].icon(), description)
+        entries = [(key, self.navigation.items[key].text(), self.navigation.items[key].icon(), tr_ui(description))
                    for key, group, title, description, keywords in PAGES if key not in self.navigation.blocked_pages]
         InterfaceSettingsDialog('KVM Settings', self.interface_path, entries,
                                 self.apply_interface_preferences, self, ('Wizard',),

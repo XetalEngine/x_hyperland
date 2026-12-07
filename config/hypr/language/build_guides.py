@@ -1,4 +1,5 @@
 """Generate the offline reading editions from the original guides and catalog."""
+import ast
 import html
 from html.parser import HTMLParser
 import json
@@ -26,10 +27,12 @@ class LocalHTML(HTMLParser):
             if value is None:
                 continue
             replacement = value
-            if name in ('aria-label', 'title', 'placeholder', 'alt') or (tag == 'meta' and dict(attrs).get('name') == 'description' and name == 'content'):
+            if name in ('aria-label', 'title', 'placeholder', 'alt', 'data-copied', 'data-select', 'data-success', 'data-failure') or (tag == 'meta' and dict(attrs).get('name') == 'description' and name == 'content'):
                 replacement = self.translate(value)
             elif tag == 'html' and name == 'lang':
                 replacement = self.language.replace('_', '-')
+            elif tag == 'html' and name == 'data-language-name':
+                replacement = LANGUAGES[self.language]['name']
             elif tag == 'script' and value == 'data.js' and name == 'src':
                 replacement = 'data.' + self.language + '.js'
             if replacement != value:
@@ -87,7 +90,8 @@ def build(code, *, collect=None):
     # Static labels used by the shared reader script. Identifiers, routes and
     # lesson levels stay stable for search, filtering and saved progress.
     script = (tour/'app.js').read_text()
-    messages = {key: translate(key) for key in re.findall(r"""\bt\(\s*['"]([^'"\n]+)['"]""",script)}
+    literals = re.findall(r"""\bt\(\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""", script)
+    messages = {key: translate(key) for key in map(ast.literal_eval, literals)}
     for key in ('All levels','Beginner','Intermediate','Advanced','Everything','With video','With a video'):
         messages[key] = translate(key)
     dump = lambda obj: json.dumps(obj, ensure_ascii=False, separators=(',',':'))

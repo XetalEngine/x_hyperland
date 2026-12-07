@@ -267,7 +267,7 @@ class Menu(QWidget):
         for name, icon, command in [
             ('Files', 'folder', [catalog.ROOT/'scripts/file-manager.sh']),
             ('Theme', 'preferences-desktop-theme', [catalog.ROOT/'scripts/wallpaper.sh']),
-            ('Control Panel', 'preferences-system', [catalog.ROOT/'scripts/control-panel.sh']),
+            ('Control Panel', 'preferences-system', [catalog.ROOT/'scripts/control-panel.sh', '--section', 'home']),
             ('KVM', 'chip', [catalog.ROOT/'scripts/kvm-settings.sh']),
             ('Fusion Settings', 'fusion-settings', [catalog.ROOT/'scripts/control-center.sh', '--tab', 'hotkeys']),
             ('Session & power', 'system-shutdown', [catalog.ROOT/'scripts/control-center.sh', '--tab', 'system'])]:

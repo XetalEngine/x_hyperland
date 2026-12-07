@@ -12,7 +12,7 @@ from gi.repository import Gio
 from PyQt6.QtCore import Qt, QPoint, QEvent
 from PyQt6.QtGui import QIcon
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QDialog
+from PyQt6.QtWidgets import QApplication, QDialog, QPushButton
 
 import app
 import catalog
@@ -75,6 +75,21 @@ class ShortcutTests(unittest.TestCase):
         for widget in QApplication.topLevelWidgets(): widget.close()
         for p in reversed(self.patches): p.stop()
         self.tmp.cleanup()
+
+    def test_control_panel_sidebar_and_application_entry_open_all_tools(self):
+        expected = [str(catalog.ROOT/'scripts/control-panel.sh'), '--section', 'home']
+        menu = app.Menu(preview=True)
+        button = next(b for b in menu.findChildren(QPushButton)
+                      if b.text().strip() == app.tr_ui('Control Panel'))
+        with patch.object(menu, 'run_command') as run:
+            button.click()
+        self.assertEqual([str(arg) for arg in run.call_args.args[0]], expected)
+
+        template = catalog.ROOT/'desktop/data/applications/xetal-control-panel.desktop'
+        desktop = self.root/template.name
+        desktop.write_text(template.read_text().replace('@HOME@/.config/hypr', str(catalog.ROOT)))
+        info = Gio.DesktopAppInfo.new_from_filename(str(desktop))
+        self.assertEqual(shortcuts.Entry(desktop.name, info).argv(), expected)
 
     def test_edit_persists_without_changing_original_and_reset_restores(self):
         shortcuts.save(self.entry, {**self.entry.fields, 'name': 'My tool', 'terminal': True,

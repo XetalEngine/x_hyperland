@@ -8,6 +8,8 @@ import sys
 import tempfile
 import time
 
+from ui_language import tr_ui
+
 from PyQt6.QtCore import QProcess, QProcessEnvironment, Qt, QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QCheckBox, QDialog, QFormLayout, QFrame, QHBoxLayout,
@@ -29,7 +31,7 @@ class MacFormatDialog(QDialog):
         self.irreversible = False
         self.buffer = ""
         self.last_error = ""
-        self.setWindowTitle("Mac Format — prepare installation disk")
+        self.setWindowTitle(tr_ui("Mac Format — prepare installation disk"))
         self.setMinimumWidth(620)
         self.resize(720, 640)
         self.setModal(True)
@@ -41,10 +43,10 @@ class MacFormatDialog(QDialog):
         icon.setPixmap(QIcon(str(Path(__file__).resolve().parents[1]/"assets/macos.svg")).pixmap(38, 38))
         header.addWidget(icon)
         titles = QVBoxLayout()
-        title = QLabel("Prepare this drive for macOS")
+        title = QLabel(tr_ui("Prepare this drive for macOS"))
         title.setStyleSheet("font-size: 21px; font-weight: 650;")
         titles.addWidget(title)
-        subtitle = QLabel("GUID partition map  ·  APFS  ·  Native Apple disk tools")
+        subtitle = QLabel(tr_ui("GUID partition map  ·  APFS  ·  Native Apple disk tools"))
         subtitle.setObjectName("muted")
         titles.addWidget(subtitle)
         header.addLayout(titles, 1)
@@ -60,27 +62,27 @@ class MacFormatDialog(QDialog):
         self.drive_path.setTextFormat(Qt.TextFormat.PlainText)
         self.drive_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.drive_path.setWordWrap(True)
-        form.addRow("Selected drive", self.drive_path)
+        form.addRow(tr_ui("Selected drive"), self.drive_path)
         def value(text):
             label = QLabel(text)
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
             return label
-        form.addRow("Device", value(f"{target['model']}  ·  {target['size']/1024**3:,.1f} GiB"))
-        form.addRow("Serial / location", value(target["serial"] or target["realpath"]))
-        form.addRow("Current labels", value(", ".join(target["labels"]) or "No label detected"))
+        form.addRow(tr_ui("Device"), value(f"{target['model']}  ·  {target['size']/1024**3:,.1f} GiB"))
+        form.addRow(tr_ui("Serial / location"), value(target["serial"] or target["realpath"]))
+        form.addRow(tr_ui("Current labels"), value(", ".join(target["labels"]) or "No label detected"))
         self.volume_name = QLineEdit("Macintosh HD")
         self.volume_name.setMaxLength(127)
         self.volume_name.textChanged.connect(self._enable_start)
-        form.addRow("New volume name", self.volume_name)
+        form.addRow(tr_ui("New volume name"), self.volume_name)
         layout.addWidget(card)
 
-        self.warning = QLabel("Formatting erases every partition and file on this drive. "
-                              "The temporary Recovery VM will format only the selected drive.")
+        self.warning = QLabel(tr_ui("Formatting erases every partition and file on this drive. "
+                              "The temporary Recovery VM will format only the selected drive."))
         self.warning.setWordWrap(True)
         self.warning.setStyleSheet("color: #f0bd89;")
         layout.addWidget(self.warning)
-        self.confirm = QCheckBox("Erase this drive and replace its contents with an empty APFS volume")
+        self.confirm = QCheckBox(tr_ui("Erase this drive and replace its contents with an empty APFS volume"))
         self.confirm.toggled.connect(self._enable_start)
         layout.addWidget(self.confirm)
 
@@ -94,7 +96,7 @@ class MacFormatDialog(QDialog):
             self.step_labels.append(label)
             steps.addWidget(label, 1)
         layout.addLayout(steps)
-        self.status = QLabel("Review the drive details before starting.")
+        self.status = QLabel(tr_ui("Review the drive details before starting."))
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.status)
@@ -108,18 +110,18 @@ class MacFormatDialog(QDialog):
         self.log.setMaximumBlockCount(800)
         self.log.setMinimumHeight(110)
         self.log.setMaximumHeight(180)
-        self.log.setPlaceholderText("Preparation and native disk-tool progress will appear here.")
+        self.log.setPlaceholderText(tr_ui("Preparation and native disk-tool progress will appear here."))
         layout.addWidget(self.log)
 
         buttons = QHBoxLayout()
-        self.close_button = QPushButton("Cancel")
+        self.close_button = QPushButton(tr_ui("Cancel"))
         self.close_button.clicked.connect(self.reject)
         buttons.addWidget(self.close_button)
         self.elapsed = QLabel("")
         self.elapsed.setObjectName("muted")
         buttons.addWidget(self.elapsed)
         buttons.addStretch()
-        self.start_button = QPushButton("Erase and format")
+        self.start_button = QPushButton(tr_ui("Erase and format"))
         self.start_button.setStyleSheet("QPushButton { background: #b7433c; color: white; padding: 9px 22px; "
             "border-radius: 6px; font-weight: 650; } QPushButton:hover { background: #cf5148; } "
             "QPushButton:disabled { background: #493e3e; color: #a79797; }")
@@ -185,9 +187,9 @@ class MacFormatDialog(QDialog):
             self.volume_name.setEnabled(False)
             self.confirm.setEnabled(False)
             self.start_button.setEnabled(False)
-            self.close_button.setText("Cancel preparation")
+            self.close_button.setText(tr_ui("Cancel preparation"))
             self.progress.setRange(0, 0)
-            self.status.setText("Checking administrator access and reserving the formatting VM…")
+            self.status.setText(tr_ui("Checking administrator access and reserving the formatting VM…"))
             self.started_at = time.monotonic()
             self.clock.start()
             self.process.start(command[0], command[1:])
@@ -222,8 +224,8 @@ class MacFormatDialog(QDialog):
         if event.get("irreversible"):
             self.irreversible = True
             self.close_button.setEnabled(False)
-            self.close_button.setText("Formatting…")
-            self.warning.setText("Formatting is in progress. Keep the computer powered on until verification finishes.")
+            self.close_button.setText(tr_ui("Formatting…"))
+            self.warning.setText(tr_ui("Formatting is in progress. Keep the computer powered on until verification finishes."))
         if stage == "detail":
             percentage = re.search(r"(?:^|\s)(\d+(?:\.\d+)?)%", message)
             if percentage and 0 <= float(percentage[1]) <= 100:
@@ -247,17 +249,17 @@ class MacFormatDialog(QDialog):
         self.progress.setRange(0, 100)
         self.progress.setValue(100 if success else 0)
         self.close_button.setEnabled(True)
-        self.close_button.setText("Done" if success else "Close")
+        self.close_button.setText(tr_ui("Done") if success else tr_ui("Close"))
         self.start_button.setEnabled(False)
         if success:
             self.status.setText(f"{self.result_data['label']} is ready. Start the VM and select it in the macOS installer.")
-            self.warning.setText("GUID partition map and APFS volume verified. The selected disk's VM settings will be updated when you close this dialog.")
+            self.warning.setText(tr_ui("GUID partition map and APFS volume verified. The selected disk's VM settings will be updated when you close this dialog."))
             self.warning.setStyleSheet("color: #67d99b;")
         else:
             self.result_data = None
             self.status.setText(self.last_error or "Disk preparation did not complete.")
-            self.warning.setText("The drive may already have been erased; review the error before trying again."
-                                 if self.irreversible else "The formatter did not authorize an erase.")
+            self.warning.setText(tr_ui("The drive may already have been erased; review the error before trying again.")
+                                 if self.irreversible else tr_ui("The formatter did not authorize an erase."))
             if self.work:
                 self.log.appendPlainText(f"Diagnostic files: {self.work}")
 
@@ -266,7 +268,7 @@ class MacFormatDialog(QDialog):
             if not self.irreversible and self.work:
                 (self.work/"cancel").touch()
                 self.close_button.setEnabled(False)
-                self.status.setText("Cancelling preparation before erasing the drive…")
+                self.status.setText(tr_ui("Cancelling preparation before erasing the drive…"))
             return
         if self.result_data:
             self.accept()

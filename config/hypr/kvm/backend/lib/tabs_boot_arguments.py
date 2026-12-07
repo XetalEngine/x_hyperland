@@ -1,5 +1,7 @@
 """Checkbox / value / description view of the shared OpenCore draft."""
 
+from ui_language import tr_ui
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QCheckBox, QGridLayout, QGroupBox, QHBoxLayout,
                              QLabel, QLineEdit, QPlainTextEdit, QPushButton,
@@ -18,11 +20,11 @@ class ArgumentRow:
         self.value = QLineEdit(entry.value or "")
         self.value.setAccessibleName(f"{entry.key} value")
         self.value.setEnabled(entry.enabled and entry.value is not None)
-        self.value.setPlaceholderText("No value — switch only" if entry.value is None else "Argument value")
+        self.value.setPlaceholderText(tr_ui("No value — switch only") if entry.value is None else tr_ui("Argument value"))
         spec = entry.spec
         self.description = QLabel(spec.description if spec else
-                                  "Custom argument from this boot image. Its effect is not in the built-in descriptions; "
-                                  "the current spelling and value are preserved. Check its driver's documentation before editing.")
+                                  tr_ui("Custom argument from this boot image. Its effect is not in the built-in descriptions; "
+                                  "the current spelling and value are preserved. Check its driver's documentation before editing."))
         self.description.setWordWrap(True)
         self.description.setTextFormat(Qt.TextFormat.PlainText)
         self.value.setToolTip(self.description.text())
@@ -41,15 +43,15 @@ class BootArgumentsTab(QWidget):
         self.rows = []
         self._building = False
         layout = QVBoxLayout(self)
-        note = QLabel("Choose which arguments macOS receives at startup. The checkbox includes the argument; "
+        note = QLabel(tr_ui("Choose which arguments macOS receives at startup. The checkbox includes the argument; "
                       "the value box holds only the part after =. Switches such as -v have no value. "
-                      "These edits share the Mac & OpenCore draft and take effect after Review & apply and a VM restart.")
+                      "These edits share the Mac & OpenCore draft and take effect after Review & apply and a VM restart."))
         note.setWordWrap(True)
         layout.addWidget(note)
         actions = QHBoxLayout()
-        self.load_button = QPushButton("Load OpenCore settings")
+        self.load_button = QPushButton(tr_ui("Load OpenCore settings"))
         self.load_button.clicked.connect(owner.reload)
-        self.apply_button = QPushButton("Review && apply…")
+        self.apply_button = QPushButton(tr_ui("Review && apply…"))
         self.apply_button.setObjectName("accent")
         self.apply_button.clicked.connect(owner.apply)
         actions.addWidget(self.load_button)
@@ -61,16 +63,16 @@ class BootArgumentsTab(QWidget):
         self.state.setTextFormat(Qt.TextFormat.PlainText)
         self.state.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.state)
-        self.group = QGroupBox("macOS boot arguments")
+        self.group = QGroupBox(tr_ui("macOS boot arguments"))
         self.group_layout = QVBoxLayout(self.group)
         self.table = None
         layout.addWidget(self.group)
-        group = QGroupBox("Arguments for the next boot")
+        group = QGroupBox(tr_ui("Arguments for the next boot"))
         box = QVBoxLayout(group)
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
         self.preview.setMaximumHeight(100)
-        self.preview.setAccessibleName("Complete boot arguments")
+        self.preview.setAccessibleName(tr_ui("Complete boot arguments"))
         box.addWidget(self.preview)
         layout.addWidget(group)
         layout.addStretch()

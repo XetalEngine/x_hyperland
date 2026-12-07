@@ -27,7 +27,7 @@ def session_config(source, instance, code=None):
                 if locale_name:
                     settings['locale'] = locale_name
                 elif settings.get('format') == '{:%a %d %b  %I:%M %p}':
-                    settings['format'] = '{:%d/%m  %H:%M}'
+                    settings['format'] = tr('{:%d/%m  %H:%M}', code=code)
             if module.split('#')[0] == 'hyprland/workspaces':
                 icons = settings.get('format-icons')
                 if isinstance(icons, dict):

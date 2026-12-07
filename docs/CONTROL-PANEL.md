@@ -2,7 +2,7 @@
 
 Open **Apps → Control Panel**, immediately above Fusion Settings. It opens as a centered floating window. Drag its header to move it, use the bottom-right grip to resize it, and search by name or purpose. **Alt+Left** returns to all tools; **Ctrl+F** searches. Window size and preferences are saved separately from CachyOsTools.
 
-The minus button hides the panel while its work continues. Open Control Panel from Apps again to return to the same instance and tool.
+The minus button hides the panel while its work continues. **Apps → Control Panel** opens **All tools**, even when the panel is already running. Selecting a specific tool in Apps search opens that tool directly.
 
 The header **Settings** button opens Control Panel Settings. In **Appearance**,
 turn **Show window buttons (minimize, maximize/restore, close)** on or off; the

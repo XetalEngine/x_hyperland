@@ -11,7 +11,9 @@
 
 namespace FusionNetworkHelp {
 inline QUrl url(const QString &profile, const QString &section = QStringLiteral("windows")) {
-    auto result = QUrl::fromLocalFile(QDir(profile).absoluteFilePath(FusionI18n::messages().isEmpty() ? "network_help/index.html" : "network_help/index.pt_BR.html"));
+    const QDir guide(QDir(profile).filePath("network_help"));
+    const QString local = "index." + FusionI18n::activeLanguage() + ".html";
+    auto result = QUrl::fromLocalFile(guide.absoluteFilePath(guide.exists(local) ? local : QStringLiteral("index.html")));
     result.setFragment(section);
     return result;
 }

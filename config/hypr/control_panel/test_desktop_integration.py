@@ -103,6 +103,22 @@ raise SystemExit(startup.session())
             time.sleep(.02)
         self.assertTrue((self.root/'stopped').exists(), 'The owned startup application survived logout')
 
+    @unittest.skipUnless((ROOT/'.build/xetal-control-panel').is_file(), 'Build the native panel to test navigation')
+    def test_explicit_home_overrides_the_configured_startup_tool(self):
+        profile = self.root/'profile'
+        panel = profile/'control_panel'
+        settings = panel/'state/XetalHyperland/ControlPanel.conf'
+        settings.parent.mkdir(parents=True)
+        settings.write_text('[preferences]\nstartupTab=iso\n')
+        shutil.copy2(ROOT/'tools.json', panel)
+        env = dict(self.env, XETAL_HYPR_ROOT=str(profile), HOME=str(self.root))
+        for arguments, section in (([], 'iso'), (['--section', 'home'], '')):
+            with self.subTest(arguments=arguments):
+                capture = self.root/('home' if arguments else 'startup')
+                subprocess.run([str(ROOT/'.build/xetal-control-panel'), '--smoke-dir', str(capture), *arguments],
+                               env=env, capture_output=True, text=True, check=True, timeout=30)
+                self.assertEqual(json.loads((capture/'inventory.json').read_text())['section'], section)
+
     @unittest.skipUnless((ROOT/'.build/xetal-control-panel').is_file(), 'Build the native panel to test instance reuse')
     def test_native_panel_reuses_its_instance_and_keeps_settings_private(self):
         # Hold a dashboard probe open across window destruction. Its completion

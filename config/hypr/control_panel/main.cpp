@@ -82,25 +82,11 @@ int main(int argc, char **argv) {
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                      HyperPanel::root() + "/control_panel/state");
   // An explicit desktop choice takes precedence over the old panel-only setting.
-  QString lang = qEnvironmentVariable("CACHYOSTOOLS_LANG");
-  if (lang.isEmpty()) lang = FusionI18n::preference();
-  if (lang.isEmpty())
-    lang = QSettings("XetalHyperland", "ControlPanel").value("language/code").toString();
-  if (lang.isEmpty()) lang = FusionI18n::systemLanguage();
-  FusionI18n::install(app, HyperPanel::root(), lang);
-  if (lang != "en" && lang != "en_US") {
-    QTranslator *qtTranslator = new QTranslator(&app);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    const QString qtTrDir = QLibraryInfo::path(QLibraryInfo::TranslationsPath);
-#else
-    const QString qtTrDir =
-        QLibraryInfo::location(QLibraryInfo::TranslationsPath);
-#endif
-    if (qtTranslator->load(QLocale(lang), "qtbase", "_", qtTrDir)) {
-      app.installTranslator(qtTranslator);
-    }
+  const auto lang = FusionI18n::install(app, HyperPanel::root(), qEnvironmentVariable("CACHYOSTOOLS_LANG"),
+      QSettings("XetalHyperland", "ControlPanel").value("language/code").toString());
+  if (lang != "en_US") {
     QTranslator *appTranslator = new QTranslator(&app);
-    if (appTranslator->load(":/i18n/cachyostools_" + lang + ".qm")) {
+    if (appTranslator->load(QLocale(lang), "cachyostools", "_", ":/i18n")) {
       app.installTranslator(appTranslator);
     }
   }

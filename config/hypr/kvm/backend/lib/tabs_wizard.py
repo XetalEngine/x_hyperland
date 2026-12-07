@@ -17,6 +17,8 @@ in cfg.data['wizard'], which rides along in last-session.json, so the IOMMU step
 import os
 import subprocess
 
+from ui_language import tr_ui
+
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
                              QCheckBox, QComboBox, QSpinBox, QPushButton, QLineEdit,
                              QScrollArea, QGridLayout, QRadioButton, QButtonGroup,
@@ -128,9 +130,9 @@ class WizardTab(QScrollArea):
         self.lbl_progress = QLabel("")
         self.lbl_progress.setObjectName("muted")
         head.addWidget(self.lbl_progress)
-        self.btn_startover = QPushButton("Start over…")
-        self.btn_startover.setToolTip("Restart setup, with a choice to keep your "
-                                      "config or reset it to the captured template.")
+        self.btn_startover = QPushButton(tr_ui("Start over…"))
+        self.btn_startover.setToolTip(tr_ui("Restart setup, with a choice to keep your "
+                                      "config or reset it to the captured template."))
         self.btn_startover.clicked.connect(self._start_over)
         head.addWidget(self.btn_startover)
         root.addLayout(head)
@@ -157,11 +159,11 @@ class WizardTab(QScrollArea):
 
         root.addWidget(_hline())
         nav = QHBoxLayout()
-        self.btn_back = QPushButton("Back")
+        self.btn_back = QPushButton(tr_ui("Back"))
         self.btn_back.clicked.connect(self._back)
         nav.addWidget(self.btn_back)
         nav.addStretch()
-        self.btn_next = QPushButton("Next")
+        self.btn_next = QPushButton(tr_ui("Next"))
         self.btn_next.setMinimumWidth(140)
         # Named rather than styled inline so it follows the theme accent; an
         # inline sheet wins over the application one and would stay green.
@@ -183,8 +185,8 @@ class WizardTab(QScrollArea):
                 w.deleteLater()
 
     def _step_components(self):
-        self._note('Your saved baseline is already loaded. Install the missing components first, '
-                   'then review this computer’s CPU, memory and devices.')
+        self._note(tr_ui('Your saved baseline is already loaded. Install the missing components first, '
+                   'then review this computer’s CPU, memory and devices.'))
         self.component_host = QWidget()
         QVBoxLayout(self.component_host).setContentsMargins(0, 0, 0, 0)
         self._add(self.component_host)
@@ -211,7 +213,7 @@ class WizardTab(QScrollArea):
         self._clear_body()
         # next_action is run before advancing; returning False cancels the move.
         self.next_action = None
-        self.btn_next.setText("Next")
+        self.btn_next.setText(tr_ui("Next"))
         self.btn_next.setEnabled(True)
         self.btn_back.setEnabled(index > 0)
 
@@ -231,7 +233,7 @@ class WizardTab(QScrollArea):
                 if self.next_action() is False:
                     return
             except Exception as e:
-                QMessageBox.critical(self, "Wizard step failed", str(e))
+                QMessageBox.critical(self, tr_ui("Wizard step failed"), str(e))
                 return
         if self.step >= len(self.steps) - 1:
             return
@@ -239,12 +241,12 @@ class WizardTab(QScrollArea):
 
     def _start_over(self):
         r = QMessageBox.question(
-            self, "Start over",
-            "Restart the wizard from step one.\n\n"
+            self, tr_ui("Start over"),
+            tr_ui("Restart the wizard from step one.\n\n"
             "Also reset the whole VM config back to the captured template?\n\n"
             "Yes  - wipe the config and start clean (recommended on a new machine)\n"
             "No   - keep the config, just jump back to step one\n"
-            "Cancel - continue at the current wizard step",
+            "Cancel - continue at the current wizard step"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
             | QMessageBox.StandardButton.Cancel)
         if r == QMessageBox.StandardButton.Cancel:
@@ -255,7 +257,7 @@ class WizardTab(QScrollArea):
                 fresh = (VMConfig.load_template(self.cfg.profile, self.cfg.root)
                          if self.cfg.profile != "windows" else VMConfig.load_template())
             except Exception as e:
-                QMessageBox.critical(self, "Could not reset the configuration", str(e))
+                QMessageBox.critical(self, tr_ui("Could not reset the configuration"), str(e))
                 return False
             self.cfg.data.clear()
             self.cfg.data.update(fresh)
@@ -354,18 +356,18 @@ class WizardTab(QScrollArea):
         model = hostinfo._cpu_model()
         vflag = hostinfo.virt_flag()
         self._note(
-            "This wizard fills in everything needed for a single-GPU passthrough "
+            tr_ui("This wizard fills in everything needed for a single-GPU passthrough "
             "VM and hands you a config ready to launch. It reads this machine "
-            "directly, so the same steps work on any Intel or AMD box.", "#ccc")
+            "directly, so the same steps work on any Intel or AMD box."), "#ccc")
         self._add(_hline())
 
-        box = QGroupBox("Detected processor")
+        box = QGroupBox(tr_ui("Detected processor"))
         gl = QGridLayout(box)
-        gl.addWidget(QLabel("Model:"), 0, 0)
+        gl.addWidget(QLabel(tr_ui("Model:")), 0, 0)
         gl.addWidget(QLabel(f"<b>{model}</b>"), 0, 1)
-        gl.addWidget(QLabel("Vendor:"), 1, 0)
+        gl.addWidget(QLabel(tr_ui("Vendor:")), 1, 0)
         gl.addWidget(QLabel(f"<b>{detected.upper() if detected!='unknown' else 'could not detect'}</b>"), 1, 1)
-        gl.addWidget(QLabel("Virt flag:"), 2, 0)
+        gl.addWidget(QLabel(tr_ui("Virt flag:")), 2, 0)
         vtext = ({"vmx": "vmx (Intel VT-x) present",
                   "svm": "svm (AMD-V) present"}.get(vflag)
                  or "NONE — enable VT-x/AMD-V (SVM) in your BIOS/UEFI")
@@ -375,15 +377,15 @@ class WizardTab(QScrollArea):
         gl.addWidget(vlbl, 2, 1)
         self._add(box)
 
-        sel = QGroupBox("Set the vendor for this build")
+        sel = QGroupBox(tr_ui("Set the vendor for this build"))
         sl = QVBoxLayout(sel)
         self.vendor_group = QButtonGroup(self)
-        self.rb_intel = QRadioButton("Intel  (intel_iommu, no svm)")
-        self.rb_amd = QRadioButton("AMD  (amd_iommu, svm + topoext)")
+        self.rb_intel = QRadioButton(tr_ui("Intel  (intel_iommu, no svm)"))
+        self.rb_amd = QRadioButton(tr_ui("AMD  (amd_iommu, svm + topoext)"))
         if self.cfg.profile == "macos":
-            sel.setTitle("Linux host processor — for IOMMU setup")
-            self.rb_intel.setText("Intel host (intel_iommu)")
-            self.rb_amd.setText("AMD host (amd_iommu)")
+            sel.setTitle(tr_ui("Linux host processor — for IOMMU setup"))
+            self.rb_intel.setText(tr_ui("Intel host (intel_iommu)"))
+            self.rb_amd.setText(tr_ui("AMD host (amd_iommu)"))
         self.vendor_group.addButton(self.rb_intel)
         self.vendor_group.addButton(self.rb_amd)
         sl.addWidget(self.rb_intel)
@@ -397,9 +399,9 @@ class WizardTab(QScrollArea):
 
         if not vflag:
             self._note(
-                "⚠ Hardware virtualisation is off. KVM will not start until you "
+                tr_ui("⚠ Hardware virtualisation is off. KVM will not start until you "
                 "enable it in firmware: look for 'Intel VT-x' / 'SVM Mode' / "
-                "'AMD-V'. You can keep going and fix this on the next reboot.",
+                "'AMD-V'. You can keep going and fix this on the next reboot."),
                 "#e5c07b")
 
         def commit():
@@ -417,7 +419,7 @@ class WizardTab(QScrollArea):
         current = ws.read_cmdline(boot)
         new_line, changes = ws.plan_iommu_cmdline(vendor, current)
 
-        status = QGroupBox("IOMMU status right now")
+        status = QGroupBox(tr_ui("IOMMU status right now"))
         sl = QVBoxLayout(status)
         if info["active"]:
             l = QLabel(f"✓ IOMMU is ACTIVE — {info['groups']} groups present. "
@@ -425,9 +427,9 @@ class WizardTab(QScrollArea):
             l.setStyleSheet("color:#98c379; font-weight:bold;")
             sl.addWidget(l)
         else:
-            l = QLabel("✗ IOMMU is NOT active — no groups under "
+            l = QLabel(tr_ui("✗ IOMMU is NOT active — no groups under "
                        "/sys/kernel/iommu_groups. vfio cannot bind the GPU until "
-                       "this is fixed.")
+                       "this is fixed."))
             l.setStyleSheet("color:#e06c75; font-weight:bold;")
             sl.addWidget(l)
         fw = {"intel-vt-d": "firmware exposes Intel VT-d (DMAR table present)",
@@ -438,13 +440,13 @@ class WizardTab(QScrollArea):
 
         self._add(_hline())
         self._note(f"Bootloader: <b>{boot['kind']}</b>", "#ccc")
-        cmd = QGroupBox("Kernel command line")
+        cmd = QGroupBox(tr_ui("Kernel command line"))
         cl = QVBoxLayout(cmd)
         cur = QPlainTextEdit(current)
         cur.setReadOnly(True)
         cur.setFont(QFont(MONO, 9))
         cur.setMaximumHeight(70)
-        cl.addWidget(QLabel("current (next boot):"))
+        cl.addWidget(QLabel(tr_ui("current (next boot):")))
         cl.addWidget(cur)
         self._add(cmd)
 
@@ -454,20 +456,20 @@ class WizardTab(QScrollArea):
 
         if not changes:
             self._note(
-                "The command line already asks for IOMMU, but it is not active. "
+                tr_ui("The command line already asks for IOMMU, but it is not active. "
                 "That means VT-d / AMD-Vi is switched off in your BIOS/UEFI. "
-                "Enable it there, reboot, and come back to this step.", "#e5c07b")
+                "Enable it there, reboot, and come back to this step."), "#e5c07b")
             self.next_action = lambda: True
             return
 
-        plan = QGroupBox("Proposed change")
+        plan = QGroupBox(tr_ui("Proposed change"))
         pl = QVBoxLayout(plan)
-        pl.addWidget(QLabel("changes:  " + "; ".join(changes)))
+        pl.addWidget(QLabel(tr_ui("changes:  ") + "; ".join(changes)))
         newp = QPlainTextEdit(new_line)
         newp.setReadOnly(True)
         newp.setFont(QFont(MONO, 9))
         newp.setMaximumHeight(70)
-        pl.addWidget(QLabel("new (next boot):"))
+        pl.addWidget(QLabel(tr_ui("new (next boot):")))
         pl.addWidget(newp)
         self._add(plan)
 
@@ -478,10 +480,10 @@ class WizardTab(QScrollArea):
 
         row = QHBoxLayout()
         if boot["kind"] == "grub":
-            btn = QPushButton("Apply to GRUB and regenerate (sudo)")
+            btn = QPushButton(tr_ui("Apply to GRUB and regenerate (sudo)"))
             btn.setObjectName("accent")
-            btn.setToolTip("Backs up /etc/default/grub, rewrites the command line, "
-                           "and runs grub-mkconfig. You then reboot.")
+            btn.setToolTip(tr_ui("Backs up /etc/default/grub, rewrites the command line, "
+                           "and runs grub-mkconfig. You then reboot."))
             btn.clicked.connect(lambda: self._apply_iommu(boot, new_line))
             row.addWidget(btn)
         else:
@@ -492,27 +494,27 @@ class WizardTab(QScrollArea):
         self._add(self.iommu_log)
 
         self._note(
-            "After applying: REBOOT, make sure VT-d / AMD-Vi is enabled in BIOS, "
+            tr_ui("After applying: REBOOT, make sure VT-d / AMD-Vi is enabled in BIOS, "
             "then start the wizard again — it resumes right here and will show "
-            "IOMMU as active.", "#ccc")
+            "IOMMU as active."), "#ccc")
 
         # Do not let the user skip past a dead IOMMU by accident.
         def gate():
             if hostinfo.iommu_active()["active"]:
                 return True
             r = QMessageBox.question(
-                self, "IOMMU still inactive",
-                "IOMMU is not active yet. It usually takes a reboot (and the BIOS "
-                "setting) before it comes up.\n\nContinue anyway?",
+                self, tr_ui("IOMMU still inactive"),
+                tr_ui("IOMMU is not active yet. It usually takes a reboot (and the BIOS "
+                "setting) before it comes up.\n\nContinue anyway?"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
             return r == QMessageBox.StandardButton.Yes
         self.next_action = gate
 
     def _apply_iommu(self, boot, new_line):
         if QMessageBox.question(
-                self, "Edit the bootloader",
-                "This will back up /etc/default/grub, change the kernel command "
-                "line, and run grub-mkconfig with sudo.\n\nProceed?"
+                self, tr_ui("Edit the bootloader"),
+                tr_ui("This will back up /etc/default/grub, change the kernel command "
+                "line, and run grub-mkconfig with sudo.\n\nProceed?")
                 ) != QMessageBox.StandardButton.Yes:
             return
         script = ws.build_iommu_script(boot, new_line)
@@ -539,10 +541,10 @@ class WizardTab(QScrollArea):
         self.iommu_log.setPlainText(out or ("done" if ok else "failed"))
         if ok:
             QMessageBox.information(
-                self, "Applied",
-                "Command line updated and GRUB regenerated.\n\n"
+                self, tr_ui("Applied"),
+                tr_ui("Command line updated and GRUB regenerated.\n\n"
                 "Reboot now, enable VT-d/AMD-Vi in BIOS if needed, then reopen the "
-                "wizard — it will resume at this step with IOMMU active.")
+                "wizard — it will resume at this step with IOMMU active."))
 
     # =====================================================================
     # Step 2: Guest RAM
@@ -556,9 +558,9 @@ class WizardTab(QScrollArea):
             "hugepages, which avoids a page-fault storm at boot and cuts TLB "
             "misses.", "#ccc")
 
-        box = QGroupBox("Allocation")
+        box = QGroupBox(tr_ui("Allocation"))
         gl = QGridLayout(box)
-        gl.addWidget(QLabel("Guest RAM:"), 0, 0)
+        gl.addWidget(QLabel(tr_ui("Guest RAM:")), 0, 0)
         self.mem_gib = QSpinBox()
         self.mem_gib.setRange(1, max(1, host_gib))
         self.mem_gib.setSuffix(" GiB")
@@ -568,12 +570,12 @@ class WizardTab(QScrollArea):
         self.mem_gib.setValue(min(default, max(1, host_gib)))
         gl.addWidget(self.mem_gib, 0, 1)
 
-        gl.addWidget(QLabel("Hugepages:"), 1, 0)
-        self.mem_hp = QCheckBox("Back guest RAM with hugepages")
+        gl.addWidget(QLabel(tr_ui("Hugepages:")), 1, 0)
+        self.mem_hp = QCheckBox(tr_ui("Back guest RAM with hugepages"))
         self.mem_hp.setChecked(self.cfg.data.get('memory', {}).get('hugepages', True))
         gl.addWidget(self.mem_hp, 1, 1)
 
-        gl.addWidget(QLabel("Page size:"), 2, 0)
+        gl.addWidget(QLabel(tr_ui("Page size:")), 2, 0)
         self.mem_ps = QComboBox()
         for size in sorted(pools):
             self.mem_ps.addItem(_size_name(size), size)
@@ -583,7 +585,7 @@ class WizardTab(QScrollArea):
         if selected >= 0: self.mem_ps.setCurrentIndex(selected)
         gl.addWidget(self.mem_ps, 2, 1)
 
-        gl.addWidget(QLabel("mem-path:"), 3, 0)
+        gl.addWidget(QLabel(tr_ui("mem-path:")), 3, 0)
         self.mem_path = QLineEdit(self._default_mem_path())
         gl.addWidget(self.mem_path, 3, 1)
         self._add(box)
@@ -593,9 +595,9 @@ class WizardTab(QScrollArea):
         self._add(self.mem_state)
 
         row = QHBoxLayout()
-        b = QPushButton("Allocate now (and verify)")
-        b.setToolTip("Write the pool size and read back what the kernel gave. "
-                     "Optional here; the launch also allocates before starting.")
+        b = QPushButton(tr_ui("Allocate now (and verify)"))
+        b.setToolTip(tr_ui("Write the pool size and read back what the kernel gave. "
+                     "Optional here; the launch also allocates before starting."))
         b.clicked.connect(self._alloc_now)
         row.addWidget(b)
         row.addStretch()
@@ -650,8 +652,8 @@ class WizardTab(QScrollArea):
         pages = (self.mem_gib.value() * 1024 ** 3) // psize
         pool = hostinfo.hugepage_pools().get(psize)
         if not self.mem_hp.isChecked():
-            self.mem_state.setText("Hugepages off: guest uses ordinary anonymous "
-                                   "memory (slower first boot).")
+            self.mem_state.setText(tr_ui("Hugepages off: guest uses ordinary anonymous "
+                                   "memory (slower first boot)."))
             return
         have = f"{pool['nr']} allocated, {pool['free']} free" if pool else "no pool yet"
         self.mem_state.setText(
@@ -719,9 +721,9 @@ class WizardTab(QScrollArea):
             + (f"It has {len(l3)} L3 groups (CCDs); the guest is kept inside one "
                "to avoid cross-CCD latency." if len(l3) > 1 else ""), "#ccc")
 
-        box = QGroupBox("Split")
+        box = QGroupBox(tr_ui("Split"))
         gl = QGridLayout(box)
-        gl.addWidget(QLabel("Cores to LEAVE for the host:"), 0, 0)
+        gl.addWidget(QLabel(tr_ui("Cores to LEAVE for the host:")), 0, 0)
         self.leave = QSpinBox()
         self.leave.setRange(1, max(1, total - 1))
         prev = self._state().get("leave_cores")
@@ -729,9 +731,9 @@ class WizardTab(QScrollArea):
         gl.addWidget(self.leave, 0, 1)
 
         if len(l3) > 1:
-            gl.addWidget(QLabel("Prefer L3/CCD group:"), 1, 0)
+            gl.addWidget(QLabel(tr_ui("Prefer L3/CCD group:")), 1, 0)
             self.ccd = QComboBox()
-            self.ccd.addItem("auto (first group)", None)
+            self.ccd.addItem(tr_ui("auto (first group)"), None)
             for k in l3:
                 self.ccd.addItem(f"L3 {k}", k)
             gl.addWidget(self.ccd, 1, 1)
@@ -820,22 +822,22 @@ class WizardTab(QScrollArea):
         self.host_gpus = hostinfo.gpus()
         self.host_pci = hostinfo.pci_devices()
         self._note(
-            "Pick the GPU to hand to the guest. Every function on the card (video "
+            tr_ui("Pick the GPU to hand to the guest. Every function on the card (video "
             "plus its HDMI-audio, USB-C, etc.) is passed together, because they "
-            "share an IOMMU group and cannot be split.", "#ccc")
+            "share an IOMMU group and cannot be split."), "#ccc")
 
-        box = QGroupBox("GPU")
+        box = QGroupBox(tr_ui("GPU"))
         gl = QGridLayout(box)
-        gl.addWidget(QLabel("Card:"), 0, 0)
+        gl.addWidget(QLabel(tr_ui("Card:")), 0, 0)
         self.gpu_combo = QComboBox()
-        self.gpu_combo.addItem('Skip GPU passthrough — use a virtual display', None)
+        self.gpu_combo.addItem(tr_ui('Skip GPU passthrough — use a virtual display'), None)
         for g in self.host_gpus:
             fns = ", ".join(f["slot"].rsplit(".", 1)[-1] for f in g["functions"])
             self.gpu_combo.addItem(f"{g['slot']}  {g['device']}   (functions {fns})",
                                    g["slot"])
         gl.addWidget(self.gpu_combo, 0, 1, 1, 3)
 
-        gl.addWidget(QLabel("Patched vBIOS:"), 1, 0)
+        gl.addWidget(QLabel(tr_ui("Patched vBIOS:")), 1, 0)
         self.gpu_rom = QLineEdit()
         configured = next((d for d in self.cfg.devices
                            if d.get('driver') == 'vfio-pci' and not d.get('_disabled')
@@ -851,13 +853,13 @@ class WizardTab(QScrollArea):
         self.gpu_rom.setText(self._gpu_rom_choices.get(self.gpu_combo.currentData(), ''))
         self.gpu_combo.currentIndexChanged.connect(self._gpu_rom_selection_changed)
         self.gpu_rom.textChanged.connect(self._remember_gpu_rom)
-        self.gpu_rom.setPlaceholderText("Optional — Browse for a ROM or use AutoDump")
+        self.gpu_rom.setPlaceholderText(tr_ui("Optional — Browse for a ROM or use AutoDump"))
         gl.addWidget(self.gpu_rom, 1, 1)
-        self.gpu_browse = QPushButton("Browse…")
+        self.gpu_browse = QPushButton(tr_ui("Browse…"))
         self.gpu_browse.clicked.connect(self._browse_rom)
         gl.addWidget(self.gpu_browse, 1, 2)
-        self.gpu_autodump = QPushButton("AutoDump")
-        self.gpu_autodump.setToolTip("Read and validate the selected GPU's vBIOS, strip any pre-header, and fill its ROM path.")
+        self.gpu_autodump = QPushButton(tr_ui("AutoDump"))
+        self.gpu_autodump.setToolTip(tr_ui("Read and validate the selected GPU's vBIOS, strip any pre-header, and fill its ROM path."))
         self.gpu_autodump.clicked.connect(self._auto_dump_rom)
         gl.addWidget(self.gpu_autodump, 1, 3)
         gl.setColumnStretch(1, 1)
@@ -877,7 +879,7 @@ class WizardTab(QScrollArea):
         self._gpu_refresh()
 
         if not self.host_gpus:
-            self._note("No GPU found on this host.", "#e06c75")
+            self._note(tr_ui("No GPU found on this host."), "#e06c75")
 
         def commit():
             if self._gpu_dump_token is not None:
@@ -949,7 +951,7 @@ class WizardTab(QScrollArea):
         self.gpu_rom_status.hide()
 
     def _browse_rom(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Select patched vBIOS", os.path.expanduser("~"),
+        p, _ = QFileDialog.getOpenFileName(self, tr_ui("Select patched vBIOS"), os.path.expanduser("~"),
                                            "ROM (*.rom *.bin);;All files (*)")
         if p:
             self.gpu_rom.setText(p)
@@ -961,14 +963,14 @@ class WizardTab(QScrollArea):
         capture = getattr(self, 'capture_gpu_rom', None)
         self.gpu_rom_status.show()
         if capture is None:
-            self.gpu_rom_status.setText('AutoDump is unavailable. Browse for a ROM instead.')
+            self.gpu_rom_status.setText(tr_ui('AutoDump is unavailable. Browse for a ROM instead.'))
             return
         token = self._gpu_dump_token = object()
         controls = (self.gpu_combo, self.gpu_rom, self.gpu_browse, self.gpu_autodump,
                     self.btn_back, self.btn_next, self.btn_startover)
         for widget in controls:
             widget.setEnabled(False)
-        self.gpu_rom_status.setText('Reading and preparing this GPU’s vBIOS…')
+        self.gpu_rom_status.setText(tr_ui('Reading and preparing this GPU’s vBIOS…'))
 
         def done(path):
             # A rebuilt step/profile must never receive an old GPU's result.
@@ -979,9 +981,9 @@ class WizardTab(QScrollArea):
                 widget.setEnabled(True)
             if path and self.gpu_combo.currentData() == slot:
                 self.gpu_rom.setText(path)
-                self.gpu_rom_status.setText('vBIOS automatically dumped and validated. Its path is ready for Next.')
+                self.gpu_rom_status.setText(tr_ui('vBIOS automatically dumped and validated. Its path is ready for Next.'))
             else:
-                self.gpu_rom_status.setText('AutoDump did not complete. Retry or Browse for a ROM.')
+                self.gpu_rom_status.setText(tr_ui('AutoDump did not complete. Retry or Browse for a ROM.'))
 
         try:
             capture(slot, done)
@@ -1021,11 +1023,11 @@ class WizardTab(QScrollArea):
     def _step_usb(self):
         self.host_usb = hostinfo.usb_devices()
         self._note(
-            "Tick the USB devices to hand to the guest — your keyboard, mouse and "
+            tr_ui("Tick the USB devices to hand to the guest — your keyboard, mouse and "
             "anything else it needs directly. They are passed by vendor:product "
-            "id, which survives replugging into another port.", "#ccc")
+            "id, which survives replugging into another port."), "#ccc")
 
-        box = QGroupBox("USB devices on this host")
+        box = QGroupBox(tr_ui("USB devices on this host"))
         vl = QVBoxLayout(box)
         self.usb_boxes = []
         already = self._existing_usb_ids()
@@ -1036,10 +1038,10 @@ class WizardTab(QScrollArea):
             self.usb_boxes.append((cb, u))
             vl.addWidget(cb)
         if not self.host_usb:
-            vl.addWidget(QLabel("No non-hub USB devices found."))
+            vl.addWidget(QLabel(tr_ui("No non-hub USB devices found.")))
         self._add(box)
-        self._note("Tip: don't pass the only keyboard/mouse if you still need to "
-                   "control the host while the VM runs.", "#888")
+        self._note(tr_ui("Tip: don't pass the only keyboard/mouse if you still need to "
+                   "control the host while the VM runs."), "#888")
 
         def commit():
             self._apply_usb()
@@ -1084,12 +1086,12 @@ class WizardTab(QScrollArea):
     def _step_drives(self):
         self.host_disks = hostinfo.block_devices()
         self._note(
-            "Tick the drives to give the guest as raw block devices (best "
+            tr_ui("Tick the drives to give the guest as raw block devices (best "
             "performance and the closest thing to bare metal). Choose how each "
             "path is written: the by-id path is stable across reboots and kernel "
-            "upgrades; the /dev node is shorter but can move.", "#ccc")
+            "upgrades; the /dev node is shorter but can move."), "#ccc")
 
-        box = QGroupBox("Whole disks on this host")
+        box = QGroupBox(tr_ui("Whole disks on this host"))
         gl = QGridLayout(box)
         for c, h in enumerate(("use", "disk", "path (what actually gets passed)",
                                "boot")):
@@ -1103,7 +1105,7 @@ class WizardTab(QScrollArea):
             # by-id string that goes into the config, not just model+size.
             disc = os.path.basename(d["preferred"]) if d["by_id"] else d["dev"]
             label = QLabel(f"{d['dev']}  •  {d['size_h']}  •  {d['model'] or '?'}"
-                           + ("  •  ⚠ host system disk" if _looks_like_root(d) else ""))
+                           + (tr_ui("  •  ⚠ host system disk") if _looks_like_root(d) else ""))
             idlbl = QLabel(disc)
             idlbl.setStyleSheet("color:#888;")
 
@@ -1138,23 +1140,23 @@ class WizardTab(QScrollArea):
             gl.addWidget(boot, i, 3)
             self.disk_rows.append((cb, style, boot, d))
         if not self.host_disks:
-            gl.addWidget(QLabel("No disks enumerated."), 1, 0, 1, 4)
+            gl.addWidget(QLabel(tr_ui("No disks enumerated.")), 1, 0, 1, 4)
         self._add(box)
         self._note(
-            "The grey line under each disk is the exact path written to the config "
+            tr_ui("The grey line under each disk is the exact path written to the config "
             "— for two identical drives it is the only thing that tells them apart. "
             "<b>Boot</b>: 1 = tried first (put your OS or Ventoy disk here), 2 = next, "
-            "'—' = not in the boot order.", "#ccc")
+            "'—' = not in the boot order."), "#ccc")
         self._note(
-            "The wizard keeps your selected physical disks and their existing options. "
+            tr_ui("The wizard keeps your selected physical disks and their existing options. "
             "Firmware, OpenCore and support media are retained. "
             "New drives are added as SATA (ide-hd) with a random serial; "
-            "change the front-end on the Disks tab if you want virtio.", "#ccc")
+            "change the front-end on the Disks tab if you want virtio."), "#ccc")
         self._note(
-            "⚠ Do not pass the disk the host itself boots from unless you know "
+            tr_ui("⚠ Do not pass the disk the host itself boots from unless you know "
             "what you are doing — the guest writing to a mounted host filesystem "
             "will corrupt it. A disk with no stable by-id can only be passed by its "
-            "/dev node, which may point at a different disk after a reboot.", "#e5c07b")
+            "/dev node, which may point at a different disk after a reboot."), "#e5c07b")
 
         def commit():
             # QEMU refuses to start if two devices share a bootindex, so catch it
@@ -1164,7 +1166,7 @@ class WizardTab(QScrollArea):
             dupes = {v for v in picks if picks.count(v) > 1}
             if dupes:
                 QMessageBox.warning(
-                    self, "Duplicate boot order",
+                    self, tr_ui("Duplicate boot order"),
                     f"Boot order value(s) {sorted(dupes)} are used by more than one "
                     f"disk. Each disk needs a unique boot number (or '—').")
                 return False
@@ -1308,35 +1310,35 @@ class WizardTab(QScrollArea):
     # =====================================================================
     def _step_tune(self):
         if self.cfg.profile == "macos":
-            self._note("The Mac profile keeps its own CPU and firmware configuration. "
+            self._note(tr_ui("The Mac profile keeps its own CPU and firmware configuration. "
                        "OpenCore, CPU model, RAM size and USB controller work together. "
                        "Change CPU settings on CPU features. Use Mac & OpenCore for boot arguments, "
-                       "Mac identity, security and synchronizing the memory description after changing RAM.")
-            self._note("Host vendor tuning is not applied to the Mac guest.")
+                       "Mac identity, security and synchronizing the memory description after changing RAM."))
+            self._note(tr_ui("Host vendor tuning is not applied to the Mac guest."))
             return
         vendor = self._state().get("vendor", hostinfo.cpu_vendor())
         self._note(
-            "Final vendor-specific touches to the CPU model. The guest is given "
+            tr_ui("Final vendor-specific touches to the CPU model. The guest is given "
             "the host CPU with the hypervisor hidden; the flags below are the ones "
-            "that actually differ between Intel and AMD.", "#ccc")
+            "that actually differ between Intel and AMD."), "#ccc")
 
         feats = VENDOR_FEATURES[vendor]
         box = QGroupBox(f"CPU model for {vendor.upper()}")
         vl = QVBoxLayout(box)
-        vl.addWidget(QLabel("cpu = host," + ",".join(f"{k}={v}" for k, v in feats)))
+        vl.addWidget(QLabel(tr_ui("cpu = host,") + ",".join(f"{k}={v}" for k, v in feats)))
         if vendor == "amd":
-            vl.addWidget(QLabel("• <b>svm</b> + topoext ON — AMD virtualisation and "
+            vl.addWidget(QLabel(tr_ui("• <b>svm</b> + topoext ON — AMD virtualisation and "
                                 "correct core/thread topology (vmx and the Intel "
-                                "flags are removed)."))
+                                "flags are removed).")))
         else:
-            vl.addWidget(QLabel("• <b>vmx</b> + ssbd ON — Intel VT-x, swapped in for "
+            vl.addWidget(QLabel(tr_ui("• <b>vmx</b> + ssbd ON — Intel VT-x, swapped in for "
                                 "AMD's svm; the AMD-only flags (svm/topoext/amd-ssbd) "
-                                "are removed so QEMU accepts the model."))
-        vl.addWidget(QLabel("• hypervisor / kvm / kvmclock / pmu OFF — hides the most "
-                            "obvious 'I am a VM' tells."))
+                                "are removed so QEMU accepts the model.")))
+        vl.addWidget(QLabel(tr_ui("• hypervisor / kvm / kvmclock / pmu OFF — hides the most "
+                            "obvious 'I am a VM' tells.")))
         self._add(box)
 
-        self.tune_apply = QCheckBox("Apply these CPU flags (recommended)")
+        self.tune_apply = QCheckBox(tr_ui("Apply these CPU flags (recommended)"))
         self.tune_apply.setChecked(True)
         self._add(self.tune_apply)
 
@@ -1349,9 +1351,9 @@ class WizardTab(QScrollArea):
         if tools.get("kvm_build"):
             self._add(_hline())
             managed = tools.get('kvm_build', '').endswith('/module-tool.sh')
-            kbox = QGroupBox("Custom KVM module" if managed else "Custom KVM module rebuild")
+            kbox = QGroupBox(tr_ui("Custom KVM module") if managed else tr_ui("Custom KVM module rebuild"))
             kl = QVBoxLayout(kbox)
-            self.kvm_build = QCheckBox("Use the custom KVM module automatically when compatible" if managed else "Rebuild the custom KVM module on launch")
+            self.kvm_build = QCheckBox(tr_ui("Use the custom KVM module automatically when compatible") if managed else tr_ui("Rebuild the custom KVM module on launch"))
             self.kvm_build.setChecked(bool(tools.get("kvm_build_enabled")))
             kl.addWidget(self.kvm_build)
             path = tools.get("kvm_build", "")
@@ -1361,20 +1363,20 @@ class WizardTab(QScrollArea):
                 l.setWordWrap(True)
                 l.setStyleSheet("color:#e5c07b;")
                 kl.addWidget(l)
-            keep = QLabel("Standard KVM is used automatically when the custom module cannot run on this CPU/kernel. "
-                          "Your preference is kept; a matching build is prepared on the next compatible launch."
-                          if managed else "Leave this ON where the patched module belongs (your AMD "
+            keep = QLabel(tr_ui("Standard KVM is used automatically when the custom module cannot run on this CPU/kernel. "
+                          "Your preference is kept; a matching build is prepared on the next compatible launch.")
+                          if managed else tr_ui("Leave this ON where the patched module belongs (your AMD "
                           "box); turn it OFF on a machine you are not using that build "
-                          "on. The setting is saved either way — nothing is hardcoded.")
+                          "on. The setting is saved either way — nothing is hardcoded."))
             keep.setWordWrap(True)
             keep.setStyleSheet("color:#888;")
             kl.addWidget(keep)
             self._add(kbox)
 
         self._note(
-            "Machine-level options (Q35, SMM/Secure-Boot, timers) are the same for "
+            tr_ui("Machine-level options (Q35, SMM/Secure-Boot, timers) are the same for "
             "both vendors and are already set; adjust them on the Machine tab if "
-            "needed.", "#888")
+            "needed."), "#888")
 
         def commit():
             if self.tune_apply.isChecked():
@@ -1437,7 +1439,7 @@ class WizardTab(QScrollArea):
         pin = self.cfg.data.get("pinning", {})
         iommu = hostinfo.iommu_active()
 
-        self._note("<b>Setup complete.</b> Here is what the wizard built:", "#98c379")
+        self._note(tr_ui("<b>Setup complete.</b> Here is what the wizard built:"), "#98c379")
         summary = QPlainTextEdit()
         summary.setReadOnly(True)
         summary.setFont(QFont(MONO, 10))
@@ -1469,14 +1471,14 @@ class WizardTab(QScrollArea):
             self.bridge_notice = QLabel(f'Bridge {bridge} is missing. Create it from your connected Ethernet adapter, or use NAT below.')
             self.bridge_notice.setWordWrap(True)
             self._add(self.bridge_notice)
-            self.btn_create_bridge = QPushButton('Create Bridge')
-            self.btn_create_bridge.setToolTip('Preserves the wired connection’s IP/DNS settings and restores it if bridge activation fails.')
+            self.btn_create_bridge = QPushButton(tr_ui('Create Bridge'))
+            self.btn_create_bridge.setToolTip(tr_ui('Preserves the wired connection’s IP/DNS settings and restores it if bridge activation fails.'))
             self.btn_create_bridge.clicked.connect(lambda: self.create_bridge.emit(bridge))
             self._add(self.btn_create_bridge)
             self.use_nat = QCheckBox(f'Use NAT networking — bridge {bridge} is unavailable on this PC')
             self.use_nat.setChecked(True)
             self._add(self.use_nat)
-            self._note('Shares the host internet connection without creating a bridge. You can change it later under Machine & network.')
+            self._note(tr_ui('Shares the host internet connection without creating a bridge. You can change it later under Machine & network.'))
 
         problems = self.cfg.validate()
         if problems:
@@ -1485,21 +1487,21 @@ class WizardTab(QScrollArea):
             p.setFont(QFont(MONO, 9))
             p.setMaximumHeight(90)
             p.setPlainText("\n".join(f"[{s}] {m}" for s, m in problems))
-            self._add(QLabel("Config check:"))
+            self._add(QLabel(tr_ui("Config check:")))
             self._add(p)
 
         row = QHBoxLayout()
-        b1 = QPushButton("Go to Launch Procedure")
+        b1 = QPushButton(tr_ui("Go to Launch Procedure"))
         b1.clicked.connect(lambda: self.goto_tab.emit("Launch Procedure"))
         row.addWidget(b1)
-        b2 = QPushButton("Open Command Preview")
+        b2 = QPushButton(tr_ui("Open Command Preview"))
         b2.clicked.connect(lambda: self.goto_tab.emit("Command Preview"))
         row.addWidget(b2)
         row.addStretch()
         holder = QWidget(); holder.setLayout(row)
         self._add(holder)
 
-        self.btn_next.setText("Finish")
+        self.btn_next.setText(tr_ui("Finish"))
         def finish():
             if self.use_nat is not None and self.use_nat.isChecked():
                 from network_config import configure

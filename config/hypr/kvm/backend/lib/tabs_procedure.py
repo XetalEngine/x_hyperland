@@ -8,6 +8,8 @@ only calls them, so a hand edit survives every subsequent launch.
 
 import os
 
+from ui_language import tr_ui
+
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
                              QPushButton, QPlainTextEdit, QMessageBox, QSplitter,
                              QGridLayout, QSizePolicy)
@@ -53,13 +55,13 @@ class HookEditor(QGroupBox):
 
         row = QGridLayout()
         for i, (text, slot, tip) in enumerate((
-                ("Save", self.save, "Write the editor contents to the file"),
-                ("Reload", self.reload, "Discard editor changes and re-read the file"),
-                ("Regenerate from config", self.regenerate,
-                 "Replace this hook with a fresh one built from the current config. "
-                 "Your edits are lost."),
-                ("Show generated", self.show_generated,
-                 "Load what the config would generate, without saving it"))):
+                (tr_ui("Save"), self.save, tr_ui("Write the editor contents to the file")),
+                (tr_ui("Reload"), self.reload, tr_ui("Discard editor changes and re-read the file")),
+                (tr_ui("Regenerate from config"), self.regenerate,
+                 tr_ui("Replace this hook with a fresh one built from the current config. "
+                 "Your edits are lost.")),
+                (tr_ui("Show generated"), self.show_generated,
+                 tr_ui("Load what the config would generate, without saving it")))):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(slot)
@@ -101,19 +103,19 @@ class HookEditor(QGroupBox):
         if s is None:
             return
         if self._unsaved:
-            self.state_lbl.setText("UNSAVED")
+            self.state_lbl.setText(tr_ui("UNSAVED"))
             self.state_lbl.setStyleSheet("color: #e5c07b; font-weight: bold;")
         elif not s["exists"]:
-            self.state_lbl.setText("not written yet")
+            self.state_lbl.setText(tr_ui("not written yet"))
             self.state_lbl.setStyleSheet("color: #888;")
         elif s["edited"]:
-            self.state_lbl.setText("edited by you (kept on launch)")
+            self.state_lbl.setText(tr_ui("edited by you (kept on launch)"))
             self.state_lbl.setStyleSheet("color: #61afef;")
         elif s["stale"]:
-            self.state_lbl.setText("config changed since generated")
+            self.state_lbl.setText(tr_ui("config changed since generated"))
             self.state_lbl.setStyleSheet("color: #e5c07b;")
         else:
-            self.state_lbl.setText("matches config")
+            self.state_lbl.setText(tr_ui("matches config"))
             self.state_lbl.setStyleSheet("color: #98c379;")
 
     # ----------------------------------------------------------- actions ---
@@ -128,7 +130,7 @@ class HookEditor(QGroupBox):
 
     def regenerate(self):
         if QMessageBox.question(
-                self, "Regenerate",
+                self, tr_ui("Regenerate"),
                 f"Rebuild {os.path.basename(self.state['path'])} from the current "
                 f"config?\n\nAny edits you made to it are lost."
                 ) != QMessageBox.StandardButton.Yes:
@@ -158,11 +160,11 @@ class ProcedureTab(QWidget):
     def _build(self):
         lay = QVBoxLayout(self)
         head = QLabel(
-            "The two halves of the launch that used to live in "
+            tr_ui("The two halves of the launch that used to live in "
             "/etc/libvirt/hooks. Generated from the config the first time, then "
             "yours: launch.sh only calls them, so your edits survive every "
             "launch. Files are mode 0775 in the app's run/ directory, so no sudo "
-            "to edit them.")
+            "to edit them."))
         head.setWordWrap(True)
         lay.addWidget(head)
 
@@ -187,15 +189,15 @@ class ProcedureTab(QWidget):
         lay.addWidget(split, 1)
 
         row = QHBoxLayout()
-        b = QPushButton("Write both if missing")
-        b.setToolTip("Create the hooks that do not exist yet. Never overwrites an "
-                     "edited file.")
+        b = QPushButton(tr_ui("Write both if missing"))
+        b.setToolTip(tr_ui("Create the hooks that do not exist yet. Never overwrites an "
+                     "edited file."))
         b.clicked.connect(self._write_missing)
         row.addWidget(b)
-        b = QPushButton("Regenerate both from config")
+        b = QPushButton(tr_ui("Regenerate both from config"))
         b.clicked.connect(lambda: self.regenerate(None, confirm=True))
         row.addWidget(b)
-        b = QPushButton("Open run/ directory")
+        b = QPushButton(tr_ui("Open run/ directory"))
         b.clicked.connect(self._open_dir)
         row.addWidget(b)
         row.addStretch()
@@ -212,7 +214,7 @@ class ProcedureTab(QWidget):
         self.start.load(st["start"])
         self.revert.load(st["revert"])
         n = sum(1 for k in st if st[k]["edited"])
-        self.summary.setText(f"{n} of 2 hooks hand-edited" if n else "both match config")
+        self.summary.setText(f"{n} of 2 hooks hand-edited" if n else tr_ui("both match config"))
 
     def _write_missing(self):
         written = launcher.write_hooks(self.cfg, self.get_pinning(),
@@ -220,13 +222,13 @@ class ProcedureTab(QWidget):
         self.refresh()
         self.changed.emit()
         self.summary.setText(f"wrote {len(written)} file(s)" if written
-                             else "nothing to write")
+                             else tr_ui("nothing to write"))
 
     def regenerate(self, key, confirm=False):
         if confirm and QMessageBox.question(
-                self, "Regenerate both",
-                "Rebuild start.sh and revert.sh from the current config?\n\n"
-                "Any edits you made to them are lost."
+                self, tr_ui("Regenerate both"),
+                tr_ui("Rebuild start.sh and revert.sh from the current config?\n\n"
+                "Any edits you made to them are lost.")
                 ) != QMessageBox.StandardButton.Yes:
             return
         st = self._state()

@@ -3,6 +3,8 @@
 import copy
 import uuid
 
+from ui_language import tr_ui
+
 from PyQt6.QtCore import Qt, QEventLoop, pyqtSignal
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox,
                              QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
@@ -40,47 +42,47 @@ class OpenCoreTab(QWidget):
         self._input_pending = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        note = QLabel("Edit the Mac boot configuration. Apply creates a checked copy of the OpenCore disk "
+        note = QLabel(tr_ui("Edit the Mac boot configuration. Apply creates a checked copy of the OpenCore disk "
                       "and private NVRAM; previous boot files remain available for rollback. "
-                      "Validation protects file integrity, but a real boot is still needed to confirm compatibility.")
+                      "Validation protects file integrity, but a real boot is still needed to confirm compatibility."))
         note.setWordWrap(True)
         layout.addWidget(note)
         row = QHBoxLayout()
-        self.load_button = QPushButton("Load OpenCore settings")
+        self.load_button = QPushButton(tr_ui("Load OpenCore settings"))
         self.load_button.clicked.connect(self.reload)
-        self.apply_button = QPushButton("Review && apply…")
+        self.apply_button = QPushButton(tr_ui("Review && apply…"))
         self.apply_button.setObjectName("accent")
         self.apply_button.clicked.connect(self.apply)
-        self.rollback_button = QPushButton("Restore previous setup…")
+        self.rollback_button = QPushButton(tr_ui("Restore previous setup…"))
         self.rollback_button.clicked.connect(self.restore)
         for button in (self.load_button, self.apply_button, self.rollback_button):
             row.addWidget(button)
         row.addStretch()
         layout.addLayout(row)
-        self.state = QLabel("Load the settings with the VM shut down.")
+        self.state = QLabel(tr_ui("Load the settings with the VM shut down."))
         self.state.setWordWrap(True)
         self.state.setTextFormat(Qt.TextFormat.PlainText)
         self.state.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.state)
-        nvidia = QGroupBox("Offline NVIDIA driver")
+        nvidia = QGroupBox(tr_ui("Offline NVIDIA driver"))
         nvidia_layout = QVBoxLayout(nvidia)
-        note = QLabel("Install the archived driver inside macOS without downloads. For supported Turing and newer NVIDIA GPUs "
+        note = QLabel(tr_ui("Install the archived driver inside macOS without downloads. For supported Turing and newer NVIDIA GPUs "
                       "passed through in Single GPU or Dual GPU mode, on x86_64 macOS 15.5+ or 26.x. "
                       "Preparation copies OpenCore and NVRAM and attaches a read-only installer disc. "
-                      "Inside macOS, run Install-NVIDIA.command; administrator authorization and restarts are required.")
+                      "Inside macOS, run Install-NVIDIA.command; administrator authorization and restarts are required."))
         note.setWordWrap(True)
         nvidia_layout.addWidget(note)
         nvidia_row = QHBoxLayout()
-        self.nvidia_button = QPushButton("Prepare offline NVIDIA installer…")
+        self.nvidia_button = QPushButton(tr_ui("Prepare offline NVIDIA installer…"))
         self.nvidia_button.clicked.connect(self.prepare_nvidia)
         nvidia_row.addWidget(self.nvidia_button)
-        self.nvidia_restore = QPushButton("Restore setup from before NVIDIA preparation…")
+        self.nvidia_restore = QPushButton(tr_ui("Restore setup from before NVIDIA preparation…"))
         self.nvidia_restore.clicked.connect(self.restore_nvidia)
         self.nvidia_restore.setEnabled(bool(cfg.data.get("_meta", {}).get("nvidia_offline")))
         nvidia_row.addWidget(self.nvidia_restore)
         nvidia_row.addStretch()
         nvidia_layout.addLayout(nvidia_row)
-        self.nvidia_state = QLabel("Driver 2.5.3 • Local archive: macos/NVIDIA-Offline • Run Check-NVIDIA.command after restarting to verify Metal.")
+        self.nvidia_state = QLabel(tr_ui("Driver 2.5.3 • Local archive: macos/NVIDIA-Offline • Run Check-NVIDIA.command after restarting to verify Metal."))
         self.nvidia_state.setWordWrap(True)
         nvidia_layout.addWidget(self.nvidia_state)
         layout.addWidget(nvidia)
@@ -89,17 +91,17 @@ class OpenCoreTab(QWidget):
         body.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.editor)
 
-        group = QGroupBox("OpenCore boot menu")
+        group = QGroupBox(tr_ui("OpenCore boot menu"))
         form = QFormLayout(group)
-        note = QLabel("NVIDIA startup options and macOS flags are on the Boot Arguments page below Mac & OpenCore.")
+        note = QLabel(tr_ui("NVIDIA startup options and macOS flags are on the Boot Arguments page below Mac & OpenCore."))
         note.setWordWrap(True)
         form.addRow(note)
         self.timeout = QSpinBox()
         self.timeout.setRange(0, 65535)
         self.timeout.setSuffix(" seconds")
         self.timeout.valueChanged.connect(lambda value: self._put(("Misc", "Boot", "Timeout"), value))
-        form.addRow("OpenCore menu timeout", self.timeout)
-        self.picker = QCheckBox("Show the OpenCore boot menu")
+        form.addRow(tr_ui("OpenCore menu timeout"), self.timeout)
+        self.picker = QCheckBox(tr_ui("Show the OpenCore boot menu"))
         self.picker.toggled.connect(lambda value: self._put(("Misc", "Boot", "ShowPicker"), value))
         form.addRow(self.picker)
         body.addWidget(group)
@@ -108,59 +110,59 @@ class OpenCoreTab(QWidget):
         details.setColumnStretch(0, 1)
         details.setColumnStretch(1, 1)
         body.addLayout(details)
-        group = QGroupBox("Mac identity")
+        group = QGroupBox(tr_ui("Mac identity"))
         form = QFormLayout(group)
         self.identity = {}
-        for key, label in [("SystemProductName", "Mac model"), ("SystemSerialNumber", "System serial"),
-                           ("MLB", "Board serial (MLB)"), ("SystemUUID", "System UUID")]:
+        for key, label in [("SystemProductName", tr_ui("Mac model")), ("SystemSerialNumber", tr_ui("System serial")),
+                           ("MLB", tr_ui("Board serial (MLB)")), ("SystemUUID", tr_ui("System UUID"))]:
             field = QLineEdit()
             field.editingFinished.connect(lambda k=key, w=field: self._identity_changed(k, w.text()))
             form.addRow(label, field)
             self.identity[key] = field
         self.rom = QComboBox()
         self.rom.currentIndexChanged.connect(self._rom_changed)
-        form.addRow("ROM identity source", self.rom)
+        form.addRow(tr_ui("ROM identity source"), self.rom)
         self.rom_value = QLineEdit()
         self.rom_value.setReadOnly(True)
-        form.addRow("ROM address", self.rom_value)
-        note = QLabel("ROM is a six-byte Mac identity, commonly the network adapter address. "
+        form.addRow(tr_ui("ROM address"), self.rom_value)
+        note = QLabel(tr_ui("ROM is a six-byte Mac identity, commonly the network adapter address. "
                       "Keep it stable for this Mac. Choosing a VM adapter copies its current address once; "
-                      "it does not change the adapter or link future edits. This is not GPU firmware.")
+                      "it does not change the adapter or link future edits. This is not GPU firmware."))
         note.setWordWrap(True)
         form.addRow(note)
         details.addWidget(group, 0, 0, 2, 1)
 
-        group = QGroupBox("macOS security")
+        group = QGroupBox(tr_ui("macOS security"))
         form = QFormLayout(group)
         self.sip = QComboBox()
         self.sip.currentIndexChanged.connect(self._sip_changed)
-        form.addRow("System Integrity Protection", self.sip)
+        form.addRow(tr_ui("System Integrity Protection"), self.sip)
         self.sip_note = QLabel()
         self.sip_note.setWordWrap(True)
         form.addRow(self.sip_note)
         self.secure_boot = QComboBox()
         self.secure_boot.currentIndexChanged.connect(self._secure_boot_changed)
-        form.addRow("Apple Secure Boot model", self.secure_boot)
+        form.addRow(tr_ui("Apple Secure Boot model"), self.secure_boot)
         self.secure_boot_note = QLabel()
         self.secure_boot_note.setWordWrap(True)
         form.addRow(self.secure_boot_note)
         details.addWidget(group, 0, 1)
 
-        group = QGroupBox("Memory description")
+        group = QGroupBox(tr_ui("Memory description"))
         form = QFormLayout(group)
         self.memory = QLabel()
         self.memory.setWordWrap(True)
         form.addRow(self.memory)
-        sync = QPushButton("Sync OpenCore description to VM RAM")
+        sync = QPushButton(tr_ui("Sync OpenCore description to VM RAM"))
         sync.clicked.connect(self._sync_memory)
         form.addRow(sync)
         details.addWidget(group, 1, 1)
 
-        group = QGroupBox("Advanced OpenCore settings")
+        group = QGroupBox(tr_ui("Advanced OpenCore settings"))
         form = QVBoxLayout(group)
-        note = QLabel("Double-click a value to edit. Booleans use true/false; data uses hex. "
+        note = QLabel(tr_ui("Double-click a value to edit. Booleans use true/false; data uses hex. "
                       "Keys, value types and list structure are preserved. Enabled kexts, drivers and ACPI entries "
-                      "must reference files already present in this boot image.")
+                      "must reference files already present in this boot image."))
         note.setWordWrap(True)
         form.addWidget(note)
         self.tree = QTreeWidget()
@@ -206,7 +208,7 @@ class OpenCoreTab(QWidget):
         self._input_pending = True
         self._refresh_apply_button()
         if not self._errors:
-            self.state.setText("Unapplied OpenCore changes. Review & apply to update the boot files.")
+            self.state.setText(tr_ui("Unapplied OpenCore changes. Review & apply to update the boot files."))
         self.updated.emit()
         self.edited.emit()
 
@@ -223,14 +225,14 @@ class OpenCoreTab(QWidget):
     def _invalid(self, key, exc):
         self._errors[key] = str(exc)
         self._input_pending = False
-        self.state.setText("Fix before applying: " + "; ".join(self._errors.values()))
+        self.state.setText(tr_ui("Fix before applying: ") + "; ".join(self._errors.values()))
         self._refresh_apply_button()
         self.updated.emit()
         self.edited.emit()
 
     def reload(self):
         self.flush()
-        if self.dirty and QMessageBox.question(self, "Reload OpenCore", "Discard unapplied OpenCore edits?") != QMessageBox.StandardButton.Yes:
+        if self.dirty and QMessageBox.question(self, tr_ui("Reload OpenCore"), tr_ui("Discard unapplied OpenCore edits?")) != QMessageBox.StandardButton.Yes:
             return False
         if self.dirty:
             self._draft_path().unlink(missing_ok=True)
@@ -278,13 +280,13 @@ class OpenCoreTab(QWidget):
             if (saved['image'], saved['image_hash'], saved['variables'], saved['vars_hash']) != (
                     str(self.snapshot.image), self.snapshot.image_hash,
                     str(self.snapshot.variables), self.snapshot.vars_hash):
-                self.state.setText('A saved draft belongs to older boot files; it remains in '+str(path))
+                self.state.setText(tr_ui('A saved draft belongs to older boot files; it remains in ')+str(path))
                 return
             self.draft = saved['draft']
             self._fill()
-            self.state.setText('Restored your unapplied OpenCore draft. Review & apply when ready.')
+            self.state.setText(tr_ui('Restored your unapplied OpenCore draft. Review & apply when ready.'))
         except (ValueError, KeyError, OSError) as error:
-            self.state.setText('Could not restore the OpenCore draft: '+str(error))
+            self.state.setText(tr_ui('Could not restore the OpenCore draft: ')+str(error))
 
     def _fill(self, tree=True):
         if self.draft is None:
@@ -304,9 +306,9 @@ class OpenCoreTab(QWidget):
         self._loading = False
         self._refresh_apply_button()
         if self._errors:
-            self.state.setText("Fix before applying: " + "; ".join(self._errors.values()))
+            self.state.setText(tr_ui("Fix before applying: ") + "; ".join(self._errors.values()))
         elif self.snapshot:
-            self.state.setText("Unapplied OpenCore changes. Review & apply to update the boot files."
+            self.state.setText(tr_ui("Unapplied OpenCore changes. Review & apply to update the boot files.")
                                if self.dirty else self._loaded_state())
         self.updated.emit()
 
@@ -317,7 +319,7 @@ class OpenCoreTab(QWidget):
             combo.addItem(label, value)
         index = next((i for i in range(combo.count()) if combo.itemData(i) == current), -1)
         if index < 0:
-            combo.addItem("Custom value — preserved", current)
+            combo.addItem(tr_ui("Custom value — preserved"), current)
             index = combo.count() - 1
         combo.setCurrentIndex(index)
 
@@ -414,7 +416,7 @@ class OpenCoreTab(QWidget):
             self._loading = True
             item.setText(1, self._display(old))
             self._loading = False
-            self.state.setText("Invalid value: " + str(exc))
+            self.state.setText(tr_ui("Invalid value: ") + str(exc))
 
     def _identity_changed(self, key, text):
         if self._loading or self.draft is None:
@@ -461,11 +463,11 @@ class OpenCoreTab(QWidget):
         if self.busy:
             return False
         if self._errors:
-            self.state.setText("Fix before applying: " + "; ".join(self._errors.values()))
+            self.state.setText(tr_ui("Fix before applying: ") + "; ".join(self._errors.values()))
             self.updated.emit()
             return False
         if self.snapshot is None:
-            self.state.setText("Load OpenCore settings with the VM shut down first.")
+            self.state.setText(tr_ui("Load OpenCore settings with the VM shut down first."))
             self.updated.emit()
             return False
         if not self.dirty:
@@ -475,11 +477,11 @@ class OpenCoreTab(QWidget):
             return True
         self.draft = opencore.prepare_changes(self.snapshot.config, self.draft)
         dialog = QDialog(self)
-        dialog.setWindowTitle("Review OpenCore changes")
+        dialog.setWindowTitle(tr_ui("Review OpenCore changes"))
         dialog.resize(850, 480)
         layout = QVBoxLayout(dialog)
-        note = QLabel("A new boot image and private NVRAM will be created. The previous setup stays available. "
-                      "Save current setup after applying to remember the new paths.")
+        note = QLabel(tr_ui("A new boot image and private NVRAM will be created. The previous setup stays available. "
+                      "Save current setup after applying to remember the new paths."))
         note.setWordWrap(True)
         layout.addWidget(note)
         review = QPlainTextEdit("\n".join(opencore.changes(self.snapshot.config, self.draft)))
@@ -490,12 +492,12 @@ class OpenCoreTab(QWidget):
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         if dialog.exec() != QDialog.DialogCode.Accepted:
-            self.state.setText("Review canceled. Your edits are still unapplied.")
+            self.state.setText(tr_ui("Review canceled. Your edits are still unapplied."))
             self.updated.emit()
             return False
         self.busy = True
         self._refresh_apply_button()
-        self.state.setText("Applying: validating OpenCore…")
+        self.state.setText(tr_ui("Applying: validating OpenCore…"))
         self.updated.emit()
         progress = QProgressDialog("Validating OpenCore", "", 0, 100, self)
         progress.setCancelButton(None)
@@ -518,8 +520,8 @@ class OpenCoreTab(QWidget):
             self.applied.emit()
             return True
         except Exception as exc:
-            self.state.setText("Not applied: " + str(exc))
-            QMessageBox.warning(self, "OpenCore was not changed", str(exc))
+            self.state.setText(tr_ui("Not applied: ") + str(exc))
+            QMessageBox.warning(self, tr_ui("OpenCore was not changed"), str(exc))
             return False
         finally:
             progress.close()
@@ -528,8 +530,8 @@ class OpenCoreTab(QWidget):
             self.updated.emit()
 
     def restore(self):
-        if QMessageBox.question(self, "Restore previous setup", "Restore the preset from before the last OpenCore edit? "
-                                "The installed macOS system disk is unaffected.") != QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, tr_ui("Restore previous setup"), tr_ui("Restore the preset from before the last OpenCore edit? "
+                                "The installed macOS system disk is unaffected.")) != QMessageBox.StandardButton.Yes:
             return
         try:
             opencore.rollback(self.cfg)
@@ -538,14 +540,14 @@ class OpenCoreTab(QWidget):
             self.rollback_button.setEnabled(bool(self.cfg.data.get("_meta", {}).get("opencore_editor")))
             self.applied.emit()
         except Exception as exc:
-            QMessageBox.warning(self, "Restore failed", str(exc))
+            QMessageBox.warning(self, tr_ui("Restore failed"), str(exc))
 
     def prepare_nvidia(self):
         self.flush()
         if self.busy:
             return False
         if self.dirty:
-            self.nvidia_state.setText("Apply or discard your pending OpenCore edits before preparing the NVIDIA installer.")
+            self.nvidia_state.setText(tr_ui("Apply or discard your pending OpenCore edits before preparing the NVIDIA installer."))
             return False
         self.busy = True
         self._refresh_apply_button()
@@ -565,16 +567,16 @@ class OpenCoreTab(QWidget):
             self.reload()
             self.nvidia_restore.setEnabled(True)
             progress.close()
-            QMessageBox.information(self, "Offline NVIDIA installer prepared",
-                                    "Save current setup, then boot macOS with the NVIDIA GPU passed through.\n\n"
+            QMessageBox.information(self, tr_ui("Offline NVIDIA installer prepared"),
+                                    tr_ui("Save current setup, then boot macOS with the NVIDIA GPU passed through.\n\n"
                                     "In Finder, open the VM2_NVIDIA disc and run Install-NVIDIA.command. "
                                     "Follow its restart instructions, then run Check-NVIDIA.command to verify acceleration.\n\n"
-                                    "Original boot files and the previous preset are preserved. Setup copy:\n" + str(directory))
+                                    "Original boot files and the previous preset are preserved. Setup copy:\n") + str(directory))
             self.applied.emit()
             return True
         except Exception as exc:
-            self.nvidia_state.setText("Not prepared: " + str(exc))
-            QMessageBox.warning(self, "NVIDIA installer was not prepared", str(exc))
+            self.nvidia_state.setText(tr_ui("Not prepared: ") + str(exc))
+            QMessageBox.warning(self, tr_ui("NVIDIA installer was not prepared"), str(exc))
             return False
         finally:
             progress.close()
@@ -586,12 +588,12 @@ class OpenCoreTab(QWidget):
     def restore_nvidia(self):
         self.flush()
         if self.busy or self.dirty:
-            self.nvidia_state.setText("Apply or discard pending OpenCore edits before restoring a setup.")
+            self.nvidia_state.setText(tr_ui("Apply or discard pending OpenCore edits before restoring a setup."))
             return False
-        if QMessageBox.question(self, "Restore previous NVIDIA setup",
-                                "Restore all VM settings and boot paths from before NVIDIA preparation? "
+        if QMessageBox.question(self, tr_ui("Restore previous NVIDIA setup"),
+                                tr_ui("Restore all VM settings and boot paths from before NVIDIA preparation? "
                                 "Later preset changes will be discarded. Guest driver files and the macOS system disk "
-                                "are unaffected; use the OpenCore recovery entry to remove a guest driver.") != QMessageBox.StandardButton.Yes:
+                                "are unaffected; use the OpenCore recovery entry to remove a guest driver.")) != QMessageBox.StandardButton.Yes:
             return False
         try:
             nvidia_offline.restore(self.cfg)
@@ -600,5 +602,5 @@ class OpenCoreTab(QWidget):
             self.applied.emit()
             return True
         except Exception as exc:
-            QMessageBox.warning(self, "Restore failed", str(exc))
+            QMessageBox.warning(self, tr_ui("Restore failed"), str(exc))
             return False

@@ -1,8 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Clipboard history
+Name[es]=Historial del portapapeles
+Name[de]=Verlauf der Zwischenablage
 Name[pt_BR]=Histórico de clipboards
 Comment=Search recent text and images, pin items, or pause history
+Comment[es]=Busque texto e imágenes recientes, fije elementos o pause el historial
+Comment[de]=Letzte Texte und Bilder suchen, Einträge anheften oder den Verlauf pausieren
 Comment[pt_BR]=Pesquise textos e imagens recentes, itens de pino ou faça uma pausa no histórico
 Exec=@HYPR@/scripts/clipboard-history.sh
 Icon=edit-paste

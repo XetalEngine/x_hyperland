@@ -1,10 +1,14 @@
 [Desktop Entry]
 Type=Application
 Name=Control Panel
+Name[es]=Panel de control
+Name[de]=Systemsteuerung
 Name[pt_BR]=Painel de Controle
 Comment=System tools, packages, backups and bootable system ISOs
+Comment[es]=Herramientas del sistema, paquetes, copias de seguridad e imágenes ISO de arranque
+Comment[de]=Systemwerkzeuge, Pakete, Sicherungen und startfähige Systemabbilder
 Comment[pt_BR]=Ferramentas de sistema, pacotes, backups e ISOs de sistema inicializável
-Exec=@HOME@/.config/hypr/scripts/control-panel.sh
+Exec=@HOME@/.config/hypr/scripts/control-panel.sh --section home
 Icon=preferences-system
 Categories=Settings;System;
 OnlyShowIn=Hyprland;

@@ -22,6 +22,8 @@ import re
 import subprocess
 import time
 
+from ui_language import tr_ui
+
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
                              QPushButton, QLineEdit, QScrollArea, QGridLayout,
                              QComboBox, QPlainTextEdit, QMessageBox, QFileDialog, QSplitter,
@@ -230,7 +232,7 @@ class TpmTab(QScrollArea):
         if cfg.profile == "macos" and not cfg.simple.get("tpmdev"):
             body = QWidget()
             layout = QVBoxLayout(body)
-            note = QLabel("This Mac profile uses Apple SMC and OpenCore. No TPM is configured.")
+            note = QLabel(tr_ui("This Mac profile uses Apple SMC and OpenCore. No TPM is configured."))
             note.setWordWrap(True)
             layout.addWidget(note)
             layout.addStretch()
@@ -272,18 +274,18 @@ class TpmTab(QScrollArea):
         self.identity_actions = QWidget()
         actions = QHBoxLayout(self.identity_actions)
         actions.setContentsMargins(0, 0, 0, 0)
-        self.btn_apply_identity = QPushButton("Apply custom identity")
+        self.btn_apply_identity = QPushButton(tr_ui("Apply custom identity"))
         self.btn_apply_identity.setObjectName("accent")
         self.btn_apply_identity.setToolTip(
-            "Save the identity, regenerate the header and rebuild libtpms + swtpm. "
-            "Takes several minutes; shut down the VM first.")
+            tr_ui("Save the identity, regenerate the header and rebuild libtpms + swtpm. "
+            "Takes several minutes; shut down the VM first."))
         self.btn_apply_identity.clicked.connect(lambda:self.action_requested.emit('custom'))
         actions.addWidget(self.btn_apply_identity)
         for text, slot, tip in (
-                ("Save to .env only", self.save_env,
-                 "Save the edited identity without rebuilding or applying it."),
-                ("Generate header only", self._regen_header,
-                 "Save the identity and regenerate its header. A rebuild is still required.")):
+                (tr_ui("Save to .env only"), self.save_env,
+                 tr_ui("Save the edited identity without rebuilding or applying it.")),
+                (tr_ui("Generate header only"), self._regen_header,
+                 tr_ui("Save the identity and regenerate its header. A rebuild is still required."))):
             button = QPushButton(text)
             button.setToolTip(tip)
             button.clicked.connect(slot)
@@ -291,8 +293,8 @@ class TpmTab(QScrollArea):
         actions.addStretch()
         outer.addWidget(self.identity_actions)
         head = QLabel(
-            "Apply TPM Identity rebuilds the emulated TPM for the next VM launch. "
-            "Shut down the VM before applying. Keys and NV state have their own actions below.")
+            tr_ui("Apply TPM Identity rebuilds the emulated TPM for the next VM launch. "
+            "Shut down the VM before applying. Keys and NV state have their own actions below."))
         head.setWordWrap(True)
         outer.addWidget(head)
 
@@ -307,19 +309,19 @@ class TpmTab(QScrollArea):
         outer.addStretch(1)
 
         # ---- which TPM the guest actually gets --------------------------------
-        bbox = QGroupBox("0. Which TPM the guest gets")
+        bbox = QGroupBox(tr_ui("0. Which TPM the guest gets"))
         bg = QGridLayout(bbox)
         bg.setContentsMargins(8, 4, 8, 6)
         bg.setVerticalSpacing(3)
 
-        self.rb_emulated = QRadioButton("Emulated (swtpm)")
+        self.rb_emulated = QRadioButton(tr_ui("Emulated (swtpm)"))
         self.rb_emulated.setToolTip(
-            "The software TPM, with the identity built below. This is the normal "
-            "choice: the guest gets its own chip with its own state.")
-        self.rb_passthrough = QRadioButton("Passthrough (this machine's real TPM)")
+            tr_ui("The software TPM, with the identity built below. This is the normal "
+            "choice: the guest gets its own chip with its own state."))
+        self.rb_passthrough = QRadioButton(tr_ui("Passthrough (this machine's real TPM)"))
         self.rb_passthrough.setToolTip(
-            "Hand the guest the physical chip. Everything below stops applying: "
-            "the guest reports the real hardware, not the identity in section 2.")
+            tr_ui("Hand the guest the physical chip. Everything below stops applying: "
+            "the guest reports the real hardware, not the identity in section 2."))
         self.backend_group = QButtonGroup(self)
         self.backend_group.addButton(self.rb_emulated)
         self.backend_group.addButton(self.rb_passthrough)
@@ -327,15 +329,15 @@ class TpmTab(QScrollArea):
         bg.addWidget(self.rb_passthrough, 0, 2, 1, 2)
 
         self.pt_path = QLineEdit()
-        self.pt_path.setToolTip("Host TPM character device handed to the guest.")
+        self.pt_path.setToolTip(tr_ui("Host TPM character device handed to the guest."))
         self.pt_cancel = QLineEdit()
         self.pt_cancel.setToolTip(
-            "Sysfs node QEMU writes to in order to cancel a command. A CRB "
+            tr_ui("Sysfs node QEMU writes to in order to cancel a command. A CRB "
             "firmware TPM exposes none, and /dev/null makes cancellation a "
-            "no-op, which is what QEMU needs to start at all.")
-        bg.addWidget(QLabel("path:"), 2, 0)
+            "no-op, which is what QEMU needs to start at all."))
+        bg.addWidget(QLabel(tr_ui("path:")), 2, 0)
         bg.addWidget(self.pt_path, 2, 1)
-        bg.addWidget(QLabel("cancel-path:"), 2, 2)
+        bg.addWidget(QLabel(tr_ui("cancel-path:")), 2, 2)
         bg.addWidget(self.pt_cancel, 2, 3)
 
         self.pt_warn = QLabel("")
@@ -345,31 +347,31 @@ class TpmTab(QScrollArea):
         bg.setColumnStretch(1, 1)
         bg.setColumnStretch(3, 1)
 
-        pbox = QGroupBox("1. Pick an identity")
+        pbox = QGroupBox(tr_ui("1. Pick an identity"))
         pg = QGridLayout(pbox)
         pg.setContentsMargins(8, 4, 8, 6)
         self.preset = QComboBox()
         for name in PRESETS:
             self.preset.addItem(name, name)
         pg.addWidget(self.preset, 0, 0)
-        b = QPushButton("Load preset")
-        b.setToolTip("Fill the fields from this preset. Apply TPM Identity to make them effective.")
+        b = QPushButton(tr_ui("Load preset"))
+        b.setToolTip(tr_ui("Fill the fields from this preset. Apply TPM Identity to make them effective."))
         b.clicked.connect(self._apply_preset)
         pg.addWidget(b, 0, 1)
-        b = QPushButton("Copy this machine's TPM")
-        b.setToolTip("Read the real chip and load its values. Read only.")
+        b = QPushButton(tr_ui("Copy this machine's TPM"))
+        b.setToolTip(tr_ui("Read the real chip and load its values. Read only."))
         b.clicked.connect(self._dump_physical)
         pg.addWidget(b, 1, 0)
-        b = QPushButton("Randomise vendor identity")
-        b.setToolTip("New manufacturer, vendor strings, model and firmware "
-                     "version. Spec-defined fields are left alone.")
+        b = QPushButton(tr_ui("Randomise vendor identity"))
+        b.setToolTip(tr_ui("New manufacturer, vendor strings, model and firmware "
+                     "version. Spec-defined fields are left alone."))
         b.clicked.connect(self._regen_all)
         pg.addWidget(b, 1, 1)
         pg.setColumnStretch(0, 1)
         pg.setColumnStretch(1, 1)
 
         # ---- identity fields, compact ---------------------------------------
-        fbox = QGroupBox("2. What it reports")
+        fbox = QGroupBox(tr_ui("2. What it reports"))
         fbox_lay = QVBoxLayout(fbox)
         fbox_lay.setContentsMargins(4, 4, 4, 4)
         fields_host = QWidget()
@@ -397,16 +399,16 @@ class TpmTab(QScrollArea):
             decoded.setMinimumWidth(80)
             decoded.setToolTip(tip)
 
-            rb = QPushButton("Regen")
+            rb = QPushButton(tr_ui("Regen"))
             rb.setMinimumWidth(80)
             if key in STRUCTURAL:
                 rb.setEnabled(False)
-                rb.setText("spec")
-                rb.setToolTip("Fixed by the TPM specification. A real part cannot "
+                rb.setText(tr_ui("spec"))
+                rb.setToolTip(tr_ui("Fixed by the TPM specification. A real part cannot "
                               "report anything else, so changing it would stand "
-                              "out more than leaving it.")
+                              "out more than leaving it."))
             else:
-                rb.setToolTip("Random value of the right shape for this field")
+                rb.setToolTip(tr_ui("Random value of the right shape for this field"))
                 rb.clicked.connect(lambda _c, k=key: self._regen(k))
             self._field_rows.append((lb, ed, decoded, rb))
             self.widgets[key] = {"edit": ed, "decoded": decoded, "kind": kind}
@@ -416,15 +418,15 @@ class TpmTab(QScrollArea):
         fbox_lay.addStretch(1)
 
         # ---- keys and NV state ------------------------------------------------
-        kbox = QGroupBox("3. Keys and NV state")
+        kbox = QGroupBox(tr_ui("3. Keys and NV state"))
         kg = QGridLayout(kbox)
         kg.setContentsMargins(8, 4, 8, 6)
         kg.setVerticalSpacing(3)
         r = 0
         self.state_dir = QLineEdit()
-        self.state_dir.setToolTip("Where the NV store, EK and certificates live.")
+        self.state_dir.setToolTip(tr_ui("Where the NV store, EK and certificates live."))
         self.state_dir.textEdited.connect(lambda t: self._set_state_dir(t))
-        kg.addWidget(QLabel("State dir:"), r, 0)
+        kg.addWidget(QLabel(tr_ui("State dir:")), r, 0)
         kg.addWidget(self.state_dir, r, 1, 1, 2)
         bb = QPushButton("...")
         bb.setFixedWidth(28)
@@ -440,26 +442,26 @@ class TpmTab(QScrollArea):
             self.ek_algo.addItem(v, v)
             self.ek_algo.setItemData(self.ek_algo.count() - 1, d,
                                      Qt.ItemDataRole.ToolTipRole)
-        kg.addWidget(QLabel("EK type:"), r, 0)
+        kg.addWidget(QLabel(tr_ui("EK type:")), r, 0)
         kg.addWidget(self.ek_algo, r, 1)
         self.pcr_banks = QLineEdit("sha1,sha256")
-        self.pcr_banks.setToolTip("PCR banks to activate. Windows measures into "
+        self.pcr_banks.setToolTip(tr_ui("PCR banks to activate. Windows measures into "
                                   "sha1 and sha256; without sha256 attestation "
-                                  "fails.")
-        kg.addWidget(QLabel("PCR banks:"), r, 2)
+                                  "fails."))
+        kg.addWidget(QLabel(tr_ui("PCR banks:")), r, 2)
         kg.addWidget(self.pcr_banks, r, 3)
         r += 1
 
-        self.chk_ekcert = QCheckBox("EK certificate")
+        self.chk_ekcert = QCheckBox(tr_ui("EK certificate"))
         self.chk_ekcert.setChecked(True)
-        self.chk_ekcert.setToolTip("Required. Without it Windows reports "
+        self.chk_ekcert.setToolTip(tr_ui("Required. Without it Windows reports "
                                    "INFORMATION_EK_CERTIFICATE and 'Ready For "
-                                   "Attestation' is False.")
-        self.chk_platcert = QCheckBox("Platform certificate")
+                                   "Attestation' is False."))
+        self.chk_platcert = QCheckBox(tr_ui("Platform certificate"))
         self.chk_platcert.setChecked(True)
-        self.chk_lock = QCheckBox("Lock NVRAM")
-        self.chk_lock.setToolTip("Matches a shipped part, which will not let you "
-                                 "rewrite its NV area.")
+        self.chk_lock = QCheckBox(tr_ui("Lock NVRAM"))
+        self.chk_lock.setToolTip(tr_ui("Matches a shipped part, which will not let you "
+                                 "rewrite its NV area."))
         kg.addWidget(self.chk_ekcert, r, 0, 1, 2)
         kg.addWidget(self.chk_platcert, r, 2, 1, 2)
         r += 1
@@ -467,13 +469,13 @@ class TpmTab(QScrollArea):
         r += 1
 
         for i, (text, slot, tip) in enumerate((
-                ("New EK + certificates", self._new_ek,
-                 "Re-provision the EMULATED TPM's endorsement key and certs. "
-                 "BitLocker keys sealed to the old TPM will not unseal."),
-                ("Back up state", self._backup_state, "Timestamped copy"),
-                ("Restore state", self._restore_state, "Restore from the backup"),
-                ("Mirror physical NV layout", self._mirror_nv,
-                 "Recreate the real chip's NV index layout"))):
+                (tr_ui("New EK + certificates"), self._new_ek,
+                 tr_ui("Re-provision the EMULATED TPM's endorsement key and certs. "
+                 "BitLocker keys sealed to the old TPM will not unseal.")),
+                (tr_ui("Back up state"), self._backup_state, tr_ui("Timestamped copy")),
+                (tr_ui("Restore state"), self._restore_state, tr_ui("Restore from the backup")),
+                (tr_ui("Mirror physical NV layout"), self._mirror_nv,
+                 tr_ui("Recreate the real chip's NV index layout")))):
             bt = QPushButton(text)
             bt.setToolTip(tip)
             bt.clicked.connect(slot)
@@ -483,23 +485,23 @@ class TpmTab(QScrollArea):
         kg.setRowStretch(r + 2, 1)
 
         # ============================ verdict and details ====================
-        vbox = QGroupBox("Current TPM")
+        vbox = QGroupBox(tr_ui("Current TPM"))
         vl = QVBoxLayout(vbox)
         vl.setContentsMargins(8, 4, 8, 6)
         status_row = QHBoxLayout()
-        self.verdict = QLabel("not checked yet")
+        self.verdict = QLabel(tr_ui("not checked yet"))
         f = QFont()
         f.setPointSize(13)
         f.setBold(True)
         self.verdict.setFont(f)
         status_row.addWidget(self.verdict, 1)
-        self.btn_repair = QPushButton('Install / initialize TPM')
-        self.btn_repair.setToolTip('Download missing TPM tools and initialize an empty private state directory. Existing keys are preserved.')
+        self.btn_repair = QPushButton(tr_ui('Install / initialize TPM'))
+        self.btn_repair.setToolTip(tr_ui('Download missing TPM tools and initialize an empty private state directory. Existing keys are preserved.'))
         status_row.addWidget(self.btn_repair)
-        rb2 = QPushButton("Re-check")
+        rb2 = QPushButton(tr_ui("Re-check"))
         rb2.clicked.connect(self.check_attestation)
         status_row.addWidget(rb2)
-        self.btn_check_details = QPushButton("Show checks")
+        self.btn_check_details = QPushButton(tr_ui("Show checks"))
         self.btn_check_details.setCheckable(True)
         self.btn_check_details.toggled.connect(self._toggle_checks)
         status_row.addWidget(self.btn_check_details)
@@ -514,15 +516,15 @@ class TpmTab(QScrollArea):
         self.checks.hide()
         vl.addWidget(self.checks)
 
-        ibox = QGroupBox("Details")
+        ibox = QGroupBox(tr_ui("Details"))
         il = QVBoxLayout(ibox)
         il.setContentsMargins(8, 4, 8, 6)
         row = QGridLayout()
-        for i, (text, slot) in enumerate((("Current NV state", self._show_state),
-                           ("Reload from .env", lambda:self.load_env(from_file=True)),
-                           ("Current header", self._show_header),
-                           ("Installed swtpm", self._show_live),
-                           ("Compare to real chip", self._verify_physical))):
+        for i, (text, slot) in enumerate(((tr_ui("Current NV state"), self._show_state),
+                           (tr_ui("Reload from .env"), lambda:self.load_env(from_file=True)),
+                           (tr_ui("Current header"), self._show_header),
+                           (tr_ui("Installed swtpm"), self._show_live),
+                           (tr_ui("Compare to real chip"), self._verify_physical))):
             bt = QPushButton(text)
             bt.clicked.connect(slot)
             row.addWidget(bt, i // 2, i % 2)
@@ -551,8 +553,8 @@ class TpmTab(QScrollArea):
         self.set_actions_busy(False)
 
     def _build_choices(self, outer):
-        title=QLabel('Choose your TPM');title.setObjectName('brand');outer.addWidget(title)
-        note=QLabel('One click prepares, verifies and saves your choice for the next VM start. Identity choices create new guest keys; Undo keeps your previous TPM available. Encrypted guests may ask for their recovery key.')
+        title=QLabel(tr_ui('Choose your TPM'));title.setObjectName('brand');outer.addWidget(title)
+        note=QLabel(tr_ui('One click prepares, verifies and saves your choice for the next VM start. Identity choices create new guest keys; Undo keeps your previous TPM available. Encrypted guests may ask for their recovery key.'))
         note.setWordWrap(True);note.setObjectName('muted');outer.addWidget(note)
         self.summary_layout=QVBoxLayout();outer.addLayout(self.summary_layout)
         self.quick_host=QWidget();self.quick_grid=QGridLayout(self.quick_host)
@@ -578,10 +580,10 @@ class TpmTab(QScrollArea):
         self.action_status=QLabel();self.action_status.setWordWrap(True);outer.addWidget(self.action_status)
         self.action_progress=QProgressBar();self.action_progress.setRange(0,0);self.action_progress.hide();outer.addWidget(self.action_progress)
         row=QHBoxLayout();outer.addLayout(row)
-        self.advanced_toggle=QPushButton('Advanced settings');self.advanced_toggle.setCheckable(True)
+        self.advanced_toggle=QPushButton(tr_ui('Advanced settings'));self.advanced_toggle.setCheckable(True)
         self.advanced_toggle.toggled.connect(lambda shown:self.advanced.setVisible(shown));row.addWidget(self.advanced_toggle)
         row.addStretch()
-        self.undo_button=QPushButton('Undo last TPM change')
+        self.undo_button=QPushButton(tr_ui('Undo last TPM change'))
         self.undo_button.clicked.connect(lambda:self.action_requested.emit('undo'));row.addWidget(self.undo_button)
         self._arrange_choices()
 
@@ -610,7 +612,7 @@ class TpmTab(QScrollArea):
 
     def _toggle_checks(self, expanded):
         self.checks.setVisible(expanded)
-        self.btn_check_details.setText("Hide checks" if expanded else "Show checks")
+        self.btn_check_details.setText(tr_ui("Hide checks") if expanded else tr_ui("Show checks"))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -808,7 +810,7 @@ class TpmTab(QScrollArea):
             try:
                 w["decoded"].setText(str(int(v, 0)))
             except (ValueError, TypeError):
-                w["decoded"].setText("not a number" if v else "")
+                w["decoded"].setText(tr_ui("not a number") if v else "")
         else:
             w["decoded"].setText("")
 
@@ -929,7 +931,7 @@ class TpmTab(QScrollArea):
     def save_env(self):
         p = self.paths()
         if not os.path.isdir(os.path.dirname(p["env"])):
-            QMessageBox.critical(self, "No TPM tree",
+            QMessageBox.critical(self, tr_ui("No TPM tree"),
                                  f"{p['root']} does not exist.")
             return False
         if os.path.isfile(p["env"]):
@@ -968,7 +970,7 @@ class TpmTab(QScrollArea):
     def _rebuild(self):
         p = self.paths()
         if QMessageBox.question(
-                self, "Rebuild libtpms and swtpm",
+                self, tr_ui("Rebuild libtpms and swtpm"),
                 "This writes the .env, regenerates the header and runs\n"
                 f"{p['build']} --no-tpm-dump\n\n"
                 "It takes several minutes and replaces the installed swtpm.\n"
@@ -1086,7 +1088,7 @@ class TpmTab(QScrollArea):
         self.changed.emit()
 
     def _browse_state(self):
-        p = QFileDialog.getExistingDirectory(self, "swtpm state directory",
+        p = QFileDialog.getExistingDirectory(self, tr_ui("swtpm state directory"),
                                              self.state_dir.text() or "/var/lib")
         if p:
             self.state_dir.setText(p)
@@ -1198,7 +1200,7 @@ class TpmTab(QScrollArea):
             self.log.setPlainText(f"no backup at {src}")
             return
         if QMessageBox.question(
-                self, "Restore TPM state",
+                self, tr_ui("Restore TPM state"),
                 f"Replace\n  {d}\nwith\n  {src}\n\n"
                 "The guest will see the TPM it had when that backup was taken, "
                 "including its keys. Continue?"
@@ -1218,7 +1220,7 @@ class TpmTab(QScrollArea):
             self.log.setPlainText(f"swtpm_setup not found next to {binary}")
             return
         if QMessageBox.question(
-                self, "New endorsement key",
+                self, tr_ui("New endorsement key"),
                 f"Generate a new EK and certificates in\n  {d}\n\n"
                 "This is the EMULATED TPM only; the motherboard's chip is not "
                 "touched.\n\nWindows will see a different TPM. BitLocker keys "
@@ -1461,16 +1463,16 @@ class TpmTab(QScrollArea):
         fails = [c for c in checks if c[0] == "FAIL"]
         warns = [c for c in checks if c[0] == "WARN"]
         if fails:
-            self.verdict.setText('Needs setup')
+            self.verdict.setText(tr_ui('Needs setup'))
             self.verdict.setStyleSheet("color: #e06c75;")
         else:
-            self.verdict.setText('Ready · '+self.cfg.data.get('tpm_choice','Physical TPM' if self.cfg.simple.get('tpmdev','').startswith('passthrough') else 'Private guest TPM'))
+            self.verdict.setText(tr_ui('Ready · ')+self.cfg.data.get('tpm_choice','Physical TPM' if self.cfg.simple.get('tpmdev','').startswith('passthrough') else 'Private guest TPM'))
             self.verdict.setStyleSheet("color: #98c379;")
 
         issues = fails + warns
-        self.check_summary.setText('Choose an option below, or use Install / initialize TPM to repair the current setup.' if fails else '')
+        self.check_summary.setText(tr_ui('Choose an option below, or use Install / initialize TPM to repair the current setup.') if fails else '')
         self.check_summary.setVisible(bool(fails))
-        if not self.btn_check_details.isChecked():self.btn_check_details.setText('Details'+(' · '+str(len(warns))+(' note' if len(warns)==1 else ' notes') if warns else ''))
+        if not self.btn_check_details.isChecked():self.btn_check_details.setText(tr_ui('Details')+(' · '+str(len(warns))+(tr_ui(' note') if len(warns)==1 else tr_ui(' notes')) if warns else ''))
         width = max(len(c[1]) for c in checks)
         self.checks.setPlainText("\n".join(
             f"[{st:4}] {what:<{width}}  {why}" for st, what, why in checks))

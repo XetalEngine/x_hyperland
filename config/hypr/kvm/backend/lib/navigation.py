@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from ui_language import tr_ui
+
 from PyQt6.QtCore import Qt, QSize, QEvent, pyqtSignal
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QLineEdit, QListWidget,
@@ -66,18 +68,18 @@ class PageNavigation(QWidget):
         layout.setContentsMargins(8, 12, 8, 12)
         layout.setSpacing(10)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Find a page…")
-        self.search.setAccessibleName("Find a configuration page")
+        self.search.setPlaceholderText(tr_ui("Find a page…"))
+        self.search.setAccessibleName(tr_ui("Find a configuration page"))
         self.search.setClearButtonEnabled(True)
         layout.addWidget(self.search)
         self.list = QListWidget()
         self.list.setObjectName("pageNavigation")
-        self.list.setAccessibleName("Configuration pages")
+        self.list.setAccessibleName(tr_ui("Configuration pages"))
         self.list.setIconSize(QSize(20, 20))
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         layout.addWidget(self.list, 1)
-        self.empty = QLabel("No matching pages")
+        self.empty = QLabel(tr_ui("No matching pages"))
         self.empty.setObjectName("muted")
         self.empty.hide()
         layout.addWidget(self.empty)
@@ -89,7 +91,7 @@ class PageNavigation(QWidget):
         self.profile = "windows"
         for key, group, title, description, keywords in PAGES:
             if group not in self.groups:
-                heading = QListWidgetItem(group, self.list)
+                heading = QListWidgetItem(tr_ui(group), self.list)
                 heading.setFlags(Qt.ItemFlag.NoItemFlags)
                 heading.setSizeHint(QSize(0, 30))
                 font = heading.font()
@@ -97,10 +99,10 @@ class PageNavigation(QWidget):
                 font.setPointSize(9)
                 heading.setFont(font)
                 self.groups[group] = heading
-            item = QListWidgetItem(title, self.list)
+            item = QListWidgetItem(tr_ui(title), self.list)
             item.setIcon(QIcon(str(ICON_DIR / f"{PAGE_ICONS[key]}.svg")))
             item.setData(Qt.ItemDataRole.UserRole, key)
-            item.setToolTip(description)
+            item.setToolTip(tr_ui(description))
             item.setSizeHint(QSize(0, 36))
             self.items[key] = item
         self.list.itemClicked.connect(self._activate)
@@ -147,7 +149,7 @@ class PageNavigation(QWidget):
         for key, group, title, description, keywords in PAGES:
             if self.profile == "macos" and key == "SMBIOS":
                 title, description, keywords = "Mac & OpenCore", "Mac boot settings, identity and security", "opencore nvidia boot sip amfi ram serial uuid firmware"
-            haystack = f"{key} {group} {title} {description} {keywords}".casefold()
+            haystack = f"{key} {group} {title} {keywords} {tr_ui(group)} {tr_ui(title)} {tr_ui(description)}".casefold()
             visible = key not in self.hidden_pages | self.blocked_pages | self.user_hidden_pages and all(word in haystack for word in words)
             self.items[key].setHidden(not visible)
             if visible:
@@ -155,7 +157,7 @@ class PageNavigation(QWidget):
         for group, item in self.groups.items():
             item.setHidden(group not in visible_groups)
         self.empty.setVisible(not visible_groups)
-        self.empty.setText("Pages are hidden. Use Settings → Workspace to show them." if not text and self.user_hidden_pages else "No matching pages")
+        self.empty.setText(tr_ui("Pages are hidden. Use Settings → Workspace to show them.") if not text and self.user_hidden_pages else tr_ui("No matching pages"))
         self.empty.setWordWrap(True)
 
     def set_user_hidden_pages(self, pages):
@@ -166,9 +168,9 @@ class PageNavigation(QWidget):
         self.profile = profile
         self.blocked_pages = {"TPM"} if profile == "macos" else {"Boot Arguments"}
         item = self.items["SMBIOS"]
-        item.setText("Mac & OpenCore" if profile == "macos" else "SMBIOS identity")
-        item.setToolTip("Edit and validate Mac boot settings, identity and security." if profile == "macos" else
-                        next(p[3] for p in PAGES if p[0] == "SMBIOS"))
+        item.setText(tr_ui("Mac & OpenCore") if profile == "macos" else tr_ui("SMBIOS identity"))
+        item.setToolTip(tr_ui("Edit and validate Mac boot settings, identity and security.") if profile == "macos" else
+                        tr_ui(next(p[3] for p in PAGES if p[0] == "SMBIOS")))
         self._filter(self.search.text())
 
     def _open_first_match(self):

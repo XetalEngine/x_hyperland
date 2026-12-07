@@ -35,7 +35,9 @@ class PopupLayoutTests(unittest.TestCase):
 
     def test_localized_headings_leave_compositor_identity_and_calendar_labels_intact(self):
         headings = {'en_US': ('LOCAL TIME', 'NETWORK & CONNECTIONS', 'YOUR SESSION', 'Audio mixer'),
-                    'pt_BR': ('HORA LOCAL', 'REDE E CONEXÕES', 'SUA SESSÃO', 'Mixer de áudio')}
+                    'pt_BR': ('HORA LOCAL', 'REDE E CONEXÕES', 'SUA SESSÃO', 'Mixer de áudio'),
+                    'es_ES': ('HORA LOCAL', 'RED Y CONEXIONES', 'SU SESIÓN', 'Mezclador de audio'),
+                    'de_DE': ('ORTSZEIT', 'NETZWERK UND VERBINDUNGEN', 'IHRE SITZUNG', 'Audiomixer')}
         for language, titles in headings.items():
             for kind, title in zip(('clock', 'network', 'power', 'audio'), titles):
                 with self.subTest(language=language, kind=kind):
@@ -43,9 +45,12 @@ class PopupLayoutTests(unittest.TestCase):
                     self.assertEqual(window.windowTitle(), 'Hyper Fusion quick panel')
                     self.assertEqual(window.caption.text(), title)
                     self.assertEqual(window.scroll.verticalScrollBar().maximum(), 0)
-                    if kind == 'clock' and language == 'pt_BR':
+                    if kind == 'clock' and language != 'en_US':
                         days = window.pages[kind].findChildren(app.QLabel, 'weekday')
-                        self.assertEqual([w.text() for w in days], ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'])
+                        weekdays = {'pt_BR': 'Segunda Terça Quarta Quinta Sexta Sábado Domingo',
+                                    'es_ES': 'Lunes Martes Miércoles Jueves Viernes Sábado Domingo',
+                                    'de_DE': 'Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag'}
+                        self.assertEqual([w.text() for w in days], weekdays[language].split())
                         for day in days:
                             self.assertGreaterEqual(day.contentsRect().width(), day.fontMetrics().horizontalAdvance(day.text()))
                     window.hide()

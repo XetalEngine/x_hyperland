@@ -12,6 +12,8 @@ the kernel module or a different OVMF is editing one line, not editing code.
 import os
 import re
 
+from ui_language import tr_ui
+
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
                              QCheckBox, QPushButton, QLineEdit, QScrollArea,
                              QGridLayout, QFileDialog, QPlainTextEdit, QComboBox,
@@ -71,8 +73,8 @@ class PathRow(QWidget):
         self.edit.textEdited.connect(self._edited)
         g.addWidget(self.edit, 1, 0, 1, 2)
 
-        b = QPushButton("Browse…")
-        b.setToolTip("Choose " + label.lower())
+        b = QPushButton(tr_ui("Browse…"))
+        b.setToolTip(tr_ui("Choose ") + label.lower())
         b.clicked.connect(self._browse)
         g.addWidget(b, 1, 2)
 
@@ -96,9 +98,9 @@ class PathRow(QWidget):
         cur = self.edit.text().strip()
         start = cur if os.path.exists(cur) else os.path.dirname(cur) or os.path.expanduser("~")
         if self.kind == "dir":
-            p = QFileDialog.getExistingDirectory(self, "Select directory", start)
+            p = QFileDialog.getExistingDirectory(self, tr_ui("Select directory"), start)
         else:
-            p, _ = QFileDialog.getOpenFileName(self, "Select file", start)
+            p, _ = QFileDialog.getOpenFileName(self, tr_ui("Select file"), start)
         if p:
             self.edit.setText(p)
             self._edited(p)
@@ -106,28 +108,28 @@ class PathRow(QWidget):
     def _check(self):
         p = self.edit.text().strip()
         if not p:
-            self.status.setText("not set")
+            self.status.setText(tr_ui("not set"))
             self.status.setStyleSheet("color: #888;")
         elif self.kind == "dir":
             # missing_ok applies to directories too. The hugepage mount is
             # created by the start hook, so its absence between runs is the
             # normal state, not a fault to colour red.
             if os.path.isdir(p):
-                self.status.setText("directory")
+                self.status.setText(tr_ui("directory"))
                 self.status.setStyleSheet("color: #888;")
             else:
-                self.status.setText("created at launch" if self.missing_ok
-                                    else "missing")
+                self.status.setText(tr_ui("created at launch") if self.missing_ok
+                                    else tr_ui("missing"))
                 self.status.setStyleSheet("color: #888;" if self.missing_ok
                                           else "color: #e06c75;")
         elif not os.path.exists(p):
             if '/components/sources-' in p:
-                self.status.setText('Choose a local build script')
+                self.status.setText(tr_ui('Choose a local build script'))
                 self.status.setStyleSheet('color: #888;')
                 return
             # Sockets and state files are created at launch, so their absence
             # now is expected rather than an error.
-            self.status.setText("Optional · custom KVM only" if self.optional else "created at launch" if self.missing_ok else "MISSING")
+            self.status.setText(tr_ui("Optional · custom KVM only") if self.optional else tr_ui("created at launch") if self.missing_ok else tr_ui("MISSING"))
             self.status.setStyleSheet("color: #888;" if self.missing_ok or self.optional
                                       else "color: #e06c75;")
         else:
@@ -182,16 +184,16 @@ class PathsTab(QScrollArea):
                     item.widget().hide()
                     item.widget().deleteLater()
         empty(layout)
-        title = QLabel('Files, components & host tools')
+        title = QLabel(tr_ui('Files, components & host tools'))
         title.setObjectName('compactTitle')
         layout.addWidget(title)
         self.sections = section_tabs(layout)
-        self.components_host, components = section_page(self.sections, 'KVM components')
-        self.components_hint = QLabel('Component downloads are available in Hyper Fusion KVM Settings.')
+        self.components_host, components = section_page(self.sections, tr_ui('KVM components'))
+        self.components_hint = QLabel(tr_ui('Component downloads are available in Hyper Fusion KVM Settings.'))
         self.components_hint.setWordWrap(True)
         components.addWidget(self.components_hint)
         components.addStretch()
-        _, files = section_page(self.sections, 'QEMU & firmware')
+        _, files = section_page(self.sections, tr_ui('QEMU & firmware'))
         file_grid = QGridLayout()
         file_grid.setSpacing(10)
         for column in (0, 1):
@@ -204,7 +206,7 @@ class PathsTab(QScrollArea):
         files.addLayout(file_grid)
         files.addStretch()
 
-        _, helpers = section_page(self.sections, 'Kernel & helpers')
+        _, helpers = section_page(self.sections, tr_ui('Kernel & helpers'))
         columns = QHBoxLayout()
         columns.setSpacing(10)
         left, right = QVBoxLayout(), QVBoxLayout()
@@ -236,19 +238,19 @@ class PathsTab(QScrollArea):
             helpers.addWidget(runtime)
         helpers.addStretch()
 
-        _, acpi = section_page(self.sections, 'ACPI tables')
+        _, acpi = section_page(self.sections, tr_ui('ACPI tables'))
         for name in ('ACPI tables', 'Additional QEMU ACPI tables'):
             if name in groups:
                 acpi.addWidget(groups.pop(name), 1)
         if not acpi.count():
-            box = QGroupBox('Additional QEMU ACPI tables')
+            box = QGroupBox(tr_ui('Additional QEMU ACPI tables'))
             body = QVBoxLayout(box)
-            body.addWidget(_wrap(QLabel('Extra host tables, in launch order. One file path per line. OpenCore ACPI entries are edited in Mac & OpenCore.')))
+            body.addWidget(_wrap(QLabel(tr_ui('Extra host tables, in launch order. One file path per line. OpenCore ACPI entries are edited in Mac & OpenCore.'))))
             self.acpi_edit = QPlainTextEdit()
             self.acpi_edit.setFont(QFont(MONO, 9))
             self.acpi_edit.textChanged.connect(self._push_acpi)
             body.addWidget(self.acpi_edit, 1)
-            self.acpi_status = QLabel('No additional tables')
+            self.acpi_status = QLabel(tr_ui('No additional tables'))
             body.addWidget(self.acpi_status)
             acpi.addWidget(box, 1)
         # Keep newly added groups reachable even when a profile grows more tools.
@@ -343,10 +345,10 @@ class PathsTab(QScrollArea):
         if not hasattr(self, "guest_batch_preview"):
             return
         self.guest_batch_copy_timer.stop()
-        self.guest_batch_copy.setText("Copy")
+        self.guest_batch_copy.setText(tr_ui("Copy"))
         path = self.cfg.data.get("tools", {}).get("vmstealth_guest", "")
-        self.guest_batch_name.setText("Guest .bat · " + os.path.basename(path)
-                                      if path else "No guest script selected")
+        self.guest_batch_name.setText(tr_ui("Guest .bat · ") + os.path.basename(path)
+                                      if path else tr_ui("No guest script selected"))
         self.guest_batch_name.setToolTip(path)
         self._guest_batch_text = ""
         message = "Choose the Guest script below to preview its contents."
@@ -372,13 +374,13 @@ class PathsTab(QScrollArea):
             self.guest_batch_preview.setPlainText(displayed)
         self.guest_batch_preview.setPlaceholderText(message)
         self.guest_batch_copy.setEnabled(bool(self._guest_batch_text))
-        self.guest_batch_copy.setToolTip("Copy the personalized Windows guest script" if self._guest_batch_text else message)
+        self.guest_batch_copy.setToolTip(tr_ui("Copy the personalized Windows guest script") if self._guest_batch_text else message)
 
     def _copy_guest_batch(self):
         self._refresh_guest_batch()
         if self._guest_batch_text:
             QApplication.clipboard().setText(self._guest_batch_text)
-            self.guest_batch_copy.setText("Copied")
+            self.guest_batch_copy.setText(tr_ui("Copied"))
             self.guest_batch_copy_timer.start(1800)
 
     def showEvent(self, event):
@@ -394,10 +396,10 @@ class PathsTab(QScrollArea):
         self.setWidget(w)
         lay = QVBoxLayout(w)
         lay.addWidget(_wrap(QLabel(
-            "Every file the VM depends on. Green means it exists, red means the "
+            tr_ui("Every file the VM depends on. Green means it exists, red means the "
             "launch will fail on it. Editing a path here rewrites the matching "
             "command line argument, so switching to a second build of anything "
-            "is one edit.")))
+            "is one edit."))))
 
         t = self.tools()
 
@@ -484,16 +486,16 @@ class PathsTab(QScrollArea):
 
         # ---- kvm module ------------------------------------------------------------
         g, box = _group("KVM kernel module")
-        hdr = QLabel("Built and loaded before the VM starts. Point this at another "
-                     "build to test one without touching the other.")
+        hdr = QLabel(tr_ui("Built and loaded before the VM starts. Point this at another "
+                     "build to test one without touching the other."))
         hdr.setWordWrap(True)
         g.addWidget(hdr, 0, 0)
 
-        self.chk_kvm = QCheckBox("Build and load this module before launching")
+        self.chk_kvm = QCheckBox(tr_ui("Build and load this module before launching"))
         import edition_runtime
         if edition_runtime.managed_module(self.cfg):
-            hdr.setText('Uses the published module when it matches the running CPU/kernel. Otherwise the VM uses standard KVM automatically.')
-            self.chk_kvm.setText('Use the custom KVM module automatically when compatible')
+            hdr.setText(tr_ui('Uses the published module when it matches the running CPU/kernel. Otherwise the VM uses standard KVM automatically.'))
+            self.chk_kvm.setText(tr_ui('Use the custom KVM module automatically when compatible'))
         self.chk_kvm.setChecked(bool(t.get("kvm_build_enabled", True)))
         self.chk_kvm.stateChanged.connect(
             lambda s: (t.__setitem__("kvm_build_enabled", bool(s)), self._touched()))
@@ -508,7 +510,7 @@ class PathsTab(QScrollArea):
         argrow = QWidget()
         ag = QGridLayout(argrow)
         ag.setContentsMargins(0, 0, 0, 0)
-        lbl = QLabel("Arguments:")
+        lbl = QLabel(tr_ui("Arguments:"))
         lbl.setMinimumWidth(140)
         ag.addWidget(lbl, 0, 0)
         self.kvm_args = QComboBox()
@@ -529,12 +531,12 @@ class PathsTab(QScrollArea):
         ag.setColumnStretch(1, 1)
         g.addWidget(argrow, 3, 0)
 
-        env_box = QGroupBox("Module build environment")
+        env_box = QGroupBox(tr_ui("Module build environment"))
         self.module_environment = env_box
         eg = QGridLayout(env_box)
         eg.setHorizontalSpacing(10)
         eg.setVerticalSpacing(6)
-        note = QLabel('Keep CPUID intercepted at boot. Hover for setting details.')
+        note = QLabel(tr_ui('Keep CPUID intercepted at boot. Hover for setting details.'))
         note.setWordWrap(True)
         note.setObjectName('muted')
         eg.addWidget(note, 0, 0, 1, 4)
@@ -556,7 +558,7 @@ class PathsTab(QScrollArea):
         eg.setColumnStretch(0, 1)
         eg.setColumnStretch(2, 1)
 
-        batch_box = QGroupBox('Windows guest helper')
+        batch_box = QGroupBox(tr_ui('Windows guest helper'))
         self.guest_batch_box = batch_box
         batch_layout = QVBoxLayout(batch_box)
         batch_layout.setContentsMargins(6, 4, 6, 6)
@@ -568,14 +570,14 @@ class PathsTab(QScrollArea):
                                           QSizePolicy.Policy.Preferred)
         self.guest_batch_name.setStyleSheet("color: #888;")
         batch_header.addWidget(self.guest_batch_name, 1)
-        self.guest_ssh_enable = QPushButton("Enable local SSH")
-        self.guest_ssh_enable.setToolTip("Allow your Linux account to connect from private networks. Administrator authentication is required.")
+        self.guest_ssh_enable = QPushButton(tr_ui("Enable local SSH"))
+        self.guest_ssh_enable.setToolTip(tr_ui("Allow your Linux account to connect from private networks. Administrator authentication is required."))
         self.guest_ssh_enable.clicked.connect(self.enable_local_ssh.emit)
         batch_header.addWidget(self.guest_ssh_enable)
-        self.guest_batch_copy = QPushButton("Copy")
+        self.guest_batch_copy = QPushButton(tr_ui("Copy"))
         self.guest_batch_copy.setObjectName("accent")
         self.guest_batch_copy.setMinimumWidth(72)
-        self.guest_batch_copy.setToolTip("Copy the entire guest .bat file to the clipboard")
+        self.guest_batch_copy.setToolTip(tr_ui("Copy the entire guest .bat file to the clipboard"))
         self.guest_batch_copy.clicked.connect(self._copy_guest_batch)
         batch_header.addWidget(self.guest_batch_copy)
         batch_layout.addLayout(batch_header)
@@ -584,15 +586,15 @@ class PathsTab(QScrollArea):
         self.guest_batch_preview.setFont(QFont(MONO, 9))
         self.guest_batch_preview.setMinimumSize(200, 70)
         self.guest_batch_preview.setMaximumHeight(90)
-        self.guest_batch_preview.setAccessibleName("Guest batch file contents")
+        self.guest_batch_preview.setAccessibleName(tr_ui("Guest batch file contents"))
         batch_layout.addWidget(self.guest_batch_preview)
-        self.guest_ssh_status = QLabel("Enable SSH once; copy into Windows and run after boot. Use your Linux password for SSH and sudo.")
+        self.guest_ssh_status = QLabel(tr_ui("Enable SSH once; copy into Windows and run after boot. Use your Linux password for SSH and sudo."))
         self.guest_ssh_status.setTextFormat(Qt.TextFormat.PlainText)
         self.guest_ssh_status.setWordWrap(True)
         batch_layout.addWidget(self.guest_ssh_status)
         self.guest_batch_copy_timer = QTimer(self)
         self.guest_batch_copy_timer.setSingleShot(True)
-        self.guest_batch_copy_timer.timeout.connect(lambda: self.guest_batch_copy.setText("Copy"))
+        self.guest_batch_copy_timer.timeout.connect(lambda: self.guest_batch_copy.setText(tr_ui("Copy")))
         self._refresh_guest_batch()
         g.addWidget(env_box, 4, 0)
         lay.addWidget(box)
@@ -605,11 +607,11 @@ class PathsTab(QScrollArea):
 
         # ---- helper scripts ---------------------------------------------------------
         g, box = _group("Stealth helpers")
-        hdr = QLabel("KVM Settings decrypts and loads the matching custom modules before VM boot. "
+        hdr = QLabel(tr_ui("KVM Settings decrypts and loads the matching custom modules before VM boot. "
                      "After Windows reaches the desktop, run the copied BAT to verify those modules "
                      "and enable native CPU timing. Enter your Linux administrator password when prompted. "
                      "Run the BAT with the on argument before restarting Windows within the VM. "
-                     "This setting affects all AMD KVM guests on the host.")
+                     "This setting affects all AMD KVM guests on the host."))
         hdr.setWordWrap(True)
         g.addWidget(hdr, 0, 0)
         self._add(g, 1, "Host script",
@@ -644,7 +646,7 @@ class PathsTab(QScrollArea):
 
         # ---- acpi ------------------------------------------------------------------------
         g, box = _group("ACPI tables")
-        hdr = QLabel("Passed as -acpitable file=..., in this order. One per line.")
+        hdr = QLabel(tr_ui("Passed as -acpitable file=..., in this order. One per line."))
         hdr.setWordWrap(True)
         g.addWidget(hdr, 0, 0)
         self.acpi_edit = QPlainTextEdit()
@@ -670,8 +672,8 @@ class PathsTab(QScrollArea):
         w = QWidget()
         self.setWidget(w)
         lay = QVBoxLayout(w)
-        note = QLabel("Mac runtime files and tools. Keep OVMF_CODE and its private NVRAM together. "
-                      "Use Mac & OpenCore to edit boot settings and keep recoverable versions.")
+        note = QLabel(tr_ui("Mac runtime files and tools. Keep OVMF_CODE and its private NVRAM together. "
+                      "Use Mac & OpenCore to edit boot settings and keep recoverable versions."))
         note.setWordWrap(True)
         lay.addWidget(note)
         tools = self.tools()
@@ -695,7 +697,7 @@ class PathsTab(QScrollArea):
         group, box = _group("OpenCore")
         meta = self.cfg.data.setdefault("_meta", {})
         self.opencore_disk = QComboBox()
-        self.opencore_disk.addItem("Select the OpenCore image disk…", "")
+        self.opencore_disk.addItem(tr_ui("Select the OpenCore image disk…"), "")
         for device in self.cfg.devices:
             if device.get("_disabled") or device.get("driver") in ("ide-cd", "scsi-cd"):
                 continue
@@ -734,8 +736,8 @@ class PathsTab(QScrollArea):
             row.reload()
             self._touched()
         self.opencore_disk.currentIndexChanged.connect(select_boot_disk)
-        label = QLabel("Select the disk containing OpenCore, not the macOS installation disk. "
-                       "For an ISO, attach a separate writable OpenCore .img first.")
+        label = QLabel(tr_ui("Select the disk containing OpenCore, not the macOS installation disk. "
+                       "For an ISO, attach a separate writable OpenCore .img first."))
         label.setWordWrap(True)
         group.addWidget(label, 2, 0)
         self._add(group, 3, "Matching validators", lambda: tools.get("opencore_validators") or str(opencore.BUNDLES),
@@ -745,29 +747,29 @@ class PathsTab(QScrollArea):
         group, box = _group("Mac runtime")
         self._add(group, 0, "QMP socket", lambda: (self.cfg.simple.get("qmp") or "").replace("unix:", "").split(",")[0],
                   self._set_qmp, missing_ok=True)
-        label = QLabel("Launch files: " + str(profiles.paths(self.cfg.root, "macos").run))
+        label = QLabel(tr_ui("Launch files: ") + str(profiles.paths(self.cfg.root, "macos").run))
         label.setWordWrap(True)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         group.addWidget(label, 1, 0)
         grid.addWidget(box, 1, 1)
         group, box = _group("Optional host KVM module")
-        self.chk_kvm = QCheckBox("Build and load a custom host module before Single GPU launch")
+        self.chk_kvm = QCheckBox(tr_ui("Build and load a custom host module before Single GPU launch"))
         self.chk_kvm.setChecked(bool(tools["kvm_build_enabled"]))
         self.chk_kvm.toggled.connect(lambda value: (tools.__setitem__("kvm_build_enabled", value), self._touched()))
         group.addWidget(self.chk_kvm, 0, 0)
         self._add(group, 1, "Build script", lambda: tools.get("kvm_build", ""),
                   lambda value: tools.__setitem__("kvm_build", value), missing_ok=True)
         args = QLineEdit(tools.get("kvm_build_args", ""))
-        args.setPlaceholderText("Optional build arguments")
+        args.setPlaceholderText(tr_ui("Optional build arguments"))
         args.textEdited.connect(lambda value: (tools.__setitem__("kvm_build_args", value), self._touched()))
         group.addWidget(args, 2, 0)
-        label = QLabel("This controls the Linux host module. Virtual GPU and Dual GPU use the module already loaded on the host.")
+        label = QLabel(tr_ui("This controls the Linux host module. Virtual GPU and Dual GPU use the module already loaded on the host."))
         label.setWordWrap(True)
         group.addWidget(label, 3, 0)
         lay.addWidget(box)
         if self.cfg.acpitables:
             group, box = _group("Additional QEMU ACPI tables")
-            label = QLabel("These extra host files are separate from the ACPI entries inside OpenCore.")
+            label = QLabel(tr_ui("These extra host files are separate from the ACPI entries inside OpenCore."))
             label.setWordWrap(True)
             group.addWidget(label, 0, 0)
             self.acpi_edit = QPlainTextEdit("\n".join(x.removeprefix("file=") for x in self.cfg.acpitables))

@@ -25,7 +25,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Choose **Fusion Settings → Language** for English (United States) or Português (Brasil). Both ISO installers offer the same choice before installation. [Display languages and contributor guide](docs/LANGUAGES.md)
+Open **Fusion Settings → Language** to choose English (United States), Português (Brasil), Español (España), or Deutsch (Deutschland). Both ISO installers offer all four languages before setup. [Display languages and contributor guide](docs/LANGUAGES.md)
 
 ## What makes up Hyper Fusion?
 

@@ -15,6 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 
+from ui_language import tr_ui
+
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
                              QHBoxLayout, QLabel, QPushButton, QTabWidget,
                              QPlainTextEdit, QLineEdit, QComboBox, QSpinBox,
@@ -126,7 +128,7 @@ class VMStart2(QMainWindow):
                 or (not virtual_gpu.status(self.tab_dual.run)
                     and time.monotonic() < self.tab_dual._submission_deadline)):
             self.profile_buttons[self.profile_id].setChecked(True)
-            self.status.setText("Shut down the running VM before switching Windows / Mac.")
+            self.status.setText(tr_ui("Shut down the running VM before switching Windows / Mac."))
             return
         previous, old_cfg, old_baseline = self.profile_id, self.cfg, self._baseline
         try:
@@ -148,7 +150,7 @@ class VMStart2(QMainWindow):
             self._set_runtime()
             self._rebuild_tabs()
             self.profile_buttons[previous].setChecked(True)
-            QMessageBox.critical(self, "Could not switch profile", str(error))
+            QMessageBox.critical(self, tr_ui("Could not switch profile"), str(error))
             return
         self._baseline = json.dumps(self.cfg.data, sort_keys=True)
         self.theme_bar.use_file(self._paths().theme)
@@ -181,7 +183,7 @@ class VMStart2(QMainWindow):
         if editor and (editor.dirty or editor.busy):
             if not editor.busy:
                 if editor.apply():
-                    self.status.setText("OpenCore applied; review the updated setup, then click Launch VM again")
+                    self.status.setText(tr_ui("OpenCore applied; review the updated setup, then click Launch VM again"))
             return False
         return True
 
@@ -214,11 +216,11 @@ class VMStart2(QMainWindow):
             self._baseline = json.dumps(self.cfg.data, sort_keys=True)
             if not quiet:
                 self.status.setText(f"current setup saved ({dropped} removed entries "
-                                    f"purged)" if dropped else "current setup saved")
+                                    f"purged)" if dropped else tr_ui("current setup saved"))
             self._update_modified()
             return True
         except Exception as e:
-            QMessageBox.critical(self, "Save failed", str(e))
+            QMessageBox.critical(self, tr_ui("Save failed"), str(e))
             return False
 
     def revert_session(self):
@@ -228,14 +230,14 @@ class VMStart2(QMainWindow):
             self.reset_template()
             return
         if QMessageBox.question(
-                self, "Revert",
+                self, tr_ui("Revert"),
                 "Discard every change made since the last save and reload "
                 f"{profiles.NAMES[self.profile_id]}'s saved setup?") != QMessageBox.StandardButton.Yes:
             return
         self.cfg = self._read_profile(self.profile_id)
         self._baseline = json.dumps(self.cfg.data, sort_keys=True)
         self._rebuild_tabs()
-        self.status.setText("reverted to last saved setup")
+        self.status.setText(tr_ui("reverted to last saved setup"))
 
     def _apply_theme(self, accent, background, text):
         """Repaint everything. Goes on the QApplication, not this window, so
@@ -249,16 +251,16 @@ class VMStart2(QMainWindow):
 
     def _update_modified(self):
         mod = self.is_modified()
-        self.lbl_modified.setText("Unsaved changes" if mod else "Setup saved")
+        self.lbl_modified.setText(tr_ui("Unsaved changes") if mod else tr_ui("Setup saved"))
         self.lbl_modified.setStyleSheet("color: #e5c07b; font-weight: bold;" if mod
                                         else "color: #888;")
 
     def closeEvent(self, e):
         if self.is_modified():
             r = QMessageBox.question(
-                self, "Unsaved changes",
-                "The config has changed since the last save.\n\n"
-                "Save the current setup before closing?",
+                self, tr_ui("Unsaved changes"),
+                tr_ui("The config has changed since the last save.\n\n"
+                "Save the current setup before closing?"),
                 QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
                 | QMessageBox.StandardButton.Cancel)
             if r == QMessageBox.StandardButton.Cancel:
@@ -280,8 +282,8 @@ class VMStart2(QMainWindow):
         bar = QHBoxLayout()
         brand = QLabel()
         brand.setObjectName("appLogo")
-        brand.setAccessibleName("Xetal Engine — QEMU launcher")
-        brand.setToolTip("Xetal Engine · vmstart_2 QEMU launcher")
+        brand.setAccessibleName(tr_ui("Xetal Engine — QEMU launcher"))
+        brand.setToolTip(tr_ui("Xetal Engine · vmstart_2 QEMU launcher"))
         brand.setFixedSize(216, 40)
         brand.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         logo = QPixmap(os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -294,18 +296,18 @@ class VMStart2(QMainWindow):
             logo.setDevicePixelRatio(ratio)
             brand.setPixmap(logo)
         else:
-            brand.setText("Xetal Engine")
+            brand.setText(tr_ui("Xetal Engine"))
         bar.addWidget(brand)
         bar.addSpacing(16)
-        self.btn_wizard = QPushButton("Wizard")
-        self.btn_wizard.setToolTip("Start guided setup. Choose whether to keep "
-                                   "your configuration or reset to the captured template.")
+        self.btn_wizard = QPushButton(tr_ui("Wizard"))
+        self.btn_wizard.setToolTip(tr_ui("Start guided setup. Choose whether to keep "
+                                   "your configuration or reset to the captured template."))
         self.btn_wizard.setObjectName("accent")
         self.btn_wizard.clicked.connect(self._open_wizard)
         bar.addWidget(self.btn_wizard)
-        self.btn_reset_defaults = QPushButton("RESET DEFAULTS")
+        self.btn_reset_defaults = QPushButton(tr_ui("RESET DEFAULTS"))
         self.btn_reset_defaults.setToolTip(
-            "Restore your saved master VM settings and appearance, after confirmation")
+            tr_ui("Restore your saved master VM settings and appearance, after confirmation"))
         self.btn_reset_defaults.clicked.connect(self.reset_defaults)
         bar.addWidget(self.btn_reset_defaults)
         bar.addSpacing(10)
@@ -327,22 +329,22 @@ class VMStart2(QMainWindow):
             bar.addWidget(button)
         bar.addStretch()
 
-        self.btn_save = QPushButton("Save current setup")
-        self.btn_save.setToolTip("Remember this setup for the next time you open the app (Ctrl+S)")
+        self.btn_save = QPushButton(tr_ui("Save current setup"))
+        self.btn_save.setToolTip(tr_ui("Remember this setup for the next time you open the app (Ctrl+S)"))
         self.btn_save.setShortcut(QKeySequence.StandardKey.Save)
         self.btn_save.clicked.connect(self.save_session)
         bar.addWidget(self.btn_save)
-        self.btn_save_preset = QPushButton("Save preset…")
-        self.btn_save_preset.setToolTip("Save a named configuration you can load again later")
+        self.btn_save_preset = QPushButton(tr_ui("Save preset…"))
+        self.btn_save_preset.setToolTip(tr_ui("Save a named configuration you can load again later"))
         self.btn_save_preset.clicked.connect(self.save_preset)
         bar.addWidget(self.btn_save_preset)
         for title, actions in (
-                ("Presets", (
-                    ("Load preset…", self.load_preset, "Load a named preset file"),)),
-                ("Setup", (
-                    ("Revert to saved setup…", self.revert_session, "Discard changes since the last save"),
-                    ("Reset to captured template…", self.reset_template, "Restore the captured command line"),
-                    ("Re-detect host", self.redetect, "Refresh detected host hardware")))):
+                (tr_ui("Presets"), (
+                    (tr_ui("Load preset…"), self.load_preset, tr_ui("Load a named preset file")),)),
+                (tr_ui("Setup"), (
+                    (tr_ui("Revert to saved setup…"), self.revert_session, tr_ui("Discard changes since the last save")),
+                    (tr_ui("Reset to captured template…"), self.reset_template, tr_ui("Restore the captured command line")),
+                    (tr_ui("Re-detect host"), self.redetect, tr_ui("Refresh detected host hardware"))))):
             button = QPushButton(title)
             menu = QMenu(button)
             menu.setToolTipsVisible(True)
@@ -361,8 +363,8 @@ class VMStart2(QMainWindow):
         content.addWidget(self.navigation)
         page = QVBoxLayout()
         self.section_jump = QComboBox()
-        self.section_jump.setAccessibleName("Jump to a section on this page")
-        self.section_jump.setToolTip("Jump to a section without changing any settings")
+        self.section_jump.setAccessibleName(tr_ui("Jump to a section on this page"))
+        self.section_jump.setToolTip(tr_ui("Jump to a section without changing any settings"))
         self.section_jump.setMinimumContentsLength(14)
         self.section_jump.setMaximumWidth(200)
         self.section_jump.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -498,7 +500,7 @@ class VMStart2(QMainWindow):
         if entries != getattr(self, "_section_entries", None):
             self._section_entries = entries
             self.section_jump.clear()
-            self.section_jump.addItem("Jump to section…")
+            self.section_jump.addItem(tr_ui("Jump to section…"))
             for box, title in entries:
                 self.section_jump.addItem(title)
         self.section_jump.setVisible(bool(entries))
@@ -543,7 +545,7 @@ class VMStart2(QMainWindow):
         w = compact_page(QWidget())
         lay = QVBoxLayout(w)
 
-        self.host_box = QGroupBox("Detected host")
+        self.host_box = QGroupBox(tr_ui("Detected host"))
         hb = QGridLayout(self.host_box)
         hb.setContentsMargins(8, 4, 8, 6)
         hb.setVerticalSpacing(3)
@@ -557,10 +559,10 @@ class VMStart2(QMainWindow):
             label.setWordWrap(True)
         # Two columns: the labels are short and the values are one line each, so
         # a single column wasted half the width and pushed everything down.
-        left = (("CPU", self.lbl_cpu), ("Cores / threads", self.lbl_topo),
-                ("L3 groups (CCDs)", self.lbl_ccd))
-        right = (("GPUs", self.lbl_gpu), ("Disks", self.lbl_disks),
-                 ("Bridges", self.lbl_misc))
+        left = ((tr_ui("CPU"), self.lbl_cpu), (tr_ui("Cores / threads"), self.lbl_topo),
+                (tr_ui("L3 groups (CCDs)"), self.lbl_ccd))
+        right = ((tr_ui("GPUs"), self.lbl_gpu), (tr_ui("Disks"), self.lbl_disks),
+                 (tr_ui("Bridges"), self.lbl_misc))
         for r, (k, v) in enumerate(left):
             key = QLabel(k + ":")
             key.setStyleSheet("color: #888;")
@@ -575,46 +577,46 @@ class VMStart2(QMainWindow):
         hb.setColumnStretch(3, 1)
 
         # --- launch ---------------------------------------------------------
-        lb = QGroupBox("Launch")
+        lb = QGroupBox(tr_ui("Launch"))
         ll = QVBoxLayout(lb)
         note = QLabel(
-            "Your desktop closes while the GPU is assigned to the VM. "
-            "Preflight checks run before the handoff; the VM continues independently of this window.")
-        note.setToolTip("Launching stops the display manager and rebinds the GPU. "
-                        "QEMU runs in the vmstart2-vm systemd unit so it outlives the desktop.")
+            tr_ui("Your desktop closes while the GPU is assigned to the VM. "
+            "Preflight checks run before the handoff; the VM continues independently of this window."))
+        note.setToolTip(tr_ui("Launching stops the display manager and rebinds the GPU. "
+                        "QEMU runs in the vmstart2-vm systemd unit so it outlives the desktop."))
         note.setWordWrap(True)
         ll.addWidget(note)
 
         opts = QHBoxLayout()
-        self.chk_reboot = QCheckBox("Reboot the host when the guest shuts down")
+        self.chk_reboot = QCheckBox(tr_ui("Reboot the host when the guest shuts down"))
         self.chk_reboot.setChecked(self.cfg.data.get("single_gpu", {}).get("reboot_after", True))
         self.chk_reboot.toggled.connect(lambda value: self.cfg.data.setdefault("single_gpu", {}).__setitem__("reboot_after", value))
         self.chk_reboot.setToolTip(
-            "Restoring the host display after a single-GPU passthrough is "
-            "unreliable. Rebooting is what actually works.")
+            tr_ui("Restoring the host display after a single-GPU passthrough is "
+            "unreliable. Rebooting is what actually works."))
         opts.addWidget(self.chk_reboot)
         opts.addStretch()
         ll.addLayout(opts)
 
         row = QHBoxLayout()
-        b = QPushButton("Preflight check")
-        b.setToolTip("Run every check without changing anything")
+        b = QPushButton(tr_ui("Preflight check"))
+        b.setToolTip(tr_ui("Run every check without changing anything"))
         b.clicked.connect(lambda: self._launch(dry=True))
         row.addWidget(b)
 
-        b = QPushButton("Test QEMU (no GPU)")
-        b.setToolTip("Start the real command line paused, minus the GPU and USB "
+        b = QPushButton(tr_ui("Test QEMU (no GPU)"))
+        b.setToolTip(tr_ui("Start the real command line paused, minus the GPU and USB "
                      "passthrough, then quit. Proves every backend that can fail "
-                     "while the desktop is still up.")
+                     "while the desktop is still up."))
         b.clicked.connect(self._test_run)
         row.addWidget(b)
 
-        b = QPushButton("Write launch script only")
+        b = QPushButton(tr_ui("Write launch script only"))
         b.setToolTip(f"Generate {os.path.join('run', 'launch.sh')} without running it")
         b.clicked.connect(self._write_launch_script)
         row.addWidget(b)
 
-        self.btn_launch = QPushButton("Launch VM")
+        self.btn_launch = QPushButton(tr_ui("Launch VM"))
         self.btn_launch.setMinimumHeight(38)
         self.btn_launch.setMinimumWidth(160)
         self.btn_launch.setObjectName("accentBig")
@@ -628,28 +630,28 @@ class VMStart2(QMainWindow):
         self.launch_log.setFont(QFont(MONO, 10))
         self.launch_log.setMinimumHeight(60)
         self.launch_log.setMaximumHeight(100)
-        self.launch_log.setPlaceholderText("Preflight checks, QEMU tests, and launch output appear here.")
+        self.launch_log.setPlaceholderText(tr_ui("Preflight checks, QEMU tests, and launch output appear here."))
         ll.addWidget(self.launch_log)
         lay.addWidget(lb)
         lay.addWidget(self.host_box)
 
         # --- history -----------------------------------------------------------
-        hb = QGroupBox("VM history and output")
-        hb.setToolTip("Launch and QEMU output, grouped by run. No sudo is needed to read this log.")
+        hb = QGroupBox(tr_ui("VM history and output"))
+        hb.setToolTip(tr_ui("Launch and QEMU output, grouped by run. No sudo is needed to read this log."))
         hl = QVBoxLayout(hb)
 
         hrow = QHBoxLayout()
-        self.chk_follow = QCheckBox("Follow (refresh every 2s)")
+        self.chk_follow = QCheckBox(tr_ui("Follow (refresh every 2s)"))
         self.chk_follow.setChecked(True)
         hrow.addWidget(self.chk_follow)
-        b = QPushButton("Refresh now")
+        b = QPushButton(tr_ui("Refresh now"))
         b.clicked.connect(self._refresh_history)
         hrow.addWidget(b)
-        b = QPushButton("Jump to last run")
-        b.setToolTip("Scroll to the most recent VM STARTED banner")
+        b = QPushButton(tr_ui("Jump to last run"))
+        b.setToolTip(tr_ui("Scroll to the most recent VM STARTED banner"))
         b.clicked.connect(self._jump_last_run)
         hrow.addWidget(b)
-        b = self.btn_clear_history = QPushButton("Clear history")
+        b = self.btn_clear_history = QPushButton(tr_ui("Clear history"))
         b.setToolTip(f"Empty {launcher.LOG}")
         b.clicked.connect(self._clear_history)
         hrow.addWidget(b)
@@ -699,8 +701,8 @@ class VMStart2(QMainWindow):
         try:
             text = launcher.read_log()
         except OSError as error:
-            self.history.setPlainText(f"Could not read VM history: {error}")
-            self.lbl_runs.setText("History unavailable")
+            self.history.setPlainText(tr_ui("Could not read VM history: {error}").format(error=error))
+            self.lbl_runs.setText(tr_ui("History unavailable"))
             return
         self._hist_len = len(text.encode(errors="replace")) if text else 0
         try:
@@ -709,10 +711,10 @@ class VMStart2(QMainWindow):
             pass
         at_bottom = (self.history.verticalScrollBar().value()
                      >= self.history.verticalScrollBar().maximum() - 4)
-        self.history.setPlainText(text or "(no runs recorded yet)")
+        self.history.setPlainText(text or tr_ui("(no runs recorded yet)"))
         runs = text.count("=============== VM STARTED")
-        self.lbl_runs.setText(f"{runs} run{'s' if runs != 1 else ''}   "
-                              f"{os.path.basename(launcher.LOG)}")
+        count = tr_ui("1 run") if runs == 1 else tr_ui("{count} runs").format(count=runs)
+        self.lbl_runs.setText(count + "   " + os.path.basename(launcher.LOG))
         if at_bottom:
             sb = self.history.verticalScrollBar()
             sb.setValue(sb.maximum())
@@ -729,18 +731,18 @@ class VMStart2(QMainWindow):
 
     def _clear_history(self):
         if QMessageBox.question(
-                self, "Clear history",
+                self, tr_ui("Clear history"),
                 f"Empty {launcher.LOG}?\n\nEvery recorded run is discarded."
                 ) != QMessageBox.StandardButton.Yes:
             return
         try:
             launcher.clear_log()
         except (OSError, RuntimeError) as error:
-            self.status.setText("History was not cleared: " + str(error))
-            QMessageBox.warning(self, "Could not clear history", str(error))
+            self.status.setText(tr_ui("History was not cleared: ") + str(error))
+            QMessageBox.warning(self, tr_ui("Could not clear history"), str(error))
             return
         self._refresh_history()
-        self.status.setText("history cleared")
+        self.status.setText(tr_ui("history cleared"))
 
     # -- launch ---------------------------------------------------------------
     def _pinning(self):
@@ -775,7 +777,7 @@ class VMStart2(QMainWindow):
             self.launch_log.setPlainText(f"could not build script: {e}")
             return
         self.launch_log.setPlainText(f"wrote {path}\n\n{text}")
-        self.status.setText("launch script written")
+        self.status.setText(tr_ui("launch script written"))
 
     def _test_run(self):
         """Prove the command line without tearing anything down."""
@@ -785,7 +787,7 @@ class VMStart2(QMainWindow):
                                          "the same disks and firmware state.")
             return
         self.launch_log.setPlainText("running test (this takes a few seconds)...")
-        self.status.setText("testing")
+        self.status.setText(tr_ui("testing"))
         QApplication.processEvents()
         try:
             ok, out = launcher.test_run(
@@ -800,7 +802,7 @@ class VMStart2(QMainWindow):
                 "TEST FAILED - this is what the real launch would hit, with your "
                 "desktop still up.\n\n")
         self.launch_log.setPlainText(head + out)
-        self.status.setText("test passed" if ok else "test FAILED")
+        self.status.setText(tr_ui("test passed") if ok else tr_ui("test FAILED"))
 
     def _launch(self, dry):
         if not dry and not self._before_mac_launch():
@@ -826,10 +828,10 @@ class VMStart2(QMainWindow):
 
         if errors:
             QMessageBox.critical(
-                self, "Cannot launch",
-                "Preflight found problems that would stop the VM from starting:\n\n"
+                self, tr_ui("Cannot launch"),
+                tr_ui("Preflight found problems that would stop the VM from starting:\n\n")
                 + "\n".join(f"• {e}" for e in errors[:8])
-                + "\n\nNothing has been changed.")
+                + tr_ui("\n\nNothing has been changed."))
             return
 
         body = ("This will:\n"
@@ -844,10 +846,10 @@ class VMStart2(QMainWindow):
         body += "This screen will go black. Continue?"
 
         if QMessageBox.warning(
-                self, "Launch VM", body,
+                self, tr_ui("Launch VM"), body,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
-            self.status.setText("launch cancelled")
+            self.status.setText(tr_ui("launch cancelled"))
             return
 
         # Save before anything is torn down: the desktop is about to die, and an
@@ -866,17 +868,17 @@ class VMStart2(QMainWindow):
         self.launch_log.appendPlainText(
             f"\n--- systemd-run ---\n{out}\n\nscript: {path}\nlog: {launcher.LOG}")
         if not ok:
-            QMessageBox.critical(self, "Launch failed",
+            QMessageBox.critical(self, tr_ui("Launch failed"),
                                  f"systemd-run refused to start the unit:\n\n{out}")
         else:
-            self.status.setText("launched as vmstart2-vm")
+            self.status.setText(tr_ui("launched as vmstart2-vm"))
 
     # -- cpu features -------------------------------------------------------
     def _make_feature_table(self):
         t = QTableWidget(0, 3)
         t.setObjectName('cpuFeatureTable')
         t.setStyleSheet('QTableWidget#cpuFeatureTable::item { padding: 0 8px; }')
-        t.setHorizontalHeaderLabels(["Feature", "State", "What it does"])
+        t.setHorizontalHeaderLabels([tr_ui("Feature"), tr_ui("State"), tr_ui("What it does")])
         t.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         t.setColumnWidth(0, 130)
         t.setColumnWidth(1, 150)
@@ -888,27 +890,27 @@ class VMStart2(QMainWindow):
     def _tab_cpu(self):
         w = QWidget()
         lay = QVBoxLayout(w)
-        model_box = QGroupBox("Guest CPU")
+        model_box = QGroupBox(tr_ui("Guest CPU"))
         model_form = QFormLayout(model_box)
         self.cpu_model = QLineEdit()
-        self.cpu_model.setPlaceholderText("host, Penryn, …")
+        self.cpu_model.setPlaceholderText(tr_ui("host, Penryn, …"))
         self.cpu_model.textEdited.connect(self._set_cpu_model)
-        model_form.addRow("CPU model:", self.cpu_model)
+        model_form.addRow(tr_ui("CPU model:"), self.cpu_model)
         self.cpu_vendor = QLineEdit()
-        self.cpu_vendor.setPlaceholderText("Model default")
+        self.cpu_vendor.setPlaceholderText(tr_ui("Model default"))
         self.cpu_vendor.textEdited.connect(self._set_cpu_vendor)
-        model_form.addRow("Vendor ID:", self.cpu_vendor)
+        model_form.addRow(tr_ui("Vendor ID:"), self.cpu_vendor)
         lay.addWidget(model_box)
         lay.addWidget(QLabel(
-            "CPU settings belong to the selected OS profile. Changing the model "
+            tr_ui("CPU settings belong to the selected OS profile. Changing the model "
             "keeps the feature overrides below. AMD and Intel extensions must "
-            "match the guest CPU configuration."))
+            "match the guest CPU configuration.")))
 
         # Full-width tables leave room to read what each feature does.
         top = QVBoxLayout()
         self.feat_amd = self._make_feature_table()
         self.feat_intel = self._make_feature_table()
-        for title, table in (("AMD", self.feat_amd), ("Intel", self.feat_intel)):
+        for title, table in ((tr_ui("AMD"), self.feat_amd), (tr_ui("Intel"), self.feat_intel)):
             box = QGroupBox(title)
             bl = QVBoxLayout(box)
             bl.setContentsMargins(4, 4, 4, 4)
@@ -916,7 +918,7 @@ class VMStart2(QMainWindow):
             top.addWidget(box)
         lay.addLayout(top)
 
-        uni_box = QGroupBox("Universal (both vendors)")
+        uni_box = QGroupBox(tr_ui("Universal (both vendors)"))
         ul = QVBoxLayout(uni_box)
         ul.setContentsMargins(4, 4, 4, 4)
         self.feat_uni = self._make_feature_table()
@@ -940,25 +942,25 @@ class VMStart2(QMainWindow):
     def _tab_smbios(self):
         w = compact_page(QWidget())
         lay = QVBoxLayout(w)
-        title = QLabel("Guest identity")
+        title = QLabel(tr_ui("Guest identity"))
         title.setObjectName("compactTitle")
         lay.addWidget(title)
         actions = QHBoxLayout()
         self.smbios_blob_actions = []
-        self.btn_apply_smbios = QPushButton("Apply SMBIOS Identity")
+        self.btn_apply_smbios = QPushButton(tr_ui("Apply SMBIOS Identity"))
         self.btn_apply_smbios.setObjectName("accent")
         self.btn_apply_smbios.setToolTip(
-            "Build the output blob from these values for the next VM launch.")
+            tr_ui("Build the output blob from these values for the next VM launch."))
         self.btn_apply_smbios.clicked.connect(lambda: self._smbios_run(False))
         actions.addWidget(self.btn_apply_smbios)
         self.smbios_blob_actions.append(self.btn_apply_smbios)
         for text, slot, tip in (
-                ("Dry run", lambda: self._smbios_run(True),
-                 "Show what would be patched without writing the blob"),
-                ("Regenerate all fields", self._smbios_regen_all,
-                 "Give every enabled field a new random value of the same length and shape"),
-                ("Reload defaults", self._smbios_reload_defaults,
-                 "Re-read presets/smbios-default.json, discarding edits")):
+                (tr_ui("Dry run"), lambda: self._smbios_run(True),
+                 tr_ui("Show what would be patched without writing the blob")),
+                (tr_ui("Regenerate all fields"), self._smbios_regen_all,
+                 tr_ui("Give every enabled field a new random value of the same length and shape")),
+                (tr_ui("Reload defaults"), self._smbios_reload_defaults,
+                 tr_ui("Re-read presets/smbios-default.json, discarding edits"))):
             button = QPushButton(text)
             button.setToolTip(tip)
             button.clicked.connect(slot)
@@ -967,8 +969,8 @@ class VMStart2(QMainWindow):
         actions.addStretch()
         lay.addLayout(actions)
         self.smbios_help = QLabel(
-            "Set the hardware identity your guest sees. Apply builds the file; "
-            "Save current setup remembers your edits. The template stays unchanged.")
+            tr_ui("Set the hardware identity your guest sees. Apply builds the file; "
+            "Save current setup remembers your edits. The template stays unchanged."))
         self.smbios_help.setWordWrap(True)
         self.smbios_help.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.smbios_blob_help = self.smbios_help.text()
@@ -979,53 +981,53 @@ class VMStart2(QMainWindow):
         cards.setSpacing(10)
         lay.addWidget(identity_cards)
 
-        identity_box = QGroupBox("Template and system identity")
+        identity_box = QGroupBox(tr_ui("Template and system identity"))
         f = QFormLayout(identity_box)
         self.ed_tpl = QLineEdit()
         self.ed_out = QLineEdit()
         self.ed_uuid = QLineEdit()
-        self.ed_tpl.setToolTip("The pristine dump. Never written to.")
-        self.ed_out.setToolTip("Where the patched blob goes. Should match the "
-                               "-smbios file= path on the Paths & Tools tab.")
-        self.ed_uuid.setToolTip("Type 1 System UUID. This is what the guest reports "
+        self.ed_tpl.setToolTip(tr_ui("The pristine dump. Never written to."))
+        self.ed_out.setToolTip(tr_ui("Where the patched blob goes. Should match the "
+                               "-smbios file= path on the Paths & Tools tab."))
+        self.ed_uuid.setToolTip(tr_ui("Type 1 System UUID. This is what the guest reports "
                                 "from 'wmic csproduct get uuid', and it overrides "
-                                "-uuid.")
+                                "-uuid."))
         for widget, key in ((self.ed_tpl, "template_blob"),
                             (self.ed_out, "output_blob"),
                             (self.ed_uuid, "system_uuid")):
             widget.textEdited.connect(
                 lambda v, k=key: (self._smbios_cfg().__setitem__(k, v.strip()),
                                   self._update_modified()))
-        f.addRow("Template:", self.ed_tpl)
-        f.addRow("Output:", self.ed_out)
+        f.addRow(tr_ui("Template:"), self.ed_tpl)
+        f.addRow(tr_ui("Output:"), self.ed_out)
 
         urow = QHBoxLayout()
         urow.setContentsMargins(0, 0, 0, 0)
         urow.addWidget(self.ed_uuid, 1)
-        ub = QPushButton("Generate")
+        ub = QPushButton(tr_ui("Generate"))
         ub.setFixedWidth(90)
-        ub.setToolTip("Random UUID v4")
+        ub.setToolTip(tr_ui("Random UUID v4"))
         ub.clicked.connect(self._smbios_new_uuid)
         urow.addWidget(ub)
         uholder = QWidget()
         uholder.setLayout(urow)
-        f.addRow("System UUID:", uholder)
+        f.addRow(tr_ui("System UUID:"), uholder)
         cards.addWidget(identity_box, 4)
 
-        model_box = QGroupBox("Manufacturer and model")
+        model_box = QGroupBox(tr_ui("Manufacturer and model"))
         model_form = QFormLayout(model_box)
-        self.chk_manufacturer_model = QCheckBox("Override manufacturer and model")
+        self.chk_manufacturer_model = QCheckBox(tr_ui("Override manufacturer and model"))
         self.chk_manufacturer_model.toggled.connect(self._toggle_manufacturer_model)
         model_form.addRow(self.chk_manufacturer_model)
         self.ed_manufacturer = QLineEdit()
-        self.ed_manufacturer.setAccessibleName("SMBIOS manufacturer")
+        self.ed_manufacturer.setAccessibleName(tr_ui("SMBIOS manufacturer"))
         self.ed_product_model = QLineEdit()
-        self.ed_product_model.setAccessibleName("SMBIOS model or product")
+        self.ed_product_model.setAccessibleName(tr_ui("SMBIOS model or product"))
         for editor in (self.ed_manufacturer, self.ed_product_model):
             editor.textEdited.connect(lambda _text: self._edit_manufacturer_model(finished=False))
             editor.editingFinished.connect(self._edit_manufacturer_model)
-        model_form.addRow("Manufacturer:", self.ed_manufacturer)
-        model_form.addRow("Model / product:", self.ed_product_model)
+        model_form.addRow(tr_ui("Manufacturer:"), self.ed_manufacturer)
+        model_form.addRow(tr_ui("Model / product:"), self.ed_product_model)
         self.manufacturer_model_note = QLabel()
         self.manufacturer_model_note.setWordWrap(True)
         model_form.addRow(self.manufacturer_model_note)
@@ -1035,33 +1037,33 @@ class VMStart2(QMainWindow):
         # A byte patch cannot change a string's length; Type 0 is rewritten
         # structurally instead, so "3.06" can become "F.42a" without corrupting
         # every structure behind it.
-        t0box = QGroupBox("BIOS information · Type 0")
+        t0box = QGroupBox(tr_ui("BIOS information · Type 0"))
         t0g = QGridLayout(t0box)
         t0g.setContentsMargins(8, 4, 8, 6)
         t0g.setHorizontalSpacing(6)
         t0g.setVerticalSpacing(3)
-        note = QLabel("Leave a field blank to use its template value.")
+        note = QLabel(tr_ui("Leave a field blank to use its template value."))
         note.setWordWrap(True)
         note.setStyleSheet("color: #888;")
         t0g.addWidget(note, 0, 0, 1, 4)
 
         self.ed_bios_vendor = QLineEdit()
         self.ed_bios_vendor.setToolTip(
-            "Type 0 Vendor. Win32_BIOS.Manufacturer. Should match the board "
-            "vendor claimed in Type 2.")
+            tr_ui("Type 0 Vendor. Win32_BIOS.Manufacturer. Should match the board "
+            "vendor claimed in Type 2."))
         self.ed_bios_version = QLineEdit()
         self.ed_bios_version.setToolTip(
-            "Type 0 BIOS Version. Win32_BIOS.SMBIOSBIOSVersion. Keep it in step "
+            tr_ui("Type 0 BIOS Version. Win32_BIOS.SMBIOSBIOSVersion. Keep it in step "
             "with PcdFirmwareVersionString in the OVMF build, which is measured "
-            "into PCR 0 as EV_S_CRTM_VERSION.")
+            "into PCR 0 as EV_S_CRTM_VERSION."))
         self.ed_bios_date = QLineEdit()
         self.ed_bios_date.setToolTip(
-            "Type 0 BIOS Release Date, MM/DD/YYYY. Win32_BIOS.ReleaseDate.")
-        t0g.addWidget(QLabel("Vendor:"), 1, 0)
+            tr_ui("Type 0 BIOS Release Date, MM/DD/YYYY. Win32_BIOS.ReleaseDate."))
+        t0g.addWidget(QLabel(tr_ui("Vendor:")), 1, 0)
         t0g.addWidget(self.ed_bios_vendor, 1, 1, 1, 3)
-        t0g.addWidget(QLabel("Version:"), 2, 0)
+        t0g.addWidget(QLabel(tr_ui("Version:")), 2, 0)
         t0g.addWidget(self.ed_bios_version, 2, 1, 1, 3)
-        t0g.addWidget(QLabel("Date:"), 3, 0)
+        t0g.addWidget(QLabel(tr_ui("Date:")), 3, 0)
         t0g.addWidget(self.ed_bios_date, 3, 1, 1, 3)
 
         self.sp_bios_major = QSpinBox()
@@ -1070,8 +1072,8 @@ class VMStart2(QMainWindow):
         self.sp_bios_minor.setRange(0, 255)
         for s in (self.sp_bios_major, self.sp_bios_minor):
             s.setFixedWidth(70)
-            s.setToolTip("System BIOS Release, reported separately from the "
-                         "version string. Shown by dmidecode as 'BIOS Revision'.")
+            s.setToolTip(tr_ui("System BIOS Release, reported separately from the "
+                         "version string. Shown by dmidecode as 'BIOS Revision'."))
         rrow = QHBoxLayout()
         rrow.setContentsMargins(0, 0, 0, 0)
         rrow.addWidget(self.sp_bios_major)
@@ -1080,12 +1082,12 @@ class VMStart2(QMainWindow):
         rrow.addStretch()
         rh = QWidget()
         rh.setLayout(rrow)
-        t0g.addWidget(QLabel("Revision:"), 4, 0)
+        t0g.addWidget(QLabel(tr_ui("Revision:")), 4, 0)
         t0g.addWidget(rh, 4, 1)
 
-        rb = QPushButton("Read from template")
-        rb.setToolTip("Load the pristine dump's own Type 0 values into these "
-                      "fields, so you can edit from what the real board reports.")
+        rb = QPushButton(tr_ui("Read from template"))
+        rb.setToolTip(tr_ui("Load the pristine dump's own Type 0 values into these "
+                      "fields, so you can edit from what the real board reports."))
         rb.clicked.connect(self._smbios_read_type0)
         t0g.addWidget(rb, 4, 3)
 
@@ -1099,7 +1101,7 @@ class VMStart2(QMainWindow):
 
         self.smbios_table = QTableWidget(0, 5)
         self.smbios_table.setHorizontalHeaderLabels(
-            ["On", "Field", "Original", "Guest value (double-click to edit)", ""])
+            [tr_ui("On"), tr_ui("Field"), tr_ui("Original"), tr_ui("Guest value (double-click to edit)"), ""])
         hh = self.smbios_table.horizontalHeader()
         hh.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.smbios_table.setColumnWidth(0, 40)
@@ -1109,15 +1111,15 @@ class VMStart2(QMainWindow):
         # clipped "Regenerate" to "Regenerat", and any font or theme change
         # moves the number again.
         self.smbios_table.setColumnWidth(
-            4, QPushButton("Regenerate").sizeHint().width() + 16)
+            4, QPushButton(tr_ui("Regenerate")).sizeHint().width() + 16)
         self.smbios_table.itemChanged.connect(self._smbios_item_changed)
         self.smbios_sections = section_tabs(lay)
         patches_box = QWidget()
         patches_layout = QVBoxLayout(patches_box)
         patches_layout.setContentsMargins(0, 8, 0, 0)
         patch_help = QLabel(
-            "Double-click a guest value to edit it. Regenerate changes only that field; "
-            "unchecked fields keep their original value.")
+            tr_ui("Double-click a guest value to edit it. Regenerate changes only that field; "
+            "unchecked fields keep their original value."))
         patch_help.setWordWrap(True)
         patches_layout.addWidget(patch_help)
         self.smbios_table.setMinimumHeight(200)
@@ -1127,7 +1129,7 @@ class VMStart2(QMainWindow):
         self.smbios_log = QPlainTextEdit()
         self.smbios_log.setReadOnly(True)
         self.smbios_log.setFont(QFont(MONO, 10))
-        self.smbios_log.setPlaceholderText("Apply SMBIOS Identity or run a dry run to see the result here.")
+        self.smbios_log.setPlaceholderText(tr_ui("Apply SMBIOS Identity or run a dry run to see the result here."))
         self.smbios_sections.addTab(self.smbios_log, "Build output")
         self.smbios_log.textChanged.connect(
             lambda: self.smbios_sections.setCurrentWidget(self.smbios_log)
@@ -1142,7 +1144,7 @@ class VMStart2(QMainWindow):
 
     def _opencore_applied(self):
         # Keep the result visible after rebuilding the editors for the new paths.
-        self.status.setText("OpenCore setup updated. Save current setup to remember the boot files.")
+        self.status.setText(tr_ui("OpenCore setup updated. Save current setup to remember the boot files."))
         QTimer.singleShot(0, self._rebuild_tabs)
 
     # -- preview ------------------------------------------------------------
@@ -1150,13 +1152,13 @@ class VMStart2(QMainWindow):
         w = QWidget()
         lay = QVBoxLayout(w)
         row = QHBoxLayout()
-        self.chk_standalone = QCheckBox("Standalone launch")
-        self.chk_standalone.setToolTip("Drop libvirt's -S, secret object, and inherited monitor file descriptor.")
+        self.chk_standalone = QCheckBox(tr_ui("Standalone launch"))
+        self.chk_standalone.setToolTip(tr_ui("Drop libvirt's -S, secret object, and inherited monitor file descriptor."))
         self.chk_standalone.setChecked(self.cfg.data.get("single_gpu", {}).get("standalone", True))
         self.chk_standalone.toggled.connect(self._standalone_changed)
         row.addWidget(self.chk_standalone)
         row.addStretch()
-        b = QPushButton("Export launch script")
+        b = QPushButton(tr_ui("Export launch script"))
         b.clicked.connect(self.export_script)
         row.addWidget(b)
         lay.addLayout(row)
@@ -1189,30 +1191,38 @@ class VMStart2(QMainWindow):
 
         t = self.host["topo"]
         self.lbl_cpu.setText(t["model"])
-        self.lbl_topo.setText(f"{t['cores']} cores / {t['threads']} threads, SMT {'on' if t['smt'] else 'off'}")
-        self.lbl_ccd.setText("   ".join(f"[{k}] cores {v}" for k, v in t["l3_to_cores"].items()) or "none detected")
-        self.lbl_gpu.setText("\n".join(f"{g['slot']}  {g['device']}  (driver {g['driver'] or 'none'}, "
-                                       f"iommu group {g['iommu_group'] or '?'})" for g in self.host["gpus"]) or "none")
-        self.lbl_disks.setText(f"{len(self.host['disks'])} block devices")
-        self.lbl_misc.setText(f"bridges: {', '.join(self.host['bridges']) or 'none'}" +
-                             ("" if self.cfg.profile == "macos" else f"    tpm: {', '.join(self.host['tpm']) or 'none'}"))
+        self.lbl_topo.setText(tr_ui("{cores} cores / {threads} threads, SMT {state}").format(
+            cores=t["cores"], threads=t["threads"], state=tr_ui("On") if t["smt"] else tr_ui("Off")))
+        self.lbl_ccd.setText("   ".join(tr_ui("[{group}] cores {cores}").format(group=k, cores=v)
+                                        for k, v in t["l3_to_cores"].items()) or tr_ui("None detected"))
+        self.lbl_gpu.setText("\n".join(tr_ui("{slot}  {device}  (driver {driver}, IOMMU group {group})").format(
+            slot=g["slot"], device=g["device"], driver=g["driver"] or tr_ui("None"), group=g["iommu_group"] or "?")
+            for g in self.host["gpus"]) or tr_ui("None"))
+        self.lbl_disks.setText(tr_ui("{count} block devices").format(count=len(self.host["disks"])))
+        self._show_host_connections()
 
 
     def redetect(self):
         self._detect_host()
         self.tab_dual.refresh_gpus()
         self._refresh_all()
-        self.status.setText("host re-detected")
+        self.status.setText(tr_ui("host re-detected"))
 
     # ------------------------------------------------------------ refresh ---
+    def _show_host_connections(self):
+        bridges = ", ".join(self.host["bridges"]) or tr_ui("None")
+        text = tr_ui("Bridges: {names}").format(names=bridges)
+        if self.cfg.profile != "macos":
+            text += "    TPM: " + (", ".join(self.host["tpm"]) or tr_ui("None"))
+        self.lbl_misc.setText(text)
+
     def _refresh_all(self):
         # sync() stays for its side effect: it normalises the config. Only the
         # panel that displayed its findings is gone; validate() still runs at
         # launch, where preflight surfaces the same problems and can stop.
         self.cfg.sync()
         if getattr(self, "host", None):
-            self.lbl_misc.setText(f"bridges: {', '.join(self.host['bridges']) or 'none'}" +
-                                 ("" if self.cfg.profile == "macos" else f"    tpm: {', '.join(self.host['tpm']) or 'none'}"))
+            self._show_host_connections()
 
         self._fill_features()
         self._fill_smbios()
@@ -1292,8 +1302,8 @@ class VMStart2(QMainWindow):
         cfg = self._smbios_cfg()
         opencore = self._smbios_uses_opencore()
         self.smbios_help.setText(
-            "OpenCore supplies this Mac preset's model, serial number and BIOS identity. "
-            "The editor below validates EFI/OC/config.plist and creates a recoverable boot-image version."
+            tr_ui("OpenCore supplies this Mac preset's model, serial number and BIOS identity. "
+            "The editor below validates EFI/OC/config.plist and creates a recoverable boot-image version.")
             if opencore else self.smbios_blob_help)
         for widget in self.smbios_blob_actions + self.smbios_blob_editors:
             widget.setVisible(not opencore)
@@ -1342,16 +1352,16 @@ class VMStart2(QMainWindow):
                 item = QTableWidgetItem(text)
                 if col == 2:
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                    item.setToolTip("The bytes in the pristine dump. Read only: "
-                                    "the pattern has to match what is actually there.")
+                    item.setToolTip(tr_ui("The bytes in the pristine dump. Read only: "
+                                    "the pattern has to match what is actually there."))
                 elif col == 3:
                     item.setToolTip(f"Must be exactly {len(p.get('find_ascii',''))} "
                                     f"characters. SMBIOS strings are fixed width.")
                 self.smbios_table.setItem(r, col, item)
 
-            b = QPushButton("Regenerate")
-            b.setToolTip("New random value, same length and shape")
-            b.setAccessibleName('Regenerate ' + p.get('label', 'SMBIOS field'))
+            b = QPushButton(tr_ui("Regenerate"))
+            b.setToolTip(tr_ui("New random value, same length and shape"))
+            b.setAccessibleName(tr_ui('Regenerate ') + p.get('label', 'SMBIOS field'))
             b.clicked.connect(lambda _, i=r: self._smbios_regen(i))
             cell = QWidget()
             controls = QHBoxLayout(cell)
@@ -1407,8 +1417,8 @@ class VMStart2(QMainWindow):
                 f"and {lengths[1]} for the model. Press Enter or leave a field to finish editing.")
         else:
             self.manufacturer_model_note.setText(
-                "This preset has no separate Manufacturer/Model entry. "
-                "Its identity fields are listed below.")
+                tr_ui("This preset has no separate Manufacturer/Model entry. "
+                "Its identity fields are listed below."))
 
     def _toggle_manufacturer_model(self, enabled):
         entry = self._manufacturer_model_patch()
@@ -1433,7 +1443,7 @@ class VMStart2(QMainWindow):
                 # change cannot submit the invalid edit a second time.
                 self._fill_manufacturer_model()
                 QMessageBox.warning(
-                    self, "Invalid identity value",
+                    self, tr_ui("Invalid identity value"),
                     f"{label} must contain exactly {len(source)} printable Latin-1 "
                     "characters to fit this template. The previous value was kept.")
                 return
@@ -1468,7 +1478,7 @@ class VMStart2(QMainWindow):
         new = _unprintable(item.text())
         if len(new) != want:
             QMessageBox.warning(
-                self, "Wrong length",
+                self, tr_ui("Wrong length"),
                 f"'{p.get('label','patch')}' must be exactly {want} characters; "
                 f"you gave {len(new)}.\n\nSMBIOS strings are fixed width - a "
                 f"different length would shift every byte after it.")
@@ -1517,13 +1527,13 @@ class VMStart2(QMainWindow):
 
     def _smbios_reload_defaults(self):
         if QMessageBox.question(
-                self, "Reload defaults",
-                "Re-read presets/smbios-default.json?\n\nEdits to the patch "
-                "list are discarded.") != QMessageBox.StandardButton.Yes:
+                self, tr_ui("Reload defaults"),
+                tr_ui("Re-read presets/smbios-default.json?\n\nEdits to the patch "
+                "list are discarded.")) != QMessageBox.StandardButton.Yes:
             return
         self.cfg.data.pop("smbios", None)
         self._fill_smbios()
-        self.status.setText("SMBIOS defaults reloaded")
+        self.status.setText(tr_ui("SMBIOS defaults reloaded"))
 
     def _smbios_cfg(self):
         return self.cfg.smbios
@@ -1710,7 +1720,7 @@ class VMStart2(QMainWindow):
             incoming = VMConfig.load(p, root=paths.root)
             profiles.check(incoming.data, self.profile_id)
             if editor and editor.dirty and QMessageBox.question(
-                    self, "Load preset", "Discard unapplied OpenCore edits and load this preset?",
+                    self, tr_ui("Load preset"), tr_ui("Discard unapplied OpenCore edits and load this preset?"),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel
                     ) != QMessageBox.StandardButton.Yes:
                 return
@@ -1718,7 +1728,7 @@ class VMStart2(QMainWindow):
             self._rebuild_tabs()
             self.status.setText(f"loaded {os.path.basename(p)}")
         except Exception as e:
-            QMessageBox.critical(self, "Load failed", str(e))
+            QMessageBox.critical(self, tr_ui("Load failed"), str(e))
 
     def save_preset(self):
         if not self._resolve_opencore():
@@ -1738,21 +1748,21 @@ class VMStart2(QMainWindow):
             self.cfg.save(p)
             self.status.setText(f"saved {os.path.basename(p)}")
         except Exception as e:
-            QMessageBox.critical(self, "Save failed", str(e))
+            QMessageBox.critical(self, tr_ui("Save failed"), str(e))
 
     def reset_template(self):
         if self.is_modified() and QMessageBox.question(
-                self, "Reset",
-                "Discard the current config and go back to the captured template?"
+                self, tr_ui("Reset"),
+                tr_ui("Discard the current config and go back to the captured template?")
                 ) != QMessageBox.StandardButton.Yes:
             return
         self.cfg = VMConfig.load(self._paths().template, root=self._paths().root)
         self._rebuild_tabs()
-        self.status.setText("reset to captured template")
+        self.status.setText(tr_ui("reset to captured template"))
 
     def reset_defaults(self):
         if QMessageBox.question(
-                self, "Reset defaults?",
+                self, tr_ui("Reset defaults?"),
                 f"Restore {profiles.NAMES[self.profile_id]} VM settings and theme from its saved master defaults?\n\n"
                 "This replaces the current setup, including unsaved changes, and saves "
                 "the restored setup. A dated recovery copy of the current setup will "
@@ -1783,7 +1793,7 @@ class VMStart2(QMainWindow):
                 self._rebuild_tabs()
             self._baseline = old_baseline
             self._update_modified()
-            QMessageBox.critical(self, "Reset failed", str(error))
+            QMessageBox.critical(self, tr_ui("Reset failed"), str(error))
             return
         self.theme_bar.accent = appearance["accent"]
         self.theme_bar.background = appearance["background"]
@@ -1794,7 +1804,7 @@ class VMStart2(QMainWindow):
         self.status.setText(f"master defaults restored and saved; recovery copy: {backup}")
 
     def export_script(self):
-        p, _ = QFileDialog.getSaveFileName(self, "Export launch script",
+        p, _ = QFileDialog.getSaveFileName(self, tr_ui("Export launch script"),
                                            os.path.expanduser("~/vmstart2-launch.sh"),
                                            "Shell (*.sh)")
         if not p:

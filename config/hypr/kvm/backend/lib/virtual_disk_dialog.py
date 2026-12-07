@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from ui_language import tr_ui
+
 from PyQt6.QtCore import QThread, Qt
 from PyQt6.QtWidgets import (QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                             QLineEdit, QProgressBar, QPushButton, QSpinBox, QTabBar, QVBoxLayout, QWidget)
@@ -30,16 +32,16 @@ class VirtualDiskDialog(QDialog):
         self.attached_paths = tuple(attached_paths)
         self.job = None
         self.busy = False
-        self.setWindowTitle("Add Virtual Disk")
+        self.setWindowTitle(tr_ui("Add Virtual Disk"))
         self.setMinimumWidth(560)
         self.setModal(True)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 22)
         layout.setSpacing(16)
-        title = QLabel("Add a virtual disk")
+        title = QLabel(tr_ui("Add a virtual disk"))
         title.setStyleSheet("font-size: 20px; font-weight: 650;")
         layout.addWidget(title)
-        description = QLabel("Create a blank disk or attach a disk image you already have.")
+        description = QLabel(tr_ui("Create a blank disk or attach a disk image you already have."))
         description.setWordWrap(True)
         layout.addWidget(description)
 
@@ -51,7 +53,7 @@ class VirtualDiskDialog(QDialog):
         self.mode.addTab("Create new")
         self.mode.addTab("Use existing")
         self.mode.setExpanding(False)
-        self.mode.setAccessibleName("Virtual disk source")
+        self.mode.setAccessibleName(tr_ui("Virtual disk source"))
         fields_layout.addWidget(self.mode)
         self.new_fields = QWidget()
         form = QFormLayout(self.new_fields)
@@ -59,21 +61,21 @@ class VirtualDiskDialog(QDialog):
         form.setSpacing(12)
         folder = QHBoxLayout()
         self.location = QLineEdit(str(Path.home()/"VirtualMachines"))
-        self.location.setAccessibleName("Virtual disk folder")
+        self.location.setAccessibleName(tr_ui("Virtual disk folder"))
         folder.addWidget(self.location, 1)
-        browse = QPushButton("Browse…")
+        browse = QPushButton(tr_ui("Browse…"))
         browse.clicked.connect(self.browse)
         folder.addWidget(browse)
-        form.addRow("Location", folder)
+        form.addRow(tr_ui("Location"), folder)
         self.filename = QLineEdit("virtual-disk.img")
-        self.filename.setAccessibleName("Virtual disk filename")
-        form.addRow("Filename", self.filename)
+        self.filename.setAccessibleName(tr_ui("Virtual disk filename"))
+        form.addRow(tr_ui("Filename"), self.filename)
         self.capacity = QSpinBox()
         self.capacity.setRange(1, virtual_disk.MAX_GIB)
         self.capacity.setValue(64)
         self.capacity.setSuffix(" GiB")
         self.capacity.setGroupSeparatorShown(True)
-        form.addRow("Size", self.capacity)
+        form.addRow(tr_ui("Size"), self.capacity)
         fields_layout.addWidget(self.new_fields)
 
         self.existing_fields = QWidget()
@@ -81,13 +83,13 @@ class VirtualDiskDialog(QDialog):
         existing_form.setContentsMargins(0, 0, 0, 0)
         existing_row = QHBoxLayout()
         self.existing_path = QLineEdit()
-        self.existing_path.setAccessibleName("Existing disk image")
-        self.existing_path.setPlaceholderText("Choose an existing .img or .raw file…")
+        self.existing_path.setAccessibleName(tr_ui("Existing disk image"))
+        self.existing_path.setPlaceholderText(tr_ui("Choose an existing .img or .raw file…"))
         existing_row.addWidget(self.existing_path, 1)
-        browse_existing = QPushButton("Browse…")
+        browse_existing = QPushButton(tr_ui("Browse…"))
         browse_existing.clicked.connect(self.browse_existing)
         existing_row.addWidget(browse_existing)
-        existing_form.addRow("Disk image", existing_row)
+        existing_form.addRow(tr_ui("Disk image"), existing_row)
         fields_layout.addWidget(self.existing_fields)
         layout.addWidget(self.fields)
         self.hint = QLabel()
@@ -106,10 +108,10 @@ class VirtualDiskDialog(QDialog):
         layout.addWidget(self.progress)
         buttons = QHBoxLayout()
         buttons.addStretch()
-        self.cancel = QPushButton("Cancel")
+        self.cancel = QPushButton(tr_ui("Cancel"))
         self.cancel.clicked.connect(self.reject)
         buttons.addWidget(self.cancel)
-        self.create = QPushButton("Create and add")
+        self.create = QPushButton(tr_ui("Create and add"))
         self.create.setObjectName("accent")
         self.create.setDefault(True)
         self.create.clicked.connect(self.start)
@@ -122,13 +124,13 @@ class VirtualDiskDialog(QDialog):
         self.filename.setFocus()
 
     def browse(self):
-        folder = QFileDialog.getExistingDirectory(self, "Choose virtual disk folder", self.location.text())
+        folder = QFileDialog.getExistingDirectory(self, tr_ui("Choose virtual disk folder"), self.location.text())
         if folder:
             self.location.setText(folder)
 
     def browse_existing(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Choose existing virtual disk", self.existing_path.text() or self.location.text(),
+            self, tr_ui("Choose existing virtual disk"), self.existing_path.text() or self.location.text(),
             "Raw disk images (*.img *.raw);;All files (*)")
         if path:
             self.existing_path.setText(path)
@@ -138,12 +140,12 @@ class VirtualDiskDialog(QDialog):
         existing = index == 1
         self.new_fields.setVisible(not existing)
         self.existing_fields.setVisible(existing)
-        self.create.setText("Add disk" if existing else "Create and add")
+        self.create.setText(tr_ui("Add disk") if existing else tr_ui("Create and add"))
         self.status.hide()
         self.hint.setText(
-            "Attach a raw disk image (.img or .raw). Its existing size and contents are kept."
+            tr_ui("Attach a raw disk image (.img or .raw). Its existing size and contents are kept.")
             if existing else
-            "Creates a blank raw disk (.img or .raw). Host storage is used as the guest writes data, up to this capacity.")
+            tr_ui("Creates a blank raw disk (.img or .raw). Host storage is used as the guest writes data, up to this capacity."))
         if existing:
             if not self.existing_path.text():
                 try:
@@ -165,7 +167,7 @@ class VirtualDiskDialog(QDialog):
         self.create.setEnabled(False)
         self.cancel.setEnabled(False)
         existing = self.mode.currentIndex() == 1
-        self.status.setText("Checking the existing disk…" if existing else "Creating the virtual disk…")
+        self.status.setText(tr_ui("Checking the existing disk…") if existing else tr_ui("Creating the virtual disk…"))
         self.status.show()
         self.progress.show()
         operation = virtual_disk.existing_image if existing else virtual_disk.create_image

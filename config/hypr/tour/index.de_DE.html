@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de-DE" data-language-name="Deutsch (Deutschland)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Die durchsuchbare, Offline-Hyper Fusion-Desktoptour. Lernen Sie Fenster, Workspaces, Themen, Dateien, Aufzeichnung, Wiederherstellung und virtuelle Maschinen.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Entdecken Sie Hyper Fusion · Desktop-Tour</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.de_DE.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Zum Inhalt springen</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="Navigation öffnen" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="Hyper Fusion Heimreise"><img src="mark.svg" width="34" height="34" alt=""><span>HYPERFUSION<small>IHR DESKTOP, SCHRITT FÜR SCHRITT</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">Durchsuchen Sie die gesamte Tour</label>
+      <input id="search" type="search" placeholder="Was möchten Sie tun?" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint">/</kbd>
+    </form>
+    <span class="offline"><i></i> Offline verfügbar</span>
+    <button id="mode-toggle" class="icon-button" aria-label="Licht- oder Dunkellesemodus umschalten" title="Lesemodus">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="Navigation auf der Tour">
+    <div class="rail-top"><span class="overline">EIN KLEINER SCHRITT NACH DEM ANDEREN</span><a class="home-link" href="#home">Entdecken Sie Ihren Desktop <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="Kapitel"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>Kurzbefehl</span></a><a href="#tools">▦ <span>Control Panel Verzeichnis</span></a><a href="#feedback">↗ <span>Feedback senden</span></a></div>
+    <div class="journey"><div><span>Ihre Entdeckungen</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="Fertiggestellte Lektionen"></progress><small>Nur in diesem Browser gespeichert.</small><button id="reset-progress" class="text-button">Fortschritt zurücksetzen</button></div>
+    <p class="rail-foot">Hergestellt von Xetal.<br>Erforschen Sie, machen Sie es Ihnen.</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="Screenshot-Vorschau"><button class="icon-button" id="close-lightbox" aria-label="Screenshot schließen">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">Aktivieren Sie JavaScript, um diese Offline-Lektionen, Suche und Kapitelnavigation zu verwenden. Es ist kein Netzwerkzugriff erforderlich.</p></noscript>
+</body>
+</html>
