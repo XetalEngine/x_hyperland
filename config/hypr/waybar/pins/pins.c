@@ -445,6 +445,7 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
     }
     p->box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
     gtk_widget_set_name(p->box, "xetal-pins");
+    gtk_style_context_add_class(gtk_widget_get_style_context(p->box), "empty");
     strip_motion_init(&p->motion, p->box, NULL, NULL);
     /* A stable destination keeps receiving motion while the buttons slide. */
     static GtkTargetEntry targets[] = {{"application/x-xetal-bar-pin", GTK_TARGET_SAME_APP, 0}};

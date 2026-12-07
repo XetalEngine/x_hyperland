@@ -419,6 +419,7 @@ class CanvasTests(unittest.TestCase):
         self.store = model.Store(root/'icons.json')
         with patch.object(icons.model, 'Store', return_value=self.store), patch.object(icons, 'Files', return_value=self.fake_files):
             self.controller = icons.Icons(self.owner, {})
+        self.controller.labels_path = root/'settings.ini'
         self.controller.root = root/'Desktop'
         self.window = self.Gtk.Window(); self.window.desktop_monitor = self.Gdk.Display.get_default().get_monitor(0)
         self.window.menu = None
@@ -442,6 +443,30 @@ class CanvasTests(unittest.TestCase):
             if predicate(): return
             time.sleep(.01)
         self.fail('Timed out waiting for the desktop view')
+
+    def test_icon_labels_expand_and_follow_files_preferences(self):
+        name = 'Photos from a very long summer holiday in the Scottish Highlands with friends and family'
+        for short in ('Program Files','ProgramData','proton_shortcuts','Program Files (x86)'):
+            (self.controller.root/short).mkdir()
+        (self.controller.root/name).mkdir()
+        self.wait(lambda:name in self.canvas.tiles)
+        tile = self.canvas.tiles[name]
+        for short in ('Program Files','ProgramData','proton_shortcuts','Program Files (x86)'):
+            self.assertEqual(self.canvas.tiles[short].label.get_text().replace('\n',''),short)
+        self.assertLess(len(tile.label.get_text()), len(name))
+        self.assertNotIn('…', tile.label.get_text())
+        self.controller.select({name})
+        self.assertEqual(tile.label.get_text().replace('\n',''), name)
+        self.controller.select(set())
+        self.controller.labels_path.write_text('[iconLabels]\nshortenAfter=5\nwrapWidth=8\nmaxLines=1\nalwaysFull=false\n')
+        self.wait(lambda:tile.label.get_text()=='Photo')
+        self.assertEqual(tile.get_accessible().get_name(),name)
+        replacement=self.controller.labels_path.with_suffix('.new')
+        replacement.write_text('[iconLabels]\nshortenAfter=5\nwrapWidth=8\nmaxLines=1\nalwaysFull=true\n')
+        replacement.replace(self.controller.labels_path)
+        self.wait(lambda:tile.label.get_text().replace('\n','')==name)
+        self.assertGreater(tile.label.get_text().count('\n'),2)
+        self.assertLessEqual(tile.get_preferred_height().natural_height,model.cell(self.controller.settings)[1])
 
     def test_real_files_watch_rename_and_saved_free_positions(self):
         self.controller.setting('auto_align', False)
@@ -759,8 +784,11 @@ class CanvasTests(unittest.TestCase):
 
     def test_parallel_operations_keep_separate_origins_and_cancel_cleanly(self):
         self.controller.setting('auto_align', False)
+        x, y, w, h = self.controller.areas[self.canvas.monitor]
+        tile_w, tile_h = model.cell(self.controller.settings)
+        second_point = (min(510, x+w-tile_w), min(330, y+h-tile_h))
         a = self.controller.begin_placement((self.canvas.monitor, (280, 190)))
-        b = self.controller.begin_placement((self.canvas.monitor, (510, 330)))
+        b = self.controller.begin_placement((self.canvas.monitor, second_point))
         self.controller.placement_target(b, self.controller.uri('b.txt'))
         (self.controller.root/'b.txt').write_text('b')
         self.controller.placement_finished(b)
@@ -770,7 +798,7 @@ class CanvasTests(unittest.TestCase):
         self.controller.placement_finished(a)
         self.wait(lambda: 'a_copy1.txt' in self.canvas.positions)
         self.assertEqual(self.canvas.positions['a_copy1.txt'], (280, 190))
-        self.assertEqual(self.canvas.positions['b.txt'], (510, 330))
+        self.assertEqual(self.canvas.positions['b.txt'], second_point)
         cancelled = self.controller.begin_placement((self.canvas.monitor, (0, 0)))
         self.controller.placement_target(cancelled, self.controller.uri('never created'))
         self.controller.placement_finished(cancelled)

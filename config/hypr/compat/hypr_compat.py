@@ -276,8 +276,9 @@ class Renderer:
         self.stack.append(path); output, sections, block = ['-- Source: '+lua(str(path))], [], []
         if len(self.stack) == 1:
             # Older personal main configs may win a three-way merge. Give them
-            # the same opt-in HDR default; explicit user settings still win.
+            # the shipped defaults before applying their personal settings.
             output.append(call('config', {'render.cm_auto_hdr': 0}))
+            output.append(call('config', {'ecosystem.no_update_news': True}))
         text = self.overrides[path] if path in self.overrides else path.read_text()
         for number, raw in enumerate(text.splitlines(), 1):
             if raw.lstrip().startswith('#'): continue

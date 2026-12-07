@@ -1,4 +1,5 @@
 #include "window.h"
+#include "icon_labels.h"
 #include "appearance.h"
 #include "properties.h"
 #include "drive_properties.h"
@@ -39,29 +40,45 @@
 #include <KPropertiesDialog>
 #include <KService>
 #include <memory>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+#include <QAccessibilityHints>
+#endif
 
 namespace {
 enum PlaceRole { UrlRole = Qt::UserRole, PinRole, VolumeRole, SectionRole, NetworkComputerRole };
 class PlacesTree : public QTreeWidget {
 public:
-  explicit PlacesTree(QWidget *parent = nullptr) : QTreeWidget(parent) {
+  explicit PlacesTree(QWidget *parent = nullptr) : QTreeWidget(parent), slide(this) {
     feedback = new Fusion::DropTargetFeedback(this);
     setProperty("placeDragSource", QUuid::createUuid().toString());
     insertion = new QFrame(viewport());
     insertion->setObjectName("quickAccessInsertionLine");
     insertion->setAttribute(Qt::WA_TransparentForMouseEvents);
     insertion->hide();
-    connect(verticalScrollBar(), &QScrollBar::valueChanged, insertion, [this] { clearInsertion(); });
-    connect(model(), &QAbstractItemModel::modelAboutToBeReset, insertion, [this] { clearInsertion(); });
-    connect(model(), &QAbstractItemModel::rowsAboutToBeRemoved, insertion, [this] { clearInsertion(); });
+    slide.setEasingCurve(QEasingCurve::OutCubic);
+    slide.setStartValue(0.0);
+    slide.setEndValue(1.0);
+    connect(&slide, &QVariantAnimation::valueChanged, viewport(), qOverload<>(&QWidget::update));
+    connect(&slide, &QVariantAnimation::finished, this, [this] {
+      if (previewFrom < 0) resetPreview();
+    });
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, &slide, [this] {
+      if (previewFrom >= 0) showInsertion(lastPoint, previewFrom);
+    });
+    // The model also resets while the base widget destroys its children.
+    const auto clear = [this] { resetPreview(); };
+    connect(model(), &QAbstractItemModel::modelAboutToBeReset, &slide, clear);
+    connect(model(), &QAbstractItemModel::rowsAboutToBeRemoved, &slide, clear);
+    connect(this, &QTreeView::collapsed, &slide, clear);
   }
   std::function<void(const QUrl &)> pin;
-  std::function<void(int, int)> reorder;
+  std::function<bool(int, int)> reorder;
   std::function<void(KJob *)> transfer;
 
 protected:
   void drawRow(QPainter *painter, const QStyleOptionViewItem &option,
                const QModelIndex &index) const override {
+    if (!ends.isEmpty() && index.data(PinRole).isValid()) return;
     // Qt paints the selected item background again in the indentation gutter.
     // Keep the themed highlight/marker inside the item, then draw the tree's
     // disclosure arrows separately over the unchanged sidebar background.
@@ -75,6 +92,25 @@ protected:
     else branches.setRight(item.left() - 1);
     if (!branches.isEmpty()) QTreeWidget::drawBranches(painter, branches, index);
   }
+  void paintEvent(QPaintEvent *event) override {
+    QTreeWidget::paintEvent(event);
+    if (ends.isEmpty()) return;
+    auto *group = quickAccess();
+    if (!group || !group->isExpanded() || group->childCount() != ends.size()) return;
+    QPainter painter(viewport());
+    for (int i = 0; i < group->childCount(); ++i) {
+      const auto index = indexFromItem(group->child(i));
+      const auto frame = pose(i);
+      const QRect rect = visualRect(index).translated(0, qRound(frame.offset));
+      if (!rect.intersects(event->rect())) continue;
+      painter.setOpacity(frame.opacity);
+      drawPin(&painter, index, rect);
+    }
+  }
+  void mousePressEvent(QMouseEvent *event) override {
+    if (event->button() == Qt::LeftButton) pressPoint = event->position().toPoint();
+    QTreeWidget::mousePressEvent(event);
+  }
   void startDrag(Qt::DropActions) override {
     const auto *item = currentItem();
     if (!item || !item->data(0, PinRole).isValid())
@@ -86,6 +122,7 @@ protected:
     mime->setData("application/x-fusion-place-source", property("placeDragSource").toByteArray());
     auto *drag = new QDrag(this);
     drag->setMimeData(mime);
+    setDragTile(drag, item);
     drag->exec(Qt::MoveAction | Qt::CopyAction);
     clearInsertion();
     drag->deleteLater();
@@ -93,9 +130,11 @@ protected:
   void dragEnterEvent(QDragEnterEvent *event) override {
     feedback->clear();
     clearInsertion();
-    if (ownPlace(event->mimeData())) {
+    if (localPlace(event->mimeData())) {
+      const int from = placeRow(event->mimeData());
+      if (from < 0) { event->ignore(); return; }
       event->setDropAction(Qt::MoveAction); event->accept();
-      showInsertion(event->position().toPoint());
+      showInsertion(event->position().toPoint(), from);
     } else if (event->mimeData()->hasFormat("application/x-fusion-place"))
       event->acceptProposedAction();
     else if (Fusion::acceptsFileDrop(event->mimeData())) {
@@ -109,11 +148,12 @@ protected:
     }
   }
   void dragMoveEvent(QDragMoveEvent *event) override {
-    if (ownPlace(event->mimeData())) {
+    if (localPlace(event->mimeData())) {
       feedback->clear();
-      if (showInsertion(event->position().toPoint())) {
+      const int from = placeRow(event->mimeData());
+      if (from >= 0 && showInsertion(event->position().toPoint(), from)) {
         event->setDropAction(Qt::MoveAction); event->accept();
-      } else event->ignore();
+      } else { clearInsertion(); event->ignore(); }
     } else if (event->mimeData()->hasFormat("application/x-fusion-place")) {
       clearInsertion(); feedback->clear();
       event->setDropAction(Qt::CopyAction); event->accept();
@@ -131,13 +171,24 @@ protected:
   }
   void dropEvent(QDropEvent *event) override {
     feedback->clear();
-    if (ownPlace(event->mimeData())) {
+    if (localPlace(event->mimeData())) {
+      const int from = placeRow(event->mimeData());
       const int slot = insertionSlot(event->position().toPoint());
-      clearInsertion();
-      if (slot < 0) { event->ignore(); return; }
-      const int from = event->mimeData()->data("application/x-fusion-place").toInt();
+      if (from < 0 || slot < 0) { clearInsertion(); event->ignore(); return; }
       const int to = slot > from ? slot - 1 : slot;
-      if (from != to && reorder) reorder(from, to);
+      if (from != to && reorder) {
+        showInsertion(event->position().toPoint(), from);
+        // The saved order becomes the new layout immediately. Rebase the
+        // visible frame onto those slots so releasing mid-slide stays smooth.
+        auto settled = currentPoses(ends.size());
+        for (int i = 0; i < settled.size(); ++i) settled[i].offset -= ends[i].offset;
+        if (!settled.isEmpty()) settled.move(from, to);
+        resetPreview();
+        if (!reorder(from, to)) { event->ignore(); return; }
+        if (!settled.isEmpty() && quickAccess() && quickAccess()->isExpanded() &&
+            quickAccess()->childCount() == settled.size())
+          animateRows(settled, QList<RowPose>(settled.size()));
+      } else clearInsertion();
       event->setDropAction(Qt::MoveAction); event->accept();
       return;
     }
@@ -162,23 +213,96 @@ protected:
     clearInsertion(); feedback->clear(); QTreeWidget::dragLeaveEvent(event);
   }
   void resizeEvent(QResizeEvent *event) override {
-    clearInsertion(); QTreeWidget::resizeEvent(event);
+    resetPreview(); QTreeWidget::resizeEvent(event);
   }
 private:
   Fusion::DropTargetFeedback *feedback;
   QFrame *insertion;
+  struct RowPose { qreal offset = 0, opacity = 1; };
+  QList<RowPose> starts, ends;
+  QVariantAnimation slide;
+  int previewFrom = -1, previewTo = -1;
+  QPoint pressPoint, lastPoint;
+
+  int animationDuration() const {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    if (qApp->styleHints()->accessibility()->motionPreference() == Qt::MotionPreference::ReducedMotion)
+      return 0;
+#endif
+    return style()->styleHint(QStyle::SH_Widget_Animation_Duration, nullptr, this);
+  }
+  QColor dragAccent() const {
+    QColor accent = qApp->property("fusionAccent").value<QColor>();
+    return accent.isValid() ? accent : palette().color(QPalette::Highlight);
+  }
+  void setDragTile(QDrag *drag, const QTreeWidgetItem *item) const;
+  void drawPin(QPainter *painter, const QModelIndex &index, const QRect &rect) const {
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.rect = rect;
+    option.viewItemPosition = QStyleOptionViewItem::OnlyOne;
+    option.showDecorationSelected = true;
+    option.state.setFlag(QStyle::State_Selected, selectionModel()->isSelected(index));
+    option.state.setFlag(QStyle::State_HasFocus, hasFocus() && currentIndex() == index);
+    painter->save();
+    painter->setClipRect(rect, Qt::IntersectClip);
+    itemDelegateForIndex(index)->paint(painter, option, index);
+    painter->restore();
+  }
+  RowPose pose(int row) const {
+    if (row >= ends.size()) return {};
+    if (slide.state() != QAbstractAnimation::Running) return ends[row];
+    const qreal t = slide.currentValue().toReal();
+    return {starts[row].offset + t * (ends[row].offset - starts[row].offset),
+            starts[row].opacity + t * (ends[row].opacity - starts[row].opacity)};
+  }
+  QList<RowPose> currentPoses(int count) const {
+    QList<RowPose> result;
+    result.reserve(count);
+    for (int i = 0; i < count; ++i) result.append(pose(i));
+    return result;
+  }
+  void animateRows(QList<RowPose> from, QList<RowPose> to) {
+    slide.stop();
+    starts = std::move(from);
+    ends = std::move(to);
+    const int duration = animationDuration();
+    if (duration > 0 && isVisible()) {
+      slide.setDuration(duration);
+      slide.start();
+    } else if (previewFrom < 0) resetPreview();
+    viewport()->update();
+  }
+  void previewMove(QTreeWidgetItem *group, int from, int to) {
+    if (from == previewFrom && to == previewTo) return;
+    const QRect original = visualItemRect(group->child(from));
+    const QRect target = visualItemRect(group->child(to));
+    QList<RowPose> next(group->childCount());
+    next[from].opacity = .4;
+    next[from].offset = to < from ? target.top() - original.top() : target.bottom() - original.bottom();
+    for (int i = from + 1; i <= to; ++i) next[i].offset = -original.height();
+    for (int i = to; i < from; ++i) next[i].offset = original.height();
+    previewFrom = from;
+    previewTo = to;
+    auto before = currentPoses(next.size());
+    animateRows(std::move(before), std::move(next));
+  }
   QTreeWidgetItem *quickAccess() const {
     for (int i = 0; i < topLevelItemCount(); ++i)
       if (topLevelItem(i)->data(0, SectionRole).toString() == "quickAccess") return topLevelItem(i);
     return nullptr;
   }
-  bool ownPlace(const QMimeData *mime) const {
-    if (!mime->hasFormat("application/x-fusion-place") ||
-        mime->data("application/x-fusion-place-source") != property("placeDragSource").toByteArray()) return false;
+  bool localPlace(const QMimeData *mime) const {
+    return mime->hasFormat("application/x-fusion-place") &&
+           mime->data("application/x-fusion-place-source") == property("placeDragSource").toByteArray();
+  }
+  int placeRow(const QMimeData *mime) const {
     bool okay = false;
     const auto from = mime->data("application/x-fusion-place").toInt(&okay);
     const auto *group = quickAccess();
-    return okay && group && from >= 0 && from < group->childCount();
+    if (!okay || !group || from < 0 || from >= group->childCount()) return -1;
+    if (mime->hasUrls() && mime->urls().value(0) != group->child(from)->data(0, UrlRole).toUrl()) return -1;
+    return from;
   }
   int insertionSlot(const QPoint &point) const {
     const auto *group = quickAccess();
@@ -189,16 +313,17 @@ private:
     const auto bounds = visualItemRect(item);
     return item->data(0, PinRole).toInt() + (point.y() > bounds.center().y() ? 1 : 0);
   }
-  bool showInsertion(const QPoint &point) {
+  bool showInsertion(const QPoint &point, int from) {
+    lastPoint = point;
     const int slot = insertionSlot(point);
     auto *group = quickAccess();
-    if (slot < 0 || !group) { clearInsertion(); return false; }
+    if (slot < 0 || !group || from >= group->childCount()) { clearInsertion(); return false; }
     QRect bounds;
     if (!group->isExpanded() || !group->childCount()) bounds = visualItemRect(group);
     else bounds = visualItemRect(group->child(qMin(slot, group->childCount() - 1)));
     const int y = (slot < group->childCount() && group->isExpanded()) ? bounds.top() : bounds.bottom()+1;
-    QColor accent = qApp->property("fusionAccent").value<QColor>();
-    if (!accent.isValid()) accent = palette().color(QPalette::Highlight);
+    if (group->isExpanded()) previewMove(group, from, slot > from ? slot - 1 : slot);
+    QColor accent = dragAccent();
     accent = palette().color(QPalette::Base).lightness() < 128 ? accent.lighter(160) : accent.darker(130);
     insertion->setStyleSheet("background: " + accent.name() + "; border: none; border-radius: 1px;");
     insertion->setGeometry(bounds.left(), qBound(0, y-1, viewport()->height()-3), bounds.width()-3, 3);
@@ -209,6 +334,16 @@ private:
   }
   void clearInsertion() {
     insertion->hide(); insertion->setProperty("insertionSlot", -1); insertion->setAccessibleName({});
+    if (previewFrom < 0) return;
+    previewFrom = previewTo = -1;
+    animateRows(currentPoses(ends.size()), QList<RowPose>(ends.size()));
+  }
+  void resetPreview() {
+    previewFrom = previewTo = -1;
+    slide.stop();
+    starts.clear(); ends.clear();
+    insertion->hide(); insertion->setProperty("insertionSlot", -1); insertion->setAccessibleName({});
+    viewport()->update();
   }
   bool pinArea(const QPoint &point) const {
     const auto *item=itemAt(point);
@@ -223,6 +358,46 @@ private:
     return url;
   }
 };
+void PlacesTree::setDragTile(QDrag *drag, const QTreeWidgetItem *item) const {
+  const QRect row = visualItemRect(item);
+  if (row.isEmpty()) return;
+  constexpr int padding = 9;
+  const qreal lift = animationDuration() > 0 ? 1.025 : 1.0;
+  const qreal scale = viewport()->devicePixelRatioF();
+  const QSizeF tile = QSizeF(row.size()) * lift;
+  QPixmap image(qCeil((tile.width() + 2 * padding) * scale),
+                qCeil((tile.height() + 2 * padding) * scale));
+  image.setDevicePixelRatio(scale);
+  image.fill(Qt::transparent);
+  QPainter painter(&image);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.translate(padding, padding - 1);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(QColor(0, 0, 0, 7));
+  const QRectF face(QPointF(), tile);
+  for (int blur = 7; blur > 0; --blur) {
+    const qreal spread = blur / 2.0;
+    painter.drawRoundedRect(face.adjusted(-spread, 2-spread, spread, 2+spread), 6+spread, 6+spread);
+  }
+  painter.scale(lift, lift);
+  QPainterPath clip;
+  clip.addRoundedRect(QRectF(QPointF(), row.size()), 6, 6);
+  painter.setClipPath(clip);
+  painter.fillPath(clip, viewport()->palette().brush(viewport()->backgroundRole()));
+  auto accent = dragAccent();
+  accent.setAlphaF(.14);
+  painter.fillPath(clip, accent);
+  drawPin(&painter, indexFromItem(item), QRect(QPoint(), row.size()));
+  accent.setAlphaF(.85);
+  painter.setBrush(Qt::NoBrush);
+  painter.setPen(QPen(accent, 1));
+  painter.drawRoundedRect(QRectF(QPointF(), row.size()).adjusted(.5, .5, -.5, -.5), 6, 6);
+  painter.end();
+  drag->setPixmap(image);
+  const QPoint hotspot = pressPoint - row.topLeft();
+  drag->setHotSpot(QPoint(padding, padding-1) + QPoint(qRound(qBound(0, hotspot.x(), row.width()-1) * lift),
+                                                       qRound(qBound(0, hotspot.y(), row.height()-1) * lift)));
+}
 bool isTextEditing() {
   auto *focus = QApplication::focusWidget();
   return qobject_cast<QLineEdit *>(focus) || qobject_cast<QTextEdit *>(focus) ||
@@ -387,12 +562,20 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   tree->pin = [this](const QUrl &url) { pin(url); };
   tree->transfer = [this](KJob *job) { track(job); };
   tree->reorder = [this](int from, int to) {
+    preferences.settings.sync();
     auto list = preferences.places();
-    if (from >= 0 && to >= 0 && from < list.size() && to < list.size()) {
-      list.move(from, to);
-      preferences.setPlaces(list);
+    // A second Files window may have edited the bookmarks during this drag.
+    bool sameOrder = quickRoot->childCount() == list.size();
+    for (int i = 0; sameOrder && i < list.size(); ++i)
+      sameOrder = quickRoot->child(i)->data(0, UrlRole).toString() == list[i].value("url").toString();
+    if (!sameOrder || from < 0 || to < 0 || from >= list.size() || to >= list.size()) {
       rebuildPlaces();
+      return false;
     }
+    list.move(from, to);
+    preferences.setPlaces(list);
+    rebuildPlaces();
+    return true;
   };
   tabs = new QTabWidget;
   tabs->setObjectName("folderTabs");
@@ -574,6 +757,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
       watcher->addPath(preferencesPath);
     preferences.settings.sync();
     updateWindowControls();
+    for (auto *tab : findChildren<Browser *>()) tab->refreshIconLabels();
   };
   if (QFileInfo::exists(preferencesPath)) watcher->addPath(preferencesPath);
   connect(watcher, &QFileSystemWatcher::directoryChanged, this, preferenceChanged);
@@ -1047,6 +1231,9 @@ void FilesWindow::runAction(const QString &id) {
     return;
   }
   if (id == "newWindow") {
+    if (!qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE") && !qEnvironmentVariableIsSet("XETAL_FILES_ISOLATED")
+        && QProcess::startDetached(Fusion::root()+"/scripts/files.sh", {"--new-window", location.toString(QUrl::FullyEncoded)}))
+      return;
     auto *window = new FilesWindow(location);
     window->show();
     return;
@@ -1525,6 +1712,11 @@ void FilesWindow::configure() {
   generalScroll->setWidgetResizable(true); generalScroll->setFrameShape(QFrame::NoFrame);
   generalScroll->setWidget(general);
   pages->addTab(generalScroll, "Browsing");
+  auto *labels = new Fusion::IconLabelEditor(Fusion::IconLabels::read(preferences.settings));
+  auto *labelScroll = new QScrollArea;
+  labelScroll->setWidgetResizable(true); labelScroll->setFrameShape(QFrame::NoFrame);
+  labelScroll->setWidget(labels);
+  pages->addTab(labelScroll, "Icon labels");
   auto *computerPage = new QWidget;
   auto *computerLayout = new QVBoxLayout(computerPage);
   auto *computerScroll = new QScrollArea;
@@ -1652,11 +1844,13 @@ void FilesWindow::configure() {
   for (auto it = viewToggles.cbegin(); it != viewToggles.cend(); ++it)
     preferences.settings.setValue("computer/viewButtons/" + it.key(), it.value()->isChecked());
   preferences.settings.setValue("trashAnimation", animation->isChecked());
+  labels->values().save(preferences.settings);
   if (pane->isChecked() != previewAction->isChecked()) previewAction->trigger();
   hiddenAction->setChecked(hidden->isChecked());
   browser()->setThumbnails(thumbnails->isChecked());
   preferences.settings.sync();
   updateWindowControls();
+  for (auto *tab : findChildren<Browser *>()) tab->refreshIconLabels();
   for (auto *shelf : findChildren<DriveShelf *>()) shelf->refresh();
   reloadTheme();
 }

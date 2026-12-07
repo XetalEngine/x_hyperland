@@ -204,6 +204,7 @@ user = "fusion-greeter"
         Path('/etc/xetal-fusion-login/hyprland.conf'): '''# Dedicated sign-in compositor: no user desktop, terminals or key bindings.
 # Same narrowly scoped startup reminder adapter as the pinned desktop runtime.
 plugin = /usr/local/lib/xetal-fusion-login/xetal-startup-notices.so
+ecosystem:no_update_news = true
 monitor = , preferred, auto, auto
 exec-once = /usr/local/lib/xetal-fusion-login/greeter-session.sh
 env = QT_QPA_PLATFORM,wayland

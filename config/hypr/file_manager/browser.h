@@ -38,6 +38,7 @@ public:
   void navigate(const QUrl &url);
   void refresh();
   void refreshIcons();
+  void refreshIconLabels();
   void setView(int mode);
   void setHidden(bool hidden);
   void setThumbnails(bool enabled);

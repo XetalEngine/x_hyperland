@@ -1,5 +1,23 @@
 #include "cache.h"
+#include <QCryptographicHash>
 #include <QLockFile>
+#include <sys/stat.h>
+
+namespace {
+QString socketNameFor(const QByteArray &executable) {
+  struct stat file{};
+  if (::stat(executable.constData(), &file) != 0) return {};
+  // Same short name as session_ui.ram_cache.socket_name, even when an update
+  // has replaced the installed path while this process is still running.
+  const auto id = QByteArray::number(quint64(file.st_dev)) + ':' + QByteArray::number(quint64(file.st_ino));
+  return "ff-" + QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha256).toHex().left(14));
+}
+
+const QString &runningSocketName() {
+  static const auto name = socketNameFor("/proc/self/exe");
+  return name;
+}
+}
 
 FilesCache::FilesCache(QObject *parent) : QObject(parent) {
   server.setSocketOptions(QLocalServer::UserAccessOption);
@@ -24,7 +42,10 @@ FilesCache::FilesCache(QObject *parent) : QObject(parent) {
 }
 
 bool FilesCache::enabled() const {
-  return !QFileInfo::exists(Fusion::root()+"/control_center/state/ram-cache/files.off");
+  const auto root = Fusion::root();
+  if (QFileInfo::exists(root+"/control_center/state/ram-cache/files.off")) return false;
+  const auto installed = socketNameFor(QFile::encodeName(root+"/file_manager/.build/xetal-files"));
+  return installed.isEmpty() || installed == runningSocketName();
 }
 
 bool FilesCache::listen(const QString &endpoint) {
@@ -71,7 +92,8 @@ int runCachedFiles(QApplication &app, const QStringList &paths, bool computer, b
   QLocalSocket lifetime;
   lifetime.connectToServer(instance+"/.socket2.sock");
   if (!lifetime.waitForConnected(1500)) return 1;
-  const auto endpoint = instance+"/fusion-files.sock";
+  if (runningSocketName().isEmpty()) return 1;
+  const auto endpoint = instance+'/'+runningSocketName();
   QJsonObject request{{"paths", QJsonArray::fromStringList(paths)}, {"cwd", QDir::currentPath()},
                       {"computer", computer}, {"preload", preload}};
   QLockFile lock(instance+"/fusion-files-startup.lock");

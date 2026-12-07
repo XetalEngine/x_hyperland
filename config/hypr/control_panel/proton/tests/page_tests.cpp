@@ -235,6 +235,39 @@ private slots:
         QVERIFY(page.findChild<QComboBox *>("protonVersion")->isVisible());
         QVERIFY(page.findChild<QPushButton *>("protonNewPrefix")->isVisible());
     }
+    void deleteKeyRemovesOnlyTheConfirmedLibraryEntry() {
+        Page page; show(page);
+        auto &model = *page.controller();
+        QVERIFY(model.createPrefix("Games"));
+        const auto first = fixture->filePath("First.exe"), second = fixture->filePath("Second.exe");
+        write(first, "first"); write(second, "second");
+        QVERIFY(model.addShortcut(first, false)); QVERIFY(model.addShortcut(second, false));
+        auto *list = page.findChild<QListWidget *>("protonShortcuts");
+        auto *search = page.findChild<QLineEdit *>("protonLibrarySearch");
+        auto *remove = page.findChild<QAction *>("protonRemoveShortcut");
+        QVERIFY(list->actions().contains(remove)); QVERIFY(!remove->autoRepeat());
+        QSignalSpy triggered(remove, &QAction::triggered);
+        search->setText("Ssecond"); search->setCursorPosition(0); search->setFocus();
+        QTest::keyClick(search, Qt::Key_Delete);
+        QCOMPARE(search->text(), QString("second")); QCOMPARE(triggered.count(), 0);
+        for (const auto response : {QMessageBox::Cancel, QMessageBox::Yes}) {
+            page.activateWindow(); list->setFocus();
+            QTRY_COMPARE(QApplication::activeWindow(), &page);
+            QTRY_VERIFY(list->hasFocus());
+            QVERIFY(list->currentItem() && list->currentItem()->isSelected());
+            bool prompted = false;
+            QTimer::singleShot(0, &page, [&] {
+                auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                if (box) { prompted = box->windowTitle() == "Remove shortcut"; box->button(response)->click(); }
+            });
+            QTest::keyClick(list, Qt::Key_Delete);
+            QVERIFY2(prompted, qPrintable(QString("Remove action triggered %1 times, expected answer %2")
+                                          .arg(triggered.count()).arg(response)));
+            QCOMPARE(model.config.shortcuts.size(), response == QMessageBox::Cancel ? size_t(2) : size_t(1));
+        }
+        QCOMPARE(model.config.shortcuts.front().exe, first.toStdString());
+        QVERIFY(QFileInfo::exists(second));
+    }
     void searchSelectsTheCorrectAppAndEnterLaunchesOnlyThatApp() {
         tool("Fixture");Page page;show(page);auto &model=*page.controller();QVERIFY(model.createPrefix("Personal"));const auto personal=model.current;
         QVERIFY(model.createPrefix("Work"));const auto work=model.current;QVERIFY(model.selectPrefix(personal));

@@ -2,10 +2,25 @@
 
 ## Quick Access drag position
 
-Dragging a Quick Access entry draws an accent-colored insertion line above or
-below the hovered row. Its position matches the saved order, including the first
-and last positions. Leaving Quick Access or cancelling clears the line. Dropping
-ordinary files onto a sidebar folder still transfers them to that folder.
+Drag a Quick access folder to lift its icon and label. Neighboring folders slide
+aside as you cross them. An accent line marks the drop position, including the
+first and last slots. Release to save the order or press Escape to return the
+folders to their original positions. With reduced motion, the preview changes
+position immediately. Dropping files onto a sidebar folder transfers them there.
+
+## Icon labels
+
+Open **Configure Fusion Files → Icon labels** to set the character limit,
+maximum lines before selection, and wrap width for folder and desktop icons.
+The two folder previews show the same editable name before and after selection.
+Selecting an icon reveals its entire name. **Always show full names** also
+does this before selection. The desktop and Files share the `iconLabels` group
+in `file_manager/state/settings.ini`.
+
+Normal Files launches use the installed executable's device and inode to find
+its prepared process. Replacing the executable gives new windows their updated
+code immediately. Older windows can finish their transfers and close normally.
+`tests/check-ram-cache.py` exercises this handoff in a disposable login.
 
 ## Network discovery
 

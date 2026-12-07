@@ -72,6 +72,45 @@ class BarStylesTests(unittest.TestCase):
                     for key,value in original.items():
                         if isinstance(value,dict):self.assertEqual(result[key],value)
 
+    def test_pin_dividers_follow_the_strip_in_each_theme(self):
+        import gi
+        gi.require_version('Gtk','3.0')
+        from gi.repository import Gtk
+        source = (runtime.ROOT/'waybar-dark.css').read_text()
+        for design in designs.DESIGNS:
+            for mode in runtime.MODES:
+                with self.subTest(design=design, mode=mode):
+                    colors = runtime.colors(mode, design)
+                    css = runtime.stylesheet(source, mode, design, qt=False)
+                    if design != 'raw':
+                        css += designs.waybar_style(colors, design)
+                    css += bar_styles.stylesheet(colors, design)
+                    provider = Gtk.CssProvider()
+                    provider.load_from_data(css.encode())
+                    strip = Gtk.Box()
+                    strip.set_name('xetal-pins')
+                    style = strip.get_style_context()
+                    style.add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+                    state = Gtk.StateFlags.NORMAL
+                    for count in range(1, 4):
+                        pin = Gtk.Button()
+                        pin.set_size_request(32, 24)
+                        strip.pack_start(pin, False, False, 0)
+                        strip.show_all()
+                        width = strip.get_preferred_width().natural_width
+                        if count > 1:
+                            self.assertGreater(width, previous)
+                        previous = width
+                    border = style.get_border(state)
+                    self.assertEqual((border.left, border.right, border.top, border.bottom), (1, 1, 0, 0))
+                    self.assertEqual(style.get_property('border-left-color', state).to_string(),
+                                     style.get_property('border-right-color', state).to_string())
+                    for pin in strip.get_children():
+                        pin.destroy()
+                    style.add_class('empty')
+                    self.assertEqual(strip.get_preferred_width().natural_width, 0)
+                    strip.destroy()
+
     def test_every_bar_parses_with_every_palette(self):
         import gi
         gi.require_version('Gtk','3.0')

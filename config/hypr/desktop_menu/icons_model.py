@@ -12,9 +12,14 @@ ROOT = Path(__file__).resolve().parents[1]
 TRASH = 'trash:/'  # A virtual icon ID that cannot collide with a file basename.
 
 
+class DesktopSettings(dict):
+    # Measured by GTK for the current font and screen. Only dict entries are saved.
+    label_cell = None
+
+
 def defaults():
-    return dict(version=1, enabled=False, show_trash=False, auto_align=True, auto_arrange=False,
-                flow='columns', size=56, positions={})
+    return DesktopSettings(version=1, enabled=False, show_trash=False, auto_align=True,
+                           auto_arrange=False, flow='columns', size=56, positions={})
 
 
 def valid_name(name):
@@ -77,7 +82,7 @@ class Store:
 
 
 def cell(settings):
-    return settings['size']+56, settings['size']+58
+    return getattr(settings, 'label_cell', None) or (settings['size']+56, settings['size']+58)
 
 
 def grid(area, settings, index):

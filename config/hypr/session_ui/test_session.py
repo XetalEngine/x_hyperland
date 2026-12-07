@@ -122,13 +122,12 @@ while True:
         (root/(name+'.release')).touch()
         if not (root/(name+'.busy')).exists(): stop()
 ''')
-        for script, name, endpoint in [('launcher.sh', 'apps', 'xetal-launcher.sock'),
-                                       ('control-center.sh', 'settings', 'control-center.sock'),
-                                       ('control-panel.sh', 'panel', '.xpanel.sock'),
-                                       ('kvm-settings.sh', 'kvm', 'kvm-settings.sock'),
-                                       ('files.sh', 'files', 'fusion-files.sock'),
-                                       ('wallpaper-browser.sh', 'wallpaper', 'wallpaper.sock'),
-                                       ('quick-panel.sh', 'quick', 'fusion-quick-panel.sock')]:
+        binary = self.root/'file_manager/.build/xetal-files'
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        for name, (_, script) in ram_cache.TOOLS.items():
+            if name == 'clipboard': continue
+            endpoint = ram_cache.socket_name(name, self.root)
             path = scripts / script
             path.write_text('#!' + sys.executable + '\nimport os\nos.execv(' +
                             repr(sys.executable) + ',' +

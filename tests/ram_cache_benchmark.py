@@ -94,7 +94,8 @@ def benchmark(profile, env, instance, report, spawn, run, ctl, wait, owner):
         # The first pair per case warms filesystem/font caches and is discarded.
         # Subsequent pairs alternate on/off to reduce ordering and load bias.
         for key,kind,role in cases:
-            endpoint,script=ram_cache.TOOLS[key]
+            endpoint=ram_cache.socket_name(key,profile)
+            _,script=ram_cache.TOOLS[key]
             command=[str(profile/'scripts'/script),*([kind] if kind else [])]
             for iteration in range(6):
                 for cached in ((True,False) if iteration%2==0 else (False,True)):

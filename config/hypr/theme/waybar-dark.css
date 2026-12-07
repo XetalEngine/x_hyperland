@@ -24,7 +24,7 @@ window#waybar.bottom { border-bottom: none; border-top: 1px solid alpha(currentC
 }
 #custom-launcher { color: #85e5d3; font-weight: bold; background: #243a40; padding: 0 12px; }
 #custom-keys { color: #a5c2ef; background: #202f43; padding: 0 10px; }
-#xetal-pins { margin: 1px 0 1px 5px; padding-left: 7px; border-left: 1px solid #344b58; }
+#xetal-pins { margin: 1px 5px; padding: 0 7px; border: solid #344b58; border-width: 0 1px; }
 #xetal-pins.empty { margin: 0; padding: 0; border: 0; }
 #xetal-pins .pin {
     background: #202f3b; padding: 0 5px; margin: 0 1px;

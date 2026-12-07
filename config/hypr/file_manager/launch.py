@@ -32,8 +32,9 @@ def main():
     signature = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE', '')
     directory = os.environ.get('XDG_RUNTIME_DIR', '')
     if request is not None and signature and '/' not in signature and directory and not os.environ.get('XETAL_FILES_ISOLATED'):
-        endpoint = Path(directory)/'hypr'/signature/'fusion-files.sock'
-        if ipc.send(endpoint, json.dumps(request).encode()+b'\n', confirm=True): return 0
+        name = ram_cache.socket_name('files', ROOT)
+        if name and ipc.send(Path(directory)/'hypr'/signature/name, json.dumps(request).encode()+b'\n', confirm=True):
+            return 0
         if not request['preload'] and ram_cache.enabled('files', ROOT): arguments = ['--cached', *arguments]
     runtime.icon_library.ensure(ROOT)
     binary = ROOT / 'file_manager/.build/xetal-files'

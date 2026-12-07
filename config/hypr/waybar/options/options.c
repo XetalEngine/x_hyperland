@@ -243,8 +243,18 @@ static void toggled(GtkCheckMenuItem *item, gpointer data) {
     save(data, g_object_get_data(G_OBJECT(item), "module-id"), gtk_check_menu_item_get_active(item), FALSE, NULL);
 }
 
-static void ready_activated(GtkMenuItem *item, gpointer data) {
-    save(data, "custom/updates", GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "show-ready")), FALSE, NULL);
+static void visibility_activated(GtkMenuItem *item, gpointer id) {
+    save(g_object_get_data(G_OBJECT(item), "owner"), id,
+         GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "show-module")), FALSE, NULL);
+}
+
+static GtkWidget *visibility_option(Options *o, const char *id, gboolean hidden, const char *label) {
+    GtkWidget *item = xetal_icon_menu_item(label, hidden ? "view-reveal-symbolic" : "view-conceal-symbolic");
+    gtk_widget_set_sensitive(item, !o->saving);
+    g_object_set_data(G_OBJECT(item), "show-module", GINT_TO_POINTER(hidden));
+    g_object_set_data_full(G_OBJECT(item), "owner", retain(o), release);
+    g_signal_connect(item, "activate", G_CALLBACK(visibility_activated), (gpointer)id);
+    return item;
 }
 
 static gboolean updates_visible(Options *o) {
@@ -259,16 +269,11 @@ static gboolean updates_visible(Options *o) {
 
 static GtkWidget *ready_option(Options *o) {
     gboolean hidden = !updates_visible(o);
-    GtkWidget *item = xetal_icon_menu_item(hidden ? "Show Update Ready" : "Hide Update Ready",
-                                         hidden ? "view-reveal-symbolic" : "view-conceal-symbolic");
-    gtk_widget_set_sensitive(item, !o->saving);
+    GtkWidget *item = visibility_option(o, "custom/updates", hidden, hidden ? "Show Update Ready" : "Hide Update Ready");
     gtk_widget_set_tooltip_text(item, hidden
         ? "Show the desktop update button when an update or restart is available."
         : "Hide the desktop update button. You can still check updates in Control Panel.");
-    g_object_set_data(G_OBJECT(item), "show-ready", GINT_TO_POINTER(hidden));
     g_object_set_data(G_OBJECT(item), "module-id", "custom/updates#ready");
-    g_object_set_data_full(G_OBJECT(item), "owner", retain(o), release);
-    g_signal_connect(item, "activate", G_CALLBACK(ready_activated), o);
     return item;
 }
 
@@ -422,7 +427,12 @@ static GtkWidget *add_action(GtkWidget *menu, const char *title, const char *com
     return item;
 }
 
-static void append_settings_actions(GtkWidget *menu) {
+static void append_bar_actions(GtkWidget *menu, Options *o) {
+    gboolean pins_hidden = g_hash_table_contains(o->hidden, "cffi/app-pins");
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), ready_option(o));
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), visibility_option(o, "cffi/app-pins", pins_hidden,
+                          pins_hidden ? "Show Pinned Apps" : "Hide Pinned Apps"));
     char *script = g_build_filename(g_get_home_dir(), ".config/hypr/scripts/control-center.sh", NULL);
     char *quoted = g_shell_quote(script);
     char *minimize = g_strconcat(quoted, " --tab theme --theme-section minimize", NULL);
@@ -452,9 +462,7 @@ static void pressed(GtkGestureMultiPress *gesture, gint count, gdouble x, gdoubl
     GtkWidget *menu = gtk_menu_new();
     xetal_popup_track(menu, &o->menu, closed, o);
     xetal_append_bar_options(menu, o->root, FALSE);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), ready_option(o));
-    append_settings_actions(menu);
+    append_bar_actions(menu, o);
     if (!strcmp(id, "hyprland/workspaces")) {
         GtkWidget *button = workspace_at(o->top, o->top, x, y);
         if (button) append_workspace_options(o, menu, button);

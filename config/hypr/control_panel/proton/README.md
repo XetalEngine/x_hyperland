@@ -64,6 +64,10 @@ Recoverable downloads can be resumed by selecting the same release again.
 | Processes | Per-launch logs, running/exit state, terminate and force stop; simultaneous launches receive separate log files |
 | Steam | Optional discovery of existing tools and prefixes; disabled by default |
 
+Select an app in the Library and press **Delete** to open the same confirmation
+as **Remove from library…**. Confirming removes the shortcut and its managed
+links.
+
 Companion downloads such as Luxtorpeda, Steam Tinker Launch, Boxtron and Roberta
 retain their upstream purpose; they are not offered as Windows Proton runners.
 Prefixes separate application environments; they are not a security sandbox.

@@ -7,7 +7,7 @@ import sys
 from gi.repository import Gio, GLib
 
 
-def check_capture_actions(profile, home, env, report, spawn, run, ctl, wait, owner, record):
+def check_capture_actions(profile, home, env, report, spawn, run, ctl, wait, owner, record, files_endpoint):
     bus = Gio.DBusConnection.new_for_address_sync(
         env['DBUS_SESSION_BUS_ADDRESS'],
         Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
@@ -69,13 +69,13 @@ def check_capture_actions(profile, home, env, report, spawn, run, ctl, wait, own
 
     try:
         spawn([str(profile/'scripts/files.sh'), '--preload'])
-        cached_pid = until(lambda: owner('fusion-files.sock'), 'prepared Files owner')
+        cached_pid = until(lambda: owner(files_endpoint), 'prepared Files owner')
         record('Capture test starts with a hidden cached browser', not windows())
         for cached in (True, False):
             mode = 'cached' if cached else 'uncached'
             if not cached:
                 (profile/'control_center/state/ram-cache/files.off').touch()
-                until(lambda: owner('fusion-files.sock') is None, 'cached browser retirement')
+                until(lambda: owner(files_endpoint) is None, 'cached browser retirement')
             for kind, action in (('screenshot', 'folder-open'), ('recording', 'folder-open'), ('recording', 'default')):
                 capture = fixtures[kind]
                 ident = len(notifications) + 1
@@ -90,7 +90,7 @@ def check_capture_actions(profile, home, env, report, spawn, run, ctl, wait, own
                 window = until(lambda: next(iter(windows()), None), kind+' action opens Files')
                 assert capture.parent.name in window['title'], window
                 assert window['pid'] != cached_pid
-                if cached: assert owner('fusion-files.sock') == cached_pid
+                if cached: assert owner(files_endpoint) == cached_pid
                 record(f'{mode}: {kind} {action} opens its folder with the external window role')
                 run(['grim', str(report/f'{mode}-{kind}-{action}.png')])
                 ctl('dispatch', 'closewindow', 'address:'+window['address'])

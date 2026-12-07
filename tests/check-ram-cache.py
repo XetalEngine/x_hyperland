@@ -19,6 +19,8 @@ import time
 import traceback
 
 SOURCE = Path(__file__).resolve().parents[1]/'config/hypr'
+sys.path.insert(0, str(SOURCE))
+from session_ui import ram_cache
 
 
 def main():
@@ -107,7 +109,8 @@ hl.window_rule({name="fusion-clipboard",match={class="^(fusion-clipboard)$"},flo
         children.append(bus); env['DBUS_SESSION_BUS_ADDRESS'] = bus.stdout.readline().strip()
         if '--capture-actions' in sys.argv[3:]:
             from capture_actions_check import check_capture_actions
-            check_capture_actions(profile, home, env, report, spawn, run, ctl, wait, owner, record)
+            check_capture_actions(profile, home, env, report, spawn, run, ctl, wait, owner, record,
+                                  ram_cache.socket_name('files', profile))
             result['passed'] = True
             return 0
         if '--benchmark' in sys.argv[3:]:
@@ -116,7 +119,7 @@ hl.window_rule({name="fusion-clipboard",match={class="^(fusion-clipboard)$"},flo
             result['passed'] = True
             return 0
         processes = {}
-        endpoints = {'files':'fusion-files.sock','wallpaper':'wallpaper.sock','quick':'fusion-quick-panel.sock'}
+        endpoints = {key:ram_cache.socket_name(key,profile) for key in ('files','wallpaper','quick')}
         scripts = {'files':'files.sh','wallpaper':'wallpaper-browser.sh','quick':'quick-panel.sh'}
         for key in endpoints:
             processes[key] = spawn([str(profile/'scripts'/scripts[key]),'--preload'])
@@ -138,6 +141,27 @@ hl.window_rule({name="fusion-clipboard",match={class="^(fusion-clipboard)$"},flo
         record('Files remains ready after closing',owner(endpoints['files'])==files_pid)
         run([str(profile/'scripts/files.sh')])
         window=wait(lambda:next(iter(clients('xetal-files')),None),'Files reopen')
+        previous_endpoint=endpoints['files']
+        previous=processes['files']
+        replacement=binary.with_suffix('.new')
+        shutil.copy2(binary,replacement)
+        replacement.replace(binary)
+        endpoints['files']=ram_cache.socket_name('files',profile)
+        processes['files']=spawn([str(profile/'scripts/files.sh'),str(folder)])
+        files_pid=wait(lambda:owner(endpoints['files']),'updated Files endpoint')
+        wait(lambda:any(c['pid']==files_pid for c in clients('xetal-files')),'updated Files window')
+        record('An update opens the new Files executable while the original window stays open',
+               os.path.samefile(binary,f'/proc/{files_pid}/exe') and files_pid!=window['pid']
+               and any(c['address']==window['address'] for c in clients('xetal-files')))
+        ctl('dispatch','closewindow','address:'+window['address'])
+        wait(lambda:previous.poll() is not None,'superseded idle Files exits')
+        run([str(profile/'scripts/files.sh'),'--new-window'])
+        wait(lambda:len(clients('xetal-files'))==2,'second updated window')
+        updated=clients('xetal-files')
+        record('Subsequent launches reuse the updated cache after the old one retires',
+               owner(previous_endpoint) is None and all(c['pid']==files_pid for c in updated))
+        ctl('dispatch','closewindow','address:'+updated[0]['address'])
+        window=updated[1]
         (prefs/'files.off').touch(); time.sleep(.7)
         record('Disabling Files cache preserves an open window',bool(clients('xetal-files')) and owner(endpoints['files'])==files_pid)
         ctl('dispatch','closewindow','address:'+window['address'])

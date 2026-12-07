@@ -1,5 +1,6 @@
 """Per-user opt-outs for the desktop UI preloader."""
 from pathlib import Path
+import hashlib
 import os
 import subprocess
 
@@ -19,11 +20,24 @@ TOOLS = {
     'settings': ('control-center.sock', 'control-center.sh'),
     'panel': ('.xpanel.sock', 'control-panel.sh'),
     'kvm': ('kvm-settings.sock', 'kvm-settings.sh'),
-    'files': ('fusion-files.sock', 'files.sh'),
+    'files': (None, 'files.sh'),
     'wallpaper': ('wallpaper.sock', 'wallpaper-browser.sh'),
     'quick': ('fusion-quick-panel.sock', 'quick-panel.sh'),
     'clipboard': ('.clip.sock', 'clipboard-history.sh'),
 }
+
+
+def socket_name(name, root=ROOT):
+    if name != 'files':
+        return TOOLS[name][0]
+    # Match cache.cpp. An updated executable gets its own prepared process
+    # while existing windows and transfers finish in the previous one.
+    try:
+        executable = (root / 'file_manager/.build/xetal-files').stat()
+    except FileNotFoundError:
+        return None
+    identity = f'{executable.st_dev}:{executable.st_ino}'.encode('ascii')
+    return 'ff-' + hashlib.sha256(identity).hexdigest()[:14]
 
 
 def opt_out(name, root):

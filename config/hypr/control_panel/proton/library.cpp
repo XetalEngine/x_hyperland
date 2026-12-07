@@ -81,12 +81,23 @@ void Page::buildLibrary() {
     action("Launch command…","protonShowCommand","utilities-terminal",[this]{showCommand();});
     action("Repair browser sign-in","protonRepairHandlers","view-refresh",[this]{if(model.syncDesktopHandlers())model.report("Browser sign-in handlers refreshed.");});
     appMenu->addSeparator();
-    action("Remove from library…","protonRemoveShortcut","edit-delete",[this]{if(model.shortcut(selectedShortcut) && confirm("Remove shortcut","Remove this shortcut from the library? The Windows application and its files will remain."))model.removeShortcut(selectedShortcut);});
+    auto *remove = action("Remove from library…", "protonRemoveShortcut", "edit-delete", [this] {
+        const auto *item = shortcuts->currentItem();
+        if (!item || !item->isSelected() || item->isHidden()) return;
+        const auto id = item->data(Qt::UserRole).toString().toStdString();
+        if (model.shortcut(id) && confirm("Remove shortcut", "Remove this shortcut from the library? The Windows application and its files will remain."))
+            model.removeShortcut(id);
+    });
+    remove->setShortcut(QKeySequence(Qt::Key_Delete));
+    remove->setShortcutContext(Qt::WidgetShortcut);
+    remove->setShortcutVisibleInContextMenu(true);
+    remove->setAutoRepeat(false);
+    shortcuts->addAction(remove);
     connect(librarySearch,&QLineEdit::textChanged,this,&Page::filterLibrary);
     connect(shortcuts,&QListWidget::itemSelectionChanged,this,&Page::selectShortcut);
     connect(shortcuts,&QListWidget::itemDoubleClicked,this,[this](QListWidgetItem *item){launchApp(item->data(Qt::UserRole).toString().toStdString());});
     shortcuts->setContextMenuPolicy(Qt::CustomContextMenu);connect(shortcuts,&QWidget::customContextMenuRequested,this,[this](QPoint point){
-        auto *item=shortcuts->itemAt(point);if(!item)return;shortcuts->setCurrentItem(item);appMenu->exec(shortcuts->viewport()->mapToGlobal(point));
+        auto *item=shortcuts->itemAt(point);if(!item)return;shortcuts->setCurrentItem(item,QItemSelectionModel::ClearAndSelect);appMenu->exec(shortcuts->viewport()->mapToGlobal(point));
     });
     for(const auto key:{Qt::Key_Return,Qt::Key_Enter}){
         auto *launchKey=new QShortcut(QKeySequence(key),shortcuts);launchKey->setContext(Qt::WidgetShortcut);

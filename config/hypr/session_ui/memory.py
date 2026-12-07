@@ -6,7 +6,7 @@ from pathlib import Path
 import socket
 import struct
 
-from ram_cache import APPS, ROOT, TOOLS
+from ram_cache import APPS, ROOT, TOOLS, socket_name
 
 
 def proportional_bytes(text):
@@ -25,7 +25,9 @@ def snapshot(root=ROOT, *, proc=Path('/proc'), environment=None):
     if not signature or '/' in signature or not runtime:
         return {name: {'bytes': 0, 'processes': 0} for name in groups}
     instance = Path(runtime)/'hypr'/signature
-    for name, (endpoint, _) in TOOLS.items():
+    for name in TOOLS:
+        endpoint = socket_name(name, root)
+        if not endpoint: continue
         try:
             with socket.socket(socket.AF_UNIX) as peer:
                 peer.settimeout(.05)

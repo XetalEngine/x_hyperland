@@ -99,6 +99,7 @@ class ChoiceTests(unittest.TestCase):
         self.assertNotIn('startup-scene', compositor)
         self.assertNotIn('bind =', compositor)
         self.assertIn('disable_hyprland_guiutils_check = true', compositor)
+        self.assertIn('ecosystem:no_update_news = true', compositor.splitlines())
         self.assertIn('plugin = /usr/local/lib/xetal-fusion-login/xetal-startup-notices.so', compositor)
         self.assertNotIn('suppress_errors', compositor)
 

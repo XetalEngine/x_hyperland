@@ -50,7 +50,7 @@ def appearance(theme='follow'):
     QToolButton#previewToggle, QToolButton#newTabButton {{padding:0; margin:0; border:none; background:transparent;}}
     QToolButton#previewToggle:hover, QToolButton#newTabButton:hover {{background:{p['Highlight']}; color:{p['HighlightedText']};}}
     QToolButton#previewToggle:focus, QToolButton#newTabButton:focus {{border:1px solid {p['Accent']};}}
-    QTreeWidget#places {{background:{p['Window']}; border:none; padding:8px 4px; outline:none;}}
+    QTreeWidget#places {{background:{p['Window']}; border:none; padding:8px 4px; outline:none; widget-animation-duration:220;}}
     QTreeWidget#places::item {{min-height:30px; padding:2px 6px; border-radius:{radius}px;}}
     QTreeWidget#places::item:selected {{background:{p['Highlight']}; color:{p['HighlightedText']};}}
     QTreeView#details, QListView#files, QListWidget#driveCards {{background:{p['Base']}; border:none; outline:none;}}

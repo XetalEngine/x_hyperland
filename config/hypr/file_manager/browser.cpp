@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "icon_labels.h"
 #include "transfers.h"
 #include "drop_feedback.h"
 #include <KDirLister>
@@ -58,6 +59,83 @@ public:
   }
 private:
   Rename rename;
+};
+
+class FilesIconDelegate : public FilesItemDelegate {
+public:
+  FilesIconDelegate(QListView *view, Rename rename)
+      : FilesItemDelegate(view, std::move(rename)), view(view) {}
+  Fusion::IconLabels labels;
+
+  QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+    if (view->viewMode() != QListView::IconMode) return FilesItemDelegate::sizeHint(option, index);
+    const int width = qMin(qMax(24, view->viewport()->width() - 2*view->spacing()),
+                           qMax(view->iconSize().width(), labels.textWidth(option.fontMetrics)) + 12);
+    const auto lines = textLines(option, index, width);
+    return {width, view->iconSize().height() + 12 + qMax(1, int(lines.size()))*option.fontMetrics.height()};
+  }
+  void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+    if (view->viewMode() != QListView::IconMode) return FilesItemDelegate::paint(painter, option, index);
+    painter->save();
+    view->style()->drawPrimitive(QStyle::PE_PanelItemViewItem, &option, painter, view);
+    const auto icon = iconArea(option.rect);
+    auto native = option;
+    // KIO centers smaller thumbnails inside the decoration box itself.
+    native.rect.translate(icon.topLeft() - iconRect(native, index).topLeft());
+    painter->save();
+    painter->setClipRect(icon, Qt::IntersectClip);
+    FilesItemDelegate::paint(painter, native, index);
+    painter->restore();
+    painter->setFont(option.font);
+    painter->setPen(option.palette.color(option.state.testFlag(QStyle::State_Selected) ? QPalette::HighlightedText : QPalette::Text));
+    auto row = labelRow(option);
+    if (!option.state.testFlag(QStyle::State_Editing)) {
+      for (const auto &text : textLines(option, index, option.rect.width())) {
+        painter->drawText(row, Qt::AlignCenter | Qt::TextSingleLine, text);
+        row.translate(0, row.height());
+      }
+    }
+    if (option.state.testFlag(QStyle::State_HasFocus)) {
+      QStyleOptionFocusRect focus;
+      focus.QStyleOption::operator=(option); focus.rect = option.rect.adjusted(1,1,-1,-1);
+      view->style()->drawPrimitive(QStyle::PE_FrameFocusRect, &focus, painter, view);
+    }
+    painter->restore();
+  }
+  QRegion hitRegion(const QStyleOptionViewItem &option, const QModelIndex &index) {
+    if (view->viewMode() != QListView::IconMode) return shape(option, index);
+    auto thumbnail = iconRect(option, index);
+    thumbnail.moveCenter(iconArea(option.rect).center());
+    QRegion region(thumbnail);
+    auto row = labelRow(option);
+    for (const auto &text : textLines(option, index, option.rect.width())) {
+      const int width = qMin(row.width(), option.fontMetrics.horizontalAdvance(text) + 4);
+      QRect ink(0, 0, width, row.height()); ink.moveCenter(row.center());
+      region += ink; row.translate(0, row.height());
+    }
+    return region;
+  }
+  void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+    if (view->viewMode() != QListView::IconMode) return FilesItemDelegate::updateEditorGeometry(editor, option, index);
+    auto area = labelRow(option).adjusted(-3,-2,3,2);
+    area.setBottom(qMax(area.bottom(), option.rect.bottom()));
+    editor->setGeometry(area);
+  }
+private:
+  QListView *view;
+  QRect iconArea(const QRect &rect) const {
+    QRect icon(QPoint(), view->iconSize());
+    icon.moveCenter(rect.center()); icon.moveTop(rect.top()+4);
+    return icon;
+  }
+  QRect labelRow(const QStyleOptionViewItem &option) const {
+    return {option.rect.left()+6, option.rect.top()+view->iconSize().height()+8,
+            qMax(1, option.rect.width()-12), option.fontMetrics.height()};
+  }
+  QStringList textLines(const QStyleOptionViewItem &option, const QModelIndex &index, int width) const {
+    return labels.lines(index.data().toString(), option.font, qMax(1, width-12),
+                        view->selectionModel()->isSelected(index));
+  }
 };
 
 // Qt keeps a snapshot of QDrag::pixmap() for the native drag surface. Paint
@@ -195,7 +273,7 @@ public:
   QModelIndex indexAt(const QPoint &position) const override {
     const auto index = QListView::indexAt(position);
     if (!index.isValid()) return {};
-    auto *delegate = qobject_cast<KFileItemDelegate *>(itemDelegateForIndex(index));
+    auto *delegate = dynamic_cast<FilesIconDelegate *>(itemDelegateForIndex(index));
     if (!delegate) return index;
     QStyleOptionViewItem option;
     initViewItemOption(&option);
@@ -203,10 +281,41 @@ public:
     if (selectionModel()->isSelected(index)) option.state |= QStyle::State_Selected;
     // The painted cell includes selection padding. Only the actual icon and
     // filename are file hits; its remaining space can start a rubber band.
-    return delegate->shape(option, index).contains(position) ? index : QModelIndex();
+    return delegate->hitRegion(option, index).contains(position) ? index : QModelIndex();
   }
 protected:
-  void startDrag(Qt::DropActions actions) override { startFileDrag(this, actions); }
+  void selectionChanged(const QItemSelection &selected, const QItemSelection &deselected) override {
+    QListView::selectionChanged(selected, deselected);
+    if (viewMode() == QListView::IconMode) {
+      labelsChanged = true;
+      updateSelectionLayout();
+    }
+  }
+  void mousePressEvent(QMouseEvent *event) override {
+    pointerDown = true;
+    QListView::mousePressEvent(event);
+  }
+  void mouseReleaseEvent(QMouseEvent *event) override {
+    QListView::mouseReleaseEvent(event);
+    pointerDown = false;
+    updateSelectionLayout();
+  }
+  void startDrag(Qt::DropActions actions) override {
+    startFileDrag(this, actions);
+    pointerDown = false;
+    updateSelectionLayout();
+  }
+private:
+  bool pointerDown = false, labelsChanged = false;
+  void updateSelectionLayout() {
+    if (!labelsChanged || pointerDown) return;
+    // Moving icons while rubber-banding changes which files are under the pointer.
+    QTimer::singleShot(0, this, [this] {
+      if (pointerDown || !labelsChanged) return;
+      labelsChanged = false;
+      doItemsLayout();
+    });
+  }
 };
 
 class FilesFilter : public KDirSortFilterProxyModel {
@@ -414,11 +523,11 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   icons->setModel(proxy);
   icons->setMovement(QListView::Static);
   icons->setResizeMode(QListView::Adjust);
-  icons->setUniformItemSizes(true);
   icons->setWordWrap(true);
   icons->setSpacing(5);
   icons->setSelectionRectVisible(true);
-  icons->setItemDelegate(new FilesItemDelegate(icons, [this](const QModelIndex &index, const QString &name) { renameItem(index, name); }));
+  icons->setItemDelegate(new FilesIconDelegate(icons, [this](const QModelIndex &index, const QString &name) { renameItem(index, name); }));
+  refreshIconLabels();
   details = new FilesDetailsView;
   details->setObjectName("details");
   details->setModel(proxy);
@@ -660,6 +769,14 @@ void Browser::refreshIcons() {
   details->viewport()->update();
   network->refreshIcons();
 }
+void Browser::refreshIconLabels() {
+  auto *delegate = static_cast<FilesIconDelegate *>(icons->itemDelegate());
+  const auto next = Fusion::IconLabels::read(preferences->settings);
+  if (delegate->labels == next) return;
+  delegate->labels = next;
+  icons->doItemsLayout();
+  icons->viewport()->update();
+}
 void Browser::setView(int mode) {
   if (iconDrop) iconDrop->clear();
   if (detailDrop) detailDrop->clear();
@@ -676,7 +793,8 @@ void Browser::setView(int mode) {
   icons->setFlow(compact ? QListView::TopToBottom : QListView::LeftToRight);
   icons->setWrapping(true);
   icons->setWordWrap(!compact);
-  icons->setGridSize(compact ? QSize(220, 32) : QSize(size + 68, size + 52));
+  icons->setUniformItemSizes(compact);
+  icons->setGridSize(compact ? QSize(220, 32) : QSize());
   updateFolderMessage();
   previews->updateIcons();
   saveView();

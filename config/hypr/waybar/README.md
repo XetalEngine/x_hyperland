@@ -1,8 +1,7 @@
 # Taskbar
 
 The empty-bar context menu has icons for **Options**, **Show/Hide Update Ready**,
-**Minimized Field Settings**, and **Start Menu Settings**. Update visibility is
-derived from the current bar, and the settings links open their exact sections.
+**Show/Hide Pinned Apps**, **Minimized Field Settings**, and **Start Menu Settings**.
 
 One network shortcut sits at the start of the system tray area, before the
 other tray apps, clock and Power. Every theme and bar arrangement keeps that
@@ -68,11 +67,12 @@ displays and logins. Escape or dropping outside the strip returns the pin to
 its original position. With GTK animations disabled, pins move immediately.
 Pins and running apps share their application icon, custom artwork and GTK icon
 theme, including live theme changes. App and pin menus contain only Pin/Unpin
-and Change icon. The bar's background offers Options, Show/Hide Update Ready,
-Minimized Field Settings and Start Menu Settings. The settings links open the
-exact Theme section in an existing or newly opened Fusion Settings window.
-Show/Hide follows the update button's actual visibility and clears any older
-ready-only suppression when explicitly toggled.
+and Change icon. Matching dividers mark the ends of the pin strip and follow
+its width as pins are added or removed. **Hide Pinned Apps** hides the strip and
+both dividers on every display. **Show Pinned Apps** restores the saved order.
+The settings links open the corresponding Theme section in Fusion Settings.
+**Show/Hide Update Ready** follows the update button's actual visibility and
+clears any older ready-only suppression when explicitly toggled.
 
 Installed desktop IDs and StartupWMClass identify applications, never window
 titles. Unrecognized apps can choose their launcher when pinned. Custom artwork

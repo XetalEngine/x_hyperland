@@ -1,6 +1,7 @@
 #include "../control_panel/backend/volume_commands.h"
 #include "drive_properties.h"
 #include "appearance.h"
+#include "icon_labels.h"
 #include "window.h"
 #include "applications.h"
 #include "removal.h"
@@ -1181,6 +1182,88 @@ print(json.dumps(rows))
     QCOMPARE(names(),QStringList({"Bravo","Charlie","Alpha","Delta"}));
     for (const auto &entry : bookmarks) QVERIFY(QFileInfo(QUrl(entry["url"].toString()).toLocalFile()).isDir());
   }
+  void quickAccessRowsSlideAndSettle_data() {
+    QTest::addColumn<bool>("reduced");
+    QTest::newRow("animated") << false;
+    QTest::newRow("reduced motion") << true;
+  }
+  void quickAccessRowsSlideAndSettle() {
+    QFETCH(bool, reduced);
+    const QString base = folder + "/quick-motion";
+    const QColor swatch("#09ee83");
+    QPixmap icon(24, 24);
+    icon.fill(swatch);
+    const auto artwork = temporary.filePath("quick-motion.png");
+    QVERIFY(icon.save(artwork));
+    QList<QVariantMap> bookmarks;
+    for (const auto name : {"Alpha", "Bravo", "Charlie"}) {
+      const QString path = base + "/" + name;
+      QVERIFY(QDir().mkpath(path));
+      bookmarks.append({{"name",name}, {"url",QUrl::fromLocalFile(path).toString()},
+                        {"icon",name == QLatin1String("Bravo") ? artwork : QStringLiteral("folder")}});
+    }
+    Fusion::Preferences settings(temporary.filePath("quick-motion.ini"));
+    settings.setPlaces(bookmarks);
+    FilesWindow window(QUrl::fromLocalFile(folder), false, settings.settings.fileName());
+    window.setAttribute(Qt::WA_DeleteOnClose, false); window.resize(950, 800); window.show();
+    QTRY_VERIFY(!window.property("fusionIconTheme").toString().isEmpty());
+    auto *tree = window.findChild<QTreeWidget *>("places");
+    QVERIFY(tree);
+    if (reduced) tree->setStyleSheet("QTreeWidget { widget-animation-duration: 0; }");
+    auto *slide = tree->findChild<QVariantAnimation *>(Qt::FindDirectChildrenOnly);
+    QVERIFY(slide);
+    auto *group = tree->findItems("Alpha", Qt::MatchExactly | Qt::MatchRecursive).first()->parent();
+    const int travel = tree->visualItemRect(group->child(0)).height();
+    const auto target = tree->visualItemRect(group->child(2));
+    const QPoint point(target.center().x(), target.bottom()-1);
+    QMimeData mime;
+    mime.setData("application/x-fusion-place", "0");
+    mime.setData("application/x-fusion-place-source", tree->property("placeDragSource").toByteArray());
+    mime.setUrls({QUrl(bookmarks[0]["url"].toString())});
+    auto enter = [&] {
+      QDragEnterEvent event(point, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+      QApplication::sendEvent(tree->viewport(), &event);
+      QVERIFY(event.isAccepted());
+    };
+    // Track the actual painted icon, including the first frame after committing a drop.
+    auto paintedTop = [&] {
+      const auto image = tree->viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+      for (int y = 0; y < image.height(); ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        if (std::find(line, line+image.width(), swatch.rgb()) != line+image.width())
+          return qRound(y/image.devicePixelRatio());
+      }
+      return -1;
+    };
+    const int origin = paintedTop();
+    QVERIFY(origin >= travel && travel > 0);
+    enter();
+    auto frame = [&] {
+      if (!reduced) slide->setCurrentTime(55);
+      return paintedTop();
+    };
+    const int midway = frame();
+    if (reduced) QCOMPARE(midway, origin-travel);
+    else QVERIFY2(midway > origin-travel && midway < origin,
+                  qPrintable(QString("Icon y=%1, expected between %2 and %3, animation state=%4")
+                                 .arg(midway).arg(origin-travel).arg(origin).arg(slide->state())));
+    QCOMPARE(tree->visualItemRect(group->child(2)), target);
+    QCOMPARE(settings.places(), bookmarks);
+    QDragLeaveEvent leave;
+    QApplication::sendEvent(tree->viewport(), &leave);
+    if (!reduced) { QCOMPARE(paintedTop(), midway); slide->setCurrentTime(slide->duration()); }
+    QCOMPARE(paintedTop(), origin);
+    enter();
+    const int beforeDrop = frame();
+    QDropEvent drop(point, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(tree->viewport(), &drop);
+    QVERIFY(drop.isAccepted());
+    QCOMPARE(paintedTop(), beforeDrop);
+    if (!reduced) slide->setCurrentTime(slide->duration());
+    QCOMPARE(paintedTop(), origin-travel);
+    bookmarks.move(0, 2);
+    QCOMPARE(settings.places(), bookmarks);
+  }
   void sidebarFolderDropsTransferInsteadOfPinning() {
     const auto base=folder+"/sidebar-drop";QDir().mkpath(base+"/target");
     write(base+"/item.txt","sidebar contents");
@@ -1695,6 +1778,63 @@ print(json.dumps(rows))
     QCOMPARE(verify.exitCode(), 0);
     window.close();
   }
+  void iconLabelsExpandOnSelectionAndPreviewBeforeSaving() {
+    const auto base = folder + "/icon-labels";
+    const QString name = "Photos from a very long summer holiday in the Scottish Highlands with friends and family";
+    QDir().mkpath(base + '/' + name);
+    QDir().mkpath(base + "/Program Files (x86)");
+    const auto ini = temporary.path()+"/labels.ini";
+    FilesWindow window(QUrl::fromLocalFile(base), false, ini);
+    window.setAttribute(Qt::WA_DeleteOnClose, false); window.resize(1000,720); window.show();
+    QTRY_VERIFY(window.isVisible());
+    auto *tab = window.browser(); tab->setView(2); focus(tab);
+    QTRY_COMPARE(tab->proxy->rowCount(), 2);
+    const auto url = QUrl::fromLocalFile(base + '/' + name);
+    const auto index = tab->proxy->mapFromSource(tab->model->indexForUrl(url));
+    const Fusion::IconLabels defaults;
+    const auto font = tab->icons->font();
+    for (const QString title : {"Program Files", "ProgramData", "proton_shortcuts", "Program Files (x86)"})
+      QCOMPARE(defaults.lines(title, font, defaults.textWidth(QFontMetrics(font)), false), QStringList{title});
+    auto unicode = defaults; unicode.shortenAfter = 2;
+    QCOMPARE(unicode.lines(QString::fromUtf8("😀éfollow"), font, 300, false).join(""), QString::fromUtf8("😀é"));
+    const int before = tab->icons->visualRect(index).height();
+    clickFile(tab, url);
+    QTRY_VERIFY(tab->icons->visualRect(index).height() > before);
+    const int expanded = tab->icons->visualRect(index).height();
+    tab->icons->clearSelection();
+    QTRY_COMPARE(tab->icons->visualRect(index).height(), before);
+    for (bool save : {false,true}) {
+      bool previewWorked = false;
+      QTimer::singleShot(0, &window, [&] {
+        auto *dialog = window.findChild<QDialog *>("filesConfiguration");
+        if (!dialog) return;
+        auto *pages = dialog->findChild<QTabWidget *>("filesSettingsTabs");
+        for (int i=0;i<pages->count();++i) if (pages->tabText(i)=="Icon labels") pages->setCurrentIndex(i);
+        dialog->findChild<QLineEdit *>("iconLabelSampleName")->setText(name);
+        const auto capture = qEnvironmentVariable("FUSION_FILES_CAPTURE");
+        auto *selected = dialog->findChild<QLabel *>("iconLabelSelectedPreview");
+        const bool fits = QTest::qWaitFor([selected] { return selected->height() >= selected->sizeHint().height(); }, 2000);
+        if (!capture.isEmpty()) dialog->grab().save(capture + "-icon-labels.png");
+        dialog->findChild<QSpinBox *>("iconLabelsShortenAfter")->setValue(5);
+        dialog->findChild<QSpinBox *>("iconLabelsMaxLines")->setValue(1);
+        auto *rest = dialog->findChild<QLabel *>("iconLabelRestPreview");
+        const bool clipped = rest->text()=="Photo" && selected->text().split('\n').join("").simplified()==name;
+        auto *wrap = dialog->findChild<QSpinBox *>("iconLabelsWrapWidth");
+        const auto wideLines = selected->text().count('\n');
+        wrap->setValue(8);
+        const bool wrapped = selected->text().count('\n')>wideLines;
+        wrap->setValue(defaults.wrapWidth);
+        dialog->findChild<QCheckBox *>("iconLabelsAlwaysFull")->setChecked(true);
+        previewWorked = fits && clipped && wrapped && rest->text()==selected->text();
+        if (save) dialog->accept(); else dialog->reject();
+      });
+      window.findChild<QAction *>("configureFiles")->trigger();
+      QVERIFY(previewWorked);
+      QSettings stored(ini,QSettings::IniFormat);
+      QCOMPARE(Fusion::IconLabels::read(stored).alwaysFull,save);
+      QTRY_COMPARE(tab->icons->visualRect(index).height(),save ? expanded : before);
+    }
+  }
   void inlineRenameAcrossViews_data() {
     QTest::addColumn<int>("mode");
     for (int mode = 0; mode < 5; ++mode) QTest::newRow(qPrintable(QString::number(mode))) << mode;
@@ -1706,6 +1846,7 @@ print(json.dumps(rows))
     write(base + "/name.unknownext"); write(base + "/existing.txt", "keep this file");
     FilesWindow window(QUrl::fromLocalFile(base), false, temporary.path()+"/inline.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false); window.show();
+    QTRY_VERIFY(window.isVisible());
     auto *tab = window.browser(); tab->setView(mode);
     QTRY_COMPARE_WITH_TIMEOUT(tab->proxy->rowCount(), 3, 10000);
     auto start = [&](const QString &name) {
@@ -2068,6 +2209,7 @@ print(json.dumps(rows))
       write(base + "/" + prefix + (longNames ? "-Screenshot-2026-11-02_01-11-25-n9Bmq.png" : ".txt"));
     FilesWindow window(QUrl::fromLocalFile(base), false, temporary.path() + "/icon-hit.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false);window.show();
+    QTRY_VERIFY(window.isVisible());
     auto *tab = window.browser();
     QTRY_COMPARE(tab->proxy->rowCount(), 4);
     for (int mode : {0, 1, 2, 3}) {
@@ -2096,7 +2238,9 @@ print(json.dumps(rows))
       // Starting inside a selected cell's padding must box-select, not export
       // the selected files in a native drag. End on background as well.
       tab->selectAll();
-      const QRect endCell = view->visualRect(last);
+      QRect endCell = view->visualRect(last);
+      for (int i=0; i<tab->proxy->rowCount(); ++i)
+        endCell |= view->visualRect(tab->proxy->index(i, 0));
       const QPoint end = mode == 3 ? QPoint(endCell.left() + 1, endCell.bottom() - 1)
                                    : QPoint(endCell.right() - 1, endCell.bottom() - 1);
       QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, padding);

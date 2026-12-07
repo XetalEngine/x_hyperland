@@ -10,11 +10,12 @@ import uuid
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 import icons_model as model
 import menu_icons
 from desktop_files import Files
 from desktop_clipboard import Clipboard
+from icon_labels import IconLabels
 from trash_animation import Flights, snapshot
 from drag_feedback import DragFeedback, drop_operation, wire_action
 import math
@@ -70,11 +71,10 @@ class Tile(Gtk.EventBox):
         self.shortcut = info.get_is_symlink() or name.casefold().endswith('.desktop')
         self.image.connect_after('draw', self.draw_shortcut)
         box.pack_start(self.image, False, False, 0)
-        label = Gtk.Label(label=info.get_display_name())
+        label = Gtk.Label()
         label.set_justify(Gtk.Justification.CENTER)
-        label.set_line_wrap(True); label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        label.set_lines(2); label.set_ellipsize(Pango.EllipsizeMode.END)
-        label.set_max_width_chars(16); label.set_xalign(.5); label.set_yalign(0)
+        label.set_xalign(.5); label.set_yalign(0)
+        self.label_state = None
         self.label = label
         self.box = box
         box.pack_start(label, True, True, 0)
@@ -98,14 +98,13 @@ class Tile(Gtk.EventBox):
         self.info = info
         self.set_tooltip_text(info.get_display_name())
         self.shortcut = info.get_is_symlink() or self.name.casefold().endswith('.desktop')
-        if not self.editor: self.label.set_text(info.get_display_name())
         self.image.set_from_gicon(info.get_icon(), Gtk.IconSize.DIALOG)
 
     def resize_icon(self):
         settings = self.canvas.controller.settings
         self.set_size_request(*model.cell(settings))
         self.image.set_pixel_size(settings['size'])
-        self.label.set_size_request(model.cell(settings)[0]-12, 38)
+        self.update_label()
         thumbnail = self.info.get_attribute_byte_string('thumbnail::path')
         if thumbnail and self.info.get_attribute_boolean('thumbnail::is-valid'):
             try:
@@ -114,6 +113,23 @@ class Tile(Gtk.EventBox):
                 self.image.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pixbuf, scale, None))
             except GLib.Error:
                 pass
+
+    def update_label(self):
+        controller = self.canvas.controller
+        name = self.info.get_display_name()
+        cell_width = model.cell(controller.settings)[0]
+        selected = self.name in controller.selected
+        state = (name, controller.labels, cell_width, self.label.get_pango_context().get_serial(), selected)
+        if self.label_state == state: return
+        self.label_state = state
+        layout = self.label.create_pango_layout('0')
+        digit, _ = layout.get_pixel_size()
+        width = max(1, min(controller.labels.wrap_width * digit, cell_width-12))
+        self.label.set_text(controller.labels.text(name, layout, width, selected))
+        self.label.set_size_request(width, -1)
+        self.get_accessible().set_name(name)
+        if selected and self.get_realized():
+            self.get_window().raise_()
 
     def draw_shortcut(self, image, cr):
         if not self.shortcut: return False
@@ -292,7 +308,8 @@ class Canvas(Gtk.Layout):
 
     def update(self, positions):
         area = self.controller.areas.get(self.monitor, (0, 0, 1, 1))
-        state = (positions, area, self.controller.settings['size'],
+        state = (positions, area, self.controller.settings['size'], self.controller.labels,
+                 model.cell(self.controller.settings),
                  {name: self.controller.entries[name] for name in positions})
         if state == self.last_layout: return
         self.last_layout = state
@@ -311,17 +328,20 @@ class Canvas(Gtk.Layout):
                 self.tiles[name].update_info(self.controller.entries[name])
                 self.tiles[name].resize_icon()
                 self.move(self.tiles[name], *point)
-        width, height = model.cell(self.controller.settings)
-        self.set_size(max([area[0]+area[2], *[p[0]+width+12 for p in positions.values()]]),
-                      max([area[1]+area[3], *[p[1]+height+12 for p in positions.values()]]))
         self.update_selection()
 
     def update_selection(self):
         for name, tile in self.tiles.items():
             context = tile.get_style_context()
             (context.add_class if name in self.controller.selected else context.remove_class)('selected')
+            tile.update_label()
             tile.image.set_opacity(.45 if self.controller.clipboard.owned and self.controller.clipboard.cut
                                    and self.controller.uri(name) in self.controller.clipboard.urls else 1)
+        area = self.controller.areas.get(self.monitor, (0, 0, 1, 1))
+        width, height = model.cell(self.controller.settings)
+        self.set_size(max([area[0]+area[2], *[x+width+12 for x,y in self.positions.values()]]),
+                      max([area[1]+area[3], *[y+max(height,self.tiles[name].get_preferred_height().natural_height)+12
+                          for name,(x,y) in self.positions.items()]]))
         self.queue_draw()
 
     def hit(self, x, y):
@@ -625,6 +645,10 @@ class Icons:
         self.root = Path.home()/'Desktop'
         self.store = model.Store()
         self.settings = model.defaults()
+        self.labels_path = PROFILE_ROOT/'file_manager/state/settings.ini'
+        self.labels = IconLabels.read(self.labels_path)
+        self.labels_monitor = None
+        self.measured_labels = None
         self.entries, self.canvases, self.areas = {}, {}, {}
         self.bounds, self.placements = {}, {}
         self.selected, self.anchor, self.drag = set(), None, {}
@@ -894,6 +918,22 @@ class Icons:
             self.bounds[canvas.monitor] = (x, y, round(width/scale), round(height/scale))
             surfaces.append((x != 0 or y != 0, x, y, canvas.monitor, area))
         self.areas = {row[3]: row[4] for row in sorted(surfaces)}
+        if self.canvases and self.areas:
+            canvas = next(iter(self.canvases.values()))
+            tile = next(iter(canvas.tiles.values()), None)
+            layout = (tile.label if tile else canvas).create_pango_layout('0')
+            digit, line = layout.get_pixel_size()
+            size = self.settings['size']
+            width = min(max(size+12, digit*self.labels.wrap_width+12),
+                        min(area[2] for area in self.areas.values()))
+            measure = (self.generation, id(self.entries), self.labels, size, width, line, layout.get_context().get_serial())
+            if measure != self.measured_labels:
+                rows = self.labels.max_lines
+                if self.labels.always_full:
+                    rows = max((self.labels.text(info.get_display_name(), layout, width-12, True).count('\n')+1
+                                for info in self.entries.values()), default=1)
+                self.settings.label_cell = (max(1,width), max(size+58,size+24+line*rows))
+                self.measured_labels = measure
         if self.settings['enabled']: self.place_incoming()
         layout = model.layout(self.entries if self.settings['enabled'] else [], self.areas, self.settings)
         if (self.settings['enabled'] and self.areas and not self.settings['auto_arrange']
@@ -906,7 +946,12 @@ class Icons:
 
     def change(self, update):
         try:
-            self.settings = self.store.change(update)
+            cell = self.settings.label_cell
+            def edit(settings):
+                settings.label_cell = cell
+                update(settings)
+            self.settings = self.store.change(edit)
+            self.settings.label_cell = cell
         except (OSError, ValueError) as error:
             self.error(str(error)); return False
         self.schedule_layout()
@@ -993,6 +1038,12 @@ class Icons:
             self.root.mkdir(exist_ok=True)
             self.monitor = Gio.File.new_for_path(str(self.root)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
             self.monitor.connect('changed', self.changed)
+            self.refresh_labels()
+            try:
+                self.labels_monitor = Gio.File.new_for_path(str(self.labels_path)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+                self.labels_monitor.connect('changed', self.refresh_labels)
+            except GLib.Error:
+                pass  # A new profile can create the settings directory after login.
             if not self.monitor_poll:
                 # Output scale and panel reservations can change without a
                 # GTK allocation event. Keep the usable desktop bounds current.
@@ -1005,13 +1056,21 @@ class Icons:
         self.generation += 1
         self.cancellable.cancel(); self.cancellable = Gio.Cancellable()
         if self.monitor: self.monitor.cancel(); self.monitor = None
+        if self.labels_monitor: self.labels_monitor.cancel(); self.labels_monitor = None
         if self.pending: GLib.source_remove(self.pending); self.pending = 0
         if self.monitor_poll: GLib.source_remove(self.monitor_poll); self.monitor_poll = 0
         self.trash_pending.clear()
         self.placements.clear()
         for flights in self.flights.values(): flights.stop()
 
+    def refresh_labels(self, *_):
+        labels = IconLabels.read(self.labels_path)
+        if self.labels != labels:
+            self.labels = labels
+            self.schedule_layout()
+
     def poll_monitors(self):
+        if self.labels_monitor is None: self.refresh_labels()
         self.schedule_layout()
         if self.settings['show_trash']: self.files.refresh_trash()
         return True

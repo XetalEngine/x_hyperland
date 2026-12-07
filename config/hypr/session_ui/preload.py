@@ -32,8 +32,8 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(sig, shutdown)
     # Clipboard collection always belongs to the login. Its existing owner
     # loads/releases only the optional history interface as this choice changes.
-    tools = [(name, endpoint, ROOT/'scripts'/script)
-             for name, (endpoint, script) in ram_cache.TOOLS.items() if name != 'clipboard']
+    tools = [(name, ROOT/'scripts'/script)
+             for name, (_, script) in ram_cache.TOOLS.items() if name != 'clipboard']
     # Hidden windows should first appear on the workspace of the user's click.
     environment = os.environ.copy()
     environment.pop('HL_INITIAL_WORKSPACE_TOKEN', None)
@@ -49,15 +49,16 @@ def main():
                     if readable and not lifetime.recv(65536): break
                     continue
                 next_check = time.monotonic() + 1
-                for name, endpoint, command in tools:
+                for name, command in tools:
                     child = children.get(name)
                     if child and child.poll() is not None:
                         del children[name]
                         child = None
-                    address = instance / endpoint
+                    endpoint = ram_cache.socket_name(name, ROOT)
+                    address = instance / endpoint if endpoint else None
                     if not ram_cache.enabled(name, ROOT):
                         retry.pop(name, None)
-                        if address.is_socket():
+                        if address and address.is_socket():
                             # The application owns its windows and pending work.
                             message = b'release-if-idle\n' if name in ('apps', 'wallpaper') else RELEASE_IF_IDLE
                             send(address, message)
@@ -65,7 +66,7 @@ def main():
                     if child: continue
                     if time.monotonic() < retry.get(name, 0): continue
                     retry[name] = time.monotonic() + 5
-                    if send(address): continue
+                    if address and send(address): continue
                     if name not in logs: logs[name] = log_path(instance, 'cached-' + name + '.log').open('a')
                     try:
                         children[name] = subprocess.Popen([str(command), '--preload'], env=environment,

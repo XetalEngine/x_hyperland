@@ -153,15 +153,54 @@ static void update_visibility_tests(void) {
     gtk_widget_hide(updates);ready=g_object_ref_sink(ready_option(bar.options));
     g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(ready)),==,"Show Update Ready");
     gtk_widget_destroy(ready);g_object_unref(ready);
-    menu=g_object_ref_sink(gtk_menu_new());append_settings_actions(menu);
-    GList *entries=gtk_container_get_children(GTK_CONTAINER(menu));g_assert_cmpint(g_list_length(entries),==,3);
-    GtkWidget *minimize=g_list_nth_data(entries,1),*start=g_list_nth_data(entries,2);
+    menu=g_object_ref_sink(gtk_menu_new());append_bar_actions(menu,bar.options);
+    GList *entries=gtk_container_get_children(GTK_CONTAINER(menu));g_assert_cmpint(g_list_length(entries),==,6);
+    GtkWidget *minimize=g_list_nth_data(entries,4),*start=g_list_nth_data(entries,5);
     g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(minimize)),==,"Minimized Field Settings");
     g_assert_true(g_str_has_suffix(g_object_get_data(G_OBJECT(minimize),"action-command"),"--tab theme --theme-section minimize"));
     g_assert_true(g_str_has_suffix(g_object_get_data(G_OBJECT(start),"action-command"),"--tab theme --theme-section start-menu"));
     g_list_free(entries);gtk_widget_destroy(menu);g_object_unref(menu);
     wbcffi_deinit(bar.options);gtk_widget_destroy(bar.window);pump(50);
     g_print("PASS: update action follows visible button, clears legacy suppression, and settings links target exact sections.\n");
+}
+static void pin_visibility_tests(void) {
+    Bar bars[] = {bar_new(), bar_new()};
+    GtkWidget *first[2], *second[2], *pins[2];
+    for (int i = 0; i < 2; ++i) {
+        pins[i] = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_name(pins[i], "xetal-pins");
+        first[i] = gtk_button_new_with_label("Files");
+        second[i] = gtk_button_new_with_label("Terminal");
+        gtk_container_add(GTK_CONTAINER(pins[i]), first[i]);
+        gtk_container_add(GTK_CONTAINER(pins[i]), second[i]);
+        gtk_container_add(GTK_CONTAINER(bars[i].region), pins[i]);
+        GtkWidget *running = gtk_label_new("An open app");
+        gtk_widget_set_name(running, "running-apps");
+        gtk_container_add(GTK_CONTAINER(bars[i].region), running);
+        gtk_widget_show_all(bars[i].region);
+        refresh(bars[i].options);
+    }
+    for (int i = 0; i < 2; ++i) {
+        GtkWidget *menu = g_object_ref_sink(gtk_menu_new());
+        append_bar_actions(menu, bars[i].options);
+        GList *entries = gtk_container_get_children(GTK_CONTAINER(menu));
+        GtkMenuItem *action = GTK_MENU_ITEM(g_list_nth_data(entries, 2));
+        g_assert_cmpstr(gtk_menu_item_get_label(action), ==, i ? "Show Pinned Apps" : "Hide Pinned Apps");
+        gtk_menu_item_activate(action);
+        g_list_free(entries); gtk_widget_destroy(menu); g_object_unref(menu);
+        for (int n = 0; n < 100 && gtk_widget_get_visible(slot(bars[1-i].options, "cffi/app-pins")->wrapper) != i; ++n)
+            pump(10);
+        for (int k = 0; k < 2; ++k) {
+            g_assert_cmpint(gtk_widget_get_visible(slot(bars[k].options, "cffi/app-pins")->wrapper), ==, i);
+            g_assert_true(gtk_widget_get_visible(slot(bars[k].options, "cffi/running-apps")->wrapper));
+            g_assert_cmpint(position(pins[k], first[k]), ==, 0);
+            g_assert_cmpint(position(pins[k], second[k]), ==, 1);
+            GtkWidget *options = g_object_ref_sink(submenu(bars[k].options));
+            g_assert_cmpint(gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(option(options, "cffi/app-pins"))), ==, i);
+            gtk_widget_destroy(options); g_object_unref(options);
+        }
+    }
+    for (int i = 0; i < 2; ++i) { wbcffi_deinit(bars[i].options); gtk_widget_destroy(bars[i].window); }
 }
 static void gui_tests(void) {
     Bar a = bar_new(), b = bar_new();
@@ -307,7 +346,7 @@ int main(int argc, char **argv) {
     if (!state_only) gtk_init(&argc, &argv);
     directory = g_dir_make_tmp("xetal-bar-options-test-XXXXXX", NULL); g_assert_nonnull(directory);
     state = g_build_filename(directory, "options.json", NULL);
-    state_tests(); if (!state_only) { gui_tests(); workspace_gui_tests(); update_visibility_tests(); }
+    state_tests(); if (!state_only) { gui_tests(); workspace_gui_tests(); update_visibility_tests(); pin_visibility_tests(); }
     char *lock = g_strconcat(state, ".lock", NULL); g_unlink(lock); g_free(lock);
     g_unlink(state); g_rmdir(directory); g_free(state); g_free(directory); return 0;
 }
