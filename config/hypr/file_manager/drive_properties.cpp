@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "drive_properties.h"
 #include "core.h"
 #include "menu_icons.h"
@@ -60,7 +61,7 @@ class StorageChart : public QWidget {
 public:
   explicit StorageChart(QWidget *parent = nullptr) : QWidget(parent) {
     setObjectName("storageChart");
-    setAccessibleName("Storage usage");
+    setAccessibleName(FusionI18n::text("Storage usage"));
     setFixedSize(176, 176);
   }
   void setUsage(bool available, quint64 capacity, quint64 used,
@@ -134,7 +135,7 @@ private:
 
 DrivePreview::DrivePreview(QWidget *parent) : QScrollArea(parent) {
   setObjectName("drivePreview");
-  setAccessibleName("Drive preview");
+  setAccessibleName(FusionI18n::text("Drive preview"));
   setFrameShape(QFrame::NoFrame);
   setWidgetResizable(true);
   setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -217,7 +218,7 @@ DrivePreview::DrivePreview(QWidget *parent) : QScrollArea(parent) {
     fields.insert(key, value);
     content->addWidget(row);
   }
-  auto *properties = new QPushButton("Full properties…");
+  auto *properties = new QPushButton(FusionI18n::text("Full properties…"));
   properties->setObjectName("drivePreviewProperties");
   properties->setCursor(Qt::PointingHandCursor);
   connect(properties, &QPushButton::clicked, this, [this] {
@@ -307,7 +308,7 @@ DriveProperties::DriveProperties(const Volume &initial, Drives *drives,
                                  QWidget *parent)
     : QDialog(parent), volume(initial) {
   setObjectName("driveProperties");
-  setWindowTitle("Drive properties");
+  setWindowTitle(FusionI18n::text("Drive properties"));
   setWindowIcon(Fusion::icon(volume.usb() ? "drive-removable-media-usb"
                                           : "drive-harddisk"));
   setMinimumWidth(520);
@@ -419,8 +420,8 @@ DriveProperties::DriveProperties(const Volume &initial, Drives *drives,
   auto *cleaner = new QPushButton;
   cleaner->setObjectName("systemCleaner");
   cleaner->setMinimumHeight(54);
-  cleaner->setAccessibleName("Open System Cleaner in Control Panel");
-  cleaner->setToolTip("Open Control Panel → System Cleaner");
+  cleaner->setAccessibleName(FusionI18n::text("Open System Cleaner in Control Panel"));
+  cleaner->setToolTip(FusionI18n::text("Open Control Panel → System Cleaner"));
   cleaner->setCursor(Qt::PointingHandCursor);
   auto *cleanerLayout = new QHBoxLayout(cleaner);
   cleanerLayout->setContentsMargins(12, 9, 12, 9);
@@ -444,8 +445,8 @@ DriveProperties::DriveProperties(const Volume &initial, Drives *drives,
     if (!QProcess::startDetached(Fusion::root() + "/scripts/control-panel.sh",
                                  {"--section", "cleaner"}))
       QMessageBox::warning(
-          this, "System Cleaner",
-          "Could not open Control Panel. Please try again from the Apps menu.");
+          this, FusionI18n::text("System Cleaner"),
+          FusionI18n::text("Could not open Control Panel. Please try again from the Apps menu."));
   });
   layout->addWidget(cleaner);
   auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);

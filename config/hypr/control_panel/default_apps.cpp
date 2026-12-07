@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "default_apps.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -157,11 +158,11 @@ DefaultApps::DefaultApps(const QString &helper, QWidget *parent)
 
   auto *navigation = new QHBoxLayout;
   everyday = new QToolButton;
-  everyday->setText("Everyday apps");
+  everyday->setText(FusionI18n::text("Everyday apps"));
   everyday->setCheckable(true);
   everyday->setChecked(true);
   byType = new QToolButton;
-  byType->setText("File types && links");
+  byType->setText(FusionI18n::text("File types && links"));
   byType->setCheckable(true);
   auto *choices = new QButtonGroup(this);
   choices->addButton(everyday, 0);
@@ -169,7 +170,7 @@ DefaultApps::DefaultApps(const QString &helper, QWidget *parent)
   navigation->addWidget(everyday);
   navigation->addWidget(byType);
   navigation->addStretch();
-  refresh = new QPushButton("Refresh apps");
+  refresh = new QPushButton(FusionI18n::text("Refresh apps"));
   refresh->setObjectName("defaultsRefresh");
   refresh->setIcon(appIcon("view-refresh"));
   navigation->addWidget(refresh);
@@ -188,12 +189,12 @@ DefaultApps::DefaultApps(const QString &helper, QWidget *parent)
   advancedLayout->setSpacing(10);
   search = new QLineEdit;
   search->setObjectName("defaultsTypeSearch");
-  search->setPlaceholderText("Search .pdf, MP3, HTTPS, or a file type…");
+  search->setPlaceholderText(FusionI18n::text("Search .pdf, MP3, HTTPS, or a file type…"));
   search->setClearButtonEnabled(true);
   advancedLayout->addWidget(search);
   types = new QTreeWidget;
   types->setObjectName("defaultsTypes");
-  types->setHeaderLabels({"File type", "Extensions or link", "Default app"});
+  types->setHeaderLabels({FusionI18n::text("File type"), FusionI18n::text("Extensions or link"), FusionI18n::text("Default app")});
   types->setRootIsDecorated(false);
   types->setUniformRowHeights(true);
   types->setAlternatingRowColors(true);
@@ -207,7 +208,7 @@ DefaultApps::DefaultApps(const QString &helper, QWidget *parent)
   auto *typeActions = new QHBoxLayout;
   typeCount = plain("", "muted");
   typeActions->addWidget(typeCount, 1);
-  changeType = new QPushButton("Change app…");
+  changeType = new QPushButton(FusionI18n::text("Change app…"));
   changeType->setObjectName("defaultsChangeType");
   changeType->setEnabled(false);
   typeActions->addWidget(changeType);
@@ -246,7 +247,7 @@ DefaultApps::DefaultApps(const QString &helper, QWidget *parent)
   auto *foot = new QHBoxLayout;
   status = plain("Reading your installed apps…", "defaultsStatus");
   foot->addWidget(status, 1);
-  undo = new QPushButton("Undo last change");
+  undo = new QPushButton(FusionI18n::text("Undo last change"));
   undo->setObjectName("defaultsUndo");
   undo->setIcon(appIcon("edit-undo"));
   undo->hide();
@@ -268,7 +269,7 @@ DefaultApps::DefaultApps(const QString &helper, QWidget *parent)
               timeout->stop();
               setBusy(false);
               status->setText(
-                  "Could not start the default-app helper. Try Refresh apps.");
+                  FusionI18n::text("Could not start the default-app helper. Try Refresh apps."));
             }
           });
   connect(
@@ -443,10 +444,10 @@ void DefaultApps::choose(const QString &title, const QStringList &mimeTypes,
       "muted"));
   auto *find = new QLineEdit;
   find->setObjectName("defaultsAppSearch");
-  find->setPlaceholderText("Search installed applications…");
+  find->setPlaceholderText(FusionI18n::text("Search installed applications…"));
   find->setClearButtonEnabled(true);
   layout->addWidget(find);
-  auto *all = new QCheckBox("Show all installed apps");
+  auto *all = new QCheckBox(FusionI18n::text("Show all installed apps"));
   all->setObjectName("defaultsAllApps");
   layout->addWidget(all);
   auto *list = new QListWidget;

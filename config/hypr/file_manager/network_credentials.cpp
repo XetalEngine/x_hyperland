@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "network_credentials.h"
 #include "network_computers.h"
 #include "core.h"
@@ -164,23 +165,23 @@ void NetworkCredentialStore::forgetSession(const QUrl &computer) {
 
 NetworkCredentialsDialog::NetworkCredentialsDialog(NetworkComputers *known,QWidget *parent,NetworkCredentialStore *backend)
     : QDialog(parent),store(backend ? backend : new NetworkCredentialStore(this)),computers(known) {
-  setObjectName("networkCredentials"); setWindowTitle("Saved Credentials — Fusion Files"); resize(730,440);
+  setObjectName("networkCredentials"); setWindowTitle(FusionI18n::text("Saved Credentials — Fusion Files")); resize(730,440);
   auto *layout=new QVBoxLayout(this); layout->setContentsMargins(18,18,18,18); layout->setSpacing(12);
-  auto *intro=new QLabel("Manage saved usernames and passwords for network folders. Passwords are never displayed.");
+  auto *intro=new QLabel(FusionI18n::text("Manage saved usernames and passwords for network folders. Passwords are never displayed."));
   intro->setWordWrap(true); layout->addWidget(intro);
   table=new QTreeWidget; table->setObjectName("savedNetworkCredentials");
-  table->setHeaderLabels({"Computer","Share / service","Username"}); table->setRootIsDecorated(false);
+  table->setHeaderLabels({FusionI18n::text("Computer"),FusionI18n::text("Share / service"),FusionI18n::text("Username")}); table->setRootIsDecorated(false);
   table->setSelectionMode(QAbstractItemView::SingleSelection); table->setAllColumnsShowFocus(true);
   table->header()->setSectionResizeMode(QHeaderView::ResizeToContents); table->header()->setStretchLastSection(true);
   layout->addWidget(table,1);
   status=new QLabel; status->setObjectName("credentialsStatus"); status->setTextFormat(Qt::PlainText); status->setWordWrap(true); layout->addWidget(status);
-  auto *note=new QLabel("An already-open connection may stay signed in until Fusion Files is restarted. These logins may also be used by other KDE file applications.");
+  auto *note=new QLabel(FusionI18n::text("An already-open connection may stay signed in until Fusion Files is restarted. These logins may also be used by other KDE file applications."));
   note->setWordWrap(true); layout->addWidget(note);
   auto *buttons=new QHBoxLayout;
-  refresh=new QPushButton("Refresh"); refresh->setObjectName("credentialsRefresh"); buttons->addWidget(refresh);
-  forget=new QPushButton("Forget selected"); forget->setObjectName("credentialsForget"); buttons->addWidget(forget);
-  session=new QPushButton("Forget session login…"); session->setObjectName("credentialsForgetSession"); buttons->addWidget(session); buttons->addStretch();
-  auto *close=new QPushButton("Close"); connect(close,&QPushButton::clicked,this,&QDialog::reject); buttons->addWidget(close); layout->addLayout(buttons);
+  refresh=new QPushButton(FusionI18n::text("Refresh")); refresh->setObjectName("credentialsRefresh"); buttons->addWidget(refresh);
+  forget=new QPushButton(FusionI18n::text("Forget selected")); forget->setObjectName("credentialsForget"); buttons->addWidget(forget);
+  session=new QPushButton(FusionI18n::text("Forget session login…")); session->setObjectName("credentialsForgetSession"); buttons->addWidget(session); buttons->addStretch();
+  auto *close=new QPushButton(FusionI18n::text("Close")); connect(close,&QPushButton::clicked,this,&QDialog::reject); buttons->addWidget(close); layout->addLayout(buttons);
   connect(refresh,&QPushButton::clicked,this,&NetworkCredentialsDialog::reload);
   connect(table,&QTreeWidget::itemSelectionChanged,this,[this] { forget->setEnabled(!busy && table->currentItem()); });
   connect(store,&NetworkCredentialStore::loaded,this,[this](const QList<NetworkCredential> &entries,const QString &error) {
@@ -212,7 +213,7 @@ NetworkCredentialsDialog::NetworkCredentialsDialog(NetworkComputers *known,QWidg
         if (names.last()!=saved->url.toString()) names << saved->url.toString();
       }
     names.removeDuplicates();
-    bool ok=false; const auto value=QInputDialog::getItem(this,"Forget session login","Computer name or network address:",names,0,true,&ok);
+    bool ok=false; const auto value=QInputDialog::getItem(this,FusionI18n::text("Forget session login"),FusionI18n::text("Computer name or network address:"),names,0,true,&ok);
     if (!ok || value.trimmed().isEmpty()) return;
     const QUrl url(value.contains("://") ? value.trimmed() : "smb://"+value.trimmed()+"/");
     setBusy(true); store->forgetSession(url);
@@ -223,4 +224,4 @@ void NetworkCredentialsDialog::setBusy(bool value) {
   busy=value; refresh->setEnabled(!busy); session->setEnabled(!busy); table->setEnabled(!busy);
   forget->setEnabled(!busy && table->currentItem());
 }
-void NetworkCredentialsDialog::reload() { setBusy(true); status->setText("Opening your network password wallet…"); store->load(winId()); }
+void NetworkCredentialsDialog::reload() { setBusy(true); status->setText(FusionI18n::text("Opening your network password wallet…")); store->load(winId()); }

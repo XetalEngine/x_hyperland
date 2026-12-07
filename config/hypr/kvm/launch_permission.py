@@ -3,14 +3,16 @@
 No passwords, Echo tokens or executable commands are saved in the permission.
 The root broker accepts a fixed action and a matching configuration identity.
 """
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import hashlib
 import json
 import os
-from pathlib import Path
 import platform
 import shutil
 import subprocess
-import sys
 import tempfile
 
 import portable
@@ -114,7 +116,7 @@ def authorize(cfg, parent, token=''):
                 'Approve this Hyper Fusion VM setup')
             if not available:
                 raise RuntimeError('The desktop password prompt is unavailable.')
-            parent.status.setText('Approving this VM setup…')
+            parent.status.setText(tr_ui('Approving this VM setup…'))
             reply = launch_wait.run(lambda: subprocess.run(command, env=environment,
                 capture_output=True, text=True, timeout=300), parent)
             if reply.returncode:

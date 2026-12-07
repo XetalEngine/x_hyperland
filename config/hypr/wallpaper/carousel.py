@@ -1,7 +1,10 @@
 """A fluid ribbon of angled image cards, painted from bounded thumbnail caches."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from collections import OrderedDict
 import math
-from pathlib import Path
 
 from PyQt6.QtCore import Qt, QPointF, QRectF, QSize, QEasingCurve, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QImageReader, QPainter, QPainterPath, QPen, QPixmap, QLinearGradient, QRadialGradient
@@ -84,7 +87,7 @@ class Carousel(QWidget):
         super().__init__(parent); self.thumbnails = thumbnails; self.pictures = []; self.position = 0.; self.index = 0; self.boxes = []
         self.press = None; self.dragged = False; self.start_position = 0.; self.reduced_motion = False; self.backdrop = True
         self.setMinimumHeight(250); self.setFocusPolicy(Qt.FocusPolicy.StrongFocus); self.setMouseTracking(True)
-        self.setAccessibleName('Wallpaper carousel'); self.setAccessibleDescription('Use Left and Right to browse. Enter selects a wallpaper; H hides it. Scroll or drag to browse.')
+        self.setAccessibleName(tr_ui('Wallpaper carousel')); self.setAccessibleDescription(tr_ui('Use Left and Right to browse. Enter selects a wallpaper; H hides it. Scroll or drag to browse.'))
         self.animation = FrameAnimation(self); self.animation.setDuration(430); self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self.animate); self.animation.finished.connect(self.settled)
         self.hide_buttons = []; self.card_positions = {}; self.layout_offsets = {}; self.layout_mix = 0.; self.omitted = set()
@@ -147,7 +150,7 @@ class Carousel(QWidget):
             picture,x,y = placements[i]; widget.reduced_motion = self.reduced_motion
             if widget.picture != picture:
                 widget.picture = picture
-                widget.setAccessibleName('Hide '+picture.title); widget.setToolTip('Hide '+picture.title+' · Restore it from the strip below')
+                widget.setAccessibleName(tr_ui('Hide ')+picture.title); widget.setToolTip(tr_ui('Hide ')+picture.title+tr_ui(' · Restore it from the strip below'))
             widget.move(x,y); widget.show()
 
     def current(self):

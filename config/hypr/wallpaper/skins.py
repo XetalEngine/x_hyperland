@@ -1,4 +1,8 @@
 """Native artwork for the film studio and orbital wallpaper galleries."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import math
 
 from PyQt6.QtCore import Qt, QPointF, QRectF, QSize
@@ -71,8 +75,8 @@ class Brand(QWidget):
     def __init__(self, style, parent=None):
         super().__init__(parent); self.style = style; self.palette = PALETTES[style]
         self.setFixedSize(294, 66)
-        self.setAccessibleName('Frame Lab wallpaper studio' if style == 'frame-lab' else 'Orbit Atlas wallpaper gallery')
-        self.setToolTip('Drag to move the wallpaper selector')
+        self.setAccessibleName(tr_ui('Frame Lab wallpaper studio') if style == 'frame-lab' else tr_ui('Orbit Atlas wallpaper gallery'))
+        self.setToolTip(tr_ui('Drag to move the wallpaper selector'))
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.window().windowHandle():
@@ -154,8 +158,8 @@ class GalleryStage(Carousel):
     def __init__(self, thumbnails, style, parent=None):
         super().__init__(thumbnails, parent); self.style = style; self.palette = PALETTES[style]
         self.setMinimumSize(260, 230)
-        self.setAccessibleName('Film preview' if style == 'frame-lab' else 'Orbit wallpaper gallery')
-        self.setAccessibleDescription('Click a thumbnail to preview. Left and Right browse; Enter applies. Drag or scroll to browse.')
+        self.setAccessibleName(tr_ui('Film preview') if style == 'frame-lab' else tr_ui('Orbit wallpaper gallery'))
+        self.setAccessibleDescription(tr_ui('Click a thumbnail to preview. Left and Right browse; Enter applies. Drag or scroll to browse.'))
 
     def mouseReleaseEvent(self, event):
         if self.press is None: return
@@ -253,7 +257,7 @@ class Filmstrip(QWidget):
     def __init__(self, stage, parent=None):
         super().__init__(parent); self.stage = stage; self.boxes = []; self.press = None; self.dragged = False
         self.hide_buttons = []
-        self.setFixedHeight(174); self.setMouseTracking(True); self.setAccessibleName('Wallpaper filmstrip')
+        self.setFixedHeight(174); self.setMouseTracking(True); self.setAccessibleName(tr_ui('Wallpaper filmstrip'))
         stage.animation.valueChanged.connect(lambda _: self.update()); stage.selected.connect(lambda _: self.update())
         stage.thumbnails.changed.connect(lambda _: self.update())
 

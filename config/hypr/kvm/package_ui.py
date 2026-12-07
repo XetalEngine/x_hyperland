@@ -1,4 +1,8 @@
 """Component inventory embedded in the existing Paths & Tools page."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from PyQt6.QtCore import QThread, pyqtSignal, Qt, QTimer,QUrl
 from PyQt6.QtGui import QDesktopServices,QIcon
 from PyQt6.QtWidgets import (QGroupBox,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QWidget,
@@ -42,21 +46,21 @@ class PackagesPanel(QGroupBox):
         self.edition_cards.requested.connect(self.choose_edition)
         layout.addWidget(self.edition_cards)
         account_row=QHBoxLayout()
-        self.account_info=QLabel('Sign in to Echo to use Enhanced free.');account_row.addWidget(self.account_info,1)
-        self.account_button=QPushButton('Login to Echo');self.account_button.setIcon(QIcon(str(portable.ROOT/'echo.svg')))
+        self.account_info=QLabel(tr_ui('Sign in to Echo to use Enhanced free.'));account_row.addWidget(self.account_info,1)
+        self.account_button=QPushButton(tr_ui('Login to Echo'));self.account_button.setIcon(QIcon(str(portable.ROOT/'echo.svg')))
         self.account_button.clicked.connect(lambda:self.sign_in());account_row.addWidget(self.account_button)
-        self.sign_out=QPushButton('Logout');self.sign_out.clicked.connect(self.disconnect_account);account_row.addWidget(self.sign_out)
+        self.sign_out=QPushButton(tr_ui('Logout'));self.sign_out.clicked.connect(self.disconnect_account);account_row.addWidget(self.sign_out)
         self.account_info.setTextFormat(Qt.TextFormat.PlainText)
         layout.addLayout(account_row)
         bar=QHBoxLayout()
-        self.info=QLabel('Installed components and available downloads');self.info.setWordWrap(True)
+        self.info=QLabel(tr_ui('Installed components and available downloads'));self.info.setWordWrap(True)
         bar.addWidget(self.info,1)
-        self.missing=QPushButton('Install / download missing')
+        self.missing=QPushButton(tr_ui('Install / download missing'))
         self.missing.clicked.connect(self.download_missing);bar.addWidget(self.missing)
-        folders=QPushButton('Open components');folders.clicked.connect(lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.store.root/'components'))));bar.addWidget(folders)
-        self.check=QPushButton('Check for updates');self.check.clicked.connect(self.check_updates);bar.addWidget(self.check)
+        folders=QPushButton(tr_ui('Open components'));folders.clicked.connect(lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.store.root/'components'))));bar.addWidget(folders)
+        self.check=QPushButton(tr_ui('Check for updates'));self.check.clicked.connect(self.check_updates);bar.addWidget(self.check)
         layout.addLayout(bar)
-        self.table=QTableWidget(0,5);self.table.setHorizontalHeaderLabels(['Component','Installed','Available','Status',''])
+        self.table=QTableWidget(0,5);self.table.setHorizontalHeaderLabels([tr_ui('Component'),tr_ui('Installed'),tr_ui('Available'),tr_ui('Status'),''])
         self.table.setObjectName('kvmComponents')
         # Theme cell padding must not crop embedded action buttons.
         self.table.setStyleSheet('QTableWidget#kvmComponents::item {padding:0 8px;}')
@@ -71,10 +75,10 @@ class PackagesPanel(QGroupBox):
         kernel_row=QHBoxLayout()
         self.kernel_info=QLabel();self.kernel_info.setWordWrap(True);self.kernel_info.setTextFormat(Qt.TextFormat.PlainText)
         kernel_row.addWidget(self.kernel_info,1)
-        self.kernel_button=QPushButton('Compatible kernels…');self.kernel_button.clicked.connect(self.show_kernels)
+        self.kernel_button=QPushButton(tr_ui('Compatible kernels…'));self.kernel_button.clicked.connect(self.show_kernels)
         kernel_row.addWidget(self.kernel_button);layout.addLayout(kernel_row)
         self.progress=QProgressBar();self.progress.hide();layout.addWidget(self.progress)
-        note=QLabel('Downloads are compressed and verified before installation. Your disks, NVRAM and TPM state stay in your private workspace.')
+        note=QLabel(tr_ui('Downloads are compressed and verified before installation. Your disks, NVRAM and TPM state stay in your private workspace.'))
         note.setWordWrap(True);note.setObjectName('muted');layout.addWidget(note)
         layout.addStretch()
         self.load_catalog()
@@ -93,7 +97,7 @@ class PackagesPanel(QGroupBox):
 
     def choose_edition(self,edition):
         if self.job or self.busy():
-            self.info.setText('Finish the component operation and shut down the VM before switching editions.');return
+            self.info.setText(tr_ui('Finish the component operation and shut down the VM before switching editions.'));return
         if edition not in ('stock','xetallic') or edition==self.store.edition:return
         target=packages.Store(edition=edition)
         try:
@@ -109,7 +113,7 @@ class PackagesPanel(QGroupBox):
             self._commit_edition(target,release);return
         if edition=='xetallic' and not self.account.token:
             self.sign_in(after=lambda:self.choose_edition(edition));return
-        self.info.setText('Preparing '+editions.EDITIONS[edition][0]+'…')
+        self.info.setText(tr_ui('Preparing ')+editions.EDITIONS[edition][0]+'…')
         def work(progress):
             current=target.check()
             for name,entry in missing(current):target.download(name,entry,progress)
@@ -119,14 +123,14 @@ class PackagesPanel(QGroupBox):
 
     def _commit_edition(self,target,release):
         if self.busy():
-            self.info.setText('Shut down the VM before switching editions.');return
+            self.info.setText(tr_ui('Shut down the VM before switching editions.'));return
         try:
             if self.switch_edition:self.switch_edition(target.edition)
             else:editions.select(target.edition)
         except Exception as error:
-            self.info.setText('Could not switch editions: '+str(error));return
+            self.info.setText(tr_ui('Could not switch editions: ')+str(error));return
         self.store=target;self.release=release
-        self.info.setText(editions.EDITIONS[target.edition][0]+' selected. Ready to use.')
+        self.info.setText(editions.EDITIONS[target.edition][0]+tr_ui(' selected. Ready to use.'))
         self.refresh();self.edition_changed.emit(target.edition)
 
     def sign_in(self,after=None):
@@ -181,7 +185,7 @@ class PackagesPanel(QGroupBox):
         self.account_info.setVisible(enhanced)
         self.account_button.setVisible(enhanced and not self.account.token)
         self.sign_out.setVisible(enhanced and bool(self.account.token))
-        self.account_info.setText('Logged in as '+self.account.user.get('username','Echo user') if self.account.token else 'Log in to Echo to use Enhanced free.')
+        self.account_info.setText(tr_ui('Logged in as ')+self.account.user.get('username','Echo user') if self.account.token else tr_ui('Log in to Echo to use Enhanced free.'))
         self.account_button.setEnabled(not self.job);self.sign_out.setEnabled(bool(self.account.token) and not self.job)
         self.account_changed.emit()
 
@@ -192,7 +196,7 @@ class PackagesPanel(QGroupBox):
         kernels=packages.kernel_entries(self.release)
         self.kernel_info.setVisible(bool(kernels));self.kernel_button.setVisible(bool(kernels))
         self.kernel_button.setEnabled(not self.job and not self.busy())
-        self.kernel_info.setText('The module is selected for your running kernel automatically. Available kernels: '+', '.join(kernels))
+        self.kernel_info.setText(tr_ui('The module is selected for your running kernel automatically. Available kernels: ')+', '.join(kernels))
         self.missing.setEnabled(not self.job and any(not packages.installed(n,self.store.root,kernel=e.get('kernel')) and not packages.compatibility(n,e) for n,e in entries.items()))
         self.table.setRowCount(len(entries))
         for row,(name,entry) in enumerate(sorted(entries.items(),key=lambda item:item[0]=='kvm-amd')):
@@ -208,14 +212,14 @@ class PackagesPanel(QGroupBox):
                    if name=='kvm-amd' else entry['label'])
             for col,text in enumerate((label,current.get('version','—'),entry['version'],status)):
                 item=QTableWidgetItem(text)
-                item.setToolTip(text+(f'\n{entry["size"]/1024**2:.1f} MiB download · {entry["unpacked_size"]/1024**2:.1f} MiB installed' if col==2 else ''))
+                item.setToolTip(text+(tr_ui('\n{value:.1f} MiB download · {value2:.1f} MiB installed').format(value=entry['size'] / 1024 ** 2, value2=entry['unpacked_size'] / 1024 ** 2) if col==2 else ''))
                 self.table.setItem(row,col,item)
-            button=QPushButton('Installed' if same or newer else 'Update' if current else 'Download')
+            button=QPushButton(tr_ui('Installed') if same or newer else tr_ui('Update') if current else tr_ui('Download'))
             button.setFixedHeight(30)
             button.setStyleSheet('padding: 0 10px; margin: 0; min-height: 0;')
             button.setEnabled(not self.job and (update or not current and not reason))
             if conflict:
-                button.setToolTip('This version has different files than the installed component. A newer version is required.')
+                button.setToolTip(tr_ui('This version has different files than the installed component. A newer version is required.'))
             button.clicked.connect(lambda _,n=name,e=entry:self.download(n,e))
             cell=QWidget();buttons=QHBoxLayout(cell);buttons.setContentsMargins(6,4,6,4);buttons.addWidget(button)
             self.table.setCellWidget(row,4,cell);self.table.setRowHeight(row,54 if name=='kvm-amd' else 40)
@@ -267,29 +271,29 @@ class PackagesPanel(QGroupBox):
         self.progress.setRange(0,1000);self.progress.setValue(int(value*1000/max(1,total)))
 
     def check_updates(self):
-        self.info.setText('Checking the signed release feed…')
+        self.info.setText(tr_ui('Checking the signed release feed…'))
         def done(release):
-            self.release=release;self.info.setText('Release '+release['version']+' · Choose the components to update.');self.refresh()
+            self.release=release;self.info.setText(tr_ui('Release ')+release['version']+tr_ui(' · Choose the components to update.'));self.refresh()
         self.run(lambda progress:self.store.check(),done)
 
     def download(self,name,entry):
         if not self.require_account():return
         if self.busy():
-            QMessageBox.information(self,'VM is running','Shut down the VM before replacing its components.');return
-        self.info.setText('Downloading '+entry['label']+'…')
+            QMessageBox.information(self,tr_ui('VM is running'),tr_ui('Shut down the VM before replacing its components.'));return
+        self.info.setText(tr_ui('Downloading ')+entry['label']+'…')
         def done(changed):
             portable.prepare_firmware()
             portable.prepare_tpm_workspace()
-            self.info.setText(entry['label']+' installed.');self.changed.emit()
+            self.info.setText(entry['label']+tr_ui(' installed.'));self.changed.emit()
         self.run(lambda progress:self.store.download(name,entry,progress),done)
 
     def download_missing(self):
         if not self.require_account():return
         if self.job or self.busy():
-            self.info.setText('Finish the running VM or component operation first.');return
+            self.info.setText(tr_ui('Finish the running VM or component operation first.'));return
         entries=[(n,e) for n,e in packages.component_entries(self.release).items()
                  if not packages.installed(n,self.store.root,kernel=e.get('kernel')) and not packages.compatibility(n,e)]
-        self.info.setText('Installing missing components…')
+        self.info.setText(tr_ui('Installing missing components…'))
         def work(progress):
             changed=[]
             for name,entry in entries:
@@ -298,7 +302,7 @@ class PackagesPanel(QGroupBox):
             return changed
         def done(changed):
             portable.prepare_firmware();portable.prepare_tpm_workspace()
-            self.info.setText('Missing components installed. Continue with Next.');self.changed.emit()
+            self.info.setText(tr_ui('Missing components installed. Continue with Next.'));self.changed.emit()
         self.run(work,done)
 
     def bootstrap(self):

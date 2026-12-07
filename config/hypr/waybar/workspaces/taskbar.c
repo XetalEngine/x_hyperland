@@ -1,6 +1,7 @@
 /* A stable, per-display app strip for Minimize's Inside Waybar presentation.
  * Hyprland snapshots are read off the GTK thread. Buttons are keyed by window
  * address and PID, so minimize, restore and title changes never recreate them. */
+#include "../../language/gtk_translation.h"
 #include "../pins/waybar_cffi_module.h"
 #include <gtk-layer-shell.h>
 #include <gio/gunixsocketaddress.h>
@@ -238,8 +239,8 @@ static GtkWidget *app_menu(TaskWindow *window) {
         add_app_action(menu,bar,"Change icon…","icon",id);
     } else {
         add_app_action(menu,bar,"Pin to Waybar…","pin-class",window->app_class);
-        GtkWidget *item=gtk_menu_item_new_with_label("Change icon…");gtk_widget_set_sensitive(item,FALSE);
-        gtk_widget_set_tooltip_text(item,"Choose a launcher with Pin to Waybar first.");
+        GtkWidget *item=gtk_menu_item_new_with_label(fusion_gtk_text("Change icon…"));gtk_widget_set_sensitive(item,FALSE);
+        gtk_widget_set_tooltip_text(item,fusion_gtk_text("Choose a launcher with Pin to Waybar first."));
         gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
     }
     return menu;

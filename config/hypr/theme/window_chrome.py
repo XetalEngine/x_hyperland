@@ -1,4 +1,8 @@
 """Native Qt window actions, drawn consistently in Fusion's own headers."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from PyQt6 import sip
 from PyQt6.QtCore import Qt,QEvent,QObject,QRectF,QPointF
 from PyQt6.QtGui import QColor,QPainter,QPen,QPolygonF
@@ -231,7 +235,7 @@ class WindowControls(QWidget):
         from PyQt6.QtWidgets import QApplication
         selected=QApplication.instance().property('xetalThemeDesign') or runtime.design()
         for button,name,caption in ((self.minimize,'windowMinimize','Minimize'),(self.maximize,'windowMaximize','Maximize')):
-            button.setObjectName(name);button.setFixedSize(32,32);button.setToolTip(caption);button.setAccessibleName(caption)
+            button.setObjectName(name);button.setFixedSize(32,32);button.setToolTip(tr_ui(caption));button.setAccessibleName(tr_ui(caption))
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.setCursor(Qt.CursorShape.PointingHandCursor);style_close(button,selected);layout.addWidget(button)
         self.close=close_button(window,callback,title);self.close.setFocusPolicy(Qt.FocusPolicy.NoFocus);layout.addWidget(self.close)

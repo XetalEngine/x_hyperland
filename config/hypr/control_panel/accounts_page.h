@@ -7,6 +7,7 @@ namespace FusionAccounts {
 // Presentation only. Existing account actions still operate on the selected
 // row of the backing table; no account is modified by selecting or searching.
 class Page final : public QWidget {
+  Q_DECLARE_TR_FUNCTIONS(FusionAccountsPage)
 public:
   explicit Page(const QString &profileRoot, QWidget *parent=nullptr) : QWidget(parent), root(profileRoot) {
     setObjectName("fusionAccountsPage");
@@ -64,7 +65,9 @@ public:
       if(cell(row,0)==selectedName)chosen=item;
     }
     if(chosen)list->setCurrentItem(chosen);else if(list->count())list->setCurrentRow(0);
-    summary->setText(tr("%1 accounts  ·  %2 administrators").arg(table->rowCount()).arg(administrators));
+    const auto accounts = table->rowCount() == 1 ? tr("1 account") : tr("%1 accounts").arg(table->rowCount());
+    const auto admins = administrators == 1 ? tr("1 administrator") : tr("%1 administrators").arg(administrators);
+    summary->setText(accounts + "  ·  " + admins);
     if(list->currentItem())table->selectRow(list->currentItem()->data(Qt::UserRole).toInt());
     filter();selected();
   }

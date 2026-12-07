@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "system_tweaks_page.h"
 #include "runtime_log_guard.h"
 #include <QtWidgets>
@@ -44,11 +45,11 @@ SystemTweaksPage::SystemTweaksPage(const QString &root, QWidget *parent) : QWidg
   titles->addWidget(text("System Tweaks", "tweaksHeading", this));
   titles->addWidget(text("Your choices, saved across restarts. System changes are backed up automatically.", "muted", this));
   heading->addLayout(titles, 1);
-  refresh = new QPushButton("Refresh status", this); refresh->setObjectName("tweaksRefresh");
+  refresh = new QPushButton(FusionI18n::text("Refresh status"), this); refresh->setObjectName("tweaksRefresh");
   heading->addWidget(refresh, 0, Qt::AlignVCenter); layout->addLayout(heading);
   auto *tools = new QHBoxLayout;
   search = new QLineEdit(this); search->setObjectName("tweaksSearch");
-  search->setPlaceholderText("Find a setting…"); search->setClearButtonEnabled(true);
+  search->setPlaceholderText(FusionI18n::text("Find a setting…")); search->setClearButtonEnabled(true);
   tools->addWidget(search, 1);
   summary = text("Reading system settings…", "muted", this); tools->addWidget(summary);
   layout->addLayout(tools);
@@ -82,7 +83,7 @@ SystemTweaksPage::SystemTweaksPage(const QString &root, QWidget *parent) : QWidg
   });
   connect(deadline, &QTimer::timeout, this, [this] {
     if (action == "status") process->kill();
-    else { message->setText("Still waiting for authentication or the system operation to finish…"); message->show(); }
+    else { message->setText(FusionI18n::text("Still waiting for authentication or the system operation to finish…")); message->show(); }
   });
 }
 
@@ -134,15 +135,15 @@ void SystemTweaksPage::addCard(const QJsonObject &spec) {
     card.combo->setAccessibleName(spec["title"].toString()); edit->addWidget(card.combo, 1);
     connect(card.combo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, id] { cards[id].dirty = true; updateButtons(); });
   }
-  card.apply = new QPushButton("Save && apply", card.box); card.apply->setObjectName("tweakApply");
+  card.apply = new QPushButton(FusionI18n::text("Save && apply"), card.box); card.apply->setObjectName("tweakApply");
   card.apply->setProperty("tweakId", id); edit->addWidget(card.apply); layout->addLayout(edit);
   connect(card.apply, &QPushButton::clicked, this, [this, id] { request("apply", id, value(cards[id])); });
   card.note = text({}, "tweakNote", card.box); layout->addWidget(card.note);
   auto *footer = new QHBoxLayout;
   auto *info = new QToolButton(card.box); info->setObjectName("tweakDetailsButton");
-  info->setText("About this setting"); info->setCheckable(true); info->setArrowType(Qt::RightArrow);
+  info->setText(FusionI18n::text("About this setting")); info->setCheckable(true); info->setArrowType(Qt::RightArrow);
   info->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); footer->addWidget(info); footer->addStretch();
-  card.restore = new QPushButton("Restore previous", card.box); card.restore->setObjectName(id + "Restore");
+  card.restore = new QPushButton(FusionI18n::text("Restore previous"), card.box); card.restore->setObjectName(id + "Restore");
   footer->addWidget(card.restore); layout->addLayout(footer);
   card.details = text(spec["details"].toString(), "tweakDetails", card.box); card.details->hide(); layout->addWidget(card.details);
   info->setVisible(!spec["details"].toString().isEmpty());

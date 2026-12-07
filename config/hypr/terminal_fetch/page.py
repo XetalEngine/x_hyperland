@@ -1,7 +1,10 @@
 """Terminal welcome choices and a compact preview of the actual greeting."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import copy
 import html
-from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont, QFontMetrics, QPixmap
@@ -34,9 +37,9 @@ class TerminalPage(QWidget):
         self.async_run = async_run; self.data = {}; self.loading = False
         self.image_name = ''; self.image_valid = True
         root = QVBoxLayout(self); root.setContentsMargins(18, 16, 18, 16); root.setSpacing(12)
-        title = QLabel('Terminal welcome'); title.setObjectName('brand'); root.addWidget(title)
-        root.addWidget(note('Make each new terminal yours. Choose a logo and the information you want to see.'))
-        self.enabled = QCheckBox('Show welcome when a Fusion terminal opens'); root.addWidget(self.enabled)
+        title = QLabel(tr_ui('Terminal welcome')); title.setObjectName('brand'); root.addWidget(title)
+        root.addWidget(note(tr_ui('Make each new terminal yours. Choose a logo and the information you want to see.')))
+        self.enabled = QCheckBox(tr_ui('Show welcome when a Fusion terminal opens')); root.addWidget(self.enabled)
 
         self.scroll = QScrollArea(); self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -48,33 +51,33 @@ class TerminalPage(QWidget):
         controls_layout.setContentsMargins(0, 0, 0, 0); controls_layout.setSpacing(12)
         self.controls.setFixedWidth(344)
 
-        logo_group = QGroupBox('Logo'); logo_layout = QVBoxLayout(logo_group); logo_layout.setSpacing(10)
-        self.logo = QComboBox(); self.logo.setAccessibleName('Terminal logo')
-        for caption, value in LOGOS: self.logo.addItem(caption, value)
+        logo_group = QGroupBox(tr_ui('Logo')); logo_layout = QVBoxLayout(logo_group); logo_layout.setSpacing(10)
+        self.logo = QComboBox(); self.logo.setAccessibleName(tr_ui('Terminal logo'))
+        for caption, value in LOGOS: self.logo.addItem(tr_ui(caption), value)
         logo_layout.addWidget(self.logo)
         self.logo_description = note(); logo_layout.addWidget(self.logo_description)
-        self.choose = QPushButton('Choose image…'); self.choose.clicked.connect(self.choose_image)
-        self.choose.setToolTip('Import a PNG, JPEG, WebP, SVG or BMP as your terminal logo.')
+        self.choose = QPushButton(tr_ui('Choose image…')); self.choose.clicked.connect(self.choose_image)
+        self.choose.setToolTip(tr_ui('Import a PNG, JPEG, WebP, SVG or BMP as your terminal logo.'))
         logo_layout.addWidget(self.choose)
         self.image_status = note(); logo_layout.addWidget(self.image_status)
         controls_layout.addWidget(logo_group)
 
-        information = QGroupBox('Information'); fields_layout = QVBoxLayout(information); fields_layout.setSpacing(12)
-        self.user = QCheckBox('Username and hostname'); fields_layout.addWidget(self.user)
-        self.palette = QCheckBox('Color palette'); fields_layout.addWidget(self.palette)
+        information = QGroupBox(tr_ui('Information')); fields_layout = QVBoxLayout(information); fields_layout.setSpacing(12)
+        self.user = QCheckBox(tr_ui('Username and hostname')); fields_layout.addWidget(self.user)
+        self.palette = QCheckBox(tr_ui('Color palette')); fields_layout.addWidget(self.palette)
         line = QFrame(); line.setFrameShape(QFrame.Shape.HLine); fields_layout.addWidget(line)
         self.fields = {}; grid = QGridLayout(); grid.setVerticalSpacing(10); grid.setHorizontalSpacing(16)
         for i, (key, caption) in enumerate(model.FIELDS.items()):
-            box = QCheckBox(caption); grid.addWidget(box, i // 2, i % 2); self.fields[key] = box
+            box = QCheckBox(tr_ui(caption)); grid.addWidget(box, i // 2, i % 2); self.fields[key] = box
             box.toggled.connect(self.preview)
         fields_layout.addLayout(grid)
         controls_layout.addWidget(information); controls_layout.addStretch()
         self.columns.addWidget(self.controls, 0, Qt.AlignmentFlag.AlignTop)
 
-        self.preview_group = QGroupBox('Live preview'); preview_layout = QVBoxLayout(self.preview_group)
+        self.preview_group = QGroupBox(tr_ui('Live preview')); preview_layout = QVBoxLayout(self.preview_group)
         preview_layout.setSpacing(12)
         preview_header = QHBoxLayout(); self.preview_title = QLabel(''); preview_header.addWidget(self.preview_title)
-        preview_header.addStretch(); self.refresh_button = QPushButton('Refresh information')
+        preview_header.addStretch(); self.refresh_button = QPushButton(tr_ui('Refresh information'))
         self.refresh_button.clicked.connect(self.refresh_data); preview_header.addWidget(self.refresh_button)
         preview_layout.addLayout(preview_header)
         self.canvas = QFrame(); self.canvas.setObjectName('terminalCanvas')
@@ -99,10 +102,10 @@ class TerminalPage(QWidget):
         self.scroll.setWidget(content); root.addWidget(self.scroll, 1)
 
         self.status = note(); root.addWidget(self.status)
-        buttons = QHBoxLayout(); reset = QPushButton('Reset choices'); reset.clicked.connect(lambda: self.set_value(model.DEFAULTS))
+        buttons = QHBoxLayout(); reset = QPushButton(tr_ui('Reset choices')); reset.clicked.connect(lambda: self.set_value(model.DEFAULTS))
         buttons.addWidget(reset); buttons.addStretch()
-        self.revert = QPushButton('Discard changes'); self.revert.clicked.connect(self.discard); buttons.addWidget(self.revert)
-        self.apply = QPushButton('Save terminal'); self.apply.setObjectName('primary')
+        self.revert = QPushButton(tr_ui('Discard changes')); self.revert.clicked.connect(self.discard); buttons.addWidget(self.revert)
+        self.apply = QPushButton(tr_ui('Save terminal')); self.apply.setObjectName('primary')
         self.apply.clicked.connect(self.save); buttons.addWidget(self.apply); root.addLayout(buttons)
         for box in (self.enabled, self.user, self.palette): box.toggled.connect(self.preview)
         self.logo.currentIndexChanged.connect(self.preview)
@@ -137,11 +140,11 @@ class TerminalPage(QWidget):
     def discard(self):
         try:
             self.baseline = model.load(); self.set_value(self.baseline)
-            self.status.setText('Saved choices restored.')
+            self.status.setText(tr_ui('Saved choices restored.'))
         except (OSError, ValueError) as error: self.status.setText(str(error))
 
     def refresh_data(self):
-        self.refresh_button.setEnabled(False); self.status.setText('Reading system information…')
+        self.refresh_button.setEnabled(False); self.status.setText(tr_ui('Reading system information…'))
         self.async_run(model.system_data, self.loaded, self.refresh_failed)
 
     def refresh_failed(self, message):
@@ -149,10 +152,10 @@ class TerminalPage(QWidget):
 
     def loaded(self, data):
         self.data = data; self.refresh_button.setEnabled(True); self.preview()
-        self.status.setText('Save your choices to use them in new terminals.')
+        self.status.setText(tr_ui('Save your choices to use them in new terminals.'))
 
     def choose_image(self):
-        filename, _ = QFileDialog.getOpenFileName(self, 'Choose a terminal logo', str(Path.home() / 'Pictures'),
+        filename, _ = QFileDialog.getOpenFileName(self, tr_ui('Choose a terminal logo'), str(Path.home() / 'Pictures'),
             'Images (*.png *.jpg *.jpeg *.webp *.svg *.bmp)', options=QFileDialog.Option.DontUseNativeDialog)
         if filename: self.use_image(filename)
 
@@ -161,7 +164,7 @@ class TerminalPage(QWidget):
         except (OSError, ValueError) as error:
             self.status.setText(str(error)); return False
         self.image_name = path.name; self.logo.setCurrentIndex(self.logo.findData('custom')); self.preview()
-        self.status.setText('Image ready. Save terminal to use it in new terminals.')
+        self.status.setText(tr_ui('Image ready. Save terminal to use it in new terminals.'))
         return True
 
     def resizeEvent(self, event):
@@ -177,10 +180,10 @@ class TerminalPage(QWidget):
         value = self.value(); colors = model.runtime.colors(); has_logo = False
         size = 216 if self.canvas.width() >= 650 else 176
         self.emblem.setFixedSize(size, size)
-        self.logo_description.setText(DESCRIPTIONS[value['logo']]); self.image_valid = True
-        self.choose.setText('Change image…' if value['logo'] == 'custom' and self.image_name else 'Choose image…')
+        self.logo_description.setText(tr_ui(DESCRIPTIONS[value['logo']])); self.image_valid = True
+        self.choose.setText(tr_ui('Change image…') if value['logo'] == 'custom' and self.image_name else tr_ui('Choose image…'))
         self.image_status.setVisible(value['logo'] == 'custom')
-        self.image_status.setText('A copy is kept for your terminal, even if you move the original image.')
+        self.image_status.setText(tr_ui('A copy is kept for your terminal, even if you move the original image.'))
         if value['logo'] in ('arch', 'custom'):
             try:
                 path = model.logo_path(value) if value['logo'] == 'custom' else artwork.png(colors)
@@ -196,7 +199,7 @@ class TerminalPage(QWidget):
             lines = model.FUSION if value['logo'] == 'fusion' else model.ARCH
             text = '\n'.join(f'<span style="color:{model.blend(colors["Accent"], colors["Text"], .4 * (1 - i / len(lines)))}">'
                              f'{html.escape(line)}</span>' for i, line in enumerate(lines))
-            self.emblem.setText(f'<pre style="font-family:monospace; font-size:{11 if size == 216 else 9}px">{text}</pre>')
+            self.emblem.setText(tr_ui('<pre style="font-family:monospace; font-size:{value}px">{text}</pre>').format(value=11 if size == 216 else 9, text=text))
             has_logo = True
         self.emblem.setVisible(has_logo and value['enabled'])
         self.display.setVisible(value['enabled'])
@@ -208,10 +211,10 @@ class TerminalPage(QWidget):
             f'border: 1px solid {colors["Mid"]}; border-radius: 8px; }} '
             'QFrame#terminalCanvas QLabel { background: transparent; border: none; padding: 0; }')
         self.prompt.setStyleSheet(f'color: {colors["Accent"]};')
-        self.preview_title.setText(model.runtime.DESIGNS[model.runtime.design()] + ' · Kitty')
-        self.preview_note.setText('Live system information from Fastfetch. Images appear in Fusion’s Kitty terminal; '
-            'narrow terminals keep the text readable.' if value['enabled'] else
-            'Welcome is off. New terminals will open directly at the prompt.')
+        self.preview_title.setText(model.runtime.DESIGNS[model.runtime.design()] + tr_ui(' · Kitty'))
+        self.preview_note.setText(tr_ui('Live system information from Fastfetch. Images appear in Fusion’s Kitty terminal; '
+            'narrow terminals keep the text readable.') if value['enabled'] else
+            tr_ui('Welcome is off. New terminals will open directly at the prompt.'))
         self.apply.setEnabled(self.dirty and self.image_valid)
         self.revert.setEnabled(self.dirty)
 
@@ -221,5 +224,5 @@ class TerminalPage(QWidget):
                 raise ValueError('Choose an image for your custom logo.')
             model.save(self.value(), expected=self.baseline)
             self.baseline = self.value(); self.preview()
-            self.status.setText('Saved. Open a new terminal to see your welcome.')
+            self.status.setText(tr_ui('Saved. Open a new terminal to see your welcome.'))
         except (OSError, ValueError) as error: self.status.setText(str(error))

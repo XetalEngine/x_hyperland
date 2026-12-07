@@ -3,6 +3,7 @@
  * audio, networking, notifications, the tray or a module's natural visibility.
  * GTK capture-phase gestures: https://docs.gtk.org/gtk3/class.Gesture.html */
 #define _POSIX_C_SOURCE 200809L
+#include "../../language/gtk_translation.h"
 #include "../pins/waybar_cffi_module.h"
 #include "menu.h"
 #include "popup.h"
@@ -249,7 +250,7 @@ static void visibility_activated(GtkMenuItem *item, gpointer id) {
 }
 
 static GtkWidget *visibility_option(Options *o, const char *id, gboolean hidden, const char *label) {
-    GtkWidget *item = xetal_icon_menu_item(label, hidden ? "view-reveal-symbolic" : "view-conceal-symbolic");
+    GtkWidget *item = xetal_icon_menu_item(fusion_gtk_text(label), hidden ? "view-reveal-symbolic" : "view-conceal-symbolic");
     gtk_widget_set_sensitive(item, !o->saving);
     g_object_set_data(G_OBJECT(item), "show-module", GINT_TO_POINTER(hidden));
     g_object_set_data_full(G_OBJECT(item), "owner", retain(o), release);
@@ -289,13 +290,13 @@ static GtkWidget *submenu(gpointer data) {
     GtkWidget *menu = gtk_menu_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "xetal-bar-options");
     g_object_set_data_full(G_OBJECT(menu), "owner", retain(o), release);
-    GtkWidget *heading = gtk_menu_item_new_with_label("Taskbar position");
+    GtkWidget *heading = gtk_menu_item_new_with_label(fusion_gtk_text("Taskbar position"));
     gtk_widget_set_sensitive(heading, FALSE);
     gtk_style_context_add_class(gtk_widget_get_style_context(heading), "section");
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), heading);
     GSList *edges = NULL;
     for (int i = 0; i < 2; i++) {
-        GtkWidget *item = gtk_radio_menu_item_new_with_label(edges, i ? "Bottom" : "Top");
+        GtkWidget *item = gtk_radio_menu_item_new_with_label(edges, fusion_gtk_text(i ? "Bottom" : "Top"));
         edges = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(item));
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item), o->bottom == i);
         gtk_widget_set_sensitive(item, !o->saving);
@@ -313,12 +314,12 @@ static GtkWidget *submenu(gpointer data) {
         if (g_strcmp0(group, items[i].group)) {
             if (group) gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
             group = items[i].group;
-            GtkWidget *heading = gtk_menu_item_new_with_label(group);
+            GtkWidget *heading = gtk_menu_item_new_with_label(fusion_gtk_text(group));
             gtk_widget_set_sensitive(heading, FALSE);
             gtk_style_context_add_class(gtk_widget_get_style_context(heading), "section");
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), heading);
         }
-        GtkWidget *item = gtk_check_menu_item_new_with_label(items[i].name);
+        GtkWidget *item = gtk_check_menu_item_new_with_label(fusion_gtk_text(items[i].name));
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item), !g_hash_table_contains(o->hidden, items[i].id));
         gtk_widget_set_sensitive(item, !o->saving);
         g_object_set_data(G_OBJECT(item), "module-id", (gpointer)items[i].id);
@@ -326,7 +327,7 @@ static GtkWidget *submenu(gpointer data) {
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
     }
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    GtkWidget *all = gtk_menu_item_new_with_label("Show all items");
+    GtkWidget *all = gtk_menu_item_new_with_label(fusion_gtk_text("Show all items"));
     gtk_widget_set_sensitive(all, !o->saving);
     g_signal_connect(all, "activate", G_CALLBACK(reset), o);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), all);

@@ -1,6 +1,7 @@
 /* Per-workspace menus. Only the profile controller writes preferences; it
  * validates, locks, merges and rolls back failed compositor updates. */
 #pragma once
+#include "../../language/gtk_translation.h"
 #include "workspace_state.h"
 
 static GtkWidget *workspace_at(GtkWidget *widget, GtkWidget *top, double x, double y) {
@@ -74,8 +75,8 @@ static GtkWidget *workspace_choices(Options *o, int workspace, gboolean controls
     append_workspace_choices(menu, workspace, controls, selected, !o->saving, G_CALLBACK(workspace_toggled), o);
     if (controls) {
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-        GtkWidget *item = gtk_menu_item_new_with_label("Settings…");
-        gtk_widget_set_tooltip_text(item, "Edit this workspace’s shared button size, position and background.");
+        GtkWidget *item = gtk_menu_item_new_with_label(fusion_gtk_text("Settings…"));
+        gtk_widget_set_tooltip_text(item, fusion_gtk_text("Edit this workspace’s shared button size, position and background."));
         g_object_set_data(G_OBJECT(item), "workspace", GINT_TO_POINTER(workspace));
         g_signal_connect(item, "activate", G_CALLBACK(workspace_settings), o);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
@@ -99,12 +100,12 @@ static void append_workspace_options(Options *o, GtkWidget *menu, GtkWidget *but
             valid ? controls ? modes.controls : modes.layout : -1));
         if (controls && valid && modes.layout == 3) {
             gtk_widget_set_sensitive(item, FALSE);
-            gtk_widget_set_tooltip_text(item, "KDE mode uses separate per-app and per-window settings. Hold Super over a window for its gear.");
+            gtk_widget_set_tooltip_text(item, fusion_gtk_text("KDE mode uses separate per-app and per-window settings. Hold Super over a window for its gear."));
         }
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
     }
     if (!valid) {
-        GtkWidget *item = gtk_menu_item_new_with_label("Saved workspace settings could not be read");
+        GtkWidget *item = gtk_menu_item_new_with_label(fusion_gtk_text("Saved workspace settings could not be read"));
         gtk_widget_set_sensitive(item, FALSE); gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
     }
 }

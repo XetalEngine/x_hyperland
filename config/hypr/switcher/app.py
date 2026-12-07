@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Session-owned MRU switcher. Ordered compositor events make fast taps reliable."""
 from __future__ import annotations
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import fcntl
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
-import sys
 import signal
 
 from functools import lru_cache
@@ -106,7 +108,7 @@ class Switcher(QWidget):
         super().__init__()
         self.preview = preview; self.original = ''; self.monitor = None; self.clients = []; self.index = 0
         self.options = preferences.current(); self.monitors = {}; self.generation = 0
-        self.setWindowTitle('Switch applications')
+        self.setWindowTitle(tr_ui('Switch applications'))
         overlay.configure(self)
         theme_runtime.install(QApplication.instance(),
             'QWidget { color:#e6eef9; font:13px "Noto Sans"; background:transparent; }')
@@ -190,13 +192,12 @@ class Switcher(QWidget):
 
     def describe(self):
         total = len(self.clients)
-        if not total: self.scene.setAccessibleDescription('No windows'); return
+        if not total: self.scene.setAccessibleDescription(tr_ui('No windows')); return
         client = self.clients[self.index]
         workspace = str(client.get('workspace', {}).get('name', '?')).removeprefix('special:')
         monitor = self.monitors.get(client.get('monitor'), ('?', '?'))[0]
         text = f'{client.get("title") or client.get("class", "Window")}  ·  Workspace {workspace}  ·  Monitor {monitor}'
-        self.scene.setAccessibleDescription(f'{self.index+1} of {total} · {text}. '
-            'Tab to cycle, release Super to select, Escape or click empty space to cancel.')
+        self.scene.setAccessibleDescription(tr_ui('{value} of {total} · {text}. Tab to cycle, release Super to select, Escape or click empty space to cancel.').format(value=self.index + 1, total=total, text=text))
 
     def remove_window(self, address):
         if not self.clients: return

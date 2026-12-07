@@ -2,19 +2,21 @@
 """A native, session-local Hyprland control panel. No KDE settings are written."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import pgettext, tr as tr_ui
 import argparse
 import fcntl
 import copy
 import html
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
-import sys
 import uuid
 
-from PyQt6.QtCore import Qt, QTimer, QRunnable, QThreadPool, QProcess, QObject, pyqtSignal, QPropertyAnimation, QEasingCurve, QFileSystemWatcher, QStandardPaths, QSize, QSignalBlocker
+from PyQt6.QtCore import QLocale, QDateTime, Qt, QTimer, QRunnable, QThreadPool, QProcess, QObject, pyqtSignal, QPropertyAnimation, QEasingCurve, QFileSystemWatcher, QStandardPaths, QSize, QSignalBlocker
 from PyQt6.QtGui import QFont, QKeySequence, QShortcut, QColor, QPalette, QTextCharFormat
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (
@@ -26,6 +28,7 @@ from PyQt6.QtWidgets import (
 )
 import keys
 sys.path.insert(0,str(keys.ROOT))
+from language_page import LanguagePage
 from key_capture import CaptureEdit
 sys.path.insert(0, str(keys.ROOT / 'theme'))
 import runtime as theme_runtime
@@ -206,13 +209,13 @@ class Hotkeys(QWidget):
         layout.setContentsMargins(12, 12, 12, 12)
         tools = QHBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText('Search shortcuts, actions, commands…')
+        self.search.setPlaceholderText(tr_ui('Search shortcuts, actions, commands…'))
         self.search.textChanged.connect(self.render)
         tools.addWidget(self.search, 1)
-        tools.addWidget(button('Window buttons…', self.window_close))
-        tools.addWidget(button('+ New binding', self.add))
-        tools.addWidget(button('Reload', self.reload))
-        self.apply_button = button('Apply changes  ·  Ctrl+S', self.apply, True)
+        tools.addWidget(button(tr_ui('Window buttons…'), self.window_close))
+        tools.addWidget(button(tr_ui('+ New binding'), self.add))
+        tools.addWidget(button(tr_ui('Reload'), self.reload))
+        self.apply_button = button(tr_ui('Apply changes  ·  Ctrl+S'), self.apply, True)
         tools.addWidget(self.apply_button)
         layout.addLayout(tools)
         self.categories = QTabBar()
@@ -221,28 +224,29 @@ class Hotkeys(QWidget):
         self.categories.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.categories.setMinimumWidth(0)
         for name in ['All', *keys.CATEGORIES, 'Live', 'History']:
-            self.categories.addTab(name)
+            index = self.categories.addTab(tr_ui(name))
+            self.categories.setTabData(index, name)
         self.categories.currentChanged.connect(self.render)
         navigation = QHBoxLayout()
         navigation.addWidget(self.categories, 1)
-        self.reset_defaults_button = button('Reset defaults', self.reset_defaults)
-        self.reset_defaults_button.setToolTip('Load your saved default hotkeys as a draft, then review and Apply.')
-        self.save_preset_button = button('Save current…', self.save_preset)
-        self.save_preset_button.setToolTip('Export all hotkeys in the editor, including pending edits, to a preset file.')
-        self.load_preset_button = button('Load preset…', self.load_preset)
-        self.load_preset_button.setToolTip('Load hotkeys from a file as a draft. Changes take effect after Apply.')
+        self.reset_defaults_button = button(tr_ui('Reset defaults'), self.reset_defaults)
+        self.reset_defaults_button.setToolTip(tr_ui('Load your saved default hotkeys as a draft, then review and Apply.'))
+        self.save_preset_button = button(tr_ui('Save current…'), self.save_preset)
+        self.save_preset_button.setToolTip(tr_ui('Export all hotkeys in the editor, including pending edits, to a preset file.'))
+        self.load_preset_button = button(tr_ui('Load preset…'), self.load_preset)
+        self.load_preset_button.setToolTip(tr_ui('Load hotkeys from a file as a draft. Changes take effect after Apply.'))
         for action in (self.reset_defaults_button, self.save_preset_button, self.load_preset_button):
             navigation.addWidget(action)
         layout.addLayout(navigation)
         split = QSplitter()
-        self.bindings_table = table(['On', 'Shortcut', 'Action', 'Type'])
+        self.bindings_table = table([tr_ui('On'), tr_ui('Shortcut'), tr_ui('Action'), tr_ui('Type')])
         self.bindings_table.setColumnWidth(0, 42)
         self.bindings_table.setColumnWidth(1, 220)
         self.bindings_table.setColumnWidth(2, 265)
         self.bindings_table.itemSelectionChanged.connect(self.selection)
         self.bindings_table.itemChanged.connect(self.checked)
         split.addWidget(self.bindings_table)
-        self.inspector = QGroupBox('BINDING INSPECTOR');self.inspector.setObjectName('bindingInspector')
+        self.inspector = QGroupBox(tr_ui('BINDING INSPECTOR'));self.inspector.setObjectName('bindingInspector')
         inspector_layout=QVBoxLayout(self.inspector)
         inspector_layout.setContentsMargins(10,16,10,10);inspector_layout.setSpacing(10)
         fields_widget=QWidget()
@@ -257,7 +261,8 @@ class Hotkeys(QWidget):
                               ('Flags', 'flags'), ('Submap', 'submap')]:
             if field == 'category':
                 widget = QComboBox()
-                widget.addItems(keys.CATEGORIES)
+                for category in keys.CATEGORIES:
+                    widget.addItem(tr_ui(category), category)
             elif field == 'dispatcher':
                 widget = QComboBox()
                 widget.setEditable(True)
@@ -282,18 +287,18 @@ class Hotkeys(QWidget):
             if isinstance(widget, QComboBox):
                 widget.setMinimumContentsLength(12)
                 widget.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            form.addRow(title, widget)
-        self.fields['mods'].setPlaceholderText('SUPER / SUPER SHIFT / SUPER CTRL')
-        self.fields['args'].setPlaceholderText('Command to launch, or action arguments')
-        self.fields['flags'].setPlaceholderText('e = repeat, l = locked, r = release, m = mouse')
-        self.fields['submap'].setPlaceholderText('reset = normal shortcuts')
-        self.record_button = button('Record shortcut…', self.begin_capture)
+            form.addRow(tr_ui(title), widget)
+        self.fields['mods'].setPlaceholderText(tr_ui('SUPER / SUPER SHIFT / SUPER CTRL'))
+        self.fields['args'].setPlaceholderText(tr_ui('Command to launch, or action arguments'))
+        self.fields['flags'].setPlaceholderText(tr_ui('e = repeat, l = locked, r = release, m = mouse'))
+        self.fields['submap'].setPlaceholderText(tr_ui('reset = normal shortcuts'))
+        self.record_button = button(tr_ui('Record shortcut…'), self.begin_capture)
         form.addRow('', self.record_button)
-        self.enabled = QCheckBox('Enabled')
+        self.enabled = QCheckBox(tr_ui('Enabled'))
         self.enabled.stateChanged.connect(self.edit)
         form.addRow('', self.enabled)
-        self.administrator = QCheckBox('Run as administrator')
-        self.administrator.setToolTip('Launch the application with the same administrator access as launcher shortcuts. Authentication is requested when needed.')
+        self.administrator = QCheckBox(tr_ui('Run as administrator'))
+        self.administrator.setToolTip(tr_ui('Launch the application with the same administrator access as launcher shortcuts. Authentication is requested when needed.'))
         self.administrator.toggled.connect(lambda _: self.edit(refresh=False))
         form.addRow('', self.administrator)
         self.inspector_scroll=QScrollArea()
@@ -303,11 +308,11 @@ class Hotkeys(QWidget):
         self.inspector_scroll.setWidget(fields_widget)
         inspector_layout.addWidget(self.inspector_scroll,1)
         controls = QHBoxLayout()
-        self.duplicate_button=button('Duplicate', self.duplicate)
-        self.remove_button=button('Remove', self.remove)
+        self.duplicate_button=button(tr_ui('Duplicate'), self.duplicate)
+        self.remove_button=button(tr_ui('Remove'), self.remove)
         controls.addWidget(self.duplicate_button);controls.addWidget(self.remove_button)
         inspector_layout.addLayout(controls)
-        self.restore_button = button('Load selected backup', self.restore)
+        self.restore_button = button(tr_ui('Load selected backup'), self.restore)
         inspector_layout.addWidget(self.restore_button)
         self.restore_button.hide()
         for widget in self.fields.values():
@@ -324,10 +329,10 @@ class Hotkeys(QWidget):
         change_layout = QVBoxLayout(self.change_panel)
         change_layout.setContentsMargins(14, 9, 14, 9)
         change_header = QHBoxLayout()
-        self.change_title = label('PENDING CHANGES', 'eyebrow')
+        self.change_title = label(tr_ui('PENDING CHANGES'), 'eyebrow')
         change_header.addWidget(self.change_title)
         change_header.addStretch()
-        self.discard_button = button('Discard changes', self.discard)
+        self.discard_button = button(tr_ui('Discard changes'), self.discard)
         change_header.addWidget(self.discard_button)
         change_layout.addLayout(change_header)
         self.change_log = QTextEdit()
@@ -403,15 +408,18 @@ class Hotkeys(QWidget):
             self.baseline = copy.deepcopy(self.records)
             self.update_changes()
             self.render()
-            self.tell(f'{len(self.records)} configured shortcuts  ·  Edits apply live after validation')
+            self.tell(tr_ui('{count} configured shortcuts  ·  Edits apply live after validation').format(count=len(self.records)))
         except Exception as exc:
             self.tell(str(exc), True)
+
+    def binding_label(self, binding):
+        return pgettext('hotkey/' + binding.id, binding.label)
 
     def render(self, *_):
         if self.loading:
             return
         self.apply_button.setEnabled(self.dirty and not self.busy)
-        view = self.categories.tabText(self.categories.currentIndex())
+        view = self.categories.tabData(self.categories.currentIndex())
         if view == 'Live':
             self.inspector.setEnabled(False)
             self.render_live()
@@ -422,11 +430,11 @@ class Hotkeys(QWidget):
         self.restore_button.hide()
         for widget in self.fields.values():
             widget.setEnabled(True)
-        self.bindings_table.setHorizontalHeaderLabels(['On', 'Shortcut', 'Action', 'Type'])
+        self.bindings_table.setHorizontalHeaderLabels([tr_ui('On'), tr_ui('Shortcut'), tr_ui('Action'), tr_ui('Type')])
         query = self.search.text().casefold()
         visible = [b for b in self.records if (view == 'All' or b.category == view
                    or (view == 'Window hover' and 'movetoworkspace' in b.dispatcher))
-                   and query in ' '.join([b.label, b.shortcut(self.values), b.dispatcher, b.args, b.category]).casefold()]
+                   and query in ' '.join([b.label, self.binding_label(b), b.shortcut(self.values), b.dispatcher, b.args, b.category, tr_ui(b.category)]).casefold()]
         self.loading = True
         self.bindings_table.setRowCount(len(visible))
         chosen = 0
@@ -436,10 +444,10 @@ class Hotkeys(QWidget):
             state.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable |
                            (Qt.ItemFlag.ItemIsUserCheckable if not b.protected else Qt.ItemFlag.NoItemFlags))
             state.setCheckState(Qt.CheckState.Checked if b.enabled else Qt.CheckState.Unchecked)
-            items = [state, QTableWidgetItem(b.shortcut(self.values)), QTableWidgetItem(b.label),
-                     QTableWidgetItem(b.category + (' · recovery' if b.protected else ''))]
+            items = [state, QTableWidgetItem(b.shortcut(self.values)), QTableWidgetItem(self.binding_label(b)),
+                     QTableWidgetItem(tr_ui(b.category) + (tr_ui(' · recovery') if b.protected else ''))]
             for col, item in enumerate(items):
-                item.setToolTip(b.line() + (f'\nSubmap: {b.submap}' if b.submap != 'reset' else ''))
+                item.setToolTip(b.line() + (tr_ui('\nSubmap: {submap}').format(submap=b.submap) if b.submap != 'reset' else ''))
                 self.bindings_table.setItem(row, col, item)
             if b.id == self.current_id:
                 chosen = row
@@ -465,10 +473,12 @@ class Hotkeys(QWidget):
             return
         self.loading = True
         for name, widget in self.fields.items():
-            value = getattr(b, name)
+            value = self.binding_label(b) if name == 'label' else getattr(b, name)
             if name == 'args' and b.dispatcher in ('exec', 'execr'):
                 value = keys.administrator_command(value, False)
-            if isinstance(widget, QComboBox):
+            if name == 'category':
+                widget.setCurrentIndex(widget.findData(value))
+            elif isinstance(widget, QComboBox):
                 widget.setCurrentText(value)
             else:
                 widget.setText(value)
@@ -494,6 +504,10 @@ class Hotkeys(QWidget):
         before = copy.deepcopy(b)
         for name, widget in self.fields.items():
             value = widget.currentText() if isinstance(widget, QComboBox) else widget.text()
+            if name == 'label' and value == self.binding_label(b):
+                value = b.label
+            if name == 'category':
+                value = widget.currentData() or b.category
             setattr(b, name, value.strip())
         b.submap = b.submap or 'reset'
         b.enabled = self.enabled.isChecked()
@@ -555,7 +569,7 @@ class Hotkeys(QWidget):
                           f'<span style="color:#83dfc4">{safe(getattr(new, field))}</span>'
                           for field, title in names.items() if getattr(old, field) != getattr(new, field)]
                 entries.append(f'<b style="color:#9ecce9">~ Edited · {safe(new.label)}</b><br>' + '<br>'.join(fields))
-        self.change_title.setText(f'PENDING CHANGES  ·  {len(entries)} binding' + ('' if len(entries) == 1 else 's'))
+        self.change_title.setText(tr_ui('PENDING CHANGES  ·  {value} binding').format(value=len(entries)) + ('' if len(entries) == 1 else tr_ui('s')))
         scroll = self.change_log.verticalScrollBar()
         position = scroll.value()
         self.change_log.setHtml('<div style="color:#d8e0ec">' + '<br><br>'.join(entries) + '</div>')
@@ -606,10 +620,10 @@ class Hotkeys(QWidget):
             self.tell('Could not load defaults: ' + str(exc), True)
             return
         prompt = QMessageBox(self)
-        prompt.setWindowTitle('Reset default hotkeys?')
-        prompt.setText('Load your saved default hotkeys into the editor?')
-        prompt.setInformativeText(('Your pending edits will be replaced.\n\n' if self.dirty else '') +
-                                  'Review the changes below, then Apply changes to activate them.')
+        prompt.setWindowTitle(tr_ui('Reset default hotkeys?'))
+        prompt.setText(tr_ui('Load your saved default hotkeys into the editor?'))
+        prompt.setInformativeText((tr_ui('Your pending edits will be replaced.\n\n') if self.dirty else '') +
+                                  tr_ui('Review the changes below, then Apply changes to activate them.'))
         reset = prompt.addButton('Load defaults', QMessageBox.ButtonRole.AcceptRole)
         cancel = prompt.addButton(QMessageBox.StandardButton.Cancel)
         prompt.setDefaultButton(cancel)
@@ -623,7 +637,7 @@ class Hotkeys(QWidget):
             return
         self.stop_capture(silent=True)
         self.edit(refresh=False)
-        path, _ = QFileDialog.getSaveFileName(self, 'Save current hotkeys as a preset',
+        path, _ = QFileDialog.getSaveFileName(self, tr_ui('Save current hotkeys as a preset'),
             str(self.preset_directory / 'Xetal-hotkeys.conf'),
             'Hotkey presets (*.conf);;All files (*)', options=QFileDialog.Option.DontUseNativeDialog)
         if not path:
@@ -639,7 +653,7 @@ class Hotkeys(QWidget):
         if self.busy:
             return
         self.stop_capture(silent=True)
-        path, _ = QFileDialog.getOpenFileName(self, 'Load hotkey preset', str(self.preset_directory),
+        path, _ = QFileDialog.getOpenFileName(self, tr_ui('Load hotkey preset'), str(self.preset_directory),
             'Hotkey presets (*.conf);;All files (*)', options=QFileDialog.Option.DontUseNativeDialog)
         if not path:
             return
@@ -678,11 +692,11 @@ class Hotkeys(QWidget):
         b = self.selected()
         if b and not b.protected:
             prompt = QMessageBox(self)
-            prompt.setWindowTitle('Remove shortcut?')
+            prompt.setWindowTitle(tr_ui('Remove shortcut?'))
             prompt.setIcon(QMessageBox.Icon.Warning)
             prompt.setTextFormat(Qt.TextFormat.PlainText)
-            prompt.setText(f'Remove “{b.label}”?')
-            prompt.setInformativeText(f'{b.shortcut(self.values)}\n\nThe removal takes effect only after Apply changes. You can discard it before then.')
+            prompt.setText(tr_ui('Remove “{label}”?').format(label=b.label))
+            prompt.setInformativeText(tr_ui('{value}\n\nThe removal takes effect only after Apply changes. You can discard it before then.').format(value=b.shortcut(self.values)))
             remove_button = prompt.addButton('Remove shortcut', QMessageBox.ButtonRole.DestructiveRole)
             cancel_button = prompt.addButton(QMessageBox.StandardButton.Cancel)
             prompt.setDefaultButton(cancel_button)
@@ -717,11 +731,11 @@ class Hotkeys(QWidget):
             self.setEnabled(True)
             self.render()
             self.tell(message, True)
-            QMessageBox.warning(self, 'Changes not applied', message)
+            QMessageBox.warning(self, tr_ui('Changes not applied'), message)
         async_run(lambda: self.store.apply(copy.deepcopy(self.records), self.expected), done, failed)
 
     def confirm_discard(self):
-        return QMessageBox.question(self, 'Unapplied changes', 'Discard your unapplied shortcut changes?',
+        return QMessageBox.question(self, tr_ui('Unapplied changes'), tr_ui('Discard your unapplied shortcut changes?'),
                                     QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
                                     QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Discard
 
@@ -777,12 +791,12 @@ class Hotkeys(QWidget):
     def render_live(self):
         self.tell('Reading bindings currently loaded by Hyprland…')
         def done(data):
-            if self.categories.tabText(self.categories.currentIndex()) != 'Live':
+            if self.categories.tabData(self.categories.currentIndex()) != 'Live':
                 return
             self.loading = True
             query = self.search.text().casefold()
             rows = [b for b in data if query in json.dumps(b).casefold()]
-            self.bindings_table.setHorizontalHeaderLabels(['On', 'Shortcut', 'Action / command', 'Submap'])
+            self.bindings_table.setHorizontalHeaderLabels([tr_ui('On'), tr_ui('Shortcut'), tr_ui('Action / command'), tr_ui('Submap')])
             self.bindings_table.setRowCount(len(rows))
             for row, b in enumerate(rows):
                 mods = [name for mask, name in ((64, 'SUPER'), (4, 'CTRL'), (8, 'ALT'), (1, 'SHIFT')) if b.get('modmask', 0) & mask]
@@ -799,7 +813,7 @@ class Hotkeys(QWidget):
     def render_history(self):
         self.loading = True
         self.history = sorted(self.store.state.glob('keybindings-*.conf'), reverse=True)
-        self.bindings_table.setHorizontalHeaderLabels(['', 'Saved backup (UTC)', 'Version', ''])
+        self.bindings_table.setHorizontalHeaderLabels(['', tr_ui('Saved backup (UTC)'), tr_ui('Version'), ''])
         self.bindings_table.setRowCount(len(self.history))
         for row, path in enumerate(self.history):
             for col, value in enumerate(['', path.name.removeprefix('keybindings-').removesuffix('.conf'), 'Previous bindings', '']):
@@ -832,26 +846,26 @@ class ControlPage(QWidget):
         self.layout.setContentsMargins(22, 18, 22, 18)
         self.layout.addWidget(label(title, 'brand'))
         self.layout.addWidget(label(description, 'muted'))
-        self.status = label('Ready', 'status')
+        self.status = label(tr_ui('Ready'), 'status')
         self.status.setWordWrap(True)
 
     def perform(self, fn, after=None):
-        self.status.setText('Working…')
-        async_run(fn, lambda result: (self.status.setText('Done'), after() if after else None),
+        self.status.setText(tr_ui('Working…'))
+        async_run(fn, lambda result: (self.status.setText(tr_ui('Done')), after() if after else None),
                   lambda error: self.status.setText(error))
 
 
 class BluetoothPage(ControlPage):
     def __init__(self):
-        super().__init__('Bluetooth devices', 'Controller state and pairing controls.')
+        super().__init__(tr_ui('Bluetooth devices'), tr_ui('Controller state and pairing controls.'))
         self.details = QTextEdit()
         self.details.setReadOnly(True)
         self.layout.addWidget(self.details, 1)
         actions = QHBoxLayout()
-        actions.addWidget(button('Refresh', self.refresh))
-        self.start_button = button('Start Bluetooth', lambda: self.perform(lambda: run(['systemctl', 'start', 'bluetooth.service'], timeout=60), self.refresh))
+        actions.addWidget(button(tr_ui('Refresh'), self.refresh))
+        self.start_button = button(tr_ui('Start Bluetooth'), lambda: self.perform(lambda: run(['systemctl', 'start', 'bluetooth.service'], timeout=60), self.refresh))
         actions.addWidget(self.start_button)
-        actions.addWidget(button('Open device manager', lambda: launch(['blueman-manager'], isolated=True), True))
+        actions.addWidget(button(tr_ui('Open device manager'), lambda: launch(['blueman-manager'], isolated=True), True))
         actions.addStretch()
         self.layout.addLayout(actions)
         self.layout.addWidget(self.status)
@@ -869,25 +883,25 @@ class BluetoothPage(ControlPage):
 
 class CalendarPage(ControlPage):
     def __init__(self, store=None):
-        super().__init__('Clock & calendar', 'Write notes inside each day. Today’s reminders stay in Notifications until you close them.')
+        super().__init__(tr_ui('Clock & calendar'), tr_ui('Write notes inside each day. Today’s reminders stay in Notifications until you close them.'))
         self.dirty = False
         self.clock = label('', 'metric')
         self.layout.addWidget(self.clock)
         self.calendar = NoteCalendar(store)
         self.calendar.editing.connect(lambda dirty: setattr(self, 'dirty', dirty))
         self.calendar.failed.connect(self.status.setText)
-        self.calendar.saved.connect(lambda day: self.status.setText('Saved · '+day))
+        self.calendar.saved.connect(lambda day: self.status.setText(tr_ui('Saved · ')+day))
         self.layout.addWidget(self.calendar, 1)
         self.selected = label('', 'muted')
         self.calendar.selectionChanged.connect(self.selection)
         self.layout.addWidget(self.selected)
         actions = QHBoxLayout()
-        actions.addWidget(button('Today', self.today))
-        actions.addWidget(button('Edit note', lambda: self.calendar.table.edit(self.calendar.table.currentIndex())))
+        actions.addWidget(button(tr_ui('Today'), self.today))
+        actions.addWidget(button(tr_ui('Edit note'), lambda: self.calendar.table.edit(self.calendar.table.currentIndex())))
         actions.addStretch()
-        actions.addWidget(label('Double-click or type · Click away / Ctrl+Enter to save · Esc to cancel', 'muted'))
+        actions.addWidget(label(tr_ui('Double-click or type · Click away / Ctrl+Enter to save · Esc to cancel'), 'muted'))
         self.layout.addLayout(actions)
-        self.status.setText('Your notes are saved separately from desktop settings.')
+        self.status.setText(tr_ui('Your notes are saved separately from desktop settings.'))
         self.layout.addWidget(self.status)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -898,13 +912,13 @@ class CalendarPage(ControlPage):
 
     def tick(self):
         from datetime import datetime
-        self.clock.setText(datetime.now().astimezone().strftime('%A, %d %B  ·  %H:%M:%S %Z'))
+        self.clock.setText(QLocale().toString(QDateTime.currentDateTime(), 'dddd, dd MMMM  ·  HH:mm:ss t'))
         if self.isVisible(): self.calendar.refresh()
 
     def refresh(self): self.calendar.refresh()
 
     def selection(self):
-        self.selected.setText(self.calendar.selectedDate().toString('dddd, MMMM d, yyyy'))
+        self.selected.setText(QLocale().toString(self.calendar.selectedDate(), QLocale.FormatType.LongFormat))
 
     def today(self): self.calendar.showToday()
 
@@ -926,13 +940,13 @@ class HintOverlay(QWidget):
     def __init__(self, client, bindings):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
                          Qt.WindowType.WindowStaysOnTopHint)
-        self.setWindowTitle('Window shortcuts')
+        self.setWindowTitle(tr_ui('Window shortcuts'))
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.resize(650, 720)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 18, 20, 16)
         heading = QHBoxLayout()
-        heading.addWidget(label('WINDOW UNDER POINTER', 'eyebrow'))
+        heading.addWidget(label(tr_ui('WINDOW UNDER POINTER'), 'eyebrow'))
         heading.addStretch()
         heading.addWidget(button('×', self.close))
         layout.addLayout(heading)
@@ -942,9 +956,9 @@ class HintOverlay(QWidget):
         title.setToolTip(client.get('title', ''))
         layout.addWidget(title)
         workspace = client.get('workspace', {}).get('name', '?')
-        layout.addWidget(label(f'{client.get("class", "")}  ·  Workspace {workspace}  ·  ' +
-                               ('Floating' if client.get('floating') else 'Tiled'), 'muted'))
-        rows = table(['Action', 'Current shortcut'])
+        layout.addWidget(label(tr_ui('{value}  ·  Workspace {workspace}  ·  ').format(value=client.get('class', ''), workspace=workspace) +
+                               (tr_ui('Floating') if client.get('floating') else tr_ui('Tiled')), 'muted'))
+        rows = table([tr_ui('Action'), tr_ui('Current shortcut')])
         self.rows = rows
         rows.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         rows.setColumnWidth(0, 330)
@@ -973,7 +987,7 @@ class HintOverlay(QWidget):
         layout.addWidget(rows, 1)
         help_binding = next((b for b in bindings if b.enabled and '--window-hints' in b.args), None)
         help_key = help_binding.shortcut(values) if help_binding else 'Window help'
-        footer = label('SUPER = Windows key  ·  Hold Super and drag with a mouse button\n' + help_key + ' toggles this overlay  ·  Super + K → Window hover edits these keys', 'status')
+        footer = label(tr_ui('SUPER = Windows key  ·  Hold Super and drag with a mouse button\n') + help_key + tr_ui(' toggles this overlay  ·  Super + K → Window hover edits these keys'), 'status')
         footer.setWordWrap(True)
         layout.addWidget(footer)
         self.effect = QGraphicsOpacityEffect(self)
@@ -1036,7 +1050,7 @@ def hovered_window():
 
 
 def page_title(name):
-    return {'capture': 'Recorder', 'ram-cache': 'RAM Cache'}.get(name, name.replace('-', ' ').title())
+    return tr_ui({'capture': 'Recorder', 'ram-cache': 'RAM Cache'}.get(name, name.replace('-', ' ').title()))
 
 
 class Window(QMainWindow):
@@ -1045,7 +1059,7 @@ class Window(QMainWindow):
         self.setObjectName('fusionSettingsWindow')
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         wheel_guard.install(QApplication.instance())
-        self.setWindowTitle('Fusion Settings — Hyper Fusion')
+        self.setWindowTitle(tr_ui('Fusion Settings — Hyper Fusion'))
         self.resize(1460, 960)
         self.setMinimumSize(1040, 650)
         self.initial_size_pending = True
@@ -1057,14 +1071,14 @@ class Window(QMainWindow):
         layout.setContentsMargins(18, 16, 18, 14)
         header = QHBoxLayout()
         titles = QVBoxLayout()
-        self.eyebrow=label('XETAL  /  SESSION TOOLS', 'eyebrow');titles.addWidget(self.eyebrow)
-        self.brand=label('Fusion Settings', 'brand');titles.addWidget(self.brand)
+        self.eyebrow=label(tr_ui('XETAL  /  SESSION TOOLS'), 'eyebrow');titles.addWidget(self.eyebrow)
+        self.brand=label(tr_ui('Fusion Settings'), 'brand');titles.addWidget(self.brand)
         header.addLayout(titles)
         header.addStretch()
-        self.header_hint=label('LIVE CONFIGURATION\nSuper + K', 'muted');header.addWidget(self.header_hint)
-        self.app_settings_button = button('Settings', self.open_interface_settings)
+        self.header_hint=label(tr_ui('LIVE CONFIGURATION\nSuper + K'), 'muted');header.addWidget(self.header_hint)
+        self.app_settings_button = button(tr_ui('Settings'), self.open_interface_settings)
         self.app_settings_button.setObjectName('appSettingsButton')
-        self.app_settings_button.setToolTip('Window buttons, shown pages and About Fusion Settings')
+        self.app_settings_button.setToolTip(tr_ui('Window buttons, shown pages and About Fusion Settings'))
         header.addWidget(self.app_settings_button)
         self.window_controls=window_controls(self,title='Close Fusion Settings');self.close_button=self.window_controls.close
         header.addWidget(self.window_controls)
@@ -1073,7 +1087,7 @@ class Window(QMainWindow):
         audio=AudioSettingsPage(async_run)
         self.pages = {'hotkeys': Hotkeys(), 'audio': audio, 'network': NetworkPage(async_run, launch),
                       'bluetooth': BluetoothPage(), 'displays': DisplaysPage(async_run),
-                      'input': PreferencesPage('input', async_run), 'theme': ThemePage(async_run,sounds_page=audio.sounds),
+                      'input': PreferencesPage('input', async_run), 'language': LanguagePage(), 'theme': ThemePage(async_run,sounds_page=audio.sounds),
                       'context-menu': ContextMenuPage(async_run),
                       'default-apps': DefaultAppsPage(async_run, launch),
                       'calendar': CalendarPage(), 'capture': CapturePage(async_run),
@@ -1103,10 +1117,10 @@ class Window(QMainWindow):
         self.pages['home']=self.home
         self.empty_page = QWidget()
         empty_layout = QVBoxLayout(self.empty_page); empty_layout.addStretch()
-        hint = label('Your pages are hidden. Open Settings → Workspace to show them again.', 'muted')
+        hint = label(tr_ui('Your pages are hidden. Open Settings → Workspace to show them again.'), 'muted')
         hint.setWordWrap(True); hint.setAlignment(Qt.AlignmentFlag.AlignCenter); empty_layout.addWidget(hint)
-        empty_layout.addWidget(button('Open Settings', self.open_interface_settings), 0, Qt.AlignmentFlag.AlignCenter)
-        empty_layout.addStretch(); self.tabs.addTab(self.empty_page, 'Settings')
+        empty_layout.addWidget(button(tr_ui('Open Settings'), self.open_interface_settings), 0, Qt.AlignmentFlag.AlignCenter)
+        empty_layout.addStretch(); self.tabs.addTab(self.empty_page, tr_ui('Settings'))
         self.setCentralWidget(root)
         self.hints = None
         self.fade = None
@@ -1138,9 +1152,9 @@ class Window(QMainWindow):
     def open_interface_settings(self):
         entries = [(name, page_title(name),
                     navigation_icon(name, theme_runtime.colors()['Accent']), '') for name in self.pages]
-        InterfaceSettingsDialog('Fusion Settings', self.interface_path, entries,
+        InterfaceSettingsDialog(tr_ui('Fusion Settings'), self.interface_path, entries,
                                 self.apply_interface_preferences, self,
-                                about_description='Make Hyper Fusion your own: themes, shortcuts, audio and more.').exec()
+                                about_description=tr_ui('Make Hyper Fusion your own: themes, shortcuts, audio and more.')).exec()
 
     def apply_interface_preferences(self, values=None):
         if values is not None: self.interface_preferences = values
@@ -1224,7 +1238,7 @@ class Window(QMainWindow):
     def update_navigation(self):
         modern=theme_runtime.layout()!='classic';current=self.tabs.currentWidget()
         name=next((name for name,page in self.pages.items() if page is current),'')
-        if modern:self.brand.setText(page_title(name) if name else 'Fusion Settings')
+        if modern:self.brand.setText(page_title(name) if name else tr_ui('Fusion Settings'))
         for key,control in self.rail_buttons.items():
             selected=key==name;control.setChecked(selected)
             control.setIcon(navigation_icon(key,theme_runtime.colors()['HighlightedText' if selected else 'Accent']))
@@ -1233,7 +1247,7 @@ class Window(QMainWindow):
         self.changing_design=True
         self.setWindowIcon(navigation_icon('fusion-settings',theme_runtime.colors()['Accent']))
         modern=theme_runtime.layout()!='classic';current=self.tabs.currentWidget()
-        if modern and self.tabs.indexOf(self.home)<0:self.tabs.insertTab(0,self.home,'Home')
+        if modern and self.tabs.indexOf(self.home)<0:self.tabs.insertTab(0,self.home,tr_ui('Home'))
         elif not modern and self.tabs.indexOf(self.home)>=0:
             if current is self.home:current=self.pages['hotkeys']
             self.tabs.removeTab(self.tabs.indexOf(self.home));self.home.hide()
@@ -1250,12 +1264,12 @@ class Window(QMainWindow):
         self.rail_avatar.setVisible(not ribbon)
         for key,control in self.rail_buttons.items():
             caption=page_title(key)
-            control.setText(' '+caption if sidebar else 'Menus' if ribbon and key=='context-menu' else caption)
+            control.setText(' '+caption if sidebar else tr_ui('Menus') if ribbon and key=='context-menu' else caption)
             control.setFixedSize(78 if ribbon else 166 if sidebar else 48,54 if ribbon else 40)
             control.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon if ribbon else Qt.ToolButtonStyle.ToolButtonTextBesideIcon if sidebar else Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.modern_rail.setVisible(modern);self.rail_view.setVisible(modern);self.tabs.tabBar().setVisible(not modern)
         self.eyebrow.setVisible(not modern);self.header_hint.setVisible(not modern)
-        if not modern:self.brand.setText('Fusion Settings')
+        if not modern:self.brand.setText(tr_ui('Fusion Settings'))
         self.rail_avatar.refresh();self.home.update_design();self.pages['system'].update_design();self.update_navigation();self.changing_design=False
         self.apply_interface_preferences()
         self.fit_navigation(choice)
@@ -1312,8 +1326,8 @@ class Window(QMainWindow):
             event.ignore()
             return
         unsaved = [page_title(name) for name in ('displays','input','theme','audio','context-menu','terminal','capture') if self.pages[name].dirty]
-        if unsaved and QMessageBox.question(self, 'Discard unsaved changes?',
-                'Discard the draft in '+', '.join(unsaved)+' and close?',
+        if unsaved and QMessageBox.question(self, tr_ui('Discard unsaved changes?'),
+                tr_ui('Discard the draft in ')+', '.join(unsaved)+tr_ui(' and close?'),
                 QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Discard:
             event.ignore()
@@ -1327,7 +1341,7 @@ class Window(QMainWindow):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--tab', choices=['home', 'hotkeys', 'audio', 'network', 'bluetooth', 'displays', 'refresh-rate', 'input', 'theme', 'context-menu', 'default-apps', 'calendar', 'capture', 'system', 'remote-desktop', 'phone', 'power', 'terminal', 'ram-cache', 'default-settings'], default='hotkeys')
+    parser.add_argument('--tab', choices=['home', 'hotkeys', 'audio', 'network', 'bluetooth', 'displays', 'refresh-rate', 'input', 'language', 'theme', 'context-menu', 'default-apps', 'calendar', 'capture', 'system', 'remote-desktop', 'phone', 'power', 'terminal', 'ram-cache', 'default-settings'], default='hotkeys')
     parser.add_argument('--preview', help='Render the initial window to a PNG and exit')
     parser.add_argument('--window-hints', action='store_true')
     parser.add_argument('--preload', action='store_true', help=argparse.SUPPRESS)

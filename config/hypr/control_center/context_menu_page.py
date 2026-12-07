@@ -1,7 +1,9 @@
 """Draft-based desktop menu editor with a non-executing live preview."""
-import copy
-from pathlib import Path
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import copy
 import uuid
 
 from PyQt6.QtCore import Qt, QTimer, QFileSystemWatcher, QRectF, QSize, pyqtSignal
@@ -111,11 +113,11 @@ class MenuPreview(QWidget):
 
 class ApplicationPicker(QDialog):
     def __init__(self, parent):
-        super().__init__(parent); self.setWindowTitle('Add application'); self.resize(600, 540); self.entry = None
+        super().__init__(parent); self.setWindowTitle(tr_ui('Add application')); self.resize(600, 540); self.entry = None
         sys.path.insert(0, str(ROOT/'launcher'))
         import catalog
         self.entries = sorted(catalog.applications().values(), key=lambda entry: entry.get_display_name().casefold())
-        layout = QVBoxLayout(self); self.search = QLineEdit(); self.search.setPlaceholderText('Search applications and saved shortcuts…')
+        layout = QVBoxLayout(self); self.search = QLineEdit(); self.search.setPlaceholderText(tr_ui('Search applications and saved shortcuts…'))
         layout.addWidget(self.search); self.list = QListWidget(); self.list.setIconSize(QSize(28,28)); layout.addWidget(self.list,1)
         controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Open | QDialogButtonBox.StandardButton.Cancel)
         controls.accepted.connect(self.choose); controls.rejected.connect(self.reject); layout.addWidget(controls)
@@ -141,58 +143,58 @@ class ContextMenuPage(QWidget):
         self.baseline = menu_config.defaults(); self.draft = copy.deepcopy(self.baseline); self.current = None
         self.hotkeys = {}; self.inputs = {}; self.style_inputs = {}; self.color_buttons = {}
         root = QVBoxLayout(self); root.setContentsMargins(18,16,18,16); root.setSpacing(10)
-        top = QHBoxLayout(); title = QLabel('Your desktop, your menu'); title.setObjectName('brand'); top.addWidget(title); top.addStretch()
-        self.enabled = QCheckBox('Enable desktop menu'); self.enabled.toggled.connect(self.edit_enabled); top.addWidget(self.enabled); root.addLayout(top)
-        subtitle = QLabel('Arrange shortcuts and sections. Preview changes here, then Apply to update your desktop.'); subtitle.setObjectName('muted'); root.addWidget(subtitle)
-        tools = QHBoxLayout(); add = QPushButton('+ Add'); menu = QMenu(add)
-        menu.addAction('Application…', self.add_application)
+        top = QHBoxLayout(); title = QLabel(tr_ui('Your desktop, your menu')); title.setObjectName('brand'); top.addWidget(title); top.addStretch()
+        self.enabled = QCheckBox(tr_ui('Enable desktop menu')); self.enabled.toggled.connect(self.edit_enabled); top.addWidget(self.enabled); root.addLayout(top)
+        subtitle = QLabel(tr_ui('Arrange shortcuts and sections. Preview changes here, then Apply to update your desktop.')); subtitle.setObjectName('muted'); root.addWidget(subtitle)
+        tools = QHBoxLayout(); add = QPushButton(tr_ui('+ Add')); menu = QMenu(add)
+        menu.addAction(tr_ui('Application…'), self.add_application)
         for kind, label in menu_config.KINDS.items(): menu.addAction(label, lambda checked=False, k=kind: self.add_item(k))
         add.setMenu(menu); tools.addWidget(add)
         tools.addWidget(button('↑', lambda: self.move_item(-1))); tools.addWidget(button('↓', lambda: self.move_item(1)))
-        tools.addWidget(button('Duplicate', self.duplicate)); tools.addWidget(button('Remove…', self.remove)); tools.addStretch()
-        tools.addWidget(button('Reset defaults', self.reset_defaults)); tools.addWidget(button('Save preset…', self.save_preset)); tools.addWidget(button('Load preset…', self.load_preset)); root.addLayout(tools)
+        tools.addWidget(button(tr_ui('Duplicate'), self.duplicate)); tools.addWidget(button(tr_ui('Remove…'), self.remove)); tools.addStretch()
+        tools.addWidget(button(tr_ui('Reset defaults'), self.reset_defaults)); tools.addWidget(button(tr_ui('Save preset…'), self.save_preset)); tools.addWidget(button(tr_ui('Load preset…'), self.load_preset)); root.addLayout(tools)
         split = QSplitter(); root.addWidget(split,1)
-        self.tree = ItemTree(); self.tree.setHeaderLabels(['Menu items']); self.tree.setMinimumWidth(200)
+        self.tree = ItemTree(); self.tree.setHeaderLabels([tr_ui('Menu items')]); self.tree.setMinimumWidth(200)
         self.tree.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove); self.tree.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection); self.tree.setAlternatingRowColors(True)
         self.tree.currentItemChanged.connect(self.select); self.tree.itemChanged.connect(self.item_checked); self.tree.reordered.connect(self.read_tree); split.addWidget(self.tree)
         self.properties = QTabWidget(); split.addWidget(self.properties)
-        self.item_widget, form = self.form_tab('Item')
+        self.item_widget, form = self.form_tab(tr_ui('Item'))
         self.form = form
-        self.type_label = QLabel(); form.addRow('Type', self.type_label)
-        self.add_text('label','Name'); self.add_text('icon','Icon', self.choose_icon)
+        self.type_label = QLabel(); form.addRow(tr_ui('Type'), self.type_label)
+        self.add_text('label',tr_ui('Name')); self.add_text('icon',tr_ui('Icon'), self.choose_icon)
         self.target = QComboBox()
-        for value, label in menu_config.TARGETS.items(): self.target.addItem(label, value)
-        self.target.currentIndexChanged.connect(self.edit_item); form.addRow('Action',self.target)
-        self.add_text('value','Destination', self.browse_value); self.add_text('directory','Working folder',self.browse_directory)
-        self.inputs['value'].setPlaceholderText('Command, application ID, folder or https:// address')
+        for value, label in menu_config.TARGETS.items(): self.target.addItem(tr_ui(label), value)
+        self.target.currentIndexChanged.connect(self.edit_item); form.addRow(tr_ui('Action'),self.target)
+        self.add_text('value',tr_ui('Destination'), self.browse_value); self.add_text('directory',tr_ui('Working folder'),self.browse_directory)
+        self.inputs['value'].setPlaceholderText(tr_ui('Command, application ID, folder or https:// address'))
         for name, label in [('terminal','Run in Kitty'),('hold','Keep terminal open'),('shell','Use shell syntax (pipes, &&, variables)')]:
-            w=QCheckBox(label); w.toggled.connect(self.edit_item); form.addRow(w); self.inputs[name]=w
-        self.space = QSpinBox(); self.space.setRange(2,96); self.space.setSuffix(' px'); self.space.valueChanged.connect(self.edit_item); form.addRow('Spacer height',self.space)
-        self.hotkey = QLabel(); self.hotkey.setWordWrap(True); form.addRow('Global hotkey',self.hotkey)
-        self.hotkey_button = button('Configure hotkey…',self.configure_hotkey); form.addRow(self.hotkey_button)
-        self.item_tip = QLabel('Global hotkeys also appear in Hotkeys → Applications. Apply menu edits before assigning one.'); self.item_tip.setObjectName('muted'); self.item_tip.setWordWrap(True); form.addRow(self.item_tip)
-        _, form = self.form_tab('Appearance')
-        self.palette = QComboBox(); self.palette.addItem('Follow system theme','system'); self.palette.addItem('Custom colors','custom')
-        self.palette.currentIndexChanged.connect(self.edit_style); form.addRow('Palette',self.palette)
+            w=QCheckBox(tr_ui(label)); w.toggled.connect(self.edit_item); form.addRow(w); self.inputs[name]=w
+        self.space = QSpinBox(); self.space.setRange(2,96); self.space.setSuffix(' px'); self.space.valueChanged.connect(self.edit_item); form.addRow(tr_ui('Spacer height'),self.space)
+        self.hotkey = QLabel(); self.hotkey.setWordWrap(True); form.addRow(tr_ui('Global hotkey'),self.hotkey)
+        self.hotkey_button = button(tr_ui('Configure hotkey…'),self.configure_hotkey); form.addRow(self.hotkey_button)
+        self.item_tip = QLabel(tr_ui('Global hotkeys also appear in Hotkeys → Applications. Apply menu edits before assigning one.')); self.item_tip.setObjectName('muted'); self.item_tip.setWordWrap(True); form.addRow(self.item_tip)
+        _, form = self.form_tab(tr_ui('Appearance'))
+        self.palette = QComboBox(); self.palette.addItem(tr_ui('Follow system theme'),'system'); self.palette.addItem(tr_ui('Custom colors'),'custom')
+        self.palette.currentIndexChanged.connect(self.edit_style); form.addRow(tr_ui('Palette'),self.palette)
         labels={'width':'Column width','row_height':'Row height','icon_size':'Icon size','font_size':'Font size','padding':'Menu padding','rounding':'Corner radius','accent_width':'Left accent strip','opacity':'Opacity'}
         for key,(low,high) in menu_config.LIMITS.items():
             w=QSpinBox(); w.setRange(low,high); w.setSuffix(' %' if key=='opacity' else ' px'); w.valueChanged.connect(self.edit_style)
-            self.style_inputs[key]=w; form.addRow(labels[key],w)
-        self.font = QLineEdit(); self.font.textEdited.connect(self.edit_style); form.addRow('Font family',self.font)
+            self.style_inputs[key]=w; form.addRow(tr_ui(labels[key]),w)
+        self.font = QLineEdit(); self.font.textEdited.connect(self.edit_style); form.addRow(tr_ui('Font family'),self.font)
         for key,label in [('show_icons','Show icons'),('show_hotkeys','Show hotkeys'),('shadow','Menu shadow')]:
-            w=QCheckBox(label); w.toggled.connect(self.edit_style); self.style_inputs[key]=w; form.addRow(w)
+            w=QCheckBox(tr_ui(label)); w.toggled.connect(self.edit_style); self.style_inputs[key]=w; form.addRow(w)
         for key in menu_config.CUSTOM_COLORS:
-            w=button('Choose…',lambda checked=False,k=key:self.choose_color(k)); self.color_buttons[key]=w
-            form.addRow(key.replace('_',' ').title(),w)
+            w=button(tr_ui('Choose…'),lambda checked=False,k=key:self.choose_color(k)); self.color_buttons[key]=w
+            form.addRow(tr_ui(key.replace('_',' ').title()),w)
         preview_area=QWidget(); preview_layout=QVBoxLayout(preview_area); preview_layout.setContentsMargins(8,0,0,0)
-        self.preview_title=QLabel('Preview'); self.preview_title.setObjectName('eyebrow'); preview_layout.addWidget(self.preview_title)
+        self.preview_title=QLabel(tr_ui('Preview')); self.preview_title.setObjectName('eyebrow'); preview_layout.addWidget(self.preview_title)
         self.preview=MenuPreview(); self.preview.selected.connect(self.select_id); preview_layout.addWidget(self.preview,1)
-        hint=QLabel('Click an item to edit it. Submenus preview when selected.'); hint.setObjectName('muted'); hint.setWordWrap(True); preview_layout.addWidget(hint); split.addWidget(preview_area)
+        hint=QLabel(tr_ui('Click an item to edit it. Submenus preview when selected.')); hint.setObjectName('muted'); hint.setWordWrap(True); preview_layout.addWidget(hint); split.addWidget(preview_area)
         split.setSizes([255,410,345]); split.setChildrenCollapsible(False)
         bottom=QHBoxLayout(); self.status=QLabel(); self.status.setObjectName('status'); self.status.setWordWrap(True); bottom.addWidget(self.status,1)
-        bottom.addWidget(button('Reload',self.reload_clicked)); self.discard=button('Discard',self.discard_changes); bottom.addWidget(self.discard)
-        self.apply_button=button('Apply changes',self.apply,True); bottom.addWidget(self.apply_button); root.addLayout(bottom)
+        bottom.addWidget(button(tr_ui('Reload'),self.reload_clicked)); self.discard=button(tr_ui('Discard'),self.discard_changes); bottom.addWidget(self.discard)
+        self.apply_button=button(tr_ui('Apply changes'),self.apply,True); bottom.addWidget(self.apply_button); root.addLayout(bottom)
         self.watcher=QFileSystemWatcher([str(self.store.path.parent)],self)
         self.delay=QTimer(self); self.delay.setSingleShot(True); self.delay.setInterval(200); self.delay.timeout.connect(self.external_change)
         self.watcher.directoryChanged.connect(lambda _:self.delay.start())
@@ -207,9 +209,9 @@ class ContextMenuPage(QWidget):
     def add_text(self,key,label,browse=None):
         field=QLineEdit(); field.textEdited.connect(self.edit_item); self.inputs[key]=field
         if browse:
-            row=QWidget(); line=QHBoxLayout(row); line.setContentsMargins(0,0,0,0); line.addWidget(field,1); line.addWidget(button('…',browse)); self.form.addRow(label,row)
+            row=QWidget(); line=QHBoxLayout(row); line.setContentsMargins(0,0,0,0); line.addWidget(field,1); line.addWidget(button('…',browse)); self.form.addRow(tr_ui(label),row)
             field.row_widget=row
-        else: self.form.addRow(label,field)
+        else: self.form.addRow(tr_ui(label),field)
 
     def render(self, selected=None):
         self.loading=True; self.tree.clear(); self.enabled.setChecked(self.draft['enabled'])
@@ -245,7 +247,7 @@ class ContextMenuPage(QWidget):
         self.loading=True; self.current=node.data(0,Qt.ItemDataRole.UserRole) if node else None
         self.item_widget.setEnabled(bool(self.current))
         if self.current:
-            item=self.current; self.type_label.setText(menu_config.KINDS[item['kind']])
+            item=self.current; self.type_label.setText(tr_ui(menu_config.KINDS[item['kind']]))
             for key,w in self.inputs.items():
                 w.setChecked(item[key]) if isinstance(w,QCheckBox) else w.setText(item[key])
             self.target.setCurrentIndex(self.target.findData(item['target'])); self.space.setValue(item['height'])
@@ -310,16 +312,16 @@ class ContextMenuPage(QWidget):
             if picker.exec():
                 self.inputs['value'].setText(picker.entry.get_id()); self.inputs['label'].setText(picker.entry.get_display_name()); self.inputs['icon'].setText(picker.entry.fields['icon']); self.edit_item()
             return
-        if target=='folder': value=QFileDialog.getExistingDirectory(self,'Choose folder',str(Path.home()),options=QFileDialog.Option.DontUseNativeDialog)
+        if target=='folder': value=QFileDialog.getExistingDirectory(self,tr_ui('Choose folder'),str(Path.home()),options=QFileDialog.Option.DontUseNativeDialog)
         elif target=='command':
-            value,_=QFileDialog.getOpenFileName(self,'Choose program',str(Path.home()),options=QFileDialog.Option.DontUseNativeDialog)
+            value,_=QFileDialog.getOpenFileName(self,tr_ui('Choose program'),str(Path.home()),options=QFileDialog.Option.DontUseNativeDialog)
             if value:
                 import shlex; value=shlex.quote(value)
         else:return
         if value:self.inputs['value'].setText(value);self.edit_item()
 
     def browse_directory(self):
-        value=QFileDialog.getExistingDirectory(self,'Choose working folder',str(Path.home()),options=QFileDialog.Option.DontUseNativeDialog)
+        value=QFileDialog.getExistingDirectory(self,tr_ui('Choose working folder'),str(Path.home()),options=QFileDialog.Option.DontUseNativeDialog)
         if value:self.inputs['directory'].setText(value);self.edit_item()
 
     def insertion(self):
@@ -360,12 +362,12 @@ class ContextMenuPage(QWidget):
     def remove(self):
         node=self.tree.currentItem()
         if not node:return
-        if QMessageBox.question(self,'Remove menu item?','Remove this item and anything inside it?\nAssigned global hotkeys will also be removed when you Apply.',
+        if QMessageBox.question(self,tr_ui('Remove menu item?'),tr_ui('Remove this item and anything inside it?\nAssigned global hotkeys will also be removed when you Apply.'),
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Yes:return
         parent=node.parent() or self.tree.invisibleRootItem(); parent.takeChild(parent.indexOfChild(node)); self.read_tree(); self.select(self.tree.currentItem())
 
     def update_preview(self):
-        items=self.draft['items']; name='Preview'; node=self.tree.currentItem()
+        items=self.draft['items']; name=tr_ui('Preview'); node=self.tree.currentItem()
         if node:
             item=node.data(0,Qt.ItemDataRole.UserRole)
             if item['kind']=='submenu': items=item['children']; name=item['label']
@@ -374,7 +376,7 @@ class ContextMenuPage(QWidget):
         self.preview.chosen=self.current['id'] if self.current else ''; self.preview.update(); self.preview_title.setText(name)
 
     def update_hotkey(self):
-        self.hotkey.setText(' / '.join(self.hotkeys.get(self.current['id'],[])) or 'Not assigned' if self.current else '')
+        self.hotkey.setText(' / '.join(self.hotkeys.get(self.current['id'],[])) or tr_ui('Not assigned') if self.current else '')
         self.hotkey_button.setEnabled(bool(self.current and self.current['kind']=='action' and not self.dirty and self.expected))
 
     def configure_hotkey(self):
@@ -392,7 +394,7 @@ class ContextMenuPage(QWidget):
         except ValueError as error:problem=str(error)
         self.apply_button.setEnabled(self.dirty and not self.busy and not problem and self.expected is not None)
         self.discard.setEnabled(self.dirty and not self.busy)
-        self.status.setText(problem or ('Unsaved changes · Preview only' if self.dirty else 'Right-click the wallpaper to use your menu.'))
+        self.status.setText(problem or (tr_ui('Unsaved changes · Preview only') if self.dirty else tr_ui('Right-click the wallpaper to use your menu.')))
         for key,w in self.color_buttons.items():
             w.setText(self.draft['style'][key]); w.setStyleSheet('border-left:8px solid '+self.draft['style'][key]+';')
             w.setEnabled(self.draft['style']['palette']=='custom')
@@ -410,12 +412,12 @@ class ContextMenuPage(QWidget):
         try:
             _,expected=self.store.load()
             if expected==self.expected:return
-            if self.dirty:self.status.setText('The menu changed elsewhere. Your draft is kept; Reload to use the saved version.')
+            if self.dirty:self.status.setText(tr_ui('The menu changed elsewhere. Your draft is kept; Reload to use the saved version.'))
             else:self.refresh()
         except Exception as error:self.status.setText(str(error))
 
     def confirm_replace(self):
-        return not self.dirty or QMessageBox.question(self,'Replace pending menu edits?','Replace your unapplied menu changes?',QMessageBox.StandardButton.Discard|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)==QMessageBox.StandardButton.Discard
+        return not self.dirty or QMessageBox.question(self,tr_ui('Replace pending menu edits?'),tr_ui('Replace your unapplied menu changes?'),QMessageBox.StandardButton.Discard|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)==QMessageBox.StandardButton.Discard
 
     def reload_clicked(self):
         if self.confirm_replace():self.discard_changes()
@@ -424,17 +426,17 @@ class ContextMenuPage(QWidget):
         self.dirty=False; self.refresh()
 
     def reset_defaults(self):
-        if QMessageBox.question(self,'Reset desktop menu?','Load the three original shortcuts and default appearance as a draft?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)==QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self,tr_ui('Reset desktop menu?'),tr_ui('Load the three original shortcuts and default appearance as a draft?'),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)==QMessageBox.StandardButton.Yes:
             self.draft=menu_config.defaults(); self.render()
 
     def save_preset(self):
-        path,_=QFileDialog.getSaveFileName(self,'Save context menu preset',str(Path.home()/'Xetal-context-menu.json'),'Menu presets (*.json)',options=QFileDialog.Option.DontUseNativeDialog)
+        path,_=QFileDialog.getSaveFileName(self,tr_ui('Save context menu preset'),str(Path.home()/'Xetal-context-menu.json'),'Menu presets (*.json)',options=QFileDialog.Option.DontUseNativeDialog)
         if path:
-            try:self.store.export(path,self.draft);self.status.setText('Preset saved. Pending edits remain unapplied.')
+            try:self.store.export(path,self.draft);self.status.setText(tr_ui('Preset saved. Pending edits remain unapplied.'))
             except Exception as error:self.status.setText(str(error))
 
     def load_preset(self):
-        path,_=QFileDialog.getOpenFileName(self,'Load context menu preset',str(Path.home()),'Menu presets (*.json)',options=QFileDialog.Option.DontUseNativeDialog)
+        path,_=QFileDialog.getOpenFileName(self,tr_ui('Load context menu preset'),str(Path.home()),'Menu presets (*.json)',options=QFileDialog.Option.DontUseNativeDialog)
         if path:
             try:
                 draft=menu_config.read_preset(path)
@@ -443,12 +445,12 @@ class ContextMenuPage(QWidget):
 
     def apply(self):
         if not self.apply_button.isEnabled():return
-        self.busy=True; self.setEnabled(False); self.status.setText('Saving your desktop menu…')
+        self.busy=True; self.setEnabled(False); self.status.setText(tr_ui('Saving your desktop menu…'))
         draft=copy.deepcopy(self.draft); expected=self.expected
         self.async_run(lambda:menu_hotkeys.save_menu(self.store,draft,expected),self.saved,self.failed)
 
     def saved(self,expected):
-        self.busy=False; self.setEnabled(True); self.dirty=False; self.refresh(); self.status.setText('Applied. Right-click the wallpaper to see your menu.')
+        self.busy=False; self.setEnabled(True); self.dirty=False; self.refresh(); self.status.setText(tr_ui('Applied. Right-click the wallpaper to see your menu.'))
 
     def failed(self,message):
         self.busy=False; self.setEnabled(True); self.changed(); self.status.setText(message)

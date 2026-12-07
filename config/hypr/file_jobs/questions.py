@@ -1,4 +1,8 @@
 """Transfer questions embedded below the selected style's animated card."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QPainter, QPen
 from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
@@ -85,7 +89,7 @@ class QuestionPanel(QWidget):
             if question['replace_allowed']:
                 self.add('replace', 'Replace this file', 'Overwrite the existing file with the incoming one.')
             self.add('skip', 'Skip this file', 'Keep the existing file and continue with the rest.')
-            self.apply_all = QCheckBox('Do this for all conflicts, including subfolders', self)
+            self.apply_all = QCheckBox(tr_ui('Do this for all conflicts, including subfolders'), self)
             self.apply_all.setObjectName('applyToAllConflicts')
             layout.addWidget(self.apply_all)
         layout.addStretch()

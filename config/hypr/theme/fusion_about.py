@@ -1,6 +1,9 @@
 """Shared, theme-aware About dialog for Hyper Fusion's Python apps."""
-import json
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import json
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QPixmap
@@ -28,7 +31,7 @@ class AboutDialog(QDialog):
     def __init__(self, parent, app_name, description, credits=''):
         super().__init__(parent)
         self.setObjectName('fusionAboutDialog')
-        self.setWindowTitle('About ' + app_name)
+        self.setWindowTitle(tr_ui('About ') + app_name)
         self.setWindowIcon(parent.windowIcon())
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setWindowModality(Qt.WindowModality.WindowModal)
@@ -45,7 +48,7 @@ class AboutDialog(QDialog):
         content = self
         body = layout
         brand = QHBoxLayout()
-        brand.addWidget(self._label('HYPER FUSION', 'aboutBrand'), 1)
+        brand.addWidget(self._label(tr_ui('HYPER FUSION'), 'aboutBrand'), 1)
         try:
             version = (theme.parent / 'VERSION').read_text().strip()
         except OSError:
@@ -55,13 +58,13 @@ class AboutDialog(QDialog):
         body.addLayout(brand)
         logo = QLabel(content)
         logo.setObjectName('aboutEngineLogo')
-        logo.setAccessibleName('Xetal Engine')
+        logo.setAccessibleName(tr_ui('Xetal Engine'))
         pixmap = QPixmap(str(theme / 'assets/xetal-engine.png'))
         if not pixmap.isNull():
             logo.setPixmap(pixmap.scaled(330, 60, Qt.AspectRatioMode.KeepAspectRatio,
                                          Qt.TransformationMode.SmoothTransformation))
         else:
-            logo.setText('XETAL ENGINE')
+            logo.setText(tr_ui('XETAL ENGINE'))
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         logo.setFixedHeight(68)
         body.addWidget(logo)
@@ -82,7 +85,7 @@ class AboutDialog(QDialog):
         details = QVBoxLayout(card)
         details.setContentsMargins(18, 16, 18, 16)
         details.setSpacing(8)
-        caption = self._label('CREATED BY')
+        caption = self._label(tr_ui('CREATED BY'))
         caption.setProperty('aboutCaption', True)
         caption.setProperty('aboutMuted', True)
         details.addWidget(caption)
@@ -100,20 +103,20 @@ class AboutDialog(QDialog):
             column = QVBoxLayout()
             column.setSpacing(4)
             row.addLayout(column, 1)
-            service_label = self._label(service)
+            service_label = self._label(tr_ui(service))
             service_label.setProperty('aboutMuted', True)
             column.addWidget(service_label)
             handle = self._label(username, 'about' + service)
             handle.setProperty('aboutHandle', True)
             column.addWidget(handle)
-            copy = QPushButton('Copy', contact)
+            copy = QPushButton(tr_ui('Copy'), contact)
             copy.setObjectName('copy' + service + 'Username')
-            copy.setAccessibleName('Copy ' + service + ' username')
-            copy.setToolTip('Copy ' + service + ' username')
+            copy.setAccessibleName(tr_ui('Copy ') + service + tr_ui(' username'))
+            copy.setToolTip(tr_ui('Copy ') + service + tr_ui(' username'))
             copy.setAutoDefault(False)
             reset = QTimer(copy)
             reset.setSingleShot(True)
-            reset.timeout.connect(lambda button=copy: button.setText('Copy'))
+            reset.timeout.connect(lambda button=copy: button.setText(tr_ui('Copy')))
             copy.clicked.connect(lambda checked=False, button=copy, timer=reset, text=username:
                                  self._copy(button, timer, text))
             row.addWidget(copy)
@@ -166,7 +169,7 @@ class AboutDialog(QDialog):
     @staticmethod
     def _copy(button, timer, username):
         QApplication.clipboard().setText(username)
-        button.setText('Copied')
+        button.setText(tr_ui('Copied'))
         timer.start(1600)
 
 
@@ -187,11 +190,11 @@ def about_menu(parent, app_name, description, credits=''):
     button.setObjectName('applicationAboutMenu')
     button.setText('⋯')
     button.setFixedSize(34, 32)
-    button.setAccessibleName(app_name + ' menu')
-    button.setToolTip(app_name + ' menu')
+    button.setAccessibleName(app_name + tr_ui(' menu'))
+    button.setToolTip(app_name + tr_ui(' menu'))
     button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
     menu = QMenu(button)
-    action = menu.addAction('About ' + app_name + '…')
+    action = menu.addAction(tr_ui('About ') + app_name + '…')
     action.setObjectName('aboutApplicationAction')
     action.triggered.connect(lambda checked=False: show_about(parent, app_name, description, credits))
     button.setMenu(menu)

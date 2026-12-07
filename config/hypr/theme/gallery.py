@@ -1,4 +1,8 @@
 """Searchable preset banners with an independent, accessible wallpaper reveal."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import importlib
 from dataclasses import dataclass
 
@@ -91,9 +95,9 @@ class WallpaperReveal(QAbstractButton):
         super().__init__(card)
         self.card = card; self.amount = 0.; self.hovered = False; self.pictures = None
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus); self.setCursor(Qt.CursorShape.ArrowCursor)
-        self.setAccessibleName(f'Preview {runtime.DESIGNS[card.design]} wallpapers')
+        self.setAccessibleName(tr_ui('Preview {value} wallpapers').format(value=runtime.DESIGNS[card.design]))
         names = ', '.join(caption(path) for path in card.paths)
-        self.setAccessibleDescription(f'Wallpapers: {names}. Hover or focus to preview. Move away, move focus away, or press Escape to close. Does not apply the theme.')
+        self.setAccessibleDescription(tr_ui('Wallpapers: {names}. Hover or focus to preview. Move away, move focus away, or press Escape to close. Does not apply the theme.').format(names=names))
         self.animation = QVariantAnimation(self); self.animation.setDuration(160)
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self.animate)
@@ -205,10 +209,10 @@ class DesignCard(QAbstractButton):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(runtime.DESIGNS[design])
-        self.setAccessibleDescription(runtime.designs.DESCRIPTIONS[design]+'. Select to choose which components to apply.')
+        self.setAccessibleDescription(runtime.designs.DESCRIPTIONS[design]+tr_ui('. Select to choose which components to apply.'))
         self.wallpapers = WallpaperReveal(self)
-        self.hide_button=HideButton(self);self.hide_button.setAccessibleName('Hide '+runtime.DESIGNS[design]+' preset')
-        self.hide_button.setToolTip('Move this preset into the selected hidden tab. Your current theme stays selected.')
+        self.hide_button=HideButton(self);self.hide_button.setAccessibleName(tr_ui('Hide ')+runtime.DESIGNS[design]+tr_ui(' preset'))
+        self.hide_button.setToolTip(tr_ui('Move this preset into the selected hidden tab. Your current theme stays selected.'))
         self.hide_button.clicked.connect(lambda:self.hideRequested.emit(design))
 
     def sizeHint(self): return QSize(470, 304)
@@ -291,19 +295,19 @@ class DesignPage(QWidget):
         try:self.options=gallery_state.read()
         except (OSError,ValueError) as problem:self.options=gallery_state.normalize(gallery_state.DEFAULTS);error=str(problem)
         outer=QVBoxLayout(self);outer.setContentsMargins(6,10,6,0);outer.setSpacing(10)
-        toolbar=QHBoxLayout();title=QLabel('Find your next atmosphere');title.setObjectName('section');toolbar.addWidget(title);toolbar.addStretch()
+        toolbar=QHBoxLayout();title=QLabel(tr_ui('Find your next atmosphere'));title.setObjectName('section');toolbar.addWidget(title);toolbar.addStretch()
         self.count=QLabel();self.count.setObjectName('muted');toolbar.addWidget(self.count)
-        self.search=QLineEdit();self.search.setPlaceholderText('Search themes, colors or mood…');self.search.setAccessibleName('Search theme presets');self.search.setClearButtonEnabled(True)
+        self.search=QLineEdit();self.search.setPlaceholderText(tr_ui('Search themes, colors or mood…'));self.search.setAccessibleName(tr_ui('Search theme presets'));self.search.setClearButtonEnabled(True)
         self.search.setMinimumWidth(180);self.search.setMaximumWidth(430);toolbar.addWidget(self.search,1);outer.addLayout(toolbar)
         self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.scroll.setAccessibleName('Theme preset gallery');outer.addWidget(self.scroll,1)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.scroll.setAccessibleName(tr_ui('Theme preset gallery'));outer.addWidget(self.scroll,1)
         body=QWidget();self.scroll.setWidget(body);self.rows=QGridLayout(body);self.rows.setContentsMargins(0,0,10,8);self.rows.setSpacing(18)
         self.scroll.viewport().installEventFilter(self)
         catalog=wallpaper_sets.catalog(runtime.ROOT.parent/'wallpaper')
         for name in runtime.DESIGNS:
             card=DesignCard(name,catalog.get(name,[]),body);card.clicked.connect(lambda _,value=name:owner.select_preset(value));card.hideRequested.connect(self.hide_preset)
             self.cards[name]=card
-        self.empty=QLabel('No visible themes found. Try another search or restore a theme from a tab below.');self.empty.setWordWrap(True);self.empty.setObjectName('muted')
+        self.empty=QLabel(tr_ui('No visible themes found. Try another search or restore a theme from a tab below.'));self.empty.setWordWrap(True);self.empty.setObjectName('muted')
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter);self.empty.setMinimumHeight(150)
         self.hidden_dock=HiddenDock(self,item_label='themes',show_titles=True,collapsible=True)
         self.hidden_dock.collapseRequested.connect(self.collapse_dock)
@@ -366,7 +370,7 @@ class DesignPage(QWidget):
             card.setVisible(visible)
             if visible:self.visible_names.append(name)
         matches=len(self.visible_names);total=len(self.cards)-len(hidden.intersection(self.cards))
-        self.count.setText((f'{matches} of {total} themes' if words else f'{matches} themes')+(f' · {len(hidden)} hidden' if hidden else ''))
+        self.count.setText((tr_ui('{matches} of {total} themes').format(matches=matches, total=total) if words else tr_ui('{matches} themes').format(matches=matches))+(tr_ui(' · {value} hidden').format(value=len(hidden)) if hidden else ''))
         self.reflow(True)
         if reset:self.scroll.verticalScrollBar().setValue(0)
 

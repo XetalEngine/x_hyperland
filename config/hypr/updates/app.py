@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Theme-aware desktop update status and controls."""
-from pathlib import Path
-import subprocess
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import subprocess
 import time
 
 from PyQt6.QtCore import Qt, QTimer, QProcess
@@ -51,15 +53,15 @@ def commit_notes(value):
 
 class Window(QWidget):
     def __init__(self):
-        super().__init__(); self.setWindowTitle('Xetal / Desktop updates'); self.resize(772, 758)
+        super().__init__(); self.setWindowTitle(tr_ui('Xetal / Desktop updates')); self.resize(772, 758)
         self.queued_action = None; self.queued_id = None; self.request_error = ''
         self.restart_process = None; self.restarting = False
         self.check_requested_at = float('inf'); self.check_on_idle = False
         self.notes_text = None; self.showing_log = False
         layout = QVBoxLayout(self); layout.setContentsMargins(24, 20, 24, 22); layout.setSpacing(14)
-        header = QHBoxLayout(); label = QLabel('XETAL  /  DESKTOP UPDATES'); label.setObjectName('eyebrow')
+        header = QHBoxLayout(); label = QLabel(tr_ui('XETAL  /  DESKTOP UPDATES')); label.setObjectName('eyebrow')
         header.addWidget(label, 1); header.addWidget(window_controls(self)); layout.addLayout(header)
-        self.heading = QLabel('Your desktop, kept current.'); self.heading.setObjectName('brand'); layout.addWidget(self.heading)
+        self.heading = QLabel(tr_ui('Your desktop, kept current.')); self.heading.setObjectName('brand'); layout.addWidget(self.heading)
         self.version = QLabel(); self.version.setObjectName('muted'); self.version.setWordWrap(True)
         self.version.setTextFormat(Qt.TextFormat.PlainText); layout.addWidget(self.version)
         self.message = QLabel(); self.message.setWordWrap(True); self.message.setTextFormat(Qt.TextFormat.PlainText)
@@ -67,12 +69,12 @@ class Window(QWidget):
         self.progress = QProgressBar(); self.progress.setRange(0, 0); self.progress.setTextVisible(False); layout.addWidget(self.progress)
         self.details = QPlainTextEdit(); self.details.setReadOnly(True); self.details.setMinimumHeight(95)
         layout.addWidget(self.details, 1)
-        note = QLabel('Opening this window checks for the latest version. Downloads start only when you choose Update!\nYour personal settings are kept. Background checks run every 15 minutes.')
+        note = QLabel(tr_ui('Opening this window checks for the latest version. Downloads start only when you choose Update!\nYour personal settings are kept. Background checks run every 15 minutes.'))
         note.setObjectName('muted'); note.setWordWrap(True); layout.addWidget(note)
-        row = QHBoxLayout(); self.check = QPushButton('Check now'); self.check.clicked.connect(lambda:self.action('check'))
-        self.prepare = QPushButton('Update!'); self.prepare.setObjectName('primary')
+        row = QHBoxLayout(); self.check = QPushButton(tr_ui('Check now')); self.check.clicked.connect(lambda:self.action('check'))
+        self.prepare = QPushButton(tr_ui('Update!')); self.prepare.setObjectName('primary')
         self.prepare.clicked.connect(self.primary_action)
-        self.rollback = QPushButton('Roll back…'); self.rollback.clicked.connect(self.restore)
+        self.rollback = QPushButton(tr_ui('Roll back…')); self.rollback.clicked.connect(self.restore)
         row.addWidget(self.check); row.addWidget(self.rollback); row.addStretch(); row.addWidget(self.prepare); layout.addLayout(row)
         QShortcut(QKeySequence('Escape'), self, activated=self.close)
         self.timer = QTimer(self); self.timer.timeout.connect(self.refresh); self.timer.start(1000); self.refresh()
@@ -117,15 +119,15 @@ class Window(QWidget):
 
     def restart(self):
         if self.restarting: return
-        if QMessageBox.question(self, 'Restart to finish updating?',
-            'Save your work first. Restart this computer now to finish the update?',
+        if QMessageBox.question(self, tr_ui('Restart to finish updating?'),
+            tr_ui('Save your work first. Restart this computer now to finish the update?'),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
             return
         try:
             service.prepare_restart()
         except (OSError, ValueError, RuntimeError) as error:
-            QMessageBox.warning(self, 'Update not ready', str(error)); self.refresh(); return
+            QMessageBox.warning(self, tr_ui('Update not ready'), str(error)); self.refresh(); return
         self.restarting = True
         self.restart_process = QProcess(self)
         self.restart_process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -144,11 +146,11 @@ class Window(QWidget):
         message = bytes(process.readAllStandardOutput()).decode(errors='replace').strip() or process.errorString()
         self.restart_process = None; self.restarting = False
         process.deleteLater(); self.refresh()
-        QMessageBox.warning(self, 'Could not restart', message+'\n\nYour update is still ready. You can try Restart again.')
+        QMessageBox.warning(self, tr_ui('Could not restart'), message+tr_ui('\n\nYour update is still ready. You can try Restart again.'))
 
     def restore(self):
-        if QMessageBox.question(self, 'Restore previous desktop?',
-            'Queue the previous version for your next Hyprland login?\n\nLater edits are checked before restoring anything.') == QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, tr_ui('Restore previous desktop?'),
+            tr_ui('Queue the previous version for your next Hyprland login?\n\nLater edits are checked before restoring anything.')) == QMessageBox.StandardButton.Yes:
             self.action('rollback')
 
     def refresh(self):
@@ -178,9 +180,9 @@ class Window(QWidget):
                 current = installed['revision']; current_version = installed.get('release_version','')
             except Exception: current = 'unregistered'
         fresh = service.checked_since(value, self.check_requested_at)
-        self.version.setText('Installed '+release_version.label(current_version, current)+'   ·   GitHub / main'+
-                             ('   ·   '+('Latest ' if fresh else 'Last seen ')+release_version.label(value.get('latest_version'),value['latest']) if value.get('latest') else ''))
-        self.version.setToolTip('Installed commit: '+current+('\nLatest commit: '+value['latest'] if value.get('latest') else ''))
+        self.version.setText(tr_ui('Installed ')+release_version.label(current_version, current)+tr_ui('   ·   GitHub / main')+
+                             ('   ·   '+(tr_ui('Latest ') if fresh else tr_ui('Last seen '))+release_version.label(value.get('latest_version'),value['latest']) if value.get('latest') else ''))
+        self.version.setToolTip(tr_ui('Installed commit: ')+current+(tr_ui('\nLatest commit: ')+value['latest'] if value.get('latest') else ''))
         self.message.setText(value.get('message', 'Ready to check for desktop updates.'))
         pending = engine.json_file(service.STATE/'pending.json', {})
         ready = service.restart_ready(value, pending)
@@ -189,26 +191,26 @@ class Window(QWidget):
         current = (phase == 'current' and not ready and bool(value.get('latest'))
                    and value.get('current') == value.get('latest'))
         self.progress.setVisible(busy); self.check.setEnabled(not busy)
-        self.prepare.setText('Restarting…' if self.restarting else 'Updating…' if updating else 'Restart' if ready else
-                             'Update!')
-        self.prepare.setToolTip('Restart this computer to finish updating.' if ready else
-                               'Open Setup to install required packages and finish the desktop update.' if phase == 'runtime-required' else
-                               'The latest desktop update is already installed.' if current else
-                               'Download, build and check the latest desktop update.')
+        self.prepare.setText(tr_ui('Restarting…') if self.restarting else tr_ui('Updating…') if updating else tr_ui('Restart') if ready else
+                             tr_ui('Update!'))
+        self.prepare.setToolTip(tr_ui('Restart this computer to finish updating.') if ready else
+                               tr_ui('Open Setup to install required packages and finish the desktop update.') if phase == 'runtime-required' else
+                               tr_ui('The latest desktop update is already installed.') if current else
+                               tr_ui('Download, build and check the latest desktop update.'))
         actionable = ready or phase == 'runtime-required' or (
             phase in ('available', 'attention', 'ready') and pending.get('revision') != value.get('latest')
             and value.get('github', {}).get('relation') == 'ahead')
         self.prepare.setVisible(updating or self.restarting or (fresh and not busy and actionable))
         self.prepare.setEnabled(fresh and not busy and actionable)
         if ready and fresh and phase != 'rollback': self.message.setText(service.READY_MESSAGE)
-        if self.queued_action: self.message.setText('Checking GitHub…' if self.queued_action == 'check' else 'Updating…' if updating else 'Request queued…')
-        elif updating and phase != 'preparing': self.message.setText('Checking GitHub for the newest release…')
+        if self.queued_action: self.message.setText(tr_ui('Checking GitHub…') if self.queued_action == 'check' else tr_ui('Updating…') if updating else tr_ui('Request queued…'))
+        elif updating and phase != 'preparing': self.message.setText(tr_ui('Checking GitHub for the newest release…'))
         if (not fresh and not busy and not value.get('retry_at')
                 and value.get('check_started', 0) < self.check_requested_at):
-            self.message.setText('An update notice is saved. Choose Check now to confirm the latest version.'
+            self.message.setText(tr_ui('An update notice is saved. Choose Check now to confirm the latest version.')
                                  if value.get('github', {}).get('relation') == 'ahead' else
-                                 'Check now to confirm the latest version before updating.')
-        if self.restarting: self.message.setText('Restarting…')
+                                 tr_ui('Check now to confirm the latest version before updating.'))
+        if self.restarting: self.message.setText(tr_ui('Restarting…'))
         elif self.request_error and not busy: self.message.setText(self.request_error)
         self.rollback.setEnabled(not busy and (service.STATE/'last-backup.json').exists())
         notes = commit_notes(value)

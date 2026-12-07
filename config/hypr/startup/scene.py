@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Four terminal scenes; no shell profiles or global terminal configuration."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import colorsys
 import datetime
 import math
 import os
-from pathlib import Path
 import random
 import re
 import select
 import shutil
 import signal
 import subprocess
-import sys
 import termios
 import textwrap
 import time
@@ -217,7 +219,7 @@ class Scene:
 
     def check_frame(self,cols,rows):
         report=self.check.refresh()
-        lines=[heading('03 / FUSION CHECK',cols,'CHECKING' if self.check.busy else 'LIVE')]
+        lines=[heading(tr_ui('03 / FUSION CHECK'),cols,'CHECKING' if self.check.busy else 'LIVE')]
         body=[]
         width=max(1,cols-6)
         def wrapped(text, rgb=MUTED):
@@ -273,7 +275,7 @@ class Scene:
     def frame(self,cols,rows,t=None):
         t=time.monotonic()-self.start if t is None else t
         if self.mode=='hero':
-            lines=[heading('04 / XETAL ENGINE',cols,'ONLINE'),'']
+            lines=[heading(tr_ui('04 / XETAL ENGINE'),cols,'ONLINE'),'']
             scale=2 if cols>=140 else 1
             if rows>=24 and cols>=70:
                 lines += [centered(s,cols) for s in blocks('XETAL ENGINE',scale,t,False)]
@@ -294,7 +296,7 @@ class Scene:
                     proc=subprocess.run(['fastfetch','--config',str(ROOT/'fastfetch.jsonc'),'--pipe','false'],text=True,capture_output=True,timeout=5)
                     self.fetch=(proc.stdout if proc.returncode==0 else proc.stderr).splitlines()
                 except Exception as exc:self.fetch=[str(exc)]
-            lines=[heading('01 / SYSTEM',cols,'XETAL'),'']
+            lines=[heading(tr_ui('01 / SYSTEM'),cols,'XETAL'),'']
             lines+=['']*max(0,(rows-len(self.fetch)-5)//2)
             lines += [clip(s,cols-2) for s in self.fetch]
             lines += ['',color(MUTED)+'  Hyprland  ·  '+datetime.datetime.now().strftime('%a %d %b')+RESET]
@@ -303,7 +305,7 @@ class Scene:
         if self.dimensions!=(cols,height):
             self.dimensions=(cols,height)
             self.drops=[(self.rng.uniform(-height,height),self.rng.uniform(3,8),self.rng.randint(5,15)) for _ in range(cols)]
-        lines=[heading('02 / THE CONSTRUCT',cols,'LIVE'),'']
+        lines=[heading(tr_ui('02 / THE CONSTRUCT'),cols,'LIVE'),'']
         for y in range(height):
             line=''
             for x,(offset,speed,trail) in enumerate(self.drops):

@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Themed window textures on Compiz's switcher layouts, rendered without X11."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import copy
 from dataclasses import replace
-from pathlib import Path
-import sys
 
 from PyQt6.QtCore import Qt, QRectF, QPointF, QVariantAnimation, QEasingCurve, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPolygonF, QTransform, QLinearGradient, QPixmap
@@ -27,7 +29,7 @@ class Scene(QWidget):
         self.setMinimumSize(180, 100); self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAutoFillBackground(False)
         self.setStyleSheet('background:transparent; border:none;')
-        self.setAccessibleName('Task switcher window previews')
+        self.setAccessibleName(tr_ui('Task switcher window previews'))
         self.animation = QVariantAnimation(self); self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self.frame)
         self.stack_animation = QVariantAnimation(self); self.stack_animation.setEasingCurve(QEasingCurve.Type.OutCubic)

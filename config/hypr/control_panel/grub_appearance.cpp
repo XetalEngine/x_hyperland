@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "grub_appearance.h"
 #include <QtWidgets>
 #include <QProcess>
@@ -23,7 +24,7 @@ public:
   explicit GrubDesignPreview(QWidget *parent) : QWidget(parent) {
     setObjectName("grubDesignPreview"); setMinimumSize(240, 160);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    setAccessibleName("Boot menu design preview");
+    setAccessibleName(FusionI18n::text("Boot menu design preview"));
   }
   void paintEvent(QPaintEvent *) override {
     QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
@@ -53,8 +54,8 @@ GrubAppearance::GrubAppearance(const QString &helper, QWidget *parent) : QWidget
   content = new QWidget(this); auto *canvas = new QVBoxLayout(content);
   canvas->setContentsMargins(0, 0, 0, 0); canvas->setSpacing(10);
   themeShelf = new QWidget(content); auto *shelf = new QHBoxLayout(themeShelf); shelf->setContentsMargins(0, 0, 0, 0);
-  auto *previous = new QToolButton(themeShelf); previous->setArrowType(Qt::LeftArrow); previous->setToolTip("Previous themes");
-  auto *next = new QToolButton(themeShelf); next->setArrowType(Qt::RightArrow); next->setToolTip("More themes");
+  auto *previous = new QToolButton(themeShelf); previous->setArrowType(Qt::LeftArrow); previous->setToolTip(FusionI18n::text("Previous themes"));
+  auto *next = new QToolButton(themeShelf); next->setArrowType(Qt::RightArrow); next->setToolTip(FusionI18n::text("More themes"));
   themes = new QListWidget(themeShelf); themes->setObjectName("grubAppearanceThemes");
   themes->setViewMode(QListView::IconMode); themes->setFlow(QListView::LeftToRight);
   themes->setWrapping(false); themes->setMovement(QListView::Static); themes->setResizeMode(QListView::Adjust);
@@ -62,7 +63,7 @@ GrubAppearance::GrubAppearance(const QString &helper, QWidget *parent) : QWidget
   themes->setGridSize(QSize(148, 102)); themes->setFixedHeight(108);
   themes->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
   themes->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); themes->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  themes->setAccessibleName("Boot screen themes");
+  themes->setAccessibleName(FusionI18n::text("Boot screen themes"));
   shelf->addWidget(previous); shelf->addWidget(themes, 1); shelf->addWidget(next); canvas->addWidget(themeShelf);
   connect(previous, &QToolButton::clicked, this, [this] { themes->horizontalScrollBar()->setValue(themes->horizontalScrollBar()->value()-themes->viewport()->width()); });
   connect(next, &QToolButton::clicked, this, [this] { themes->horizontalScrollBar()->setValue(themes->horizontalScrollBar()->value()+themes->viewport()->width()); });
@@ -87,30 +88,30 @@ GrubAppearance::GrubAppearance(const QString &helper, QWidget *parent) : QWidget
   pictureForm->addWidget(note("Picture dimming", picturePage)); pictureForm->addWidget(sliderRow(dimming, picturePage));
   contrast = new QSlider(Qt::Horizontal, picturePage); contrast->setRange(0, 95); contrast->setObjectName("grubAppearanceContrast");
   pictureForm->addWidget(note("Menu shading", picturePage)); pictureForm->addWidget(sliderRow(contrast, picturePage)); pictureForm->addStretch();
-  controls->addTab(picturePage, "Picture");
+  controls->addTab(picturePage, FusionI18n::text("Picture"));
   auto *menuPage = new QWidget(controls); auto *form = new QFormLayout(menuPage); form->setVerticalSpacing(12);
   form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
   position = new QComboBox(menuPage); position->setObjectName("grubAppearancePosition");
-  position->addItem("Left", "left"); position->addItem("Center", "center"); position->addItem("Right", "right"); form->addRow("Position", position);
+  position->addItem(FusionI18n::text("Left"), "left"); position->addItem(FusionI18n::text("Center"), "center"); position->addItem(FusionI18n::text("Right"), "right"); form->addRow(FusionI18n::text("Position"), position);
   heading = new QLineEdit(menuPage); heading->setObjectName("grubAppearanceHeading"); heading->setMaxLength(64);
   subtitle = new QLineEdit(menuPage); subtitle->setObjectName("grubAppearanceSubtitle"); subtitle->setMaxLength(100);
-  form->addRow("Heading", heading); form->addRow("Subtitle", subtitle);
+  form->addRow(FusionI18n::text("Heading"), heading); form->addRow(FusionI18n::text("Subtitle"), subtitle);
   textSize = new QComboBox(menuPage); textSize->setObjectName("grubAppearanceTextSize");
-  textSize->addItem("Small", 18); textSize->addItem("Regular", 22); textSize->addItem("Large", 28); form->addRow("Text size", textSize);
-  hints = new QCheckBox("Show navigation hints", menuPage); hints->setObjectName("grubAppearanceHints"); form->addRow(hints);
-  controls->addTab(menuPage, "Menu");
+  textSize->addItem(FusionI18n::text("Small"), 18); textSize->addItem(FusionI18n::text("Regular"), 22); textSize->addItem(FusionI18n::text("Large"), 28); form->addRow(FusionI18n::text("Text size"), textSize);
+  hints = new QCheckBox(FusionI18n::text("Show navigation hints"), menuPage); hints->setObjectName("grubAppearanceHints"); form->addRow(hints);
+  controls->addTab(menuPage, FusionI18n::text("Menu"));
   auto *colorPage = new QWidget(controls); auto *colors = new QVBoxLayout(colorPage); colors->setSpacing(12);
   colors->addWidget(note("Fine-tune the colors of this boot screen.", colorPage));
-  accent = new QPushButton("Selection & accent", colorPage); textColor = new QPushButton("Menu text", colorPage); base = new QPushButton("Menu shade", colorPage);
+  accent = new QPushButton(FusionI18n::text("Selection & accent"), colorPage); textColor = new QPushButton(FusionI18n::text("Menu text"), colorPage); base = new QPushButton(FusionI18n::text("Menu shade"), colorPage);
   accent->setObjectName("grubAppearanceAccent"); textColor->setObjectName("grubAppearanceTextColor"); base->setObjectName("grubAppearanceBase");
-  colors->addWidget(accent); colors->addWidget(textColor); colors->addWidget(base); colors->addStretch(); controls->addTab(colorPage, "Colors");
-  auto *reset = new QPushButton("Reset this theme", settingsColumn); reset->setObjectName("grubAppearanceReset"); column->addWidget(reset);
+  colors->addWidget(accent); colors->addWidget(textColor); colors->addWidget(base); colors->addStretch(); controls->addTab(colorPage, FusionI18n::text("Colors"));
+  auto *reset = new QPushButton(FusionI18n::text("Reset this theme"), settingsColumn); reset->setObjectName("grubAppearanceReset"); column->addWidget(reset);
   body->addWidget(settingsColumn); layout->addWidget(content, 1);
   auto *actions = new QHBoxLayout;
-  reload = new QPushButton("Reload design", this); reload->setObjectName("grubAppearanceReload");
-  restore = new QPushButton("Use system appearance", this); restore->setObjectName("grubAppearanceSystem");
-  undo = new QPushButton("Undo appearance", this); undo->setObjectName("grubAppearanceUndo");
-  apply = new QPushButton("Review && apply…", this); apply->setProperty("primary", true); apply->setObjectName("grubAppearanceApply");
+  reload = new QPushButton(FusionI18n::text("Reload design"), this); reload->setObjectName("grubAppearanceReload");
+  restore = new QPushButton(FusionI18n::text("Use system appearance"), this); restore->setObjectName("grubAppearanceSystem");
+  undo = new QPushButton(FusionI18n::text("Undo appearance"), this); undo->setObjectName("grubAppearanceUndo");
+  apply = new QPushButton(FusionI18n::text("Review && apply…"), this); apply->setProperty("primary", true); apply->setObjectName("grubAppearanceApply");
   actions->addWidget(reload); actions->addWidget(restore); actions->addWidget(undo); actions->addStretch(); actions->addWidget(apply); layout->addLayout(actions);
 
   catalog = new QProcess(this); renderer = new QProcess(this); debounce = new QTimer(this);
@@ -132,7 +133,7 @@ GrubAppearance::GrubAppearance(const QString &helper, QWidget *parent) : QWidget
   connect(textColor, &QPushButton::clicked, this, [this] { chooseColor("text", textColor); });
   connect(base, &QPushButton::clicked, this, [this] { chooseColor("base", base); });
   connect(browse, &QPushButton::clicked, this, [this] {
-    const QString path = QFileDialog::getOpenFileName(this, "Choose a boot screen picture", QStandardPaths::writableLocation(QStandardPaths::PicturesLocation), "Pictures (*.png *.jpg *.jpeg *.webp *.bmp);;All files (*)");
+    const QString path = QFileDialog::getOpenFileName(this, FusionI18n::text("Choose a boot screen picture"), QStandardPaths::writableLocation(QStandardPaths::PicturesLocation), "Pictures (*.png *.jpg *.jpeg *.webp *.bmp);;All files (*)");
     if (path.isEmpty()) return;
     int index = pictures->findData(path);
     if (index < 0) { pictures->addItem(QFileInfo(path).fileName(), path); index = pictures->count()-1; }
@@ -151,7 +152,7 @@ GrubAppearance::GrubAppearance(const QString &helper, QWidget *parent) : QWidget
       caption->setText(data["error"].toString("Could not load the boot screen themes. Use Reload applied design to retry."));
       previewReady = false; updateActions(); return;
     }
-    syncing = true; themes->clear(); themePicker->clear(); pictures->clear(); pictures->addItem("Solid color", "");
+    syncing = true; themes->clear(); themePicker->clear(); pictures->clear(); pictures->addItem(FusionI18n::text("Solid color"), "");
     for (const auto &value : data["pictures"].toArray()) {
       const auto picture = value.toObject(); pictures->addItem(picture["name"].toString(), picture["path"].toString());
     }
@@ -169,7 +170,7 @@ GrubAppearance::GrubAppearance(const QString &helper, QWidget *parent) : QWidget
     loadOptions(options);
   });
   connect(catalog, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-    if (error == QProcess::FailedToStart) { caption->setText("Could not start the theme reader."); updateActions(); }
+    if (error == QProcess::FailedToStart) { caption->setText(FusionI18n::text("Could not start the theme reader.")); updateActions(); }
   });
   connect(renderer, &QProcess::started, this, [this] {
     renderer->write(QJsonDocument(rendering).toJson(QJsonDocument::Compact)); renderer->closeWriteChannel();
@@ -186,7 +187,7 @@ GrubAppearance::GrubAppearance(const QString &helper, QWidget *parent) : QWidget
     updateActions();
   });
   connect(renderer, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-    if (error == QProcess::FailedToStart) { caption->setText("Could not start the design preview."); previewReady = false; updateActions(); }
+    if (error == QProcess::FailedToStart) { caption->setText(FusionI18n::text("Could not start the design preview.")); previewReady = false; updateActions(); }
   });
   updateActions();
 }
@@ -204,14 +205,14 @@ void GrubAppearance::resizeEvent(QResizeEvent *event) {
 }
 void GrubAppearance::loadCatalog() {
   if (busy) {
-    caption->setText("Waiting for the current GRUB operation to finish…");
+    caption->setText(FusionI18n::text("Waiting for the current GRUB operation to finish…"));
     return;
   }
   if (catalog->state() != QProcess::NotRunning) return;
   // Opening Appearance while the menu is loading must leave this request
   // pending. Only mark it loaded once the theme reader can actually start.
   loaded = true;
-  previewReady = false; ++generation; caption->setText("Loading boot screen themes…"); updateActions();
+  previewReady = false; ++generation; caption->setText(FusionI18n::text("Loading boot screen themes…")); updateActions();
   catalog->start("python3", {helper, "catalog"});
 }
 void GrubAppearance::loadOptions(const QJsonObject &value) {
@@ -233,7 +234,7 @@ void GrubAppearance::changed() {
   settings["size"] = textSize->currentData().toInt(); settings["heading"] = heading->text(); settings["subtitle"] = subtitle->text();
   settings["dimming"] = dimming->value(); settings["contrast"] = contrast->value(); settings["hints"] = hints->isChecked();
   selection->setText((themes->currentItem() ? themes->currentItem()->text().toUpper() : "BOOT SCREEN")+"  /  PREVIEW");
-  previewReady = false; ++generation; caption->setText("Updating preview…"); updateActions(); debounce->start();
+  previewReady = false; ++generation; caption->setText(FusionI18n::text("Updating preview…")); updateActions(); debounce->start();
 }
 void GrubAppearance::renderPreview() {
   if (settings.isEmpty() || renderer->state() != QProcess::NotRunning) return;
@@ -281,7 +282,7 @@ void GrubAppearance::acceptResult(const QJsonObject &data) {
 void GrubAppearance::reviewChanges(const QJsonObject &data) {
   if (data["token"].toString().isEmpty() || data["files"].toArray().isEmpty()) return;
   QDialog dialog(this); dialog.setObjectName("grubRecoveryReview");
-  dialog.setWindowTitle("Review your GRUB backups"); dialog.setProperty("xetalWindowSized", true);
+  dialog.setWindowTitle(FusionI18n::text("Review your GRUB backups")); dialog.setProperty("xetalWindowSized", true);
   auto *layout = new QVBoxLayout(&dialog); layout->setSpacing(12);
   layout->addWidget(note("Take a picture of the screen. Here are your backups.", &dialog, "panelTitle"));
   layout->addWidget(note("The backups below have been saved. Your boot files will change only after you confirm Apply.", &dialog));
@@ -307,7 +308,7 @@ void GrubAppearance::reviewChanges(const QJsonObject &data) {
   files->addWidget(note("Recovery Instructions: If Linux starts, open a terminal and run:", filesPage));
   auto *command = selectable(data["command"].toString(), filesPage); command->setObjectName("grubRecoveryCommand"); files->addWidget(command);
   files->addWidget(note("If Linux cannot start, use a live USB. Open Recovery instructions for the mounting steps and command.", filesPage));
-  pages->addTab(filesPage, "Files && backups");
+  pages->addTab(filesPage, FusionI18n::text("Files && backups"));
   if (!data["created"].toArray().isEmpty()) {
     auto *assetsPage = new QWidget(pages); auto *assets = new QVBoxLayout(assetsPage);
     const auto paths = data["created"].toArray();
@@ -318,11 +319,11 @@ void GrubAppearance::reviewChanges(const QJsonObject &data) {
       names->addWidget(selectable(QFileInfo(paths[i].toString()).fileName(), assetsPage), i/3, i%3);
     assets->addLayout(names); assets->addStretch();
     assets->addWidget(note("These files do not replace existing files. Recovery restores the previous menu; these unused assets can stay on disk.", assetsPage));
-    pages->addTab(assetsPage, "New theme files");
+    pages->addTab(assetsPage, FusionI18n::text("New theme files"));
   }
   auto *recoveryPage = new QWidget(pages); auto *recovery = new QVBoxLayout(recoveryPage);
   auto *instructions = selectable(data["instructions"].toString(), recoveryPage); instructions->setObjectName("grubRecoveryInstructions");
-  recovery->addWidget(instructions); recovery->addStretch(); pages->addTab(recoveryPage, "Recovery instructions");
+  recovery->addWidget(instructions); recovery->addStretch(); pages->addTab(recoveryPage, FusionI18n::text("Recovery instructions"));
   layout->addWidget(note("A complete copy is saved as RECOVERY.txt in the backup folder above. You can also save a copy to another drive.", &dialog, "muted"));
   auto *expiry = note("This review expires after five minutes. Changed boot files require fresh backups.", &dialog, "muted"); layout->addWidget(expiry);
   auto *buttons = new QDialogButtonBox(&dialog); layout->addWidget(buttons);
@@ -333,18 +334,18 @@ void GrubAppearance::reviewChanges(const QJsonObject &data) {
   confirm->setObjectName("grubRecoveryConfirm"); confirm->setAutoDefault(false);
   connect(copy, &QPushButton::clicked, &dialog, [data] { QApplication::clipboard()->setText(data["report"].toString()); });
   connect(save, &QPushButton::clicked, &dialog, [&dialog, data] {
-    const auto path = QFileDialog::getSaveFileName(&dialog, "Save GRUB recovery instructions",
+    const auto path = QFileDialog::getSaveFileName(&dialog, FusionI18n::text("Save GRUB recovery instructions"),
       QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)+"/grub-recovery-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")+".txt", "Text files (*.txt)");
     if (path.isEmpty()) return;
     QSaveFile file(path); const auto bytes = data["report"].toString().toUtf8();
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
-      QMessageBox::warning(&dialog, "Could not save instructions", file.errorString());
+      QMessageBox::warning(&dialog, FusionI18n::text("Could not save instructions"), file.errorString());
   });
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   QTimer timer; timer.setSingleShot(true); timer.start(300000);
   connect(&timer, &QTimer::timeout, &dialog, [confirm, expiry] {
-    confirm->setEnabled(false); expiry->setText("This review expired. Cancel and choose Review & apply again for fresh backups.");
+    confirm->setEnabled(false); expiry->setText(FusionI18n::text("This review expired. Cancel and choose Review & apply again for fresh backups."));
   });
   dialog.resize(1120, 740);
   const bool confirmed = dialog.exec() == QDialog::Accepted && confirm->isEnabled();

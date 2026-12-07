@@ -32,6 +32,17 @@ DEFAULT_STYLE = {'width': 260, 'row_height': 44, 'icon_size': 22, 'font_size': 1
                  'shadow': True, 'palette': 'system', **CUSTOM_COLORS}
 
 
+# Only factory entries with their original caption are localized. Custom names
+# stay exactly as entered, even when they match another action's English name.
+FACTORY_LABELS = {'file-manager': 'File Manager', 'wallpaper': 'Wallpaper', 'displays': 'Display Settings'}
+
+
+def display_label(entry):
+    from language.fusion_language import tr
+    caption = entry['label']
+    return tr(caption) if FACTORY_LABELS.get(entry['id']) == caption else caption
+
+
 def new_item(kind='action', **values):
     item = {'id': uuid.uuid4().hex, 'kind': kind, 'label': KINDS[kind], 'enabled': True,
             'icon': 'application-x-executable', 'target': 'command', 'value': '',

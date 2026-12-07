@@ -1,11 +1,13 @@
 """Draggable monitor arrangement with an independently guarded live preview."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import copy
 import json
 import math
 import os
-from pathlib import Path
 import subprocess
-import sys
 import time
 
 from PyQt6.QtCore import Qt, QTimer, QPointF, QRectF, pyqtSignal
@@ -37,7 +39,7 @@ class Arrangement(QWidget):
         self.models = []; self.current = ''; self.drag = None; self.rects = []; self.primary_boxes = {}
         self.setMinimumSize(400, 270)
         self.setMouseTracking(True)
-        self.setToolTip('Drag displays to match their physical positions. Edges snap together.')
+        self.setToolTip(tr_ui('Drag displays to match their physical positions. Edges snap together.'))
 
     def view(self):
         if self.drag: return self.drag['view']
@@ -72,8 +74,8 @@ class Arrangement(QWidget):
             self.rects.append((m, rect))
             check = self.primary_boxes.get(m['name'])
             if check is None:
-                check = QCheckBox('Primary', self)
-                check.setAccessibleName('Use '+m['name']+' as primary monitor')
+                check = QCheckBox(tr_ui('Primary'), self)
+                check.setAccessibleName(tr_ui('Use ')+m['name']+tr_ui(' as primary monitor'))
                 check.clicked.connect(lambda _, name=m['name']: self.choose_primary(name))
                 self.primary_boxes[m['name']] = check
             check.setChecked(m.get('primary', False))
@@ -144,26 +146,26 @@ class Arrangement(QWidget):
 class ConfirmDisplay(QDialog):
     decision = pyqtSignal(str)
     def __init__(self, parent, seconds):
-        super().__init__(parent); self.setWindowTitle('Keep display changes?'); self.setModal(True)
+        super().__init__(parent); self.setWindowTitle(tr_ui('Keep display changes?')); self.setModal(True)
         self.setMinimumWidth(440); self.deadline = time.monotonic()+seconds; self.decided = False
         layout = QVBoxLayout(self); layout.setContentsMargins(24, 24, 24, 24)
-        layout.addWidget(label('Does everything look right?', 'brand'))
+        layout.addWidget(label(tr_ui('Does everything look right?'), 'brand'))
         self.countdown = label('', 'status'); layout.addWidget(self.countdown)
-        layout.addWidget(label('Keep saves this arrangement for future logins. Closing this dialog restores your previous settings.', 'muted'))
-        row = QHBoxLayout(); self.revert = button('Revert now', lambda: self.choose('revert'))
-        self.keep = button('Keep changes', lambda: self.choose('keep'), True)
+        layout.addWidget(label(tr_ui('Keep saves this arrangement for future logins. Closing this dialog restores your previous settings.'), 'muted'))
+        row = QHBoxLayout(); self.revert = button(tr_ui('Revert now'), lambda: self.choose('revert'))
+        self.keep = button(tr_ui('Keep changes'), lambda: self.choose('keep'), True)
         self.revert.setDefault(True); row.addWidget(self.revert); row.addWidget(self.keep); layout.addLayout(row)
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(100); self.tick()
 
     def tick(self):
         remaining = max(0, math.ceil(self.deadline-time.monotonic()))
-        self.countdown.setText(f'Reverting automatically in {remaining} seconds…')
+        self.countdown.setText(tr_ui('Reverting automatically in {remaining} seconds…').format(remaining=remaining))
         if remaining == 0: self.choose('revert')
 
     def choose(self, value):
         if self.decided: return
         self.decided = True; self.timer.stop(); self.keep.setEnabled(False); self.revert.setEnabled(False)
-        self.countdown.setText('Saving…' if value == 'keep' else 'Restoring previous settings…')
+        self.countdown.setText(tr_ui('Saving…') if value == 'keep' else tr_ui('Restoring previous settings…'))
         self.decision.emit(value)
 
     def reject(self): self.choose('revert')
@@ -176,47 +178,47 @@ class DisplaysPage(QWidget):
         self.rate_focus_pending = False
         self.process = None; self.dialog = None; self.buffer = b''; self.received_result = False
         layout = QVBoxLayout(self); layout.setContentsMargins(22, 18, 22, 18)
-        layout.addWidget(label('Displays & arrangement', 'brand'))
-        layout.addWidget(label('Drag screens to match your desk, then choose a display to adjust its picture.', 'muted'))
+        layout.addWidget(label(tr_ui('Displays & arrangement'), 'brand'))
+        layout.addWidget(label(tr_ui('Drag screens to match your desk, then choose a display to adjust its picture.'), 'muted'))
         toolbar = QHBoxLayout()
-        toolbar.addWidget(button('Identify displays', self.identify))
-        toolbar.addWidget(button('Arrange horizontally', lambda: self.arrange(False)))
-        toolbar.addWidget(button('Arrange vertically', lambda: self.arrange(True)))
-        toolbar.addStretch(); toolbar.addWidget(button('Reload displays', lambda: self.refresh(force=True)))
+        toolbar.addWidget(button(tr_ui('Identify displays'), self.identify))
+        toolbar.addWidget(button(tr_ui('Arrange horizontally'), lambda: self.arrange(False)))
+        toolbar.addWidget(button(tr_ui('Arrange vertically'), lambda: self.arrange(True)))
+        toolbar.addStretch(); toolbar.addWidget(button(tr_ui('Reload displays'), lambda: self.refresh(force=True)))
         layout.addLayout(toolbar)
         body = QHBoxLayout(); left = QVBoxLayout(); self.canvas = Arrangement(); left.addWidget(self.canvas, 1)
         self.picture=MonitorPicture(async_run); left.addWidget(self.picture); body.addLayout(left,1)
         self.canvas.selected.connect(self.select); self.canvas.edited.connect(self.canvas_changed)
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setMinimumWidth(295); scroll.setMaximumWidth(350)
         panel = QWidget(); self.form = QFormLayout(panel); self.form.setContentsMargins(16, 12, 14, 12); self.form.setVerticalSpacing(13)
-        self.selector = QComboBox(); self.selector.currentIndexChanged.connect(self.select_index); self.form.addRow('Display', self.selector)
-        self.enabled = QCheckBox('Enabled'); self.form.addRow('', self.enabled)
+        self.selector = QComboBox(); self.selector.currentIndexChanged.connect(self.select_index); self.form.addRow(tr_ui('Display'), self.selector)
+        self.enabled = QCheckBox(tr_ui('Enabled')); self.form.addRow('', self.enabled)
         self.resolution = QComboBox(); self.rate = QComboBox(); self.scale = QComboBox()
         self.scale.setEditable(True); self.scale.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         for value in [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]: self.scale.addItem(f'{value*100:g}%', value)
         self.rotation = QComboBox()
-        for index, name in enumerate(['Landscape', '90°', 'Upside down', '270°', 'Flipped', 'Flipped 90°', 'Flipped 180°', 'Flipped 270°']): self.rotation.addItem(name, index)
+        for index, name in enumerate(['Landscape', '90°', 'Upside down', '270°', 'Flipped', 'Flipped 90°', 'Flipped 180°', 'Flipped 270°']): self.rotation.addItem(tr_ui(name), index)
         self.mirror = QComboBox()
         self.x = QSpinBox(); self.y = QSpinBox()
         for spin in (self.x, self.y): spin.setRange(-32000, 32000); spin.setKeyboardTracking(False)
         for title, widget in [('Resolution', self.resolution), ('Refresh rate', self.rate), ('Scale', self.scale),
-                              ('Rotation', self.rotation), ('Mode', self.mirror), ('Position X', self.x), ('Position Y', self.y)]: self.form.addRow(title, widget)
-        self.hdr = QComboBox(); self.hdr.setAccessibleName('Color space for this display')
-        self.form.addRow('Color space', self.hdr)
+                              ('Rotation', self.rotation), ('Mode', self.mirror), ('Position X', self.x), ('Position Y', self.y)]: self.form.addRow(tr_ui(title), widget)
+        self.hdr = QComboBox(); self.hdr.setAccessibleName(tr_ui('Color space for this display'))
+        self.form.addRow(tr_ui('Color space'), self.hdr)
         self.hdr_info = label('', 'muted'); self.form.addRow(self.hdr_info)
         self.sdr_brightness = QDoubleSpinBox(); self.sdr_saturation = QDoubleSpinBox()
         for spin in (self.sdr_brightness, self.sdr_saturation):
             spin.setRange(0, 500); spin.setSuffix('%'); spin.setDecimals(0); spin.setSingleStep(5); spin.setKeyboardTracking(False)
-        self.sdr_brightness.setToolTip('Brightness of normal apps and videos while HDR is on. 100% is unchanged.')
-        self.sdr_saturation.setToolTip('Color strength of normal apps and videos while HDR is on. 100% is unchanged.')
-        self.form.addRow('SDR brightness', self.sdr_brightness)
-        self.form.addRow('SDR saturation', self.sdr_saturation)
+        self.sdr_brightness.setToolTip(tr_ui('Brightness of normal apps and videos while HDR is on. 100% is unchanged.'))
+        self.sdr_saturation.setToolTip(tr_ui('Color strength of normal apps and videos while HDR is on. 100% is unchanged.'))
+        self.form.addRow(tr_ui('SDR brightness'), self.sdr_brightness)
+        self.form.addRow(tr_ui('SDR saturation'), self.sdr_saturation)
         self.info = label('', 'muted'); self.form.addRow(self.info)
         scroll.setWidget(panel); body.addWidget(scroll); layout.addLayout(body, 1)
         self.panel = panel
         self.pending = label('', 'status'); self.pending.hide(); layout.addWidget(self.pending)
-        actions = QHBoxLayout(); self.status = label('Loading connected displays…', 'muted'); actions.addWidget(self.status, 1)
-        self.discard = button('Discard', self.discard_changes); self.apply = button('Apply & preview', self.start_preview, True)
+        actions = QHBoxLayout(); self.status = label(tr_ui('Loading connected displays…'), 'muted'); actions.addWidget(self.status, 1)
+        self.discard = button(tr_ui('Discard'), self.discard_changes); self.apply = button(tr_ui('Apply & preview'), self.start_preview, True)
         actions.addWidget(self.discard); actions.addWidget(self.apply); layout.addLayout(actions)
         self.resolution.currentIndexChanged.connect(self.change_resolution)
         self.hdr.currentIndexChanged.connect(self.change_hdr)
@@ -233,9 +235,9 @@ class DisplaysPage(QWidget):
 
     def refresh(self, force=False):
         if self.busy or (self.dirty and not force): return
-        if self.dirty and force and QMessageBox.question(self, 'Discard display edits?', 'Reload displays and discard this draft?',
+        if self.dirty and force and QMessageBox.question(self, tr_ui('Discard display edits?'), tr_ui('Reload displays and discard this draft?'),
                 QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Discard: return
-        self.busy = True; self.update_state(); self.status.setText('Reading connected displays…')
+        self.busy = True; self.update_state(); self.status.setText(tr_ui('Reading connected displays…'))
         self.async_run(lambda: (settings.display_models(settings.monitors()), self.store.load()[1]), self.loaded, self.failed)
 
     def focus_refresh_rate(self):
@@ -276,26 +278,26 @@ class DisplaysPage(QWidget):
         self.resolution.setCurrentIndex(sizes.index((m['width'], m['height'])))
         self.fill_rates(m)
         self.scale.setCurrentText(f"{m['scale']*100:g}%"); self.rotation.setCurrentIndex(m['transform'])
-        self.mirror.clear(); self.mirror.addItem('Extend desktop', '')
+        self.mirror.clear(); self.mirror.addItem(tr_ui('Extend desktop'), '')
         for other in self.models:
-            if other['name'] != m['name'] and other['enabled'] and not other['mirror']: self.mirror.addItem('Mirror '+other['name'], other['name'])
-        if self.mirror.findData(m['mirror']) < 0: self.mirror.addItem('Mirror '+m['mirror'], m['mirror'])
+            if other['name'] != m['name'] and other['enabled'] and not other['mirror']: self.mirror.addItem(tr_ui('Mirror ')+other['name'], other['name'])
+        if self.mirror.findData(m['mirror']) < 0: self.mirror.addItem(tr_ui('Mirror ')+m['mirror'], m['mirror'])
         self.mirror.setCurrentIndex(self.mirror.findData(m['mirror']))
         self.x.setValue(m['x']); self.y.setValue(m['y'])
         self.hdr.clear()
         for title, value in [('sRGB', 'srgb'), ('Automatic', 'auto'), ('Display P3', 'dp3'), ('DCI P3', 'dcip3'), ('Adobe RGB', 'adobe'), ('Wide · BT.2020', 'wide'), ('Display colors · EDID', 'edid'), ('HDR · PQ', 'hdr'), ('HDR · display colors', 'hdredid')]:
-            self.hdr.addItem(title, value)
+            self.hdr.addItem(tr_ui(title), value)
             if value in settings.HDR_MODES:
                 self.hdr.model().item(self.hdr.count()-1).setEnabled(m.get('hdr_capable') is not False or m.get('cm') == value)
         cm = m.get('cm', 'srgb')
-        if self.hdr.findData(cm) < 0: self.hdr.addItem('Off ('+cm+')', cm)
+        if self.hdr.findData(cm) < 0: self.hdr.addItem(tr_ui('Off (')+cm+')', cm)
         self.hdr.setCurrentIndex(self.hdr.findData(cm))
         self.sdr_brightness.setValue(m.get('sdrbrightness', 1)*100)
         self.sdr_saturation.setValue(m.get('sdrsaturation', 1)*100)
         self.sync_hdr(m)
         for widget in [self.resolution, self.rate, self.scale, self.rotation, self.mirror, self.x, self.y]: widget.setEnabled(m['enabled'])
         self.x.setEnabled(m['enabled'] and not m['mirror']); self.y.setEnabled(m['enabled'] and not m['mirror'])
-        w, h = settings.logical_size(m); self.info.setText(f"{m['label']}\nDesktop size: {w} × {h}\nOnly advertised display modes are listed.")
+        w, h = settings.logical_size(m); self.info.setText(tr_ui('{value}\nDesktop size: {w} × {h}\nOnly advertised display modes are listed.').format(value=m['label'], w=w, h=h))
         self.loading = False
 
     def sync_hdr(self, m):
@@ -309,7 +311,7 @@ class DisplaysPage(QWidget):
                    'HDR support is unknown. Use preview to check the picture.')
         detail = (' HDR stays on until you turn it off.' if on else ' This color preset is saved per monitor.')
         if m.get('cm') == 'hdredid': detail += ' Uses colors reported by the display.'
-        self.hdr_info.setText(support+detail+' Apply previews the change before saving.')
+        self.hdr_info.setText(support+detail+tr_ui(' Apply previews the change before saving.'))
 
     def change_hdr(self):
         if self.loading or self.busy: return
@@ -329,7 +331,7 @@ class DisplaysPage(QWidget):
     def fill_rates(self, m):
         rates = sorted({settings.mode_parts(mode)[2] for mode in m['modes'] if settings.mode_parts(mode)[:2] == (m['width'], m['height'])}, reverse=True)
         self.rate.clear()
-        for rate in rates: self.rate.addItem(f'{rate:g} Hz', rate)
+        for rate in rates: self.rate.addItem(tr_ui('{rate:g} Hz').format(rate=rate), rate)
         if rates: self.rate.setCurrentIndex(min(range(len(rates)), key=lambda i: abs(rates[i]-m['rate'])))
 
     def change_resolution(self):
@@ -344,9 +346,9 @@ class DisplaysPage(QWidget):
         m = self.selected_model()
         if not m: return
         try: scale = float(self.scale.currentText().removesuffix('%'))/100
-        except ValueError: self.status.setText('Enter a scale such as 100% or 125%.'); self.apply.setEnabled(False); return
+        except ValueError: self.status.setText(tr_ui('Enter a scale such as 100% or 125%.')); self.apply.setEnabled(False); return
         if not math.isfinite(scale) or not .5 <= scale <= 4:
-            self.status.setText('Choose a scale between 50% and 400%.'); self.apply.setEnabled(False); return
+            self.status.setText(tr_ui('Choose a scale between 50% and 400%.')); self.apply.setEnabled(False); return
         m.update(enabled=self.enabled.isChecked(), rate=self.rate.currentData() or m['rate'], scale=scale,
                  transform=self.rotation.currentData(), mirror=self.mirror.currentData() or '', x=self.x.value(), y=self.y.value())
         for widget in [self.resolution, self.rate, self.scale, self.rotation, self.mirror, self.x, self.y]: widget.setEnabled(m['enabled'])
@@ -379,8 +381,8 @@ class DisplaysPage(QWidget):
         self.panel.setEnabled(not self.busy)
         self.pending.setVisible(self.dirty)
         changes = [m['name'] for m, old in zip(self.models, self.baseline) if settings.layout_state([m]) != settings.layout_state([old])]
-        self.pending.setText('UNSAVED DISPLAY CHANGES  ·  '+', '.join(changes)+'\nApply starts a 20-second preview. Keep changes saves it for future logins.')
-        if not self.busy: self.status.setText(error or f'{len(self.models)} connected displays · Changes revert unless you keep them')
+        self.pending.setText(tr_ui('UNSAVED DISPLAY CHANGES  ·  ')+', '.join(changes)+tr_ui('\nApply starts a 20-second preview. Keep changes saves it for future logins.'))
+        if not self.busy: self.status.setText(error or tr_ui('{count} connected displays · Changes revert unless you keep them').format(count=len(self.models)))
 
     def discard_changes(self):
         self.models = copy.deepcopy(self.baseline); self.canvas.models = self.models; self.sync_form(); self.canvas.update(); self.update_state()
@@ -398,7 +400,7 @@ class DisplaysPage(QWidget):
             self.process.stdin.write((json.dumps(request)+'\n').encode()); self.process.stdin.flush()
             os.set_blocking(self.process.stdout.fileno(), False)
             self.buffer = b''; self.received_result = False; self.busy = True; self.update_state()
-            self.status.setText('Validating and previewing display settings…'); self.poll.start(60)
+            self.status.setText(tr_ui('Validating and previewing display settings…')); self.poll.start(60)
         except Exception as exc: self.failed(str(exc))
 
     def send_decision(self, value):
@@ -432,5 +434,5 @@ class DisplaysPage(QWidget):
 
     def can_close(self):
         if self.busy:
-            self.send_decision('revert'); self.status.setText('Restoring display settings before closing…'); return False
+            self.send_decision('revert'); self.status.setText(tr_ui('Restoring display settings before closing…')); return False
         return True

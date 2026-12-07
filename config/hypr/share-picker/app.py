@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Hyprland screen-share chooser with local, updating thumbnails."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import json
 import os
-from pathlib import Path
 import socket
 import subprocess
-import sys
 import time
 
 from PyQt6.QtCore import Qt, QRectF, QPointF, QSize, QTimer, QProcess, QSocketNotifier, pyqtSignal
@@ -214,7 +216,7 @@ class PreviewQueue:
 
 class Picker(QWidget):
     def __init__(self, allow_token=False, preview=False, monitors=None, clients=None, source_text=None):
-        super().__init__();self.setObjectName('picker');self.setWindowTitle('Choose what to share · Xetal')
+        super().__init__();self.setObjectName('picker');self.setWindowTitle(tr_ui('Choose what to share · Xetal'))
         self.setMinimumSize(760,600);self.resize(1080,720)
         self.preview=preview;self.chosen=None;self.output='';self.cards=[];self.columns=0
         self.monitors=monitors if monitors is not None else ctl('monitors')
@@ -225,16 +227,16 @@ class Picker(QWidget):
                            'title':c['title'],'name':c['title']} for i,c in enumerate(self.clients)
                           if c.get('mapped') and c.get('pid')!=os.getpid()]
         root=QVBoxLayout(self);root.setContentsMargins(26,22,26,18);root.setSpacing(8)
-        top=QHBoxLayout();eyebrow=QLabel('XETAL  /  SCREEN SHARING');eyebrow.setObjectName('eyebrow');top.addWidget(eyebrow);top.addStretch()
-        close=QPushButton('×');close.setObjectName('close');close.setAccessibleName('Cancel sharing');close.clicked.connect(self.close);top.addWidget(close);root.addLayout(top)
-        title=QLabel('Choose what to share');title.setObjectName('title');root.addWidget(title)
-        subtitle=QLabel('Select a screen, a window, a workspace, or part of one screen.');subtitle.setObjectName('subtitle');root.addWidget(subtitle)
+        top=QHBoxLayout();eyebrow=QLabel(tr_ui('XETAL  /  SCREEN SHARING'));eyebrow.setObjectName('eyebrow');top.addWidget(eyebrow);top.addStretch()
+        close=QPushButton('×');close.setObjectName('close');close.setAccessibleName(tr_ui('Cancel sharing'));close.clicked.connect(self.close);top.addWidget(close);root.addLayout(top)
+        title=QLabel(tr_ui('Choose what to share'));title.setObjectName('title');root.addWidget(title)
+        subtitle=QLabel(tr_ui('Select a screen, a window, a workspace, or part of one screen.'));subtitle.setObjectName('subtitle');root.addWidget(subtitle)
         root.addSpacing(12)
         self.tabs=QTabWidget();root.addWidget(self.tabs,1)
         self.screen_page,self.screen_grid,self.screen_scroll=self.grid_page()
-        self.tabs.addTab(self.screen_page,f'Screens  ·  {len(self.monitors)}')
+        self.tabs.addTab(self.screen_page,tr_ui('Screens  ·  {value}').format(value=len(self.monitors)))
         self.window_page,self.window_grid,self.window_scroll=self.grid_page(True)
-        self.tabs.addTab(self.window_page,f'Windows  ·  {len(self.sources)}')
+        self.tabs.addTab(self.window_page,tr_ui('Windows  ·  {value}').format(value=len(self.sources)))
         self.screen_cards=[];self.window_cards=[]
         for number,monitor in enumerate(sorted(self.monitors,key=lambda m:(m['x'],m['y'])),1):
             source={'kind':'screen','name':monitor['name'],'title':f'{number}  ·  {monitor["name"]}',
@@ -245,13 +247,13 @@ class Picker(QWidget):
             card=PreviewCard(source);card.setEnabled(source.get('available',True));card.clicked.connect(lambda checked,c=card:self.choose(c));self.window_cards.append(card)
         self.cards=self.screen_cards+self.window_cards
         self.region_page=QWidget();region_layout=QVBoxLayout(self.region_page);region_layout.setContentsMargins(0,0,0,0)
-        row=QHBoxLayout();row.addWidget(QLabel('Screen'));self.region_monitor=QComboBox()
+        row=QHBoxLayout();row.addWidget(QLabel(tr_ui('Screen')));self.region_monitor=QComboBox()
         for card in self.screen_cards:self.region_monitor.addItem(card.source['title'],card.source)
-        row.addWidget(self.region_monitor,1);row.addWidget(QLabel('Drag inside the preview to select an area.'));region_layout.addLayout(row)
+        row.addWidget(self.region_monitor,1);row.addWidget(QLabel(tr_ui('Drag inside the preview to select an area.')));region_layout.addLayout(row)
         self.region=RegionCanvas();region_layout.addWidget(self.region,1)
         self.region.setEnabled(bool(self.monitors))
         self.region.regionChanged.connect(self.choose_region);self.region_monitor.currentIndexChanged.connect(self.change_region)
-        self.tabs.addTab(self.region_page,'Region');self.change_region()
+        self.tabs.addTab(self.region_page,tr_ui('Region'));self.change_region()
         self.workspace_page,self.workspace_grid,self.workspace_scroll=self.grid_page()
         self.workspace_cards=[]
         sources=portal_workspaces(os.environ.get('XDPH_WORKSPACE_SHARING_LIST_V3',''))
@@ -261,16 +263,16 @@ class Picker(QWidget):
         for source in sources:
             card=PreviewCard(source);card.clicked.connect(lambda checked,c=card:self.choose(c));self.workspace_cards.append(card)
         self.cards+=self.workspace_cards
-        self.tabs.addTab(self.workspace_page,f'Workspaces · {len(sources)}')
+        self.tabs.addTab(self.workspace_page,tr_ui('Workspaces · {value}').format(value=len(sources)))
         if not sources:
-            message=QLabel('Workspace sharing is not offered by this portal. Use a screen or window, or update the portal with Hyper Fusion.')
+            message=QLabel(tr_ui('Workspace sharing is not offered by this portal. Use a screen or window, or update the portal with Hyper Fusion.'))
             message.setWordWrap(True);self.workspace_grid.addWidget(message,0,0)
         self.tabs.currentChanged.connect(self.tab_changed)
-        self.hint=QLabel('Choose a source to continue.');self.hint.setObjectName('hint');self.hint.setMinimumHeight(30);self.hint.setWordWrap(True);root.addWidget(self.hint)
-        footer=QHBoxLayout();self.remember=QCheckBox('Remember this selection');self.remember.setChecked(allow_token)
-        self.remember.setToolTip('Allow this application to reuse this source without asking again.');footer.addWidget(self.remember);footer.addStretch()
-        cancel=QPushButton('Cancel');cancel.clicked.connect(self.close);footer.addWidget(cancel)
-        self.share=QPushButton('Share selected');self.share.setObjectName('share');self.share.setEnabled(False);self.share.clicked.connect(self.confirm);footer.addWidget(self.share)
+        self.hint=QLabel(tr_ui('Choose a source to continue.'));self.hint.setObjectName('hint');self.hint.setMinimumHeight(30);self.hint.setWordWrap(True);root.addWidget(self.hint)
+        footer=QHBoxLayout();self.remember=QCheckBox(tr_ui('Remember this selection'));self.remember.setChecked(allow_token)
+        self.remember.setToolTip(tr_ui('Allow this application to reuse this source without asking again.'));footer.addWidget(self.remember);footer.addStretch()
+        cancel=QPushButton(tr_ui('Cancel'));cancel.clicked.connect(self.close);footer.addWidget(cancel)
+        self.share=QPushButton(tr_ui('Share selected'));self.share.setObjectName('share');self.share.setEnabled(False);self.share.clicked.connect(self.confirm);footer.addWidget(self.share)
         footer.addWidget(QSizeGrip(self));root.addLayout(footer)
         QShortcut(QKeySequence('Escape'),self,activated=self.close);QShortcut(QKeySequence('Return'),self,activated=self.confirm)
         self.workspace_streams=WindowStreams(self)
@@ -287,7 +289,7 @@ class Picker(QWidget):
     def grid_page(self,search=False):
         page=QWidget();layout=QVBoxLayout(page);layout.setContentsMargins(0,0,0,0);layout.setSpacing(12)
         if search:
-            self.search=QLineEdit();self.search.setPlaceholderText('Find a window or application…');self.search.textChanged.connect(lambda _:self.layout_cards());layout.addWidget(self.search)
+            self.search=QLineEdit();self.search.setPlaceholderText(tr_ui('Find a window or application…'));self.search.textChanged.connect(lambda _:self.layout_cards());layout.addWidget(self.search)
         scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         content=QWidget();content.setObjectName('grid');grid=QGridLayout(content);grid.setContentsMargins(0,0,10,0);grid.setSpacing(14);grid.setAlignment(Qt.AlignmentFlag.AlignTop)
         scroll.setWidget(content);layout.addWidget(scroll,1)
@@ -321,8 +323,8 @@ class Picker(QWidget):
         self.chosen=card.source
         for other in self.cards:other.setChecked(other is card)
         self.share.setEnabled(True)
-        self.hint.setText(('Only this workspace, even when you switch away: ' if card.source['kind']=='workspace' else
-                         'Entire screen: ' if card.source['kind']=='screen' else 'One window: ')+card.source.get('title',card.source['name']))
+        self.hint.setText((tr_ui('Only this workspace, even when you switch away: ') if card.source['kind']=='workspace' else
+                         tr_ui('Entire screen: ') if card.source['kind']=='screen' else tr_ui('One window: '))+card.source.get('title',card.source['name']))
 
     def workspace_preview(self,card):
         addresses=[c['address'] for c in self.clients if c.get('mapped') and not c.get('hidden') and
@@ -351,7 +353,7 @@ class Picker(QWidget):
         self.chosen=value
         if not hasattr(self,'share'):return
         self.share.setEnabled(value is not None)
-        self.hint.setText(f'{value["rect"][2]} × {value["rect"][3]} area on {value["name"]}' if value else 'Drag inside the preview to choose a region.')
+        self.hint.setText(tr_ui('{value} × {value2} area on {value3}').format(value=value['rect'][2], value2=value['rect'][3], value3=value['name']) if value else tr_ui('Drag inside the preview to choose a region.'))
 
     def change_region(self):
         if self.region_monitor.currentIndex()<0:return
@@ -364,7 +366,7 @@ class Picker(QWidget):
         self.chosen=None;self.share.setEnabled(False)
         for card in self.cards:card.setChecked(False)
         self.region.region=None
-        self.hint.setText('Drag inside the preview to choose a region.' if self.tabs.currentIndex()==2 else 'Choose a source to continue.')
+        self.hint.setText(tr_ui('Drag inside the preview to choose a region.') if self.tabs.currentIndex()==2 else tr_ui('Choose a source to continue.'))
         self.layout_cards()
 
     def refresh_sources(self):
@@ -381,18 +383,18 @@ class Picker(QWidget):
             else:available=card.source['name'] in names
             card.setEnabled(available)
             if not available and self.chosen is card.source:
-                self.chosen=None;self.share.setEnabled(False);self.hint.setText('That source closed or disconnected. Choose another one.')
+                self.chosen=None;self.share.setEnabled(False);self.hint.setText(tr_ui('That source closed or disconnected. Choose another one.'))
         if self.chosen and self.chosen['kind']=='region':
             current=next((m for m in monitors if m['name']==self.chosen['name']),None)
             previous=self.region.source.get('monitor_data',{})
             if current is None or any(current.get(k)!=previous.get(k) for k in ('width','height','scale','transform')):
                 self.choose_region(None);self.region.region=None
-                self.hint.setText('The screen layout changed. Reopen sharing to draw a new region.')
+                self.hint.setText(tr_ui('The screen layout changed. Reopen sharing to draw a new region.'))
 
     def confirm(self):
         if not self.chosen or not self.share.isEnabled():return
         if self.preview:
-            self.hint.setText('Preview only — open screen sharing in your app to start a stream.');return
+            self.hint.setText(tr_ui('Preview only — open screen sharing in your app to start a stream.'));return
         # Recheck once at confirmation; a closed source must never turn into a different one.
         self.refresh_sources()
         if not self.chosen:return

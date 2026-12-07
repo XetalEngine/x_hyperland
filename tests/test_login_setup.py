@@ -172,6 +172,19 @@ class RuntimeRefreshTests(unittest.TestCase):
         self.assertFalse(Path(runtime).exists())
         self.chown.assert_any_call(runtime,os.getuid(),os.getgid())
 
+    def test_language_update_reaches_the_enabled_system_greeter(self):
+        for _, original in system_login.greeter_files(self.source):
+            original.parent.mkdir(parents=True, exist_ok=True)
+            original.write_text(original.name)
+        identity = {**self.identity, 'interface_sha256': 'new-interface'}
+        with patch.object(system_login, 'runtime_identity', return_value=identity), \
+             patch.object(system_login, 'run', return_value=subprocess.CompletedProcess([],0,'config ok','')):
+            backup = system_login.refresh_runtime(self.source)
+        self.assertEqual((self.code/'app.py').read_text(), 'app.py')
+        self.assertEqual((self.code/'language/pt_BR.json').read_text(), 'pt_BR.json')
+        self.assertEqual((self.code/'launch.py').stat().st_mode & 0o777, 0o755)
+        self.assertIn('existing greeter UI', (backup/'files'/str(self.code).lstrip('/')/'app.py').read_text())
+
     def test_failed_validation_restores_plugin_config_and_state(self):
         original=(self.config/'greetd.toml').read_text()
         with patch.object(system_login,'runtime_identity',return_value=self.identity), \

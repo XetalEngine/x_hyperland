@@ -1,10 +1,13 @@
 """Live, searchable workspace cards. Captures stay in memory while visible."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import json
 import math
 import os
 import re
 import subprocess
-import sys
 from PyQt6.QtCore import Qt,QRectF,QTimer,pyqtSignal,QMimeData,QPoint
 from PyQt6.QtGui import QPainter,QColor,QPen,QDrag,QKeySequence,QShortcut
 from PyQt6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QComboBox,QScrollArea,QPushButton,QGridLayout
@@ -63,7 +66,7 @@ class WindowCard(QWidget):
         super().__init__();self.client=client;self.queue=queue;self.origin=None
         self.setMinimumSize(140,125);self.setFocusPolicy(Qt.FocusPolicy.StrongFocus);self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(client.get('title') or client.get('class') or 'Window')
-        self.setToolTip((client.get('title') or '')+'\nApp class: '+client.get('class','')+'\nClick to switch · drag to move workspace')
+        self.setToolTip((client.get('title') or '')+tr_ui('\nApp class: ')+client.get('class','')+tr_ui('\nClick to switch · drag to move workspace'))
     def paintEvent(self,event):
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing);p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         colors=model.palette();box=QRectF(self.rect()).adjusted(1,1,-1,-1)
@@ -102,13 +105,13 @@ class WorkspaceCard(QWidget):
     def __init__(self,workspace,clients,queue,choose):
         super().__init__();self.workspace=workspace;self.setAcceptDrops(True)
         root=QVBoxLayout(self);root.setContentsMargins(10,10,10,10)
-        title=QPushButton('Workspace '+str(workspace.get('display_name',workspace.get('name',workspace['id'])))+' · '+workspace.get('monitor',''))
+        title=QPushButton(tr_ui('Workspace ')+str(workspace.get('display_name',workspace.get('name',workspace['id'])))+' · '+workspace.get('monitor',''))
         title.clicked.connect(lambda:self.activated.emit(workspace['id']));root.addWidget(title)
         body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(0,0,0,0);self.cards=[]
         for i,client in enumerate(clients):
             card=WindowCard(client,queue);card.activated.connect(choose);grid.addWidget(card,i//2,i%2);self.cards.append(card)
         if not clients:
-            empty=QLabel('Empty workspace · drop a window here');empty.setWordWrap(True);empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty=QLabel(tr_ui('Empty workspace · drop a window here'));empty.setWordWrap(True);empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty.setMinimumHeight(125);grid.addWidget(empty,0,0)
         root.addWidget(body);root.addStretch();self.setMinimumWidth(320)
     def dragEnterEvent(self,event):
@@ -124,14 +127,14 @@ class WorkspaceCard(QWidget):
 class Overview(QWidget):
     def __init__(self,async_run):
         super().__init__();self.async_run=async_run;self.busy=False;self.polling=False;self.data=None;self.signature=None;self.cards=[];self.dragging=False;self.columns=2
-        self.setWindowTitle('Fusion Overview');self.resize(1180,760)
-        root=QVBoxLayout(self);heading=QHBoxLayout();title=QLabel('Fusion Overview');title.setObjectName('brand');heading.addWidget(title)
-        self.monitor=QComboBox();self.monitor.addItem('All displays',None);self.monitor.currentIndexChanged.connect(self.rebuild);heading.addWidget(self.monitor)
-        close=QPushButton('Close');close.clicked.connect(self.close);heading.addWidget(close);root.addLayout(heading)
-        self.search=QLineEdit();self.search.setPlaceholderText('Find a window or app…');self.search.textChanged.connect(self.rebuild);root.addWidget(self.search)
+        self.setWindowTitle(tr_ui('Fusion Overview'));self.resize(1180,760)
+        root=QVBoxLayout(self);heading=QHBoxLayout();title=QLabel(tr_ui('Fusion Overview'));title.setObjectName('brand');heading.addWidget(title)
+        self.monitor=QComboBox();self.monitor.addItem(tr_ui('All displays'),None);self.monitor.currentIndexChanged.connect(self.rebuild);heading.addWidget(self.monitor)
+        close=QPushButton(tr_ui('Close'));close.clicked.connect(self.close);heading.addWidget(close);root.addLayout(heading)
+        self.search=QLineEdit();self.search.setPlaceholderText(tr_ui('Find a window or app…'));self.search.textChanged.connect(self.rebuild);root.addWidget(self.search)
         self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);root.addWidget(self.scroll,1)
         self.body=QWidget();self.grid=QGridLayout(self.body);self.scroll.setWidget(self.body)
-        self.status=QLabel('Click a window or workspace · drag windows between workspaces · Escape closes');self.status.setWordWrap(True);root.addWidget(self.status)
+        self.status=QLabel(tr_ui('Click a window or workspace · drag windows between workspaces · Escape closes'));self.status.setWordWrap(True);root.addWidget(self.status)
         self.queue=PreviewQueue(self);self.queue.changed.connect(self.frame)
         self.poll=QTimer(self);self.poll.setInterval(1000);self.poll.timeout.connect(self.refresh)
         self.capture=QTimer(self);self.capture.setInterval(250);self.capture.timeout.connect(self.request)
@@ -158,7 +161,7 @@ class Overview(QWidget):
         signature=json.dumps(data,sort_keys=True)
         if signature==self.signature:return
         self.signature=signature;self.data=data
-        current=self.monitor.currentData();self.monitor.blockSignals(True);self.monitor.clear();self.monitor.addItem('All displays',None)
+        current=self.monitor.currentData();self.monitor.blockSignals(True);self.monitor.clear();self.monitor.addItem(tr_ui('All displays'),None)
         for m in data['monitors']:self.monitor.addItem(m['name'],m['name'])
         self.monitor.setCurrentIndex(max(0,self.monitor.findData(current)));self.monitor.blockSignals(False);self.rebuild()
     def rebuild(self,*_):
@@ -173,7 +176,7 @@ class Overview(QWidget):
             clients=[c for c in clients_for_workspace(self.data['clients'],w['id']) if not term or term in (c.get('title','')+' '+c.get('class','')).casefold()]
             card=WorkspaceCard(w,clients,self.queue,self.choose);card.moved.connect(self.move);card.activated.connect(self.workspace)
             self.grid.addWidget(card,i//self.columns,i%self.columns);self.cards.extend(card.cards)
-        if not workspaces:self.grid.addWidget(QLabel('No numbered workspaces on this display.'),0,0)
+        if not workspaces:self.grid.addWidget(QLabel(tr_ui('No numbered workspaces on this display.')),0,0)
         QTimer.singleShot(0,self.request)
     def resizeEvent(self,event):
         super().resizeEvent(event);columns=max(1,min(4,(self.width()-45)//440))
@@ -197,5 +200,5 @@ class Overview(QWidget):
     def move(self,identity,number):
         if self.busy:return
         self.busy=True
-        def done(_):self.busy=False;self.status.setText('Window moved.');self.refresh()
+        def done(_):self.busy=False;self.status.setText(tr_ui('Window moved.'));self.refresh()
         self.async_run(lambda:move_window(identity,number),done,self.failed)

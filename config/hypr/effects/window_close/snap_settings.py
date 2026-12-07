@@ -1,8 +1,11 @@
 """KDE-only layout snapping. Kept separate from per-window decoration rules."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from language.fusion_language import tr as tr_ui
 import fcntl
 import hashlib
 import json
-from pathlib import Path
 from PyQt6.QtWidgets import QGroupBox,QVBoxLayout,QHBoxLayout,QLabel,QCheckBox,QPushButton
 from . import controller
 
@@ -35,14 +38,14 @@ def save(enabled,token,path=PATH):
 class SnapSettings(QGroupBox):
     def __init__(self,parent=None):
         super().__init__('Snap layouts · all KDE workspaces',parent)
-        layout=QVBoxLayout(self);self.enabled=QCheckBox('Enable snap layouts');layout.addWidget(self.enabled)
-        hint=QLabel('Drag to a side for halves or a corner for quarters. At the top edge, choose a layout for halves, quarters or thirds. '
-                    'Pause briefly over a layout, then release. Drag away to restore the previous size. Esc cancels snapping.')
+        layout=QVBoxLayout(self);self.enabled=QCheckBox(tr_ui('Enable snap layouts'));layout.addWidget(self.enabled)
+        hint=QLabel(tr_ui('Drag to a side for halves or a corner for quarters. At the top edge, choose a layout for halves, quarters or thirds. '
+                    'Pause briefly over a layout, then release. Drag away to restore the previous size. Esc cancels snapping.'))
         hint.setWordWrap(True);layout.addWidget(hint)
         self.status=QLabel();self.status.setWordWrap(True);layout.addWidget(self.status)
         buttons=QHBoxLayout();layout.addLayout(buttons)
         for text,callback in [('Reload',self.load),('Apply snap settings',self.apply)]:
-            button=QPushButton(text);button.clicked.connect(callback);buttons.addWidget(button)
+            button=QPushButton(tr_ui(text));button.clicked.connect(callback);buttons.addWidget(button)
         self.load()
     def load(self):
         try:
@@ -52,6 +55,6 @@ class SnapSettings(QGroupBox):
         try:
             _,self.token=save(self.enabled.isChecked(),self.token)
             status=json.loads(controller.hypr('xetal-windowclose'))
-            self.status.setText('Applied to KDE workspaces.' if status.get('snap_layouts_supported') else
-                                'Saved. Log out and back in to load the new native snap layouts.')
+            self.status.setText(tr_ui('Applied to KDE workspaces.') if status.get('snap_layouts_supported') else
+                                tr_ui('Saved. Log out and back in to load the new native snap layouts.'))
         except Exception as error:self.status.setText(str(error))

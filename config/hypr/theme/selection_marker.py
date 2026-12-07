@@ -1,4 +1,8 @@
 """Independent selection edges for Fusion Files; the default is deliberately off."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 STYLES = {'none': 'Off', 'curve': 'Glass curve', 'line': 'Ink line'}
 DEFAULT = 'none'
 
@@ -40,8 +44,8 @@ def preview():
     tree = PlacesPreview();tree.setObjectName('places');tree.setHeaderHidden(True)
     tree.setIndentation(17);tree.setIconSize(QSize(21,21));tree.setFixedWidth(280)
     tree.setMinimumHeight(390);tree.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-    tree.setAccessibleName('Fusion Files selection marker preview')
-    tree.setToolTip('Preview only. Select a sample folder to see its selection marker.')
+    tree.setAccessibleName(tr_ui('Fusion Files selection marker preview'))
+    tree.setToolTip(tr_ui('Preview only. Select a sample folder to see its selection marker.'))
     def add(parent, title, icon):
         item=QTreeWidgetItem(parent, [title]);item.setData(0,Qt.ItemDataRole.UserRole,icon)
         item.setIcon(0,QIcon.fromTheme(icon));return item

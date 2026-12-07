@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Standalone visual controls, glass test surface, and workspace overview."""
-import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import argparse
 from PyQt6.QtCore import Qt,QObject,QThread,pyqtSignal
 from PyQt6.QtGui import QColor,QPainter
 from PyQt6.QtWidgets import QApplication,QWidget,QVBoxLayout,QLabel,QPushButton
@@ -28,12 +30,12 @@ class Jobs(QObject):
 
 class GlassSample(QWidget):
     def __init__(self):
-        super().__init__();self.setWindowTitle('Glass sample · Hyper Fusion');self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        super().__init__();self.setWindowTitle(tr_ui('Glass sample · Hyper Fusion'));self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint);self.setProperty('xetalOverlay',True);self.resize(600,340)
         layout=QVBoxLayout(self);layout.setContentsMargins(35,35,35,35)
         for text in ('Glass sample','Place this over a wallpaper or a colorful window.','Move or click here to test interactive materials.','Text remains opaque while the background is translucent.'):
-            label=QLabel(text);label.setWordWrap(True);label.setStyleSheet('background:transparent;color:white;font-size:18px;');layout.addWidget(label)
-        close=QPushButton('Close sample');close.clicked.connect(self.close);layout.addWidget(close)
+            label=QLabel(tr_ui(text));label.setWordWrap(True);label.setStyleSheet('background:transparent;color:white;font-size:18px;');layout.addWidget(label)
+        close=QPushButton(tr_ui('Close sample'));close.clicked.connect(self.close);layout.addWidget(close)
     def paintEvent(self,event):
         painter=QPainter(self);painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(QColor('#76ddd0'));painter.setBrush(QColor(20,30,40,100));painter.drawRoundedRect(self.rect().adjusted(1,1,-1,-1),18,18)
@@ -51,7 +53,7 @@ def main():
     else:
         sys.path.insert(0,str(ROOT/'control_center'))
         from visuals.appearance import AppearancePage
-        window=AppearancePage(jobs.run);window.setWindowTitle('Window appearance · Hyper Fusion');window.resize(1000,780)
+        window=AppearancePage(jobs.run);window.setWindowTitle(tr_ui('Window appearance · Hyper Fusion'));window.resize(1000,780)
         window.refresh()
     screen=app.primaryScreen()
     if screen:

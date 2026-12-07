@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "search.h"
 #include "menu_icons.h"
 #include "core.h"
@@ -101,22 +102,22 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   row->addWidget(symbol);
   query = new QLineEdit;
   query->setObjectName("fileSearchQuery");
-  query->setAccessibleName("Search files");
+  query->setAccessibleName(FusionI18n::text("Search files"));
   query->setClearButtonEnabled(true);
   row->addWidget(query, 1);
-  advanced = new QCheckBox("Advanced");
+  advanced = new QCheckBox(FusionI18n::text("Advanced"));
   advanced->setObjectName("advancedSearch");
   row->addWidget(advanced);
-  settingsButton = new QPushButton("Options…");
+  settingsButton = new QPushButton(FusionI18n::text("Options…"));
   settingsButton->setObjectName("searchOptions");
   row->addWidget(settingsButton);
-  searchButton = new QPushButton("Search");
+  searchButton = new QPushButton(FusionI18n::text("Search"));
   searchButton->setObjectName("searchStart");
   row->addWidget(searchButton);
   auto *close = new QToolButton;
   close->setText("×");
-  close->setToolTip("Close search · Escape");
-  close->setAccessibleName("Close search");
+  close->setToolTip(FusionI18n::text("Close search · Escape"));
+  close->setAccessibleName(FusionI18n::text("Close search"));
   row->addWidget(close);
   layout->addWidget(bar);
   scope = new QLabel;
@@ -125,7 +126,7 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   scope->setWordWrap(true);
   auto *scopeRow = new QHBoxLayout;
   scopeRow->addWidget(scope, 1);
-  auto *folder = new QPushButton("Choose folder…");
+  auto *folder = new QPushButton(FusionI18n::text("Choose folder…"));
   scopeRow->addWidget(folder);
   layout->addLayout(scopeRow);
   hint = new QLabel;
@@ -135,8 +136,8 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   layout->addWidget(hint);
   pages = new QStackedWidget;
   layout->addWidget(pages, 1);
-  empty = new QLabel("Find something beyond this folder.\nEnter a name or "
-                     "wildcard, then press Enter.");
+  empty = new QLabel(FusionI18n::text("Find something beyond this folder.\nEnter a name or "
+                     "wildcard, then press Enter."));
   empty->setObjectName("searchEmpty");
   empty->setAlignment(Qt::AlignCenter);
   empty->setWordWrap(true);
@@ -144,7 +145,7 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   pages->addWidget(empty);
   results = new QTreeView;
   results->setObjectName("searchResults");
-  results->setAccessibleName("Search results");
+  results->setAccessibleName(FusionI18n::text("Search results"));
   results->setRootIsDecorated(false);
   results->setUniformRowHeights(true);
   results->setAlternatingRowColors(true);
@@ -164,10 +165,10 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   results->header()->setStretchLastSection(true);
   pages->addWidget(results);
   auto *actions = new QHBoxLayout;
-  auto *open = new QPushButton("Open file");
-  auto *reveal = new QPushButton("Show in folder");
-  auto *copy = new QPushButton("Copy paths");
-  exportButton = new QPushButton("Export CSV…");
+  auto *open = new QPushButton(FusionI18n::text("Open file"));
+  auto *reveal = new QPushButton(FusionI18n::text("Show in folder"));
+  auto *copy = new QPushButton(FusionI18n::text("Copy paths"));
+  exportButton = new QPushButton(FusionI18n::text("Export CSV…"));
   for (auto *button : {open, reveal, copy}) {
     button->setEnabled(false);
     actions->addWidget(button);
@@ -190,12 +191,12 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   progress->hide();
   layout->addWidget(progress);
   auto *footer = new QHBoxLayout;
-  status = new QLabel("Ready");
+  status = new QLabel(FusionI18n::text("Ready"));
   status->setObjectName("searchStatus");
   status->setTextFormat(Qt::PlainText);
   status->setWordWrap(true);
   footer->addWidget(status, 1);
-  stopButton = new QPushButton("Stop");
+  stopButton = new QPushButton(FusionI18n::text("Stop"));
   stopButton->setObjectName("searchStop");
   stopButton->setEnabled(false);
   footer->addWidget(stopButton);
@@ -214,7 +215,7 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   });
   connect(folder, &QPushButton::clicked, this, [this] {
     const auto path = QFileDialog::getExistingDirectory(
-        this, "Search in folder", options["root"].toString());
+        this, FusionI18n::text("Search in folder"), options["root"].toString());
     if (!path.isEmpty()) {
       setLocation(QUrl::fromLocalFile(path));
       focusQuery();
@@ -232,15 +233,15 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
             if (!results->indexAt(point).isValid())
               return;
             QMenu menu(this);
-            menu.addAction(Fusion::menuIcon("document-open"), "Open file", this, [this] { openResult(); });
+            menu.addAction(Fusion::menuIcon("document-open"), FusionI18n::text("Open file"), this, [this] { openResult(); });
             if (currentResult()["line"].toInt())
-              menu.addAction(Fusion::menuIcon("view-preview"), "Preview matching text", this,
+              menu.addAction(Fusion::menuIcon("view-preview"), FusionI18n::text("Preview matching text"), this,
                              [this] { openResult(true); });
-            menu.addAction(Fusion::menuIcon("folder-open"), "Show in folder", this, &SearchPane::revealResult);
+            menu.addAction(Fusion::menuIcon("folder-open"), FusionI18n::text("Show in folder"), this, &SearchPane::revealResult);
             menu.addSeparator();
-            menu.addAction(Fusion::menuIcon("edit-copy-path"), "Copy full paths", this,
+            menu.addAction(Fusion::menuIcon("edit-copy-path"), FusionI18n::text("Copy full paths"), this,
                            [this] { copyResults(true); });
-            menu.addAction(Fusion::menuIcon("edit-copy"), "Copy result rows", this,
+            menu.addAction(Fusion::menuIcon("edit-copy"), FusionI18n::text("Copy result rows"), this,
                            [this] { copyResults(false); });
             menu.exec(results->viewport()->mapToGlobal(point));
           });
@@ -262,9 +263,9 @@ void SearchPane::setLocation(const QUrl &url) {
     model->clear();
     exportButton->setEnabled(false);
     pages->setCurrentWidget(empty);
-    empty->setText("Enter a name or wildcard, then press Enter.\nSearch starts "
-                   "in the folder above.");
-    status->setText("Ready");
+    empty->setText(FusionI18n::text("Enter a name or wildcard, then press Enter.\nSearch starts "
+                   "in the folder above."));
+    status->setText(FusionI18n::text("Ready"));
     status->setToolTip({});
   }
   options["root"] = path;
@@ -296,10 +297,10 @@ void SearchPane::updateMode() {
 void SearchPane::advancedDialog() {
   QDialog dialog(this);
   dialog.setObjectName("advancedSearchDialog");
-  dialog.setWindowTitle("Advanced search — Fusion Files");
+  dialog.setWindowTitle(FusionI18n::text("Advanced search — Fusion Files"));
   dialog.resize(850, 800);
   auto *outer = new QVBoxLayout(&dialog);
-  auto *heading = new QLabel("Find exactly what you need");
+  auto *heading = new QLabel(FusionI18n::text("Find exactly what you need"));
   heading->setObjectName("settingsHeading");
   outer->addWidget(heading);
   SearchPresets presets(Fusion::root() + "/file_manager/state/search-presets",
@@ -308,26 +309,26 @@ void SearchPane::advancedDialog() {
   presetBar->setObjectName("searchPresetBar");
   auto *presetRow = new QHBoxLayout(presetBar);
   presetRow->setContentsMargins(10, 8, 10, 8);
-  presetRow->addWidget(new QLabel("Presets"));
+  presetRow->addWidget(new QLabel(FusionI18n::text("Presets")));
   auto *presetList = new QComboBox;
   presetList->setObjectName("searchPresetList");
   presetList->setMinimumContentsLength(16);
   presetList->setSizeAdjustPolicy(
       QComboBox::AdjustToMinimumContentsLengthWithIcon);
   presetRow->addWidget(presetList, 1);
-  auto *loadPreset = new QPushButton("Load");
+  auto *loadPreset = new QPushButton(FusionI18n::text("Load"));
   loadPreset->setObjectName("loadSearchPreset");
-  auto *savePreset = new QPushButton("Save…");
+  auto *savePreset = new QPushButton(FusionI18n::text("Save…"));
   savePreset->setObjectName("saveSearchPreset");
-  auto *loadFile = new QPushButton("Load file…");
+  auto *loadFile = new QPushButton(FusionI18n::text("Load file…"));
   loadFile->setObjectName("loadSearchPresetFile");
-  auto *presetFolder = new QPushButton("Open folder");
+  auto *presetFolder = new QPushButton(FusionI18n::text("Open folder"));
   presetFolder->setToolTip(presets.directory());
   for (auto *button : {loadPreset, savePreset, loadFile, presetFolder})
     presetRow->addWidget(button);
   outer->addWidget(presetBar);
   auto *presetNote = new QLabel(
-      "Choose a preset, then Load. Open folder to rename or delete presets.");
+      FusionI18n::text("Choose a preset, then Load. Open folder to rename or delete presets."));
   presetNote->setObjectName("searchPresetStatus");
   presetNote->setTextFormat(Qt::PlainText);
   presetNote->setWordWrap(true);
@@ -344,19 +345,19 @@ void SearchPane::advancedDialog() {
   root->setObjectName("searchRoot");
   auto *rootRow = new QHBoxLayout;
   rootRow->addWidget(root, 1);
-  auto *browse = new QPushButton("Browse…");
+  auto *browse = new QPushButton(FusionI18n::text("Browse…"));
   rootRow->addWidget(browse);
-  form->addRow("Search in", rootRow);
+  form->addRow(FusionI18n::text("Search in"), rootRow);
   connect(browse, &QPushButton::clicked, &dialog, [&] {
-    auto path = QFileDialog::getExistingDirectory(&dialog, "Search in folder",
+    auto path = QFileDialog::getExistingDirectory(&dialog, FusionI18n::text("Search in folder"),
                                                   root->text());
     if (!path.isEmpty())
       root->setText(path);
   });
   auto *term = new QLineEdit(query->text());
   term->setObjectName("advancedQuery");
-  form->addRow("Search for", term);
-  auto *contents = new QCheckBox("Search text inside files");
+  form->addRow(FusionI18n::text("Search for"), term);
+  auto *contents = new QCheckBox(FusionI18n::text("Search text inside files"));
   contents->setObjectName("searchContents");
   contents->setChecked(options["contents"].toBool());
   form->addRow(contents);
@@ -364,14 +365,14 @@ void SearchPane::advancedDialog() {
   mode->setObjectName("contentMatchMode");
   mode->addItems({"Text", "Regular expression"});
   mode->setCurrentIndex(options["regex"].toBool() ? 1 : 0);
-  form->addRow("Content matching", mode);
-  mode->setToolTip("Fast ripgrep regular expressions. Look-around and "
-                   "backreferences are not supported.");
+  form->addRow(FusionI18n::text("Content matching"), mode);
+  mode->setToolTip(FusionI18n::text("Fast ripgrep regular expressions. Look-around and "
+                   "backreferences are not supported."));
   auto *names = new QLineEdit(options["names"].toString("*"));
   names->setObjectName("searchNamePatterns");
-  names->setPlaceholderText("*.txt;*.cpp;README*");
-  form->addRow("File names", names);
-  auto *typesBox = new QGroupBox("Common text file types");
+  names->setPlaceholderText(FusionI18n::text("*.txt;*.cpp;README*"));
+  form->addRow(FusionI18n::text("File names"), names);
+  auto *typesBox = new QGroupBox(FusionI18n::text("Common text file types"));
   typesBox->setObjectName("searchTypesBox");
   auto *typeGrid = new QGridLayout(typesBox);
   const QList<QStringList> groups{
@@ -396,8 +397,8 @@ void SearchPane::advancedDialog() {
   }
   auto *extensions = new QPlainTextEdit;
   extensions->setObjectName("searchExtensions");
-  extensions->setAccessibleName("File extensions");
-  extensions->setPlaceholderText(".txt, .html, .cpp, .py…");
+  extensions->setAccessibleName(FusionI18n::text("File extensions"));
+  extensions->setPlaceholderText(FusionI18n::text(".txt, .html, .cpp, .py…"));
   extensions->setLineWrapMode(QPlainTextEdit::WidgetWidth);
   extensions->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
   extensions->setTabChangesFocus(true);
@@ -460,8 +461,8 @@ void SearchPane::advancedDialog() {
   form->addRow(typesBox);
   auto *exclude = new QLineEdit(options["exclude"].toString());
   exclude->setObjectName("searchExclusions");
-  exclude->setPlaceholderText(".git;node_modules;build;*.bak");
-  form->addRow("Exclude names / folders", exclude);
+  exclude->setPlaceholderText(FusionI18n::text(".git;node_modules;build;*.bak"));
+  form->addRow(FusionI18n::text("Exclude names / folders"), exclude);
   auto *toggles = new QWidget;
   auto *checks = new QGridLayout(toggles);
   checks->setContentsMargins(0, 0, 0, 0);
@@ -495,12 +496,12 @@ void SearchPane::advancedDialog() {
   minimum->setValue(options["min_size"].toInteger() / 1048576);
   maximum->setValue(options["max_size"].toInteger() / 1048576);
   sizes->addWidget(minimum);
-  sizes->addWidget(new QLabel("to"));
+  sizes->addWidget(new QLabel(FusionI18n::text("to")));
   sizes->addWidget(maximum);
-  form->addRow("File size", sizes);
+  form->addRow(FusionI18n::text("File size"), sizes);
   auto *dates = new QHBoxLayout;
-  auto *after = new QCheckBox("From");
-  auto *before = new QCheckBox("Through");
+  auto *after = new QCheckBox(FusionI18n::text("From"));
+  auto *before = new QCheckBox(FusionI18n::text("Through"));
   auto *from = new QDateEdit;
   auto *to = new QDateEdit;
   after->setObjectName("searchAfterEnabled");
@@ -529,7 +530,7 @@ void SearchPane::advancedDialog() {
   dates->addWidget(from);
   dates->addWidget(before);
   dates->addWidget(to);
-  form->addRow("Modified", dates);
+  form->addRow(FusionI18n::text("Modified"), dates);
   auto *encoding = new QComboBox;
   encoding->setObjectName("searchEncoding");
   for (const auto &entry :
@@ -541,23 +542,23 @@ void SearchPane::advancedDialog() {
     encoding->addItem(entry[0], entry[1]);
   encoding->setCurrentIndex(
       qMax(0, encoding->findData(options["encoding"].toString("auto"))));
-  form->addRow("Text encoding", encoding);
+  form->addRow(FusionI18n::text("Text encoding"), encoding);
   auto *workers = new QSpinBox;
   workers->setObjectName("searchWorkers");
   workers->setRange(0, 32);
   workers->setSpecialValueText("Automatic (up to 4)");
   workers->setValue(options["workers"].toInt());
-  form->addRow("Parallel workers", workers);
-  workers->setToolTip("Independent readers share a bounded queue. Try fewer "
-                      "workers for a hard drive or a network mount.");
+  form->addRow(FusionI18n::text("Parallel workers"), workers);
+  workers->setToolTip(FusionI18n::text("Independent readers share a bounded queue. Try fewer "
+                      "workers for a hard drive or a network mount."));
   auto *limit = new QSpinBox;
   limit->setObjectName("searchResultLimit");
   limit->setRange(1, 100000);
   limit->setValue(options["limit"].toInt(20000));
-  form->addRow("Maximum result rows", limit);
+  form->addRow(FusionI18n::text("Maximum result rows"), limit);
   auto *note = new QLabel(
-      "Content results show one row per matching line. PDF, Office and archive "
-      "contents are not extracted. Searches never modify files.");
+      FusionI18n::text("Content results show one row per matching line. PDF, Office and archive "
+      "contents are not extracted. Searches never modify files."));
   note->setObjectName("muted");
   note->setWordWrap(true);
   form->addRow(note);
@@ -579,7 +580,7 @@ void SearchPane::advancedDialog() {
   outer->addWidget(error);
   auto *buttons =
       new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Ok);
-  buttons->button(QDialogButtonBox::Ok)->setText("Search");
+  buttons->button(QDialogButtonBox::Ok)->setText(FusionI18n::text("Search"));
   outer->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   auto collect = [&](QJsonObject *chosen, QString *message) {
@@ -611,7 +612,7 @@ void SearchPane::advancedDialog() {
     const auto selected = presetList->currentData().toString();
     QSignalBlocker blocker(presetList);
     presetList->clear();
-    presetList->addItem("Saved presets…", QString());
+    presetList->addItem(FusionI18n::text("Saved presets…"), QString());
     for (const auto &path : presets.files()) {
       presetList->addItem(QFileInfo(path).completeBaseName(), path);
       presetList->setItemData(presetList->count() - 1, path, Qt::ToolTipRole);
@@ -667,7 +668,7 @@ void SearchPane::advancedDialog() {
           [&] { load(presetList->currentData().toString()); });
   connect(loadFile, &QPushButton::clicked, &dialog, [&] {
     const auto path = QFileDialog::getOpenFileName(
-        &dialog, "Load search settings", presets.directory(),
+        &dialog, FusionI18n::text("Load search settings"), presets.directory(),
         "Search presets (*.json)");
     if (!path.isEmpty()) {
       presetList->setCurrentIndex(qMax(0, presetList->findData(path)));
@@ -684,7 +685,7 @@ void SearchPane::advancedDialog() {
     bool accepted;
     const auto selected = presetList->currentData().toString();
     const auto name = QInputDialog::getText(
-        &dialog, "Save search preset", "Preset name:", QLineEdit::Normal,
+        &dialog, FusionI18n::text("Save search preset"), FusionI18n::text("Preset name:"), QLineEdit::Normal,
         selected.isEmpty() ? QString() : QFileInfo(selected).completeBaseName(),
         &accepted);
     if (!accepted)
@@ -692,8 +693,8 @@ void SearchPane::advancedDialog() {
     const auto path = presets.pathForName(name);
     const bool exists = !path.isEmpty() && QFileInfo::exists(path);
     if (exists && QMessageBox::question(
-                      &dialog, "Replace preset",
-                      "Replace the existing preset with these search settings?",
+                      &dialog, FusionI18n::text("Replace preset"),
+                      FusionI18n::text("Replace the existing preset with these search settings?"),
                       QMessageBox::Yes | QMessageBox::No,
                       QMessageBox::No) != QMessageBox::Yes)
       return;
@@ -723,11 +724,11 @@ void SearchPane::advancedDialog() {
       return;
     }
     if (!QFileInfo(root->text()).isDir()) {
-      error->setText("Choose an existing local or mounted folder.");
+      error->setText(FusionI18n::text("Choose an existing local or mounted folder."));
       return;
     }
     if (term->text().trimmed().isEmpty()) {
-      error->setText("Enter something to search for.");
+      error->setText(FusionI18n::text("Enter something to search for."));
       term->setFocus();
       return;
     }
@@ -789,16 +790,16 @@ void SearchPane::cancel() {
   status->setText(
       QString("Stopped · %1 result rows kept").arg(model->rowCount()));
   if (!model->rowCount())
-    empty->setText("Search stopped. Change the search and try again.");
+    empty->setText(FusionI18n::text("Search stopped. Change the search and try again."));
 }
 void SearchPane::start() {
   if (query->text().trimmed().isEmpty()) {
-    status->setText("Enter a name, wildcard or text to find.");
+    status->setText(FusionI18n::text("Enter a name, wildcard or text to find."));
     focusQuery();
     return;
   }
   if (!QFileInfo(options["root"].toString()).isDir()) {
-    status->setText("Choose a local or mounted folder first.");
+    status->setText(FusionI18n::text("Choose a local or mounted folder first."));
     return;
   }
   stopProcess();
@@ -809,10 +810,10 @@ void SearchPane::start() {
   model->clear();
   exportButton->setEnabled(false);
   pages->setCurrentWidget(empty);
-  empty->setText("Searching…\nResults appear as they are found.");
+  empty->setText(FusionI18n::text("Searching…\nResults appear as they are found."));
   progress->show();
   stopButton->setEnabled(true);
-  status->setText("Starting search…");
+  status->setText(FusionI18n::text("Starting search…"));
   QJsonObject request = advanced->isChecked() ? options : QJsonObject{};
   request["root"] = options["root"];
   request["query"] = query->text();
@@ -833,8 +834,8 @@ void SearchPane::start() {
   connect(job, &QProcess::errorOccurred, this,
           [this](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart) {
-              status->setText("Could not start the search worker. Check the "
-                              "Python installation.");
+              status->setText(FusionI18n::text("Could not start the search worker. Check the "
+                              "Python installation."));
               stopProcess();
               progress->hide();
               stopButton->setEnabled(false);
@@ -870,7 +871,7 @@ void SearchPane::drain() {
     QJsonParseError error;
     const auto message = QJsonDocument::fromJson(raw, &error);
     if (error.error != QJsonParseError::NoError) {
-      status->setText("The search worker returned an invalid response.");
+      status->setText(FusionI18n::text("The search worker returned an invalid response."));
       continue;
     }
     event(message.object());
@@ -981,7 +982,7 @@ void SearchPane::copyResults(bool pathsOnly) {
 }
 void SearchPane::exportResults() {
   const auto path = QFileDialog::getSaveFileName(
-      this, "Export search results", QDir::homePath() + "/search-results.csv",
+      this, FusionI18n::text("Export search results"), QDir::homePath() + "/search-results.csv",
       "CSV files (*.csv)");
   if (path.isEmpty())
     return;
@@ -1040,7 +1041,7 @@ bool SearchPane::handleAction(const QString &id) {
                   "newFolder", "compress", "extract"}
           .contains(id)) {
     status->setText(
-        "Use Show in folder to change files. Search results stay read-only.");
+        FusionI18n::text("Use Show in folder to change files. Search results stay read-only."));
     return true;
   }
   return false;

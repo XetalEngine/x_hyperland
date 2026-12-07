@@ -1,4 +1,8 @@
 """Fusion Settings → Theme → Task Switcher, with safe draft previews."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import copy
 
 from PyQt6.QtCore import Qt, QEvent, QTimer
@@ -11,13 +15,13 @@ from .scene import Scene, sample_clients, sample_pictures, theme_runtime
 
 
 def label(text, name='muted'):
-    result = QLabel(text); result.setObjectName(name); result.setWordWrap(True); return result
+    result = QLabel(tr_ui(text)); result.setObjectName(name); result.setWordWrap(True); return result
 
 
 class PreviewDialog(QDialog):
     def __init__(self, options, parent):
         super().__init__(parent)
-        self.setWindowTitle('Task Switcher · Preview'); self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowTitle(tr_ui('Task Switcher · Preview')); self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         overlay.configure(self)
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 12, 12, 12)
@@ -25,7 +29,7 @@ class PreviewDialog(QDialog):
         self.scene.pictures = sample_pictures(self.scene.clients) if options['live_previews'] else {}
         self.scene.activated.connect(lambda i: self.scene.select(i)); self.scene.stepped.connect(self.step)
         self.scene.dismissed.connect(self.close)
-        self.scene.setAccessibleDescription('Example windows. Tab or arrows to explore. Escape or click empty space to close.')
+        self.scene.setAccessibleDescription(tr_ui('Example windows. Tab or arrows to explore. Escape or click empty space to close.'))
         root.addWidget(self.scene, 1)
         for obj in (self, self.scene): obj.installEventFilter(self)
         available = self.screen().availableGeometry()
@@ -56,74 +60,74 @@ class TaskSwitcherPage(QWidget):
             self.invalid = True; error = str(problem)
         self.draft = copy.deepcopy(self.baseline)
         root = QVBoxLayout(self); root.setContentsMargins(12, 10, 12, 10); root.setSpacing(8)
-        header = QHBoxLayout(); header.addWidget(label('Task Switcher', 'brand')); header.addStretch()
-        header.addWidget(label('Super + Tab'))
-        self.style = QComboBox(); self.style.setAccessibleName('Task Switcher style')
-        for key, title in preferences.STYLES.items(): self.style.addItem(title, key)
+        header = QHBoxLayout(); header.addWidget(label(tr_ui('Task Switcher'), 'brand')); header.addStretch()
+        header.addWidget(label(tr_ui('Super + Tab')))
+        self.style = QComboBox(); self.style.setAccessibleName(tr_ui('Task Switcher style'))
+        for key, title in preferences.STYLES.items(): self.style.addItem(tr_ui(title), key)
         header.addWidget(self.style); root.addLayout(header)
         self.description = label(''); root.addWidget(self.description)
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
         content = QWidget(); body = QVBoxLayout(content); body.setContentsMargins(0, 0, 6, 0)
-        preview_box = QGroupBox('Animated preview · example windows'); preview_layout = QVBoxLayout(preview_box)
+        preview_box = QGroupBox(tr_ui('Animated preview · example windows')); preview_layout = QVBoxLayout(preview_box)
         self.preview = Scene(interactive=False); self.preview.setFixedHeight(210)
         self.preview.configure(self.draft, sample_clients()); self.examples = sample_pictures(self.preview.clients)
         self.preview.pictures = self.examples
         preview_layout.addWidget(self.preview)
         row = QHBoxLayout()
-        self.previous = QPushButton('← Previous'); self.previous.clicked.connect(lambda: self.step(-1)); row.addWidget(self.previous)
-        self.next = QPushButton('Next →'); self.next.clicked.connect(lambda: self.step(1)); row.addWidget(self.next)
-        self.play = QCheckBox('Animate preview'); self.play.setChecked(True); self.play.toggled.connect(self.update_timer); row.addWidget(self.play)
-        row.addStretch(); self.popup = QPushButton('Larger preview'); self.popup.clicked.connect(self.open_preview); row.addWidget(self.popup)
-        self.popup.setToolTip('Preview floating cards over your desktop. Press Esc or click empty space to close.')
+        self.previous = QPushButton(tr_ui('← Previous')); self.previous.clicked.connect(lambda: self.step(-1)); row.addWidget(self.previous)
+        self.next = QPushButton(tr_ui('Next →')); self.next.clicked.connect(lambda: self.step(1)); row.addWidget(self.next)
+        self.play = QCheckBox(tr_ui('Animate preview')); self.play.setChecked(True); self.play.toggled.connect(self.update_timer); row.addWidget(self.play)
+        row.addStretch(); self.popup = QPushButton(tr_ui('Larger preview')); self.popup.clicked.connect(self.open_preview); row.addWidget(self.popup)
+        self.popup.setToolTip(tr_ui('Preview floating cards over your desktop. Press Esc or click empty space to close.'))
         preview_layout.addLayout(row); body.addWidget(preview_box)
         columns = QHBoxLayout(); columns.setSpacing(16)
-        general = QGroupBox('Behavior and appearance'); form = QFormLayout(general); form.setSpacing(8)
-        self.scope = QComboBox(); self.scope.setAccessibleName('Windows to include')
-        for key, title in preferences.SCOPES.items(): self.scope.addItem(title, key)
+        general = QGroupBox(tr_ui('Behavior and appearance')); form = QFormLayout(general); form.setSpacing(8)
+        self.scope = QComboBox(); self.scope.setAccessibleName(tr_ui('Windows to include'))
+        for key, title in preferences.SCOPES.items(): self.scope.addItem(tr_ui(title), key)
         self.scope.currentIndexChanged.connect(lambda: self.edit('scope', self.scope.currentData()))
-        form.addRow('Windows to include', self.scope)
-        self.placement = QComboBox(); self.placement.setAccessibleName('Show task switcher on')
-        for key, title in preferences.PLACEMENTS.items(): self.placement.addItem(title, key)
+        form.addRow(tr_ui('Windows to include'), self.scope)
+        self.placement = QComboBox(); self.placement.setAccessibleName(tr_ui('Show task switcher on'))
+        for key, title in preferences.PLACEMENTS.items(): self.placement.addItem(tr_ui(title), key)
         self.placement.currentIndexChanged.connect(lambda: self.edit('placement', self.placement.currentData()))
-        form.addRow('Show task switcher on', self.placement)
+        form.addRow(tr_ui('Show task switcher on'), self.placement)
         for key, title, suffix in [('duration', 'Animation duration', ' ms'), ('size', 'Switcher size', '%'),
                                     ('inactive_opacity', 'Inactive windows', '%'), ('preview_fps', 'Window preview FPS', ' FPS')]:
             self.add_number(form, key, title, suffix)
-        self.fields['preview_fps'].setToolTip('Target FPS for each live window preview. Default: 60. Actual FPS depends on the application, monitor and capture workload.')
+        self.fields['preview_fps'].setToolTip(tr_ui('Target FPS for each live window preview. Default: 60. Actual FPS depends on the application, monitor and capture workload.'))
         for key, title in [('live_previews', 'Live window previews'), ('show_titles', 'Show window titles'), ('show_icons', 'Show app icons')]:
             self.add_check(form, key, title)
-        form.addRow(label('Cards float directly over the desktop. Release Super to select; Esc or click empty space to cancel. Duration 0 disables motion.'))
+        form.addRow(label(tr_ui('Cards float directly over the desktop. Release Super to select; Esc or click empty space to cancel. Duration 0 disables motion.')))
         columns.addWidget(general, 1)
         self.specific = QGroupBox(); self.specific_form = QFormLayout(self.specific); self.specific_form.setSpacing(8)
         columns.addWidget(self.specific, 1); body.addLayout(columns); body.addStretch()
         scroll.setWidget(content); root.addWidget(scroll, 1)
-        self.status = label('Choose a switcher for any desktop theme. Apply keeps your choice for future logins.'); root.addWidget(self.status)
+        self.status = label(tr_ui('Choose a switcher for any desktop theme. Apply keeps your choice for future logins.')); root.addWidget(self.status)
         actions = QHBoxLayout()
-        self.defaults = QPushButton('Style defaults'); self.defaults.clicked.connect(self.reset_style); actions.addWidget(self.defaults)
-        actions.addStretch(); self.reload_button = QPushButton('Reload'); self.reload_button.clicked.connect(lambda: self.refresh(True)); actions.addWidget(self.reload_button)
-        self.discard = QPushButton('Discard'); self.discard.clicked.connect(self.reset); actions.addWidget(self.discard)
-        self.apply = QPushButton('Apply Task Switcher'); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); actions.addWidget(self.apply)
+        self.defaults = QPushButton(tr_ui('Style defaults')); self.defaults.clicked.connect(self.reset_style); actions.addWidget(self.defaults)
+        actions.addStretch(); self.reload_button = QPushButton(tr_ui('Reload')); self.reload_button.clicked.connect(lambda: self.refresh(True)); actions.addWidget(self.reload_button)
+        self.discard = QPushButton(tr_ui('Discard')); self.discard.clicked.connect(self.reset); actions.addWidget(self.discard)
+        self.apply = QPushButton(tr_ui('Apply Task Switcher')); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); actions.addWidget(self.apply)
         root.addLayout(actions)
         self.timer = QTimer(self); self.timer.setInterval(1600); self.timer.timeout.connect(lambda: self.step(1))
         self.style.currentIndexChanged.connect(self.style_changed)
         if hasattr(QApplication.instance(), 'hypr_theme'):
             QApplication.instance().hypr_theme.changed.connect(self.theme_changed)
         self.reset()
-        if error: self.status.setText('Cannot read Task Switcher settings: '+error+'. Reload after repairing the file.')
+        if error: self.status.setText(tr_ui('Cannot read Task Switcher settings: ')+error+tr_ui('. Reload after repairing the file.'))
 
     def add_number(self, form, key, title, suffix='', profile=False):
         field = QSpinBox(); field.setRange(*preferences.RANGES[key]); field.setSuffix(suffix)
-        field.setKeyboardTracking(False); field.setAccessibleName(title)
+        field.setKeyboardTracking(False); field.setAccessibleName(tr_ui(title))
         field.valueChanged.connect(lambda value: self.edit(key, value, profile))
-        (self.profile_fields if profile else self.fields)[key] = field; form.addRow(title, field)
+        (self.profile_fields if profile else self.fields)[key] = field; form.addRow(tr_ui(title), field)
 
     def add_check(self, form, key, title, profile=False):
-        field = QCheckBox(title); field.setAccessibleName(title); field.toggled.connect(lambda value: self.edit(key, value, profile))
+        field = QCheckBox(tr_ui(title)); field.setAccessibleName(tr_ui(title)); field.toggled.connect(lambda value: self.edit(key, value, profile))
         (self.profile_fields if profile else self.fields)[key] = field; form.addRow(field)
 
     def build_specific(self):
         while self.specific_form.rowCount(): self.specific_form.removeRow(0)
-        self.profile_fields = {}; style = self.draft['style']; self.specific.setTitle(preferences.STYLES[style]+' options')
+        self.profile_fields = {}; style = self.draft['style']; self.specific.setTitle(preferences.STYLES[style]+tr_ui(' options'))
         names = dict(columns=('Columns', ''), thumb_width=('Preview width', ' px'), thumb_height=('Preview height', ' px'),
                      ring_width=('Ring width', '%'), ring_height=('Ring height', '%'), min_scale=('Back window size', '%'),
                      min_brightness=('Back window brightness', '%'), size=('Window size', '%'), cover_offset=('Cover offset', '%'),
@@ -133,8 +137,8 @@ class TaskSwitcherPage(QWidget):
             if type(value) is bool: self.add_check(self.specific_form, key, checks[key], True)
             else: self.add_number(self.specific_form, key, *names[key], profile=True)
         if style in ('fusion', 'static', 'scale'):
-            self.specific_form.addRow(label('Larger window lists continue onto the next page as you cycle.'))
-        self.specific_form.addRow(label('Colors follow your desktop theme. These controls are remembered separately for each switcher.'))
+            self.specific_form.addRow(label(tr_ui('Larger window lists continue onto the next page as you cycle.')))
+        self.specific_form.addRow(label(tr_ui('Colors follow your desktop theme. These controls are remembered separately for each switcher.')))
 
     def style_changed(self):
         if self.loading: return
@@ -157,7 +161,7 @@ class TaskSwitcherPage(QWidget):
                 if isinstance(field, QCheckBox): field.setChecked(values[key])
                 else: field.setValue(values[key])
         self.loading = False
-        self.description.setText(preferences.DESCRIPTIONS[self.draft['style']])
+        self.description.setText(tr_ui(preferences.DESCRIPTIONS[self.draft['style']]))
 
     def changed(self):
         self.dirty = self.draft != self.baseline
@@ -202,7 +206,7 @@ class TaskSwitcherPage(QWidget):
 
     def refresh(self, force=False):
         if self.busy or (self.dirty and not force): return
-        if self.dirty and QMessageBox.question(self, 'Discard Task Switcher edits?', 'Reload saved settings and discard these edits?',
+        if self.dirty and QMessageBox.question(self, tr_ui('Discard Task Switcher edits?'), tr_ui('Reload saved settings and discard these edits?'),
                 QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Discard: return
         try:
@@ -212,12 +216,12 @@ class TaskSwitcherPage(QWidget):
     def save(self):
         if self.busy or not self.dirty or self.invalid: return
         values, token = preferences.normalize(self.draft), self.token
-        self.busy = True; self.changed(); self.status.setText('Saving Task Switcher settings…')
+        self.busy = True; self.changed(); self.status.setText(tr_ui('Saving Task Switcher settings…'))
         self.async_run(lambda: preferences.save(values, token), self.saved, self.failed)
 
     def saved(self, result):
         self.baseline, self.token = result; self.busy = False; self.reset()
-        self.status.setText('Saved. Hold Super and press Tab to try it. Your windows keep their monitors and workspaces.')
+        self.status.setText(tr_ui('Saved. Hold Super and press Tab to try it. Your windows keep their monitors and workspaces.'))
 
     def failed(self, message):
         self.busy = False; self.changed(); self.status.setText(str(message))

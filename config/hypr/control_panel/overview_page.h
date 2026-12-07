@@ -5,6 +5,7 @@ namespace FusionOverview {
 // Presentation and parsing only. Navigation is connected to the existing tools
 // by MainWindow; opening the overview never authorizes or changes the system.
 class Page final : public QWidget {
+  Q_DECLARE_TR_FUNCTIONS(FusionOverviewPage)
 public:
   explicit Page(QWidget *parent = nullptr) : QWidget(parent) {
     setObjectName("fusionOverviewPage");

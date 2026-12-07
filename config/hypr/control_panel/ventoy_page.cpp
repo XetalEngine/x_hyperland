@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "ventoy_page.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -34,7 +35,7 @@ VentoyPage::VentoyPage(const QString &profileRoot, QWidget *parent)
   bundle->setObjectName("ventoyBundle");
   layout->addWidget(bundle);
 
-  auto *deviceBox = new QGroupBox("USB disk", this);
+  auto *deviceBox = new QGroupBox(FusionI18n::text("USB disk"), this);
   auto *deviceLayout = new QVBoxLayout(deviceBox);
   auto *deviceRow = new QHBoxLayout;
   disks = new QComboBox(deviceBox);
@@ -42,7 +43,7 @@ VentoyPage::VentoyPage(const QString &profileRoot, QWidget *parent)
   disks->setMinimumContentsLength(24);
   disks->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   disks->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  disks->setAccessibleName("USB disk to prepare");
+  disks->setAccessibleName(FusionI18n::text("USB disk to prepare"));
   refreshButton = new QPushButton(QIcon::fromTheme("view-refresh"), "Refresh", deviceBox);
   refreshButton->setObjectName("ventoyRefresh");
   deviceRow->addWidget(disks, 1);
@@ -54,18 +55,18 @@ VentoyPage::VentoyPage(const QString &profileRoot, QWidget *parent)
   deviceLayout->addWidget(details);
   layout->addWidget(deviceBox);
 
-  auto *options = new QGroupBox("New USB options", this);
+  auto *options = new QGroupBox(FusionI18n::text("New USB options"), this);
   auto *form = new QFormLayout(options);
   form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
   form->setRowWrapPolicy(QFormLayout::WrapLongRows);
   style = new QComboBox(options);
   style->setObjectName("ventoyStyle");
-  style->addItem("MBR · broad BIOS and UEFI compatibility", "mbr");
-  style->addItem("GPT · modern systems and disks larger than 2 TiB", "gpt");
-  secure = new QCheckBox("Include Secure Boot support", options);
+  style->addItem(FusionI18n::text("MBR · broad BIOS and UEFI compatibility"), "mbr");
+  style->addItem(FusionI18n::text("GPT · modern systems and disks larger than 2 TiB"), "gpt");
+  secure = new QCheckBox(FusionI18n::text("Include Secure Boot support"), options);
   secure->setObjectName("ventoySecureBoot");
   secure->setChecked(true);
-  form->addRow("Partition style", style);
+  form->addRow(FusionI18n::text("Partition style"), style);
   form->addRow(QString(), secure);
   form->addRow(label("Updates preserve the disk’s partition style and Secure Boot setting. Some PCs require Ventoy’s key to be enrolled at first boot.", options));
   layout->addWidget(options);
@@ -98,7 +99,7 @@ VentoyPage::VentoyPage(const QString &profileRoot, QWidget *parent)
   auto *logRow = new QHBoxLayout;
   logRow->addWidget(label("Operation log", this));
   logRow->addStretch();
-  saveButton = new QPushButton("Save log…", this);
+  saveButton = new QPushButton(FusionI18n::text("Save log…"), this);
   saveButton->setEnabled(false);
   logRow->addWidget(saveButton);
   layout->addLayout(logRow);
@@ -106,7 +107,7 @@ VentoyPage::VentoyPage(const QString &profileRoot, QWidget *parent)
   log->setObjectName("ventoyLog");
   log->setReadOnly(true);
   log->setMaximumBlockCount(3000);
-  log->setPlaceholderText("Progress and results appear here. Your USB files stay in Fusion Files.");
+  log->setPlaceholderText(FusionI18n::text("Progress and results appear here. Your USB files stay in Fusion Files."));
   log->setMinimumHeight(100);
   layout->addWidget(log, 1);
 
@@ -124,11 +125,11 @@ VentoyPage::VentoyPage(const QString &profileRoot, QWidget *parent)
   connect(updateButton, &QPushButton::clicked, this, [this] { confirm("update"); });
   connect(openButton, &QPushButton::clicked, this, [this] { start("open", selected()); });
   connect(saveButton, &QPushButton::clicked, this, [this] {
-    const auto path = QFileDialog::getSaveFileName(this, "Save Ventoy log", QDir::homePath() + "/ventoy-log.txt", "Text files (*.txt)");
+    const auto path = QFileDialog::getSaveFileName(this, FusionI18n::text("Save Ventoy log"), QDir::homePath() + "/ventoy-log.txt", "Text files (*.txt)");
     if (path.isEmpty()) return;
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(log->toPlainText().toUtf8()) < 0 || !file.commit())
-      QMessageBox::warning(this, "Ventoy USB", "The log could not be saved: " + file.errorString());
+      QMessageBox::warning(this, FusionI18n::text("Ventoy USB"), "The log could not be saved: " + file.errorString());
   });
   connect(scanProcess, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
           [this](int code, QProcess::ExitStatus exit) {
@@ -148,7 +149,7 @@ VentoyPage::VentoyPage(const QString &profileRoot, QWidget *parent)
     scanning = false;
     scanTimeout->stop();
     disks->clear();
-    details->setText("Could not start USB discovery.");
+    details->setText(FusionI18n::text("Could not start USB discovery."));
     updateControls();
   });
   connect(worker, &QProcess::readyReadStandardOutput, this, &VentoyPage::readOutput);
@@ -187,7 +188,7 @@ void VentoyPage::hideEvent(QHideEvent *event) {
 bool VentoyPage::eventFilter(QObject *object, QEvent *event) {
   if (busy && operation != "open" && object == window() && event->type() == QEvent::Close) {
     static_cast<QCloseEvent *>(event)->ignore();
-    status->setText("Ventoy is still working. Keep the USB connected and wait for completion before closing Control Panel.");
+    status->setText(FusionI18n::text("Ventoy is still working. Keep the USB connected and wait for completion before closing Control Panel."));
     return true;
   }
   return QWidget::eventFilter(object, event);
@@ -272,7 +273,7 @@ void VentoyPage::confirm(const QString &action) {
     typed->setObjectName("ventoyConfirmPath");
     typed->setPlaceholderText(disk["path"].toString());
     layout->addWidget(typed);
-    ack = new QCheckBox("I have saved anything I need from this disk.", &dialog);
+    ack = new QCheckBox(FusionI18n::text("I have saved anything I need from this disk."), &dialog);
     ack->setObjectName("ventoyConfirmErase");
     layout->addWidget(ack);
     layout->addWidget(label(style->currentText() + (secure->isChecked() ? "\nSecure Boot support enabled" : "\nSecure Boot support disabled"), &dialog));

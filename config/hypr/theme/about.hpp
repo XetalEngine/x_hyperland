@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../language/translation.hpp"
 #include <QClipboard>
 #include <QFile>
 #include <QJsonDocument>
@@ -62,10 +63,10 @@ inline QDialog *show(QWidget *parent, const QString &root,
   body->addLayout(brand);
   auto *logo = new QLabel(content);
   logo->setObjectName("aboutEngineLogo");
-  logo->setAccessibleName("Xetal Engine");
+  logo->setAccessibleName(FusionI18n::text("Xetal Engine"));
   QPixmap pixmap(root + "/theme/assets/xetal-engine.png");
   if (!pixmap.isNull()) logo->setPixmap(pixmap.scaled(330, 60, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-  else logo->setText("XETAL ENGINE");
+  else logo->setText(FusionI18n::text("XETAL ENGINE"));
   logo->setAlignment(Qt::AlignCenter);
   logo->setFixedHeight(68);
   body->addWidget(logo);
@@ -109,17 +110,17 @@ inline QDialog *show(QWidget *parent, const QString &root,
     auto *handle = label(username, card, "about" + service);
     handle->setProperty("aboutHandle", true);
     column->addWidget(handle);
-    auto *copy = new QPushButton("Copy", card);
+    auto *copy = new QPushButton(FusionI18n::text("Copy"), card);
     copy->setObjectName("copy" + service + "Username");
     copy->setAccessibleName("Copy " + service + " username");
     copy->setToolTip("Copy " + service + " username");
     copy->setAutoDefault(false);
     auto *reset = new QTimer(copy);
     reset->setSingleShot(true);
-    QObject::connect(reset, &QTimer::timeout, copy, [copy] { copy->setText("Copy"); });
+    QObject::connect(reset, &QTimer::timeout, copy, [copy] { copy->setText(FusionI18n::text("Copy")); });
     QObject::connect(copy, &QPushButton::clicked, copy, [copy, reset, username] {
       QApplication::clipboard()->setText(username);
-      copy->setText("Copied");
+      copy->setText(FusionI18n::text("Copied"));
       reset->start(1600);
     });
     row->addWidget(copy);

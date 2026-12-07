@@ -11,6 +11,8 @@ import tempfile
 import threading
 from string import Template
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'config/hypr'))
+from language.fusion_language import tr as tr_ui
 from gtk_ui import GTK, TextIter
 import install
 import runtime_install
@@ -86,7 +88,7 @@ class Wizard:
         if not g.init_check(None, None): raise RuntimeError('Open Setup inside a graphical desktop session, or use --cli.')
         provider = g.css_provider_new(); g.css_provider_load_from_data(provider, CSS, len(CSS), None)
         g.style_context_add_provider_for_screen(g.gdk_screen_get_default(), provider, 600)
-        self.window = g.window_new(0); g.window_set_title(self.window, b'Hyper Fusion / Setup')
+        self.window = g.window_new(0); g.window_set_title(self.window, tr_ui('Hyper Fusion / Setup').encode())
         g.window_set_default_size(self.window, 980, 680); g.window_set_position(self.window, 1)
         g.connect(self.window, 'delete-event', self.close, close=True)
         outer = g.box_new(0, 0); g.container_add(self.window, outer)
@@ -211,14 +213,14 @@ class Wizard:
         return box
 
     def label(self, parent, text, name=None):
-        widget = self.g.label_new(text.encode()); self.g.label_set_xalign(widget, 0)
+        widget = self.g.label_new(tr_ui(text).encode()); self.g.label_set_xalign(widget, 0)
         self.g.label_set_line_wrap(widget, 1); self.g.label_set_max_width_chars(widget, 64)
         if name: self.g.widget_set_name(widget, name.encode())
         self.g.box_pack_start(parent, widget, 0, 0, 0)
         return widget
 
     def button(self, parent, text, action, name=None):
-        widget = self.g.button_new_with_label(text.encode())
+        widget = self.g.button_new_with_label(tr_ui(text).encode())
         if name: self.g.widget_set_name(widget, name.encode())
         self.g.box_pack_start(parent, widget, 0, 0, 0); self.g.connect(widget, 'clicked', action)
         return widget
@@ -234,7 +236,7 @@ class Wizard:
         g.stack_set_visible_child_name(self.stack, str(index).encode())
         g.widget_set_sensitive(self.back, index in (1, 2)); g.widget_set_sensitive(self.next, index != 3)
         g.button_set_label(self.next, {0:b'Get started', 2:b'Install desktop', 3:'Installing…'.encode(), 4:b'Finish'}.get(index, b'Continue'))
-        g.button_set_label(self.cancel, b'Stop after this step' if index == 3 else b'Close' if index == 4 else b'Cancel')
+        g.button_set_label(self.cancel, tr_ui('Stop after this step').encode() if index == 3 else b'Close' if index == 4 else b'Cancel')
         names = ('Welcome', 'Your setup', 'Review', 'Install', 'Ready')
         text = '\n\n'.join('<b>●  '+name+'</b>' if i == index else '○  '+name for i, name in enumerate(names))
         g.label_set_markup(self.steps, text.encode()); g.widget_grab_focus(self.next)
@@ -263,8 +265,8 @@ class Wizard:
             self.busy = True; self.lines = []; self.cancel_file.unlink(missing_ok=True)
             self.package_rollback_unavailable = False
             self.g.text_buffer_set_text(self.log_buffer, b'', 0); self.follow_log = True
-            self.g.widget_set_sensitive(self.cancel, 1); self.g.label_set_text(self.error, b'')
-            self.g.label_set_text(self.status, b'Preparing...')
+            self.g.widget_set_sensitive(self.cancel, 1); self.g.label_set_text(self.error, tr_ui('').encode())
+            self.g.label_set_text(self.status, tr_ui('Preparing...').encode())
             self.g.progress_bar_set_fraction(self.progress, 0.03); self.show(3)
             self.preserve_preferences = self.update and bool(self.g.toggle_button_get_active(self.keep_preferences))
             self.save_package_rollback = bool(self.package_rollback and self.g.toggle_button_get_active(self.package_rollback))
@@ -362,7 +364,7 @@ class Wizard:
                     self.g.label_set_text(self.status, ('Setup stopped. Details: '+str(self.log_path)).encode())
                     self.g.expander_set_expanded(self.expander, 1)
                     self.g.widget_set_sensitive(self.back, 0); self.g.widget_set_sensitive(self.next, 1)
-                    self.g.button_set_label(self.next, b'Retry'); self.g.button_set_label(self.cancel, b'Close')
+                    self.g.button_set_label(self.next, tr_ui('Retry').encode()); self.g.button_set_label(self.cancel, tr_ui('Close').encode())
                     self.index = 2
         self.append_log(pending)
         return 1
@@ -370,7 +372,7 @@ class Wizard:
     def close(self):
         if self.busy:
             self.cancel_file.touch(); self.g.widget_set_sensitive(self.cancel, 0)
-            self.g.label_set_text(self.status, b'Stopping after the current package or build step finishes...')
+            self.g.label_set_text(self.status, tr_ui('Stopping after the current package or build step finishes...').encode())
         else:
             self.g.main_quit()
         return 1

@@ -1,8 +1,10 @@
 """Fixed-column favorite tiles with native Qt drag/drop and keyboard navigation."""
-import json
-import uuid
 import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import json
+import uuid
 
 from PyQt6.QtCore import Qt, QPoint, QRect, QRectF, QMimeData, QTimer, QPropertyAnimation, pyqtProperty, pyqtSignal
 from PyQt6.QtGui import QColor, QDrag, QPainter, QPen, QFont, QCursor, QPalette
@@ -244,8 +246,8 @@ class TrashTarget(QWidget):
         self.highlighted = False
         self.setFixedSize(32, 32)
         self.setAcceptDrops(True)
-        self.setAccessibleName('Remove from Favorites')
-        self.setToolTip('Drop here to remove from Favorites')
+        self.setAccessibleName(tr_ui('Remove from Favorites'))
+        self.setToolTip(tr_ui('Drop here to remove from Favorites'))
         board.dragStateChanged.connect(self.drag_state)
         self.hide()
 
@@ -347,7 +349,7 @@ class Board(QScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setStyleSheet('QScrollArea {background:transparent; border:0;}')
-        self.horizontalScrollBar().setAccessibleName('Favorite group columns')
+        self.horizontalScrollBar().setAccessibleName(tr_ui('Favorite group columns'))
         self.horizontalScrollBar().setSingleStep(36)
         self.scroll_timer = QTimer(self)
         self.scroll_timer.setInterval(40)
@@ -379,14 +381,14 @@ class Board(QScrollArea):
             ident = group['id']
             header = GroupHeader(self, 'group', ident, self.canvas)
             header.setText('⠿  ' + group['title'].replace('&', '&&'))
-            header.setAccessibleName(group['title'] + ' group; drag to move')
-            header.setToolTip('Drag this title to move the group · Double-click to rename')
+            header.setAccessibleName(group['title'] + tr_ui(' group; drag to move'))
+            header.setToolTip(tr_ui('Drag this title to move the group · Double-click to rename'))
             header.setStyleSheet('QPushButton {padding:4px 38px 4px 6px; font-size:13px; font-weight:600; color:palette(window-text);}')
             self.headers[ident] = header
             menu = QToolButton(header)
             menu.setText('⋯')
-            menu.setAccessibleName('Options for ' + group['title'])
-            menu.setToolTip('Rename, move or remove group')
+            menu.setAccessibleName(tr_ui('Options for ') + group['title'])
+            menu.setToolTip(tr_ui('Rename, move or remove group'))
             menu.setStyleSheet('QToolButton {background:transparent; border:0; border-radius:5px; color:palette(placeholder-text); font-size:20px;} QToolButton:hover {background:palette(highlight); color:palette(highlighted-text);}')
             menu.clicked.connect(lambda checked=False, ident=ident, menu=menu: self.groupMenuRequested.emit(ident, menu.mapToGlobal(menu.rect().bottomLeft())))
             self.menus[ident] = menu

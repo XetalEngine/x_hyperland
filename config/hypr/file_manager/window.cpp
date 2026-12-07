@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "window.h"
 #include "icon_labels.h"
 #include "appearance.h"
@@ -415,7 +416,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   if (this->geometryKey.startsWith("picker/"))
     preferences.folderViewScope = this->geometryKey.section('/', 0, -2) + "/folderViews";
   setAttribute(Qt::WA_DeleteOnClose);
-  setWindowTitle("Fusion Files");
+  setWindowTitle(FusionI18n::text("Fusion Files"));
   setWindowIcon(Fusion::icon("fusion-computer"));
   resize(1180, 760);
   setMinimumSize(760, 450);
@@ -450,7 +451,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   upAction = tool("go-up", "Up", [this] { browser()->navigator->goUp(); });
   tool("view-refresh", "Refresh", [this] { browser()->refresh(); });
   toolbar->addSeparator();
-  auto *brand = new QLabel("Fusion Files");
+  auto *brand = new QLabel(FusionI18n::text("Fusion Files"));
   brand->setObjectName("filesBrand");
   QFont brandFont = font();
   brandFont.setPointSize(10);
@@ -465,24 +466,24 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   auto *empty = new QToolButton;
   empty->setObjectName("emptyTrashButton");
   empty->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  empty->setText("Empty Trash"); empty->setIcon(Fusion::icon("user-trash"));
+  empty->setText(FusionI18n::text("Empty Trash")); empty->setIcon(Fusion::icon("user-trash"));
   connect(empty, &QToolButton::clicked, this, [this] { Fusion::emptyTrash(this); });
   emptyTrashAction = toolbar->addWidget(empty);
   emptyTrashAction->setVisible(false);
   auto *folder =
       tool("folder-new", "New folder", [this] { runAction("newFolder"); });
-  folder->setToolTip("New folder · Ctrl+Shift+N");
+  folder->setToolTip(FusionI18n::text("New folder · Ctrl+Shift+N"));
   views = new QToolButton;
   views->setObjectName("viewMode");
   views->setPopupMode(QToolButton::InstantPopup);
   views->setToolButtonStyle(Qt::ToolButtonIconOnly);
-  views->setAccessibleName("Folder view");
+  views->setAccessibleName(FusionI18n::text("Folder view"));
   auto *viewMenu = new QMenu(views);viewMenu->setObjectName("folderViewMenu");views->setMenu(viewMenu);
   viewActions = new QActionGroup(this);viewActions->setExclusive(true);
   const QStringList viewNames{"Small icons", "Medium icons", "Large icons", "List", "Details"};
   for (int mode=0;mode<viewNames.size();++mode) {
     const QString icon = mode==4 ? "view-list-details" : mode==3 ? "view-list-icons" : "view-grid";
-    auto *action=viewMenu->addAction(Fusion::icon(icon),viewNames[mode]);
+    auto *action=viewMenu->addAction(Fusion::icon(icon),FusionI18n::text(viewNames[mode]));
     action->setProperty("fusionIcon",icon);action->setObjectName("folderView"+QString::number(mode));
     action->setData(mode);action->setCheckable(true);viewActions->addAction(action);
   }
@@ -499,7 +500,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   auto *menuButton = new QToolButton;
   menuButton->setProperty("fusionIcon", "application-menu");
   menuButton->setIcon(Fusion::icon("application-menu"));
-  menuButton->setToolTip("File manager options");
+  menuButton->setToolTip(FusionI18n::text("File manager options"));
   menuButton->setObjectName("fileOptions");
   menuButton->setPopupMode(QToolButton::InstantPopup);
   auto *menu = new QMenu(menuButton);
@@ -509,17 +510,17 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   windowControlsSeparator = toolbar->addSeparator();
   windowControlsAction = toolbar->addWidget(new FusionChrome::Controls(this));
   updateWindowControls();
-  menu->addAction("New tab", this, [this] { runAction("newTab"); });
-  reopenTabAction = menu->addAction("Reopen closed tab\tCtrl+Shift+T", this, [this] { runAction("reopenTab"); });
+  menu->addAction(FusionI18n::text("New tab"), this, [this] { runAction("newTab"); })->setObjectName("newTab");
+  reopenTabAction = menu->addAction(FusionI18n::text("Reopen closed tab\tCtrl+Shift+T"), this, [this] { runAction("reopenTab"); });
   reopenTabAction->setObjectName("reopenClosedTabAction");
   reopenTabAction->setEnabled(false);
-  menu->addAction("New window", this, [this] { runAction("newWindow"); });
-  menu->addAction("Open location…", this, [this] { browser()->editAddress(); });
-  menu->addAction("Search files…\tCtrl+F", this, [this] { runAction("search"); });
-  menu->addAction("Filter this folder\tCtrl+Shift+F", this, [this] { runAction("filter"); });
-  menu->addAction("Connect to server…", this, [this] { runAction("connect"); });
+  menu->addAction(FusionI18n::text("New window"), this, [this] { runAction("newWindow"); })->setObjectName("newWindow");
+  menu->addAction(FusionI18n::text("Open location…"), this, [this] { browser()->editAddress(); });
+  menu->addAction(FusionI18n::text("Search files…\tCtrl+F"), this, [this] { runAction("search"); });
+  menu->addAction(FusionI18n::text("Filter this folder\tCtrl+Shift+F"), this, [this] { runAction("filter"); });
+  menu->addAction(FusionI18n::text("Connect to server…"), this, [this] { runAction("connect"); });
   menu->addSeparator();
-  hiddenAction = menu->addAction("Show hidden files");
+  hiddenAction = menu->addAction(FusionI18n::text("Show hidden files"));
   hiddenAction->setObjectName("hiddenFilesAction");
   hiddenAction->setCheckable(true);
   hiddenAction->setShortcuts({QKeySequence("Alt+."), QKeySequence("Ctrl+H")});
@@ -530,12 +531,12 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   connect(hiddenAction, &QAction::toggled, this, [this](bool value) {
     if (browser()) browser()->setHidden(value);
   });
-  menu->addAction(Fusion::icon("configure"), "Configure Fusion Files…", this, &FilesWindow::configure)->setObjectName("configureFiles");
-  undoAction = menu->addAction("Undo", this, [this] { runAction("undo"); });
+  menu->addAction(Fusion::icon("configure"), FusionI18n::text("Configure Fusion Files…"), this, &FilesWindow::configure)->setObjectName("configureFiles");
+  undoAction = menu->addAction(FusionI18n::text("Undo"), this, [this] { runAction("undo"); });
   undoAction->setEnabled(false);
   menu->addSeparator();
-  menu->addAction("Keyboard shortcuts", this, &FilesWindow::showShortcuts);
-  menu->addAction(Fusion::icon("help-about"), "About Fusion Files…", this, [this] {
+  menu->addAction(FusionI18n::text("Keyboard shortcuts"), this, &FilesWindow::showShortcuts);
+  menu->addAction(Fusion::icon("help-about"), FusionI18n::text("About Fusion Files…"), this, [this] {
     FusionAbout::show(this, Fusion::root(), "Fusion Files",
                       "Your files, drives and folders, at home in Hyper Fusion.");
   })->setObjectName("aboutApplicationAction");
@@ -610,7 +611,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   auto *newTab = new QToolButton;
   newTab->setObjectName("newTabButton");
   newTab->setText("+");
-  newTab->setToolTip("New tab · Ctrl+T");
+  newTab->setToolTip(FusionI18n::text("New tab · Ctrl+T"));
   newTab->setFixedSize(26, 26);
   cornerLayout->addWidget(newTab, 0, Qt::AlignHCenter);
   tabs->setCornerWidget(tabCorner);
@@ -840,7 +841,7 @@ void FilesWindow::addTab(const QUrl &url) {
   auto *close = new QToolButton;
   close->setObjectName("closeFolderTab");
   close->setText("×");
-  close->setToolTip("Close tab");
+  close->setToolTip(FusionI18n::text("Close tab"));
   close->setAutoRaise(true);
   close->setFixedSize(18, 18);
   tabs->tabBar()->setTabButton(tabs->indexOf(tab), QTabBar::RightSide, close);
@@ -960,7 +961,7 @@ void FilesWindow::rebuildPlaces() {
       places->setCurrentItem(item);
     return item;
   };
-  auto *pc = add(nullptr, "This PC", "fusion-computer", Fusion::computerUrl());
+  auto *pc = add(nullptr, FusionI18n::text("This PC"), "fusion-computer", Fusion::computerUrl());
   pc->setData(0, SectionRole, "computer");
   auto addVolume = [&](QTreeWidgetItem *parent, const Volume &volume) {
     auto *item =
@@ -980,19 +981,23 @@ void FilesWindow::rebuildPlaces() {
   for (const auto &volume : drives->volumes)
     if (volume.mounted() && !volume.prefix())
       addVolume(pc, volume);
-  quickRoot = add(nullptr, "Quick access", "bookmarks", {});
+  quickRoot = add(nullptr, FusionI18n::text("Quick access"), "bookmarks", {});
   quickRoot->setData(0, SectionRole, "quickAccess");
   auto list = preferences.places();
+  const auto defaults = Fusion::defaultPlaces();
   for (int i = 0; i < list.size(); ++i) {
     const auto &entry = list[i];
-    auto *item = add(quickRoot, entry["name"].toString(),
+    QString name = entry["name"].toString();
+    for (const auto &place : defaults)
+      if (place["url"] == entry["url"] && place["name"] == name) { name = FusionI18n::text(name); break; }
+    auto *item = add(quickRoot, name,
                      entry.value("icon", "folder").toString(),
                      QUrl(entry["url"].toString()));
     item->setData(0, PinRole, i);
     item->setFlags(item->flags() | Qt::ItemIsDragEnabled |
                    Qt::ItemIsDropEnabled);
   }
-  auto *networkRoot = add(nullptr, "Network", "network-workgroup", QUrl("remote:/"));
+  auto *networkRoot = add(nullptr, FusionI18n::text("Network"), "network-workgroup", QUrl("remote:/"));
   networkRoot->setData(0, SectionRole, "network");
   for (const auto &entry : networkComputers->entries()) {
     auto *item=add(networkRoot,entry.name,"computer",NetworkComputers::connectionUrl(entry));
@@ -1002,12 +1007,12 @@ void FilesWindow::rebuildPlaces() {
     if (entry.state==NetworkState::Offline) item->setForeground(0,QColor("#df8e9c"));
   }
   networkRoot->setExpanded(preferences.settings.value("sidebar/network",true).toBool());
-  add(nullptr, "Trash", "user-trash", QUrl("trash:/"));
+  add(nullptr, FusionI18n::text("Trash"), "user-trash", QUrl("trash:/"));
   for (const auto &kind : {QString("wine-prefix"), QString("steam-prefix")}) {
     QTreeWidgetItem *prefixes = nullptr;
     for (const auto &volume : drives->volumes) if (volume.type == kind) {
       if (!prefixes) {
-        prefixes = add(nullptr, kind == "wine-prefix" ? "Wine & Proton" : "Steam prefixes", "drive-wine", {});
+        prefixes = add(nullptr, FusionI18n::text(kind == "wine-prefix" ? "Wine & Proton" : "Steam prefixes"), "drive-wine", {});
         prefixes->setData(0, SectionRole, kind);
         prefixes->setExpanded(preferences.settings.value("sidebar/" + kind, false).toBool());
       }
@@ -1018,7 +1023,7 @@ void FilesWindow::rebuildPlaces() {
   for (const auto &volume : drives->volumes)
     if (!volume.mounted()) {
       if (!unmounted) {
-        unmounted = add(nullptr, "Unmounted drives", "drive-harddisk", {});
+        unmounted = add(nullptr, FusionI18n::text("Unmounted drives"), "drive-harddisk", {});
         unmounted->setData(0, SectionRole, "unmounted");
       }
       addVolume(unmounted, volume);
@@ -1057,21 +1062,21 @@ void FilesWindow::placeMenu(const QPoint &point) {
   QMenu menu(this);
   const QUrl url(item->data(0, UrlRole).toString());
   if (url.scheme() == "trash")
-    menu.addAction(Fusion::menuIcon("user-trash"), "Empty Trash…", this, [this] { Fusion::emptyTrash(this); });
+    menu.addAction(Fusion::menuIcon("user-trash"), FusionI18n::text("Empty Trash…"), this, [this] { Fusion::emptyTrash(this); });
   if (url.isValid())
-    menu.addAction(Fusion::menuIcon("tab-new"), "Open in new tab", this,
+    menu.addAction(Fusion::menuIcon("tab-new"), FusionI18n::text("Open in new tab"), this,
                    [this, url] { openLocation(url, true); });
   if (item->data(0,NetworkComputerRole).isValid()) {
     const auto key=item->data(0,NetworkComputerRole).toString();
-    menu.addAction("Forget computer",this,[this,key] { networkComputers->forget(key); });
+    menu.addAction(FusionI18n::text("Forget computer"),this,[this,key] { networkComputers->forget(key); });
   }
   if (item->data(0, PinRole).isValid()) {
     const int index = item->data(0, PinRole).toInt();
-    menu.addAction(Fusion::menuIcon("edit-rename"), "Rename shortcut…", this, [this, index] {
+    menu.addAction(Fusion::menuIcon("edit-rename"), FusionI18n::text("Rename shortcut…"), this, [this, index] {
       auto list = preferences.places();
       bool ok;
-      auto name = QInputDialog::getText(this, "Rename shortcut",
-                                        "Name:", QLineEdit::Normal,
+      auto name = QInputDialog::getText(this, FusionI18n::text("Rename shortcut"),
+                                        FusionI18n::text("Name:"), QLineEdit::Normal,
                                         list[index]["name"].toString(), &ok);
       if (ok && !name.trimmed().isEmpty()) {
         list[index]["name"] = name;
@@ -1079,7 +1084,7 @@ void FilesWindow::placeMenu(const QPoint &point) {
         rebuildPlaces();
       }
     });
-    menu.addAction(Fusion::menuIcon("bookmark-remove"), "Unpin from quick access", this, [this, index] {
+    menu.addAction(Fusion::menuIcon("bookmark-remove"), FusionI18n::text("Unpin from quick access"), this, [this, index] {
       auto list = preferences.places();
       list.removeAt(index);
       preferences.setPlaces(list);
@@ -1087,8 +1092,8 @@ void FilesWindow::placeMenu(const QPoint &point) {
     });
   }
   menu.addSeparator();
-  menu.addAction(Fusion::menuIcon("bookmark-new"), "Add folder shortcut…", this, [this] {
-    const auto folder = QFileDialog::getExistingDirectory(this, "Pin a folder");
+  menu.addAction(Fusion::menuIcon("bookmark-new"), FusionI18n::text("Add folder shortcut…"), this, [this] {
+    const auto folder = QFileDialog::getExistingDirectory(this, FusionI18n::text("Pin a folder"));
     if (!folder.isEmpty())
       pin(QUrl::fromLocalFile(folder));
   });
@@ -1271,8 +1276,8 @@ void FilesWindow::runAction(const QString &id) {
   if (id == "connect") {
     bool ok;
     const auto address = QInputDialog::getText(
-        this, "Connect to server",
-        "Address (smb://server/share or sftp://host/path):", QLineEdit::Normal,
+        this, FusionI18n::text("Connect to server"),
+        FusionI18n::text("Address (smb://server/share or sftp://host/path):"), QLineEdit::Normal,
         "smb://", &ok);
     if (ok && !address.isEmpty())
       openLocation(Fusion::userUrl(address));
@@ -1526,7 +1531,7 @@ void FilesWindow::addVolumeActions(QMenu *menu, const Volume &volume) {
          (!volume.readOnly &&
           Fusion::canPasteFiles(QApplication::clipboard()->mimeData()))));
     if (entry[0] == "cut")
-      action->setToolTip("Open the drive to cut files or folders inside it.");
+      action->setToolTip(FusionI18n::text("Open the drive to cut files or folders inside it."));
     connect(action, &QAction::triggered, this,
             [this, volume, id = entry[0]] { volumeAction(volume, id); });
   }
@@ -1545,7 +1550,7 @@ void FilesWindow::computerMenu(const QPoint &point) {
                        [this, volume] { volumeAction(volume, "paste"); });
   if (paste->isEmpty())
     paste->setEnabled(false);
-  menu.addAction(Fusion::menuIcon("view-refresh"), "Refresh", this,
+  menu.addAction(Fusion::menuIcon("view-refresh"), FusionI18n::text("Refresh"), this,
                  [this] { drives->refresh(); });
   menu.exec(point);
 }
@@ -1556,7 +1561,7 @@ void FilesWindow::fileMenu(const QPoint &point) {
   QMenu menu(this);
   menu.setObjectName("fileContextMenu");
   if (location.scheme() == "trash")
-    menu.addAction(Fusion::menuIcon("user-trash"), "Empty Trash…", this, [this] { Fusion::emptyTrash(this); });
+    menu.addAction(Fusion::menuIcon("user-trash"), FusionI18n::text("Empty Trash…"), this, [this] { Fusion::emptyTrash(this); });
   const bool directories = !items.isEmpty() && std::all_of(items.cbegin(), items.cend(), [](const KFileItem &item) { return item.isDir(); });
   const bool folderTarget = items.size() == 1 && directories;
   const auto pasteTarget = folderTarget ? items.first().url() : location;
@@ -1576,7 +1581,7 @@ void FilesWindow::fileMenu(const QPoint &point) {
       preferred = KApplicationTrader::preferredService(type);
   }
   if (location.scheme() == "trash" && !items.isEmpty())
-    menu.addAction(Fusion::menuIcon("edit-undo"), "Restore", this,
+    menu.addAction(Fusion::menuIcon("edit-undo"), FusionI18n::text("Restore"), this,
                    [this] { runAction("restore"); });
   for (const auto &entry : entries) {
     if (!entry.value("enabled", true).toBool())
@@ -1667,7 +1672,7 @@ void FilesWindow::customAction(const QVariantMap &entry) {
 }
 void FilesWindow::populateThemeChoices(QComboBox *choice) {
   choice->clear();
-  choice->addItem("Current desktop theme", "follow");
+  choice->addItem(FusionI18n::text("Current desktop theme"), "follow");
   for (const auto &item : themeChoices) {
     const auto entry = item.toObject();
     choice->addItem(entry["name"].toString(), entry["id"].toString());
@@ -1682,11 +1687,11 @@ void FilesWindow::configure() {
   const auto savedDesktopMenu = preferences.menu("desktopMenu");
   QDialog dialog(this);
   dialog.setObjectName("filesConfiguration");
-  dialog.setWindowTitle("Configure Fusion Files");
+  dialog.setWindowTitle(FusionI18n::text("Configure Fusion Files"));
   auto *layout = new QVBoxLayout(&dialog);
   layout->setContentsMargins(24, 22, 24, 20);
   layout->setSpacing(14);
-  auto *heading = new QLabel("Your files, your way");
+  auto *heading = new QLabel(FusionI18n::text("Your files, your way"));
   heading->setObjectName("settingsHeading");
   auto *header = new QHBoxLayout;
   header->addWidget(heading, 1);
@@ -1699,7 +1704,7 @@ void FilesWindow::configure() {
   });
   header->addWidget(about);
   layout->addLayout(header);
-  auto *intro = new QLabel("Choose how you browse and which actions appear when you right-click.");
+  auto *intro = new QLabel(FusionI18n::text("Choose how you browse and which actions appear when you right-click."));
   intro->setWordWrap(true);
   layout->addWidget(intro);
   auto *pages = new QTabWidget;
@@ -1711,83 +1716,83 @@ void FilesWindow::configure() {
   generalScroll->setObjectName("browsingSettingsScroll");
   generalScroll->setWidgetResizable(true); generalScroll->setFrameShape(QFrame::NoFrame);
   generalScroll->setWidget(general);
-  pages->addTab(generalScroll, "Browsing");
+  pages->addTab(generalScroll, FusionI18n::text("Browsing"));
   auto *labels = new Fusion::IconLabelEditor(Fusion::IconLabels::read(preferences.settings));
   auto *labelScroll = new QScrollArea;
   labelScroll->setWidgetResizable(true); labelScroll->setFrameShape(QFrame::NoFrame);
   labelScroll->setWidget(labels);
-  pages->addTab(labelScroll, "Icon labels");
+  pages->addTab(labelScroll, FusionI18n::text("Icon labels"));
   auto *computerPage = new QWidget;
   auto *computerLayout = new QVBoxLayout(computerPage);
   auto *computerScroll = new QScrollArea;
   computerScroll->setObjectName("computerSettingsScroll");
   computerScroll->setWidgetResizable(true); computerScroll->setFrameShape(QFrame::NoFrame);
   computerScroll->setWidget(computerPage);
-  pages->addTab(computerScroll, "This PC");
+  pages->addTab(computerScroll, FusionI18n::text("This PC"));
   auto *filesMenu = new Fusion::MenuEditor(preferences, "menu");
   auto *desktopMenu = new Fusion::MenuEditor(preferences, "desktopMenu");
-  pages->addTab(filesMenu, "Files menu");
-  pages->addTab(desktopMenu, "Desktop menu");
-  auto *appearance = new QGroupBox("Appearance");
+  pages->addTab(filesMenu, FusionI18n::text("Files menu"));
+  pages->addTab(desktopMenu, FusionI18n::text("Desktop menu"));
+  auto *appearance = new QGroupBox(FusionI18n::text("Appearance"));
   auto *appearanceLayout = new QFormLayout(appearance);
   auto *themeChoice = new QComboBox;
   themeChoice->setObjectName("configureTheme");
-  themeChoice->setAccessibleName("Fusion Files theme");
+  themeChoice->setAccessibleName(FusionI18n::text("Fusion Files theme"));
   themeChoice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   themeChoice->setMinimumContentsLength(24);
   populateThemeChoices(themeChoice);
-  appearanceLayout->addRow("Theme", themeChoice);
-  auto *themeHint = new QLabel("Choose a theme for Files windows and file pickers. Light/dark mode follows the desktop.");
+  appearanceLayout->addRow(FusionI18n::text("Theme"), themeChoice);
+  auto *themeHint = new QLabel(FusionI18n::text("Choose a theme for Files windows and file pickers. Light/dark mode follows the desktop."));
   themeHint->setWordWrap(true); themeHint->setObjectName("muted");
   appearanceLayout->addRow(themeHint);
-  auto *windowButtons = new QCheckBox("Show window buttons (minimize, maximize/restore, close)");
+  auto *windowButtons = new QCheckBox(FusionI18n::text("Show window buttons (minimize, maximize/restore, close)"));
   windowButtons->setObjectName("configureWindowControls");
   windowButtons->setChecked(preferences.settings.value("appearance/showWindowControls", true).toBool());
-  windowButtons->setToolTip("Hiding these buttons gives the toolbar more space.");
+  windowButtons->setToolTip(FusionI18n::text("Hiding these buttons gives the toolbar more space."));
   appearanceLayout->addRow(windowButtons);
   generalLayout->addWidget(appearance);
-  auto *display = new QGroupBox("This folder’s view");
+  auto *display = new QGroupBox(FusionI18n::text("This folder’s view"));
   auto *displayLayout = new QVBoxLayout(display);
-  auto *pane = new QCheckBox("Show the preview pane");
+  auto *pane = new QCheckBox(FusionI18n::text("Show the preview pane"));
   pane->setObjectName("configurePreview");
   pane->setChecked(previewAction->isChecked());
   displayLayout->addWidget(pane);
-  auto *thumbnails = new QCheckBox("Show picture thumbnails on file icons");
+  auto *thumbnails = new QCheckBox(FusionI18n::text("Show picture thumbnails on file icons"));
   thumbnails->setObjectName("configureThumbnails");
   thumbnails->setChecked(browser()->thumbnailsVisible);
   displayLayout->addWidget(thumbnails);
-  auto *hint = new QLabel("Views, columns and the preview pane are remembered for each folder.\nThumbnails use local pictures; remote folders keep file-type icons.");
+  auto *hint = new QLabel(FusionI18n::text("Views, columns and the preview pane are remembered for each folder.\nThumbnails use local pictures; remote folders keep file-type icons."));
   hint->setWordWrap(true);
   hint->setObjectName("muted");
   displayLayout->addWidget(hint);
-  auto *hidden = new QCheckBox("Show hidden files and folders");
+  auto *hidden = new QCheckBox(FusionI18n::text("Show hidden files and folders"));
   hidden->setChecked(hiddenAction->isChecked());
   displayLayout->addWidget(hidden);
   generalLayout->addWidget(display);
-  auto *behavior = new QGroupBox("File actions");
+  auto *behavior = new QGroupBox(FusionI18n::text("File actions"));
   auto *behaviorLayout = new QVBoxLayout(behavior);
-  auto *animation = new QCheckBox("Animate files moving to Trash");
+  auto *animation = new QCheckBox(FusionI18n::text("Animate files moving to Trash"));
   animation->setObjectName("configureTrashAnimation");
   animation->setChecked(preferences.settings.value("trashAnimation", true).toBool());
   behaviorLayout->addWidget(animation);
   generalLayout->addWidget(behavior);
   generalLayout->addStretch();
 
-  auto *viewControls = new QGroupBox("View buttons");
+  auto *viewControls = new QGroupBox(FusionI18n::text("View buttons"));
   auto *viewControlsLayout = new QVBoxLayout(viewControls);
-  auto *computerButtons = new QCheckBox("Show view buttons in This PC");
+  auto *computerButtons = new QCheckBox(FusionI18n::text("Show view buttons in This PC"));
   computerButtons->setObjectName("configureComputerViewButtons");
   computerButtons->setChecked(preferences.settings.value("computer/showViewButtons", true).toBool());
   viewControlsLayout->addWidget(computerButtons);
-  auto *viewHint = new QLabel("Choose which buttons to show. Hiding a button keeps your current layout.");
+  auto *viewHint = new QLabel(FusionI18n::text("Choose which buttons to show. Hiding a button keeps your current layout."));
   viewHint->setWordWrap(true); viewHint->setObjectName("muted"); viewControlsLayout->addWidget(viewHint);
   auto *viewOptions = new QWidget;
   viewOptions->setObjectName("configureComputerViewChoices");
   auto *viewGrid = new QGridLayout(viewOptions);
   viewGrid->setContentsMargins(0, 10, 0, 4); viewGrid->setHorizontalSpacing(18); viewGrid->setVerticalSpacing(14);
-  viewGrid->addWidget(new QLabel("Fusion"), 0, 0);
-  viewGrid->addWidget(new QLabel("Windows"), 1, 0);
-  viewGrid->addWidget(new QLabel("Theme colors"), 2, 0);
+  viewGrid->addWidget(new QLabel(FusionI18n::text("Fusion")), 0, 0);
+  viewGrid->addWidget(new QLabel(FusionI18n::text("Windows")), 1, 0);
+  viewGrid->addWidget(new QLabel(FusionI18n::text("Theme colors")), 2, 0);
   QMap<QString, QCheckBox *> viewToggles;
   const auto availableViews = DriveShelf::viewOptions();
   const QList<int> viewOrder{2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10};
@@ -1805,13 +1810,13 @@ void FilesWindow::configure() {
   viewOptions->setEnabled(computerButtons->isChecked());
   connect(computerButtons, &QCheckBox::toggled, viewOptions, &QWidget::setEnabled);
   viewControlsLayout->addWidget(viewOptions); computerLayout->addWidget(viewControls);
-  auto *filterControls = new QGroupBox("Drive filter");
+  auto *filterControls = new QGroupBox(FusionI18n::text("Drive filter"));
   auto *filterLayout = new QVBoxLayout(filterControls);
-  auto *unmountedControl = new QCheckBox("Show the “Show unmounted drives” switch");
+  auto *unmountedControl = new QCheckBox(FusionI18n::text("Show the “Show unmounted drives” switch"));
   unmountedControl->setObjectName("configureUnmountedControl");
   unmountedControl->setChecked(preferences.settings.value("computer/showUnmountedControl", true).toBool());
   filterLayout->addWidget(unmountedControl);
-  auto *filterHint = new QLabel("Hiding this switch keeps your current drive filter.");
+  auto *filterHint = new QLabel(FusionI18n::text("Hiding this switch keeps your current drive filter."));
   filterHint->setWordWrap(true); filterHint->setObjectName("muted"); filterLayout->addWidget(filterHint);
   computerLayout->addWidget(filterControls); computerLayout->addStretch();
 
@@ -1863,8 +1868,8 @@ void FilesWindow::updateWindowControls() {
 }
 void FilesWindow::showShortcuts() {
   QMessageBox::information(
-      this, "Keyboard shortcuts",
-      "F2 — Rename\nCtrl+C / Ctrl+X / Ctrl+V — Copy / cut / paste\nDelete — "
+      this, FusionI18n::text("Keyboard shortcuts"),
+      FusionI18n::text("F2 — Rename\nCtrl+C / Ctrl+X / Ctrl+V — Copy / cut / paste\nDelete — "
       "Move to Trash (remote items: confirm permanent deletion)\nShift+Delete — Delete permanently (confirmation)\nCtrl+Z "
       "— Undo\nCtrl+Shift+N — New folder\nCtrl+A — Select all\nCtrl+L or Alt+D "
       "— Edit full path\nAlt+Left / Right / Up — Back / forward / parent\nF5 — "
@@ -1872,7 +1877,7 @@ void FilesWindow::showShortcuts() {
       "Ctrl+Shift+F — Filter current folder\nEscape — Stop / close search\n"
       "Ctrl+Shift+C — Copy full path\nCtrl+T / Ctrl+W — New / "
       "close tab\nCtrl+Shift+T — Reopen closed tab\nCtrl+Tab / Ctrl+Shift+Tab — Switch tabs\nCtrl+N — New "
-      "window\nAlt+Enter — Properties");
+      "window\nAlt+Enter — Properties"));
 }
 void FilesWindow::reloadTheme() {
   appearance->reload();
@@ -1940,5 +1945,5 @@ void FilesWindow::preparePicker() {
     if (shortcuts.contains(id)) shortcuts[id]->setEnabled(false);
   if (auto *menu = findChild<QMenu *>("fileOptionsMenu"))
     for (auto *action : menu->actions())
-      if (action->text() == "New tab" || action->text() == "New window") action->setVisible(false);
+      if (action->objectName() == "newTab" || action->objectName() == "newWindow") action->setVisible(false);
 }

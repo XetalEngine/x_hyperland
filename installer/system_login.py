@@ -167,6 +167,23 @@ def lua_configuration(legacy):
     return module.Renderer(CONFIG, {CONFIG/'hyprland.conf': legacy}).render()
 
 
+def greeter_files(source):
+    for name in ('__init__.py', 'app.py', 'keyring_session.py', 'launch.py', 'model.py',
+                 'power.py', 'profile.py', 'protocol.py'):
+        yield Path(name), source/'login'/name
+    for name in ('__init__.py', 'fusion_language.py', 'languages.json', 'pt_BR.json'):
+        path = Path('language')/name
+        yield path, source/path
+
+
+def install_greeter_files(source):
+    folder = CODE/'language'
+    folder.mkdir(exist_ok=True)
+    folder.chmod(0o755)
+    for relative, original in greeter_files(source):
+        write(CODE/relative, original.read_bytes(), 0o755 if relative == Path('launch.py') else 0o644)
+
+
 def runtime_identity(source):
     version = subprocess.check_output(['/usr/bin/Hyprland', '--version'], text=True)
     match = re.search(r'Hyprland\s+(\d+\.\d+\.\d+).*?at commit ([a-f0-9]{40})', version)
@@ -175,7 +192,11 @@ def runtime_identity(source):
     data = notices.read_bytes()
     if match[2].encode() not in data:
         raise RuntimeError('The greeter adapter was not built for the installed Hyprland. Build the matching desktop first.')
+    interface = hashlib.sha256()
+    for relative, original in greeter_files(source):
+        interface.update(relative.as_posix().encode() + b'\0' + hashlib.sha256(original.read_bytes()).digest())
     return {'version': match[1], 'commit': match[2], 'adapter_sha256': hashlib.sha256(data).hexdigest(),
+            'interface_sha256': interface.hexdigest(),
             'configuration': 'lua' if tuple(map(int, match[1].split('.')[:2])) >= (0, 57) else 'conf'}
 
 
@@ -317,6 +338,8 @@ def refresh_runtime(source):
     backup.finish({'kind': 'runtime-refresh'})
     print('Fusion sign-in runtime backup: '+str(destination), flush=True)
     try:
+        if identity.get('interface_sha256') != previous.get('runtime', {}).get('interface_sha256'):
+            install_greeter_files(source)
         write(CODE/'xetal-startup-notices.so', (source/'runtime/notices/.build/xetal-startup-notices.so').read_bytes())
         write(CODE/'greeter-session.sh', session_script(modern), 0o755)
         write(CODE/'hypr_compat.py', converter_path().read_bytes())
@@ -387,10 +410,7 @@ def install(source, username, skip_packages=False):
             greeter = pwd.getpwnam('fusion-greeter')
         CODE.mkdir(parents=True, exist_ok=True, mode=0o755)
         CODE.chmod(0o755)
-        for item in (source/'login').glob('*.py'):
-            if item.name.startswith('test_'): continue
-            shutil.copy2(item, CODE/item.name); os.chmod(CODE/item.name, 0o644)
-        os.chmod(CODE/'launch.py', 0o755)
+        install_greeter_files(source)
         # Never load a user-writable plugin into the system greeter. Setup has
         # already built this adapter against the selected compositor headers.
         write(CODE/'xetal-startup-notices.so', notices.read_bytes())

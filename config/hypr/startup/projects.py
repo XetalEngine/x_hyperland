@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Theme-aware, perspective-rendered project cubes for the Super+D dashboard."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import json
 import math
 import os
-from pathlib import Path
 import socket
-import sys
 import time
 
 from PyQt6.QtCore import Qt, QPointF, QRectF, QTimer, QProcess, QObject, QSocketNotifier, QSignalBlocker, pyqtSignal
@@ -52,8 +54,8 @@ class ProjectCube(QAbstractButton):
     def __init__(self, project, index, parent=None):
         super().__init__(parent)
         self.project, self.index = project, index
-        self.setText(project.name); self.setAccessibleName('Explore '+project.name)
-        self.setAccessibleDescription(project.description+'. Opens the project website.')
+        self.setText(project.name); self.setAccessibleName(tr_ui('Explore ')+project.name)
+        self.setAccessibleDescription(project.description+tr_ui('. Opens the project website.'))
         self.setToolTip(project.name+' — '+project.description+'\n'+project.url)
         self.setCursor(Qt.CursorShape.PointingHandCursor); self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True); self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -159,44 +161,44 @@ class Gallery(QWidget):
 
 class Dashboard(QWidget):
     def __init__(self,projects,*,session_managed=False):
-        super().__init__();self.setWindowTitle('Xetal / Projects');self.setObjectName('projectsWindow')
+        super().__init__();self.setWindowTitle(tr_ui('Xetal / Projects'));self.setObjectName('projectsWindow')
         self.session_managed=session_managed;self.scene_closed=False
         self.setWindowFlags(Qt.WindowType.Window|Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.resize(1120,820);self.setMinimumSize(390,410)
         self.started=time.monotonic();self.motion=QTimer(self);self.motion.setInterval(33);self.motion.timeout.connect(self.animate)
         layout=QVBoxLayout(self);layout.setContentsMargins(30,19,30,20);layout.setSpacing(7)
-        top=QHBoxLayout();brand=QLabel('04 / XETAL ENGINE');brand.setObjectName('projectEyebrow');brand.setFont(font(12,QFont.Weight.DemiBold,True))
-        top.addWidget(brand);top.addStretch();count=QLabel(f'{len(projects):02d} PROJECTS');count.setFont(font(11,mono=True));count.setObjectName('projectMuted');top.addWidget(count)
+        top=QHBoxLayout();brand=QLabel(tr_ui('04 / XETAL ENGINE'));brand.setObjectName('projectEyebrow');brand.setFont(font(12,QFont.Weight.DemiBold,True))
+        top.addWidget(brand);top.addStretch();count=QLabel(tr_ui('{value:02d} PROJECTS').format(value=len(projects)));count.setFont(font(11,mono=True));count.setObjectName('projectMuted');top.addWidget(count)
         top.addWidget(window_controls(self,title='Close Welcome'));layout.addLayout(top)
         self.intro=QWidget();self.intro_layout=QGridLayout(self.intro);self.intro_layout.setContentsMargins(0,10,0,7);self.intro_layout.setSpacing(22)
         self.project_intro=QWidget();intro=QVBoxLayout(self.project_intro);intro.setContentsMargins(0,0,0,0);intro.setSpacing(8)
-        self.title=QLabel('Try my other projects :D');self.title.setObjectName('projectTitle');self.title.setWordWrap(True);intro.addWidget(self.title)
-        self.subtitle=QLabel('Pick a cube. Discover something new.');self.subtitle.setObjectName('projectMuted');self.subtitle.setFont(font(14));self.subtitle.setWordWrap(True);intro.addWidget(self.subtitle);intro.addStretch()
+        self.title=QLabel(tr_ui('Try my other projects :D'));self.title.setObjectName('projectTitle');self.title.setWordWrap(True);intro.addWidget(self.title)
+        self.subtitle=QLabel(tr_ui('Pick a cube. Discover something new.'));self.subtitle.setObjectName('projectMuted');self.subtitle.setFont(font(14));self.subtitle.setWordWrap(True);intro.addWidget(self.subtitle);intro.addStretch()
         self.tour_card=QFrame();self.tour_card.setObjectName('tourCard');card=QVBoxLayout(self.tour_card);card.setContentsMargins(19,15,19,16);card.setSpacing(8)
-        eyebrow=QLabel('YOUR DESKTOP, DISCOVERED');eyebrow.setObjectName('tourEyebrow');card.addWidget(eyebrow)
-        headline=QLabel('Make yourself at home.');headline.setObjectName('tourHeadline');headline.setWordWrap(True);card.addWidget(headline)
-        hint=QLabel('A visual guide from first steps to powerful workflows. Search, watch, and try it yourself.');hint.setObjectName('projectMuted');hint.setWordWrap(True);card.addWidget(hint)
+        eyebrow=QLabel(tr_ui('YOUR DESKTOP, DISCOVERED'));eyebrow.setObjectName('tourEyebrow');card.addWidget(eyebrow)
+        headline=QLabel(tr_ui('Make yourself at home.'));headline.setObjectName('tourHeadline');headline.setWordWrap(True);card.addWidget(headline)
+        hint=QLabel(tr_ui('A visual guide from first steps to powerful workflows. Search, watch, and try it yourself.'));hint.setObjectName('projectMuted');hint.setWordWrap(True);card.addWidget(hint)
         actions=QHBoxLayout();actions.setSpacing(8)
-        self.tour_button=QPushButton('Take the Tour  →');self.tour_button.setObjectName('takeTour');self.tour_button.setAccessibleName('Take the Hyper Fusion tour');self.tour_button.setToolTip('Open the searchable offline guide in your browser')
-        self.feedback_button=QPushButton('Send Feedback');self.feedback_button.setObjectName('sendFeedback');self.feedback_button.setToolTip('How to add Xetal in Echo and send feedback or a bug report')
+        self.tour_button=QPushButton(tr_ui('Take the Tour  →'));self.tour_button.setObjectName('takeTour');self.tour_button.setAccessibleName(tr_ui('Take the Hyper Fusion tour'));self.tour_button.setToolTip(tr_ui('Open the searchable offline guide in your browser'))
+        self.feedback_button=QPushButton(tr_ui('Send Feedback'));self.feedback_button.setObjectName('sendFeedback');self.feedback_button.setToolTip(tr_ui('How to add Xetal in Echo and send feedback or a bug report'))
         for button in (self.tour_button,self.feedback_button):button.setCursor(Qt.CursorShape.PointingHandCursor);actions.addWidget(button)
         card.addLayout(actions);self.intro_layout.addWidget(self.project_intro,0,0);self.intro_layout.addWidget(self.tour_card,0,1);self.intro_layout.setColumnStretch(0,1);self.intro_layout.setColumnStretch(1,1);self.intro_stacked=False;layout.addWidget(self.intro)
         self.scroll=QScrollArea();self.scroll.setObjectName('projectScroll');self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.scroll.setWidgetResizable(True);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.gallery=Gallery(projects);self.scroll.setWidget(self.gallery);layout.addWidget(self.scroll,1)
-        self.login_toggle=QCheckBox('Show this dashboard at login');self.login_toggle.setObjectName('dashboardLoginEnabled')
-        self.login_toggle.setToolTip('Start all four dashboard windows when you log in. Super + D always opens them manually.')
+        self.login_toggle=QCheckBox(tr_ui('Show this dashboard at login'));self.login_toggle.setObjectName('dashboardLoginEnabled')
+        self.login_toggle.setToolTip(tr_ui('Start all four dashboard windows when you log in. Super + D always opens them manually.'))
         layout.addWidget(self.login_toggle)
         self.login_status=QLabel();self.login_status.setObjectName('projectMuted');self.login_status.setFont(font(11));self.login_status.setWordWrap(True)
         layout.addWidget(self.login_status)
         self.login_saved=True;self.refresh_login_preference()
         self.login_toggle.toggled.connect(self.save_login_preference)
-        footer=QHBoxLayout();self.message=QLabel('Made by Xetal');self.message.setObjectName('projectMuted');self.message.setFont(font(11,mono=True));footer.addWidget(self.message,1)
-        site=QLabel('xetal.net  ↗');site.setObjectName('projectMuted');site.setFont(font(12));footer.addWidget(site);layout.addLayout(footer)
-        self.worker=QProcess(self);self.worker.finished.connect(self.opened);self.worker.errorOccurred.connect(lambda _:self.message.setText('Could not open the page.'))
+        footer=QHBoxLayout();self.message=QLabel(tr_ui('Made by Xetal'));self.message.setObjectName('projectMuted');self.message.setFont(font(11,mono=True));footer.addWidget(self.message,1)
+        site=QLabel(tr_ui('xetal.net  ↗'));site.setObjectName('projectMuted');site.setFont(font(12));footer.addWidget(site);layout.addLayout(footer)
+        self.worker=QProcess(self);self.worker.finished.connect(self.opened);self.worker.errorOccurred.connect(lambda _:self.message.setText(tr_ui('Could not open the page.')))
         self.close_worker=QProcess(self);self.close_worker.finished.connect(self.companions_closed)
-        self.close_worker.errorOccurred.connect(lambda _:self.message.setText('Could not close Welcome. Please try again.'))
+        self.close_worker.errorOccurred.connect(lambda _:self.message.setText(tr_ui('Could not close Welcome. Please try again.')))
         self.gallery.activated.connect(lambda p:self.run_action('--open',p.id))
         self.tour_button.clicked.connect(lambda:self.run_action('--tour'))
         self.feedback_button.clicked.connect(lambda:self.run_action('--feedback'))
@@ -225,18 +227,18 @@ class Dashboard(QWidget):
         with QSignalBlocker(self.login_toggle):
             try:
                 self.login_saved=login_settings.enabled();self.login_toggle.setChecked(self.login_saved);self.login_toggle.setEnabled(True)
-                self.login_status.setText('Super + D opens or hides all four windows anytime.')
+                self.login_status.setText(tr_ui('Super + D opens or hides all four windows anytime.'))
             except (OSError,ValueError) as error:
-                self.login_toggle.setEnabled(False);self.login_status.setText('Could not read startup preference: '+str(error))
+                self.login_toggle.setEnabled(False);self.login_status.setText(tr_ui('Could not read startup preference: ')+str(error))
 
     def save_login_preference(self,enabled):
         try:
             login_settings.save(enabled);self.login_saved=enabled
-            self.login_status.setText('Saved. All four windows will open at login.' if enabled else
-                                     'Saved. All four windows will stay closed at login. Super + D still opens them.')
+            self.login_status.setText(tr_ui('Saved. All four windows will open at login.') if enabled else
+                                     tr_ui('Saved. All four windows will stay closed at login. Super + D still opens them.'))
         except (OSError,ValueError) as error:
             with QSignalBlocker(self.login_toggle):self.login_toggle.setChecked(self.login_saved)
-            self.login_status.setText('Could not save startup preference: '+str(error))
+            self.login_status.setText(tr_ui('Could not save startup preference: ')+str(error))
 
     def set_motion(self,visible):
         if visible:self.refresh_login_preference();self.motion.start()
@@ -248,13 +250,13 @@ class Dashboard(QWidget):
 
     def run_action(self,*args):
         if self.worker.state()!=QProcess.ProcessState.NotRunning:return
-        self.message.setText('Opening the desktop tour…' if args[0]=='--tour' else 'Opening feedback instructions…' if args[0]=='--feedback' else 'Opening project page…' if args[0]=='--open' else 'Made by Xetal')
+        self.message.setText(tr_ui('Opening the desktop tour…') if args[0]=='--tour' else tr_ui('Opening feedback instructions…') if args[0]=='--feedback' else tr_ui('Opening project page…') if args[0]=='--open' else tr_ui('Made by Xetal'))
         # Python can leave sys.executable empty when greetd's session has no
         # PATH and the dashboard was started as bare `python3`.
         self.worker.start(sys.executable or '/usr/bin/python3',[str(ROOT/'projects.py'),*args])
 
     def opened(self,code,status):
-        self.message.setText('Made by Xetal' if code==0 else 'Could not open the page. Try again.')
+        self.message.setText(tr_ui('Made by Xetal') if code==0 else tr_ui('Could not open the page. Try again.'))
 
     def hide_dashboard(self): self.run_action('--hide')
 
@@ -264,14 +266,14 @@ class Dashboard(QWidget):
             super().closeEvent(event);return
         event.ignore()
         if self.close_worker.state()==QProcess.ProcessState.NotRunning:
-            self.message.setText('Closing Welcome…')
+            self.message.setText(tr_ui('Closing Welcome…'))
             self.close_worker.start(sys.executable or '/usr/bin/python3',[str(ROOT/'projects.py'),'--close-companions'])
 
     def companions_closed(self,code,status):
         if code==0 and status==QProcess.ExitStatus.NormalExit:
             self.scene_closed=True;self.close()
         else:
-            self.message.setText('Could not close all Welcome panels. Please try again.')
+            self.message.setText(tr_ui('Could not close all Welcome panels. Please try again.'))
 
     def resizeEvent(self,event):
         super().resizeEvent(event)

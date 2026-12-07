@@ -5,16 +5,18 @@ This is a greeter, not an overlay over an authenticated person's desktop.
 Only greetd handles PAM and launches the selected user's desktop session.
 """
 from __future__ import annotations
+import sys
+from pathlib import Path
+if not (Path(__file__).resolve().parent / 'language').is_dir():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
-from datetime import datetime
 import json
 import math
 import os
-from pathlib import Path
 import socket
-import sys
 
-from PyQt6.QtCore import (QObject, QPointF, QRectF, QSize, Qt,
+from PyQt6.QtCore import (QDateTime, QLocale, QObject, QPointF, QRectF, QSize, Qt,
                          QSignalBlocker, QTimer, pyqtSignal)
 from PyQt6.QtGui import (QColor, QFont, QFontDatabase, QImageReader,
                         QMovie, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient)
@@ -207,22 +209,22 @@ class SignIn(QWidget):
     def __init__(self, controller):
         super().__init__()
         self.controller = controller
-        self.setWindowTitle('Hyper Fusion / Sign in')
+        self.setWindowTitle(tr_ui('Hyper Fusion / Sign in'))
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setMinimumSize(760, 680)
         self.wallpaper = QPixmap()
         outer = QVBoxLayout(self); outer.setContentsMargins(52, 35, 52, 27); outer.setSpacing(20)
         header = QHBoxLayout()
-        self.brand = label('◈   H Y P E R   F U S I O N', 'brand')
+        self.brand = label(tr_ui('◈   H Y P E R   F U S I O N'), 'brand')
         header.addWidget(self.brand); header.addStretch()
         self.time = label('', 'clock'); self.time.setAlignment(Qt.AlignmentFlag.AlignRight)
         header.addWidget(self.time)
-        self.power_button = QPushButton('⏻  Power'); self.power_button.setObjectName('powerButton')
-        self.power_button.setAccessibleName('Power options'); self.power_button.setMinimumHeight(36)
+        self.power_button = QPushButton(tr_ui('⏻  Power')); self.power_button.setObjectName('powerButton')
+        self.power_button.setAccessibleName(tr_ui('Power options')); self.power_button.setMinimumHeight(36)
         self.power_menu = QMenu(self.power_button)
         self.power_actions = {}
         for name, (_, title) in ACTIONS.items():
-            action = self.power_menu.addAction(title+'…')
+            action = self.power_menu.addAction(tr_ui(title)+'…')
             action.triggered.connect(lambda checked=False, name=name: self.confirm_power(name))
             self.power_actions[name] = action
         self.power_menu.aboutToShow.connect(controller.power.refresh)
@@ -233,58 +235,58 @@ class SignIn(QWidget):
         hero.setContentsMargins(0, 0, 0, 0); hero.addStretch(2)
         self.theme_badge = label('', 'badge'); hero.addWidget(self.theme_badge)
         hero.addSpacing(18)
-        self.headline = label('A little\nextraordinary.', 'headline'); hero.addWidget(self.headline)
+        self.headline = label(tr_ui('A little\nextraordinary.'), 'headline'); hero.addWidget(self.headline)
         hero.addSpacing(18)
-        self.caption = label('Your space. Your pace.\nSign in and make it yours.', 'caption'); hero.addWidget(self.caption)
+        self.caption = label(tr_ui('Your space. Your pace.\nSign in and make it yours.'), 'caption'); hero.addWidget(self.caption)
         hero.addStretch(3)
-        self.orbit_caption = label('D E S I G N E D   A R O U N D   Y O U', 'micro'); hero.addWidget(self.orbit_caption)
+        self.orbit_caption = label(tr_ui('D E S I G N E D   A R O U N D   Y O U'), 'micro'); hero.addWidget(self.orbit_caption)
         body.addWidget(self.hero, 1)
         self.card = QFrame(); self.card.setObjectName('card'); self.card.setFixedWidth(438)
         self.form = form = QVBoxLayout(self.card); form.setContentsMargins(38, 30, 38, 30); form.setSpacing(8)
         self.avatar = Avatar(); form.addWidget(self.avatar, 0, Qt.AlignmentFlag.AlignHCenter)
         form.addSpacing(8)
-        self.greeting = label('Welcome back.', 'greeting'); self.greeting.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.greeting = label(tr_ui('Welcome back.'), 'greeting'); self.greeting.setAlignment(Qt.AlignmentFlag.AlignCenter)
         form.addWidget(self.greeting)
         self.fullname = label('', 'fullname'); self.fullname.setAlignment(Qt.AlignmentFlag.AlignCenter); form.addWidget(self.fullname)
         self.username = label('', 'username'); self.username.setAlignment(Qt.AlignmentFlag.AlignCenter); form.addWidget(self.username)
-        self.user_select = QComboBox(); self.user_select.setAccessibleName('User account')
+        self.user_select = QComboBox(); self.user_select.setAccessibleName(tr_ui('User account'))
         self.user_select.setObjectName('userSelect')
         for user in controller.users: self.user_select.addItem(user['name']+'  ·  '+user['username'])
         self.user_select.setCurrentIndex(controller.user_index)
         self.user_select.setVisible(len(controller.users) > 1)
         self.user_select.currentIndexChanged.connect(controller.select_user); form.addWidget(self.user_select)
         form.addSpacing(16)
-        self.prompt = label('Password', 'fieldLabel'); form.addWidget(self.prompt)
+        self.prompt = label(tr_ui('Password'), 'fieldLabel'); form.addWidget(self.prompt)
         self.password_box = QFrame(); self.password_box.setObjectName('passwordBox')
         password_layout = QHBoxLayout(self.password_box); password_layout.setContentsMargins(15, 0, 8, 0)
-        self.password = QLineEdit(); self.password.setPlaceholderText('Enter your password')
-        self.password.setAccessibleName('Password'); self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password = QLineEdit(); self.password.setPlaceholderText(tr_ui('Enter your password'))
+        self.password.setAccessibleName(tr_ui('Password')); self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.password.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.password.setInputMethodHints(Qt.InputMethodHint.ImhSensitiveData | Qt.InputMethodHint.ImhNoPredictiveText)
         self.password.returnPressed.connect(self.submit); password_layout.addWidget(self.password)
         self.reveal = QPushButton('◉'); self.reveal.setObjectName('reveal'); self.reveal.setFixedSize(34, 38)
-        self.reveal.setAccessibleName('Hold to show password'); self.reveal.setToolTip('Hold to show password')
+        self.reveal.setAccessibleName(tr_ui('Hold to show password')); self.reveal.setToolTip(tr_ui('Hold to show password'))
         self.reveal.pressed.connect(lambda: self.password.setEchoMode(QLineEdit.EchoMode.Normal))
         self.reveal.released.connect(lambda: self.password.setEchoMode(QLineEdit.EchoMode.Password))
         password_layout.addWidget(self.reveal); form.addWidget(self.password_box)
         self.message = label('', 'message'); self.message.setWordWrap(True); self.message.setMinimumHeight(35)
         form.addWidget(self.message)
-        self.enter = QPushButton('Enter your workspace   →'); self.enter.setObjectName('enter'); self.enter.setMinimumHeight(52)
+        self.enter = QPushButton(tr_ui('Enter your workspace   →')); self.enter.setObjectName('enter'); self.enter.setMinimumHeight(52)
         self.enter.clicked.connect(self.submit); form.addWidget(self.enter)
         form.addSpacing(14)
-        form.addWidget(label('DESKTOP SESSION', 'fieldLabel'))
-        self.desktop_select = QComboBox(); self.desktop_select.setAccessibleName('Desktop session')
+        form.addWidget(label(tr_ui('DESKTOP SESSION'), 'fieldLabel'))
+        self.desktop_select = QComboBox(); self.desktop_select.setAccessibleName(tr_ui('Desktop session'))
         for session in controller.desktops:
             self.desktop_select.addItem(session.name+'  ·  '+('Wayland' if session.kind == 'wayland' else 'X11'))
         self.desktop_select.setCurrentIndex(controller.session_index)
         self.desktop_select.currentIndexChanged.connect(controller.select_session); form.addWidget(self.desktop_select)
         form.addSpacing(16)
-        self.trust = label('Protected by your Linux account', 'trust'); self.trust.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.trust = label(tr_ui('Protected by your Linux account'), 'trust'); self.trust.setAlignment(Qt.AlignmentFlag.AlignCenter)
         form.addWidget(self.trust)
         body.addWidget(self.card, 0, Qt.AlignmentFlag.AlignVCenter)
         body.addStretch(0); outer.addLayout(body, 1)
         footer = QHBoxLayout(); self.host = label(socket.gethostname(), 'micro'); footer.addWidget(self.host)
-        footer.addStretch(); self.footer = label('YOUR WORKSPACE.  READY FOR YOU.', 'micro'); footer.addWidget(self.footer)
+        footer.addStretch(); self.footer = label(tr_ui('YOUR WORKSPACE.  READY FOR YOU.'), 'micro'); footer.addWidget(self.footer)
         outer.addLayout(footer)
         self.power_message = label('', 'powerMessage'); self.power_message.setWordWrap(True)
         self.power_message.setAlignment(Qt.AlignmentFlag.AlignRight); self.power_message.hide()
@@ -297,9 +299,9 @@ class SignIn(QWidget):
         self.update_user(controller.user_index)
         self.update_power()
         self.tick(); self.clock_timer = QTimer(self); self.clock_timer.timeout.connect(self.tick); self.clock_timer.start(1000)
-        if controller.preview: self.footer.setText('DESIGN PREVIEW  ·  AUTHENTICATION DISABLED')
+        if controller.preview: self.footer.setText(tr_ui('DESIGN PREVIEW  ·  AUTHENTICATION DISABLED'))
 
-    def tick(self): self.time.setText(datetime.now().strftime('%H:%M   /   %A, %d %B'))
+    def tick(self): self.time.setText(QLocale().toString(QDateTime.currentDateTime(), 'HH:mm   /   dddd, dd MMMM'))
 
     def update_user(self, index):
         if not self.controller.users: return
@@ -373,14 +375,14 @@ class SignIn(QWidget):
         if phase in ('busy', 'starting', 'launched', 'error', 'fatal'): self.password.clear()
         self.password.setEchoMode(QLineEdit.EchoMode.Normal if phase == 'visible' else QLineEdit.EchoMode.Password)
         if can_type:
-            self.prompt.setText(message.strip().rstrip(':') or 'Password')
-            self.password.setPlaceholderText('Enter your password' if phase == 'secret' else 'Enter your response')
+            self.prompt.setText(tr_ui(message.strip().rstrip(':') or 'Password'))
+            self.password.setPlaceholderText(tr_ui('Enter your password') if phase == 'secret' else tr_ui('Enter your response'))
             self.message.setText(''); self.password.setFocus()
-        elif phase == 'busy': self.message.setText('Checking your account…')
-        elif phase == 'ready': self.message.setText('You’re signed in. Your desktop is ready.')
-        elif phase in ('starting', 'launched'): self.message.setText('Opening your workspace…')
-        else: self.message.setText(message)
-        self.enter.setText('Try again   →' if phase == 'error' else 'Opening your workspace…' if phase in ('starting','launched') else 'Enter your workspace   →')
+        elif phase == 'busy': self.message.setText(tr_ui('Checking your account…'))
+        elif phase == 'ready': self.message.setText(tr_ui('You’re signed in. Your desktop is ready.'))
+        elif phase in ('starting', 'launched'): self.message.setText(tr_ui('Opening your workspace…'))
+        else: self.message.setText(tr_ui(message))
+        self.enter.setText(tr_ui('Try again   →') if phase == 'error' else tr_ui('Opening your workspace…') if phase in ('starting','launched') else tr_ui('Enter your workspace   →'))
         if phase == 'ready':
             # Continue after authentication without asking for the same password twice.
             QTimer.singleShot(0, lambda: self.controller.submit('') if self.controller.phase == 'ready' else None)
@@ -392,7 +394,7 @@ class SignIn(QWidget):
         self.power_button.setEnabled(allowed)
         for name, action in self.power_actions.items():
             action.setEnabled(allowed and power.available[name] == 'yes')
-            action.setToolTip(power.reason(name))
+            action.setToolTip(tr_ui(power.reason(name)))
         self.power_menu.setToolTipsVisible(True)
         if power.busy:
             for widget in (self.password, self.reveal, self.user_select, self.desktop_select, self.enter):
@@ -407,17 +409,17 @@ class SignIn(QWidget):
             self.enter.setEnabled(phase in ('secret', 'visible', 'ready', 'error'))
 
     def show_power_message(self, message):
-        self.power_message.setText(message)
+        self.power_message.setText(tr_ui(message))
         self.power_message.setVisible(bool(message))
 
     def confirm_power(self, action):
         if self.controller.power.busy or self.controller.phase in ('starting', 'launched'):
             return
-        title = ACTIONS[action][1]
-        dialog = QMessageBox(QMessageBox.Icon.Question, title,
-            title+' this computer?', parent=self)
+        title = tr_ui(ACTIONS[action][1])
+        question = tr_ui('Restart this computer?') if action == 'reboot' else tr_ui('Shut down this computer?')
+        dialog = QMessageBox(QMessageBox.Icon.Question, title, question, parent=self)
         dialog.setObjectName('powerConfirmation')
-        dialog.setInformativeText('The computer will '+title.lower()+'.')
+        dialog.setInformativeText(tr_ui('The computer will restart.') if action == 'reboot' else tr_ui('The computer will shut down.'))
         confirm = dialog.addButton(title, QMessageBox.ButtonRole.AcceptRole)
         cancel = dialog.addButton(QMessageBox.StandardButton.Cancel)
         dialog.setDefaultButton(cancel); dialog.setEscapeButton(cancel)
@@ -483,6 +485,8 @@ def main():
     args = parser.parse_args()
     if args.output and not args.preview: parser.error('--output requires --preview')
     app = QApplication(sys.argv[:1]); app.setApplicationName('Fusion Sign-in')
+    from language.fusion_language import install_qt, sign_in_language
+    install_qt(app, None if args.preview else sign_in_language())
     QImageReader.setAllocationLimit(96)
     for font_directory in (HERE/'fonts', HERE.parent/'assets/fonts'):
         if font_directory.is_dir():

@@ -2,7 +2,9 @@
 Type=Application
 Name=Fusion Files
 GenericName=File Manager
+GenericName[pt_BR]=Gerenciador de arquivos
 Comment=Browse files, drives and network locations
+Comment[pt_BR]=Procurar arquivos, drives e localizações de rede
 Exec=@HYPR@/scripts/files.sh --from-desktop %U
 Icon=system-file-manager
 MimeType=inode/directory;
@@ -14,8 +16,10 @@ Actions=Computer;Home;
 
 [Desktop Action Computer]
 Name=This PC
+Name[pt_BR]=Este computador
 Exec=@HYPR@/scripts/files.sh --this-pc
 
 [Desktop Action Home]
 Name=Home
+Name[pt_BR]=Início
 Exec=@HYPR@/scripts/files.sh @HOME@

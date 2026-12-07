@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Wallpapers
+Name[pt_BR]=Papéis de Parede
 Comment=Browse wallpaper collections and choose a display
+Comment[pt_BR]=Navegue pelas coleções de papel de parede e escolha uma exibição
 Icon=preferences-desktop-wallpaper
 Exec=python3 @HYPR@/wallpaper/launch.py
 Terminal=false

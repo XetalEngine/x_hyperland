@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Clipboard history
+Name[pt_BR]=Histórico de clipboards
 Comment=Search recent text and images, pin items, or pause history
+Comment[pt_BR]=Pesquise textos e imagens recentes, itens de pino ou faça uma pausa no histórico
 Exec=@HYPR@/scripts/clipboard-history.sh
 Icon=edit-paste
 Terminal=false

@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "software_catalog.h"
 #include "software_actions.h"
 #include "backend/package_install.h"
@@ -25,8 +26,8 @@ void saveVendorDownload(QWidget *parent,const QString &root,const SoftwareApp &a
     auto *status=words("Preparing your download…","softwareDownloadStatus");layout->addWidget(status);
     auto *progress=new QProgressBar;progress->setRange(0,1000);progress->setValue(0);layout->addWidget(progress);
     auto *path=words(destination);path->setTextInteractionFlags(Qt::TextSelectableByMouse);layout->addWidget(path);
-    auto *row=new QHBoxLayout;auto *folder=new QPushButton("Open folder");folder->setObjectName("softwareOpenDownloadFolder");folder->setEnabled(false);row->addWidget(folder);row->addStretch();
-    auto *close=new QPushButton("Cancel download");row->addWidget(close);layout->addLayout(row);
+    auto *row=new QHBoxLayout;auto *folder=new QPushButton(FusionI18n::text("Open folder"));folder->setObjectName("softwareOpenDownloadFolder");folder->setEnabled(false);row->addWidget(folder);row->addStretch();
+    auto *close=new QPushButton(FusionI18n::text("Cancel download"));row->addWidget(close);layout->addLayout(row);
     QProcess worker;QByteArray buffer;bool saved=false;QString failure;
     auto receive=[&]{
         buffer+=worker.readAllStandardOutput();
@@ -41,9 +42,9 @@ void saveVendorDownload(QWidget *parent,const QString &root,const SoftwareApp &a
         }
     };
     QObject::connect(&worker,&QProcess::readyReadStandardOutput,&dialog,receive);
-    QObject::connect(&worker,&QProcess::errorOccurred,&dialog,[&](QProcess::ProcessError error){if(error==QProcess::FailedToStart){status->setText("Could not start the download helper.");close->setText("Close");}});
+    QObject::connect(&worker,&QProcess::errorOccurred,&dialog,[&](QProcess::ProcessError error){if(error==QProcess::FailedToStart){status->setText(FusionI18n::text("Could not start the download helper."));close->setText(FusionI18n::text("Close"));}});
     QObject::connect(&worker,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),&dialog,[&](int code,QProcess::ExitStatus exit){
-        receive();close->setText("Close");
+        receive();close->setText(FusionI18n::text("Close"));
         if(!code&&exit==QProcess::NormalExit&&saved){progress->setValue(1000);status->setText("Download complete · checksum verified.\n"+choice["instructions"].toString());folder->setEnabled(true);}
         else status->setText(failure.isEmpty()?"Download did not complete. Please retry.":failure);
     });
@@ -62,7 +63,7 @@ bool installVendorApplication(QWidget *parent,const QString &root,const Software
     auto *status=words("Checking the latest release…","softwareInstallStatus");layout->addWidget(status);
     auto *progress=new QProgressBar;progress->setRange(0,0);layout->addWidget(progress);
     auto *details=new QPlainTextEdit;details->setReadOnly(true);details->setMaximumHeight(140);details->hide();layout->addWidget(details);
-    auto *close=new QPushButton("Cancel download");layout->addWidget(close,0,Qt::AlignRight);
+    auto *close=new QPushButton(FusionI18n::text("Cancel download"));layout->addWidget(close,0,Qt::AlignRight);
     QProcess worker;QByteArray buffer;bool installed=false;QString failure;
     auto receive=[&]{
         buffer+=worker.readAllStandardOutput();
@@ -75,7 +76,7 @@ bool installVendorApplication(QWidget *parent,const QString &root,const Software
                 status->setText("Downloading · "+QLocale().formattedDataSize(current)+" / "+QLocale().formattedDataSize(total));
             }else if(type=="status"||type=="installing"){
                 status->setText(value["message"].toString());
-                if(type=="installing"){dialog.running=true;close->setEnabled(false);close->setText("Installing…");progress->setRange(0,0);}
+                if(type=="installing"){dialog.running=true;close->setEnabled(false);close->setText(FusionI18n::text("Installing…"));progress->setRange(0,0);}
             }else if(type=="installed")installed=true;
             else if(type=="error")failure=value["message"].toString();
             else if(type=="log"){details->appendPlainText(value["message"].toString());details->show();}
@@ -83,10 +84,10 @@ bool installVendorApplication(QWidget *parent,const QString &root,const Software
     };
     QObject::connect(&worker,&QProcess::readyReadStandardOutput,&dialog,receive);
     QObject::connect(&worker,&QProcess::errorOccurred,&dialog,[&](QProcess::ProcessError error){
-        if(error==QProcess::FailedToStart){dialog.running=false;status->setText("Could not start the installer.");close->setText("Close");close->setEnabled(true);}
+        if(error==QProcess::FailedToStart){dialog.running=false;status->setText(FusionI18n::text("Could not start the installer."));close->setText(FusionI18n::text("Close"));close->setEnabled(true);}
     });
     QObject::connect(&worker,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),&dialog,[&](int code,QProcess::ExitStatus exit){
-        receive();dialog.running=false;close->setText("Close");close->setEnabled(true);progress->setRange(0,1000);
+        receive();dialog.running=false;close->setText(FusionI18n::text("Close"));close->setEnabled(true);progress->setRange(0,1000);
         if(!code&&exit==QProcess::NormalExit&&installed){progress->setValue(1000);status->setText(app.name+" is installed and ready to open.");}
         else {installed=false;status->setText(failure.isEmpty()?"Installation did not complete. Please retry.":failure);}
     });
@@ -297,32 +298,32 @@ SoftwareCatalogPage::SoftwareCatalogPage(const QString &root,const QString &term
     auto *sidebar=new QFrame;sidebar->setObjectName("catalogSidebar");sidebar->setMinimumWidth(190);sidebar->setMaximumWidth(310);
     auto *side=new QVBoxLayout(sidebar);side->setContentsMargins(10,16,10,12);side->setSpacing(10);
     auto *browseTitle=words("EXPLORE","catalogSourceHeading");browseTitle->setContentsMargins(8,0,0,2);side->addWidget(browseTitle);
-    tree=new CategoryTree;tree->setObjectName("softwareCategories");tree->setAccessibleName("Software categories");tree->setColumnCount(1);tree->setItemDelegate(new CategoryDelegate(tree));tree->setMouseTracking(true);tree->setHeaderHidden(true);
+    tree=new CategoryTree;tree->setObjectName("softwareCategories");tree->setAccessibleName(FusionI18n::text("Software categories"));tree->setColumnCount(1);tree->setItemDelegate(new CategoryDelegate(tree));tree->setMouseTracking(true);tree->setHeaderHidden(true);
     tree->setUniformRowHeights(true);tree->setIndentation(13);tree->setIconSize(QSize(19,19));tree->setAnimated(false);
     tree->setSelectionMode(QAbstractItemView::SingleSelection);tree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     tree->header()->setStretchLastSection(false);tree->header()->setSectionResizeMode(0,QHeaderView::Stretch);
     side->addWidget(tree,1);
     auto *line=new QFrame;line->setFrameShape(QFrame::HLine);side->addWidget(line);
     side->addWidget(words("SOURCES","catalogSourceHeading"));
-    pacman=new QCheckBox("Pacman");yay=new QCheckBox("Yay · AUR");paru=new QCheckBox("Paru · AUR");
+    pacman=new QCheckBox(FusionI18n::text("Pacman"));yay=new QCheckBox(FusionI18n::text("Yay · AUR"));paru=new QCheckBox(FusionI18n::text("Paru · AUR"));
     pacman->setObjectName("softwareSourcePacman");yay->setObjectName("softwareSourceYay");paru->setObjectName("softwareSourceParu");
     QSettings settings("XetalHyperland","ControlPanel");
     pacman->setChecked(settings.value("software/catalog/pacman",true).toBool());
     yay->setChecked(settings.value("software/catalog/yay",false).toBool());paru->setChecked(settings.value("software/catalog/paru",false).toBool());
     yay->setEnabled(!QStandardPaths::findExecutable("yay").isEmpty());paru->setEnabled(!QStandardPaths::findExecutable("paru").isEmpty());
-    pacman->setToolTip("Apps and packages from your configured Pacman repositories, including multilib when enabled.");
+    pacman->setToolTip(FusionI18n::text("Apps and packages from your configured Pacman repositories, including multilib when enabled."));
     for (auto *check:{pacman,yay,paru}) {side->addWidget(check);connect(check,&QCheckBox::toggled,this,&SoftwareCatalogPage::sourceChanged);}
-    auto *manage=new QPushButton("Manage Yay & Paru…");manage->setObjectName("catalogManage");side->addWidget(manage);
+    auto *manage=new QPushButton(FusionI18n::text("Manage Yay & Paru…"));manage->setObjectName("catalogManage");side->addWidget(manage);
     syncButton=new QPushButton(QIcon::fromTheme("view-refresh"),"Refresh package lists…");syncButton->setObjectName("softwareSyncRepositories");side->addWidget(syncButton);
     connect(syncButton,&QPushButton::clicked,this,&SoftwareCatalogPage::syncRepositories);
     connect(manage,&QPushButton::clicked,this,[this]{emit openTool("aur");});splitter->addWidget(sidebar);
     auto *content=new QWidget;content->setObjectName("catalogContent");auto *body=new QVBoxLayout(content);body->setContentsMargins(0,0,0,0);body->setSpacing(10);
-    search=new QLineEdit;search->setObjectName("softwareAppSearch");search->setPlaceholderText("Search apps, descriptions and packages…");search->setAccessibleName("Search software");search->setClearButtonEnabled(true);
+    search=new QLineEdit;search->setObjectName("softwareAppSearch");search->setPlaceholderText(FusionI18n::text("Search apps, descriptions and packages…"));search->setAccessibleName(FusionI18n::text("Search software"));search->setClearButtonEnabled(true);
     search->addAction(QIcon::fromTheme("edit-find"),QLineEdit::LeadingPosition);body->addWidget(search);
     auto *titles=new QHBoxLayout;auto *caption=new QVBoxLayout;caption->setSpacing(3);heading=words("Find your next favorite.","catalogHeading");subtitle=words("Hand-picked essentials. Ready for your desktop.");caption->addWidget(heading);caption->addWidget(subtitle);titles->addLayout(caption,1);
     count=words({},"catalogCount");count->setAlignment(Qt::AlignRight|Qt::AlignVCenter);titles->addWidget(count);body->addLayout(titles);
     results=new QStackedWidget;results->setObjectName("softwareCatalogResults");body->addWidget(results,1);
-    grid=new QListView;grid->setObjectName("softwareAppGrid");grid->setAccessibleName("Software apps");grid->setViewMode(QListView::IconMode);
+    grid=new QListView;grid->setObjectName("softwareAppGrid");grid->setAccessibleName(FusionI18n::text("Software apps"));grid->setViewMode(QListView::IconMode);
     grid->setResizeMode(QListView::Adjust);grid->setMovement(QListView::Static);grid->setUniformItemSizes(true);grid->setLayoutMode(QListView::Batched);grid->setBatchSize(128);grid->setWrapping(true);grid->setWordWrap(false);grid->setSpacing(0);
     grid->setMouseTracking(true);grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);grid->setSelectionMode(QAbstractItemView::SingleSelection);grid->viewport()->installEventFilter(this);
     model=new SoftwareAppModel(this);grid->setModel(model);auto *delegate=new AppDelegate(grid);grid->setItemDelegate(delegate);
@@ -343,14 +344,14 @@ SoftwareCatalogPage::SoftwareCatalogPage(const QString &root,const QString &term
     connect(&localWorker,&QProcess::readyReadStandardOutput,this,&SoftwareCatalogPage::receiveCatalog);
     connect(&localWorker,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus){
         receiveCatalog();localDeadline.stop();
-        if(code&&!loaded) {notice->setText("The local catalog could not be loaded. Your Top picks are still available. Try Refresh.");notice->show();}
+        if(code&&!loaded) {notice->setText(FusionI18n::text("The local catalog could not be loaded. Your Top picks are still available. Try Refresh."));notice->show();}
         if(pendingRefresh){pendingRefresh=false;requestCatalog(true);}
     });
-    connect(&localWorker,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){if(error==QProcess::FailedToStart){localDeadline.stop();notice->setText("Could not open the software catalog helper. Update the desktop and retry.");notice->show();}});
-    localDeadline.setSingleShot(true);localDeadline.setInterval(45000);connect(&localDeadline,&QTimer::timeout,this,[this]{localWorker.kill();notice->setText("Catalog refresh timed out. The previous app list is kept.");notice->show();});
+    connect(&localWorker,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){if(error==QProcess::FailedToStart){localDeadline.stop();notice->setText(FusionI18n::text("Could not open the software catalog helper. Update the desktop and retry."));notice->show();}});
+    localDeadline.setSingleShot(true);localDeadline.setInterval(45000);connect(&localDeadline,&QTimer::timeout,this,[this]{localWorker.kill();notice->setText(FusionI18n::text("Catalog refresh timed out. The previous app list is kept."));notice->show();});
     connect(&aurWorker,&QProcess::readyReadStandardOutput,this,[this]{aurBuffer+=aurWorker.readAllStandardOutput();if(aurBuffer.size()>8*1024*1024)aurWorker.kill();});
     connect(&aurWorker,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&SoftwareCatalogPage::finishAur);
-    connect(&aurWorker,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){if(error==QProcess::FailedToStart){aurDeadline.stop();notice->setText("Could not start the AUR search helper. Local results are still available.");notice->show();}});
+    connect(&aurWorker,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){if(error==QProcess::FailedToStart){aurDeadline.stop();notice->setText(FusionI18n::text("Could not start the AUR search helper. Local results are still available."));notice->show();}});
     aurDeadline.setSingleShot(true);aurDeadline.setInterval(18000);connect(&aurDeadline,&QTimer::timeout,this,[this]{aurWorker.kill();});
     QFile seed(root+"/control_panel/software/catalog.json");const auto document=seed.open(QIODevice::ReadOnly)?QJsonDocument::fromJson(seed.readAll()).object():QJsonObject();
     buildTree(document["categories"].toArray());for (const auto &value:document["apps"].toArray()) apps<<SoftwareApp::fromJson(value.toObject(),root);
@@ -396,19 +397,19 @@ void SoftwareCatalogPage::offerRepositorySync() {
         needsSync?"Some package lists are missing or unreadable. Refresh them to show available apps?":"Refresh package lists before your first visit to Software?",
         QMessageBox::Yes|QMessageBox::No,this);
     prompt.setObjectName("softwareRepositoryPrompt");prompt.setTextFormat(Qt::PlainText);
-    prompt.setInformativeText("This downloads repository lists with sudo pacman -Sy. It does not install or upgrade packages. Administrator authentication is required.");
-    prompt.button(QMessageBox::Yes)->setText("Refresh lists");prompt.button(QMessageBox::No)->setText("Later");
+    prompt.setInformativeText(FusionI18n::text("This downloads repository lists with sudo pacman -Sy. It does not install or upgrade packages. Administrator authentication is required."));
+    prompt.button(QMessageBox::Yes)->setText(FusionI18n::text("Refresh lists"));prompt.button(QMessageBox::No)->setText(FusionI18n::text("Later"));
     if(prompt.exec()==QMessageBox::Yes)syncRepositories();
 }
 void SoftwareCatalogPage::syncRepositories() {
     if(repositorySyncRunning)return;
     repositoryPrompted=true;
     const QString askpass=root+"/scripts/sudo-askpass.sh";
-    if(!QFileInfo::exists(askpass)){notice->setText("The administrator authentication helper is missing. Update Hyper Fusion to restore it.");notice->show();return;}
-    RepositoryDialog dialog(this);dialog.setObjectName("softwareRepositorySync");dialog.setWindowTitle("Refresh package lists");dialog.resize(640,350);
+    if(!QFileInfo::exists(askpass)){notice->setText(FusionI18n::text("The administrator authentication helper is missing. Update Hyper Fusion to restore it."));notice->show();return;}
+    RepositoryDialog dialog(this);dialog.setObjectName("softwareRepositorySync");dialog.setWindowTitle(FusionI18n::text("Refresh package lists"));dialog.resize(640,350);
     auto *layout=new QVBoxLayout(&dialog);layout->setContentsMargins(24,24,24,24);layout->setSpacing(12);
     auto *summary=new QHBoxLayout;summary->setSpacing(14);
-    auto *successIcon=new QLabel;successIcon->setObjectName("softwareRepositorySuccess");successIcon->setAccessibleName("Success");successIcon->setFixedSize(36,36);
+    auto *successIcon=new QLabel;successIcon->setObjectName("softwareRepositorySuccess");successIcon->setAccessibleName(FusionI18n::text("Success"));successIcon->setFixedSize(36,36);
     const qreal scale=dialog.devicePixelRatioF();QPixmap mark(QSize(36,36)*scale);mark.setDevicePixelRatio(scale);mark.fill(Qt::transparent);
     {QPainter painter(&mark);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(QPen(QColor("#46d986"),2));painter.setBrush(QColor("#163c2b"));painter.drawRoundedRect(QRectF(2,2,32,32),7,7);
      painter.setPen(QPen(QColor("#46d986"),3,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));painter.drawPolyline(QPolygonF{QPointF(10,18),QPointF(16,24),QPointF(27,12)});}
@@ -416,16 +417,16 @@ void SoftwareCatalogPage::syncRepositories() {
     auto *status=words("Refreshing repository lists. No packages will be installed or upgraded.","softwareRepositoryStatus");summary->addWidget(status,1);layout->addLayout(summary);
     auto *progress=new QProgressBar;progress->setRange(0,0);progress->setTextVisible(false);layout->addWidget(progress);
     auto *output=new QPlainTextEdit;output->setObjectName("softwareRepositoryOutput");output->setReadOnly(true);output->document()->setMaximumBlockCount(1500);layout->addWidget(output,1);
-    auto *row=new QHBoxLayout;auto *details=new QPushButton("Show details");details->setObjectName("softwareRepositoryDetails");details->setCheckable(true);details->hide();row->addWidget(details);row->addStretch();auto *retry=new QPushButton("Retry");retry->hide();row->addWidget(retry);auto *close=new QPushButton("Close");close->setEnabled(false);row->addWidget(close);layout->addLayout(row);
+    auto *row=new QHBoxLayout;auto *details=new QPushButton(FusionI18n::text("Show details"));details->setObjectName("softwareRepositoryDetails");details->setCheckable(true);details->hide();row->addWidget(details);row->addStretch();auto *retry=new QPushButton(FusionI18n::text("Retry"));retry->hide();row->addWidget(retry);auto *close=new QPushButton(FusionI18n::text("Close"));close->setEnabled(false);row->addWidget(close);layout->addLayout(row);
     QProcess worker;worker.setProcessChannelMode(QProcess::MergedChannels);auto env=QProcessEnvironment::systemEnvironment();env.insert("SUDO_ASKPASS",askpass);env.insert("TERM","dumb");worker.setProcessEnvironment(env);
     auto finished=[&](bool success){
         repositorySyncRunning=false;dialog.running=false;syncButton->setEnabled(true);close->setEnabled(true);retry->setVisible(!success);progress->hide();successIcon->setVisible(success);details->setVisible(success);details->setChecked(false);output->setVisible(!success);
-        if(success){QSettings("XetalHyperland","ControlPanel").setValue("software/catalog/repositoriesInitialized",true);status->setText("Your package list has been refreshed successfully.");status->setStyleSheet("font-weight:600;");requestCatalog(true);}
-        else status->setText("Package lists could not be refreshed. Check the details below, then retry.");
+        if(success){QSettings("XetalHyperland","ControlPanel").setValue("software/catalog/repositoriesInitialized",true);status->setText(FusionI18n::text("Your package list has been refreshed successfully."));status->setStyleSheet("font-weight:600;");requestCatalog(true);}
+        else status->setText(FusionI18n::text("Package lists could not be refreshed. Check the details below, then retry."));
         dialog.adjustSize();
     };
     auto start=[&]{
-        repositorySyncRunning=true;dialog.running=true;syncButton->setEnabled(false);close->setEnabled(false);retry->hide();successIcon->hide();details->hide();progress->show();output->show();output->clear();status->setStyleSheet({});status->setText("Refreshing repository lists. No packages will be installed or upgraded.");
+        repositorySyncRunning=true;dialog.running=true;syncButton->setEnabled(false);close->setEnabled(false);retry->hide();successIcon->hide();details->hide();progress->show();output->show();output->clear();status->setStyleSheet({});status->setText(FusionI18n::text("Refreshing repository lists. No packages will be installed or upgraded."));
         worker.start("sudo",{"-A","-k","--","pacman","-Sy"});
     };
     connect(&worker,&QProcess::readyReadStandardOutput,&dialog,[&]{output->moveCursor(QTextCursor::End);output->insertPlainText(QString::fromUtf8(worker.readAllStandardOutput()));output->ensureCursorVisible();});
@@ -438,7 +439,7 @@ void SoftwareCatalogPage::syncRepositories() {
 void SoftwareCatalogPage::requestCatalog(bool force) {
     if(localWorker.state()!=QProcess::NotRunning){pendingRefresh|=force;return;}
     if(!QFileInfo::exists(root+"/control_panel/software_catalog.py"))return;
-    if(force)cacheStatus->setText("Refreshing your local catalog…");
+    if(force)cacheStatus->setText(FusionI18n::text("Refreshing your local catalog…"));
     localBuffer.clear();QStringList args{root+"/control_panel/software_catalog.py"};if(force)args<<"--refresh";
     localDeadline.start();localWorker.start("python3",args);
 }
@@ -556,8 +557,8 @@ void SoftwareCatalogPage::details(const SoftwareApp &app) {
     auto *layout=new QVBoxLayout(&dialog);layout->setContentsMargins(24,24,24,24);layout->setSpacing(16);
     auto *top=new QHBoxLayout;auto *icon=new QLabel;icon->setPixmap(appIcon(app).pixmap(72));top->addWidget(icon);auto *title=new QVBoxLayout;title->addWidget(words(app.name,"catalogHeading"));title->addWidget(words(app.summary));top->addLayout(title,1);layout->addLayout(top);
     auto *description=new QPlainTextEdit;description->setReadOnly(true);description->setFrameShape(QFrame::NoFrame);description->setPlainText(app.description.isEmpty()?app.summary:app.description);layout->addWidget(description,1);
-    auto *facts=new QFormLayout;facts->addRow("Source",words(sourceName(app)));if(!app.package.isEmpty()&&app.source!="vendor")facts->addRow("Package",words(app.package));
-    if(!app.version.isEmpty())facts->addRow("Version",words(app.version));if(!app.installedVersion.isEmpty())facts->addRow("Installed",words(app.installedVersion));if(!app.license.isEmpty())facts->addRow("License",words(app.license));layout->addLayout(facts);
+    auto *facts=new QFormLayout;facts->addRow(FusionI18n::text("Source"),words(sourceName(app)));if(!app.package.isEmpty()&&app.source!="vendor")facts->addRow(FusionI18n::text("Package"),words(app.package));
+    if(!app.version.isEmpty())facts->addRow(FusionI18n::text("Version"),words(app.version));if(!app.installedVersion.isEmpty())facts->addRow(FusionI18n::text("Installed"),words(app.installedVersion));if(!app.license.isEmpty())facts->addRow(FusionI18n::text("License"),words(app.license));layout->addLayout(facts);
     if(app.source=="aur")layout->addWidget(words("Community package · choose Yay or Paru to install. The build files are available for review before installation."));
     if(!app.debId.isEmpty())layout->addWidget(words("Also validated with the .deb installer. "+app.debNote));
     auto *installChoices=new QHBoxLayout;
@@ -566,17 +567,17 @@ void SoftwareCatalogPage::details(const SoftwareApp &app) {
         package->setObjectName("softwareInstallPackage");package->setEnabled(app.available||needsSync);installChoices->addWidget(package);
         package->setToolTip(app.source=="pacman"?"Install from your configured Pacman repositories.":"This app uses the community AUR; choose an installed helper.");
         connect(package,&QPushButton::clicked,&dialog,[this,&dialog,app]{dialog.accept();activate(app);});
-        auto *deb=new QPushButton("Install with .deb installer");deb->setObjectName("softwareInstallDeb");installChoices->addWidget(deb);
+        auto *deb=new QPushButton(FusionI18n::text("Install with .deb installer"));deb->setObjectName("softwareInstallDeb");installChoices->addWidget(deb);
         connect(deb,&QPushButton::clicked,&dialog,[this,&dialog,app]{dialog.accept();emit installDebRequested(app.debId);});
     }
     if(app.installed){auto *remove=new QPushButton(QIcon::fromTheme("edit-delete"),"Uninstall…");remove->setObjectName("softwareUninstallApp");installChoices->addWidget(remove);connect(remove,&QPushButton::clicked,&dialog,[this,&dialog,app]{dialog.accept();uninstall(app);});}
     if(installChoices->count()){installChoices->addStretch();layout->addLayout(installChoices);}else delete installChoices;
     auto *buttons=new QHBoxLayout;QUrl website(app.website);
     if((website.scheme()=="https"||website.scheme()=="http")&&!website.host().isEmpty()){
-        auto *site=new QPushButton("Official website ↗");buttons->addWidget(site);connect(site,&QPushButton::clicked,&dialog,[website]{QDesktopServices::openUrl(website);});
+        auto *site=new QPushButton(FusionI18n::text("Official website ↗"));buttons->addWidget(site);connect(site,&QPushButton::clicked,&dialog,[website]{QDesktopServices::openUrl(website);});
     }
-    if(app.source=="vendor"&&app.installed){auto *downloads=new QPushButton("Linux downloads…");buttons->addWidget(downloads);connect(downloads,&QPushButton::clicked,&dialog,[this,app]{vendorDownloads(app);});}
-    buttons->addStretch();auto *close=new QPushButton("Close");buttons->addWidget(close);connect(close,&QPushButton::clicked,&dialog,&QDialog::reject);
+    if(app.source=="vendor"&&app.installed){auto *downloads=new QPushButton(FusionI18n::text("Linux downloads…"));buttons->addWidget(downloads);connect(downloads,&QPushButton::clicked,&dialog,[this,app]{vendorDownloads(app);});}
+    buttons->addStretch();auto *close=new QPushButton(FusionI18n::text("Close"));buttons->addWidget(close);connect(close,&QPushButton::clicked,&dialog,&QDialog::reject);
     auto *action=new QPushButton(actionText(app));action->setObjectName("catalogAction");action->setEnabled(action->text()!="Unavailable"&&action->text()!="Installed");action->setVisible(app.debId.isEmpty()||app.installed);buttons->addWidget(action);
     connect(action,&QPushButton::clicked,&dialog,[this,&dialog,app]{dialog.accept();activate(app);});layout->addLayout(buttons);dialog.exec();
 }
@@ -587,16 +588,16 @@ void SoftwareCatalogPage::vendorDownloads(const SoftwareApp &app) {
     auto *choices=new QComboBox;choices->setObjectName("softwareDownloadFormat");choices->setEnabled(false);layout->addWidget(choices);
     auto *filename=words({});filename->setTextInteractionFlags(Qt::TextSelectableByMouse);layout->addWidget(filename);
     auto *instructions=words("Install for your account and add the app to Favorites.");layout->addWidget(instructions);layout->addStretch();
-    auto *buttons=new QHBoxLayout;auto *site=new QPushButton("Official downloads ↗");buttons->addWidget(site);
+    auto *buttons=new QHBoxLayout;auto *site=new QPushButton(FusionI18n::text("Official downloads ↗"));buttons->addWidget(site);
     connect(site,&QPushButton::clicked,&dialog,[app]{QUrl url(app.website);url.setFragment("download");if(url.scheme()=="https"&&url.host()=="www.xetal.net")QDesktopServices::openUrl(url);});
-    auto *retry=new QPushButton("Retry");retry->hide();buttons->addWidget(retry);buttons->addStretch();auto *close=new QPushButton("Close");buttons->addWidget(close);connect(close,&QPushButton::clicked,&dialog,&QDialog::reject);
-    auto *download=new QPushButton("Install");download->setObjectName("catalogAction");download->setEnabled(false);buttons->addWidget(download);layout->addLayout(buttons);
+    auto *retry=new QPushButton(FusionI18n::text("Retry"));retry->hide();buttons->addWidget(retry);buttons->addStretch();auto *close=new QPushButton(FusionI18n::text("Close"));buttons->addWidget(close);connect(close,&QPushButton::clicked,&dialog,&QDialog::reject);
+    auto *download=new QPushButton(FusionI18n::text("Install"));download->setObjectName("catalogAction");download->setEnabled(false);buttons->addWidget(download);layout->addLayout(buttons);
     QProcess worker;QTimer timeout;timeout.setSingleShot(true);timeout.setInterval(18000);QByteArray buffer;
-    auto load=[&]{if(worker.state()!=QProcess::NotRunning)return;buffer.clear();retry->hide();choices->clear();choices->setEnabled(false);download->setEnabled(false);status->setText("Checking the latest Linux release on xetal.net…");timeout.start();worker.start("python3",{root+"/control_panel/software_catalog.py","--vendor",app.package});};
+    auto load=[&]{if(worker.state()!=QProcess::NotRunning)return;buffer.clear();retry->hide();choices->clear();choices->setEnabled(false);download->setEnabled(false);status->setText(FusionI18n::text("Checking the latest Linux release on xetal.net…"));timeout.start();worker.start("python3",{root+"/control_panel/software_catalog.py","--vendor",app.package});};
     connect(retry,&QPushButton::clicked,&dialog,load);
     connect(&timeout,&QTimer::timeout,&dialog,[&]{worker.kill();});
     connect(&worker,&QProcess::readyReadStandardOutput,&dialog,[&]{buffer+=worker.readAllStandardOutput();if(buffer.size()>1024*1024)worker.kill();});
-    connect(&worker,&QProcess::errorOccurred,&dialog,[&](QProcess::ProcessError error){if(error==QProcess::FailedToStart){timeout.stop();status->setText("Could not check downloads. Open the official downloads page or retry.");retry->show();}});
+    connect(&worker,&QProcess::errorOccurred,&dialog,[&](QProcess::ProcessError error){if(error==QProcess::FailedToStart){timeout.stop();status->setText(FusionI18n::text("Could not check downloads. Open the official downloads page or retry."));retry->show();}});
     connect(&worker,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),&dialog,[&](int,QProcess::ExitStatus){
         timeout.stop();buffer+=worker.readAllStandardOutput();const auto data=QJsonDocument::fromJson(buffer.trimmed()).object();
         if(data["type"]!="vendor"||data["product"].toString()!=app.package){status->setText(data["message"].toString("Could not check downloads. Open the official downloads page or retry."));retry->show();return;}
@@ -618,7 +619,7 @@ void SoftwareCatalogPage::vendorDownloads(const SoftwareApp &app) {
 }
 void SoftwareCatalogPage::activate(const SoftwareApp &app) {
     if(app.installed&&!app.desktopFile.isEmpty()){
-        if(!QFileInfo(app.desktopFile).isFile()){notice->setText("The app launcher is no longer available. Refresh the catalog.");notice->show();return;}
+        if(!QFileInfo(app.desktopFile).isFile()){notice->setText(FusionI18n::text("The app launcher is no longer available. Refresh the catalog."));notice->show();return;}
         if(!QProcess::startDetached("gio",{"launch",app.desktopFile})){notice->setText("Could not open "+app.name+".");notice->show();}return;
     }
     if(app.source=="vendor"){vendorDownloads(app);return;}
@@ -626,7 +627,7 @@ void SoftwareCatalogPage::activate(const SoftwareApp &app) {
         if(yay->isEnabled())yay->setChecked(true);else if(paru->isEnabled())paru->setChecked(true);else emit openTool("aur");return;
     }
     if(app.source=="pacman"&&!pacman->isChecked()){pacman->setChecked(true);return;}
-    if(!loaded){requestCatalog();notice->setText("Checking package availability. Select the app again when the catalog is ready.");notice->show();return;}
+    if(!loaded){requestCatalog();notice->setText(FusionI18n::text("Checking package availability. Select the app again when the catalog is ready."));notice->show();return;}
     if(!app.available){if(needsSync)syncRepositories();return;}
     if(app.installed)return;
     static const QRegularExpression packagePattern("^[a-zA-Z0-9@_+][a-zA-Z0-9@_.+\\-]*$");
@@ -638,8 +639,8 @@ void SoftwareCatalogPage::activate(const SoftwareApp &app) {
     prompt.setInformativeText(helper=="pacman"?"Review the full package transaction in the terminal. Pending system updates are included.":"Review the community build files and package transaction in the terminal.");
     if(prompt.exec()!=QMessageBox::Yes)return;
     qint64 pid=0;const QString script=PackageInstall::script(helper,helper=="pacman"?"Pacman":helper=="yay"?"Yay":"Paru",target,false,SoftwareActions::pinCommand(root,target));
-    if(!QProcess::startDetached(terminal,{"-e","bash","-c",script},{},&pid)){notice->setText("Could not open the installation terminal.");notice->show();return;}
-    notice->setText("Review and confirm the installation in the terminal.");notice->show();
+    if(!QProcess::startDetached(terminal,{"-e","bash","-c",script},{},&pid)){notice->setText(FusionI18n::text("Could not open the installation terminal."));notice->show();return;}
+    notice->setText(FusionI18n::text("Review and confirm the installation in the terminal."));notice->show();
     TerminalExit::watch(this,pid,[this]{requestCatalog(true);emit packagesChanged();});
 }
 void SoftwareCatalogPage::uninstall(const SoftwareApp &app) {
@@ -656,8 +657,8 @@ void SoftwareCatalogPage::uninstall(const SoftwareApp &app) {
         prompt.setObjectName("softwareUninstallConfirm");prompt.setTextFormat(Qt::PlainText);
         prompt.setInformativeText("Package: "+package+"\nReview and confirm removal in the terminal. Your personal settings and files are kept.");prompt.setDefaultButton(QMessageBox::No);
         if(prompt.exec()!=QMessageBox::Yes)return;
-        qint64 pid=0;if(!QProcess::startDetached(terminal,{"-e","bash","-c",script},{},&pid)){notice->setText("Could not open the uninstall terminal.");notice->show();return;}
-        notice->setText("Review and confirm removal in the terminal.");notice->show();
+        qint64 pid=0;if(!QProcess::startDetached(terminal,{"-e","bash","-c",script},{},&pid)){notice->setText(FusionI18n::text("Could not open the uninstall terminal."));notice->show();return;}
+        notice->setText(FusionI18n::text("Review and confirm removal in the terminal."));notice->show();
         TerminalExit::watch(this,pid,[this]{requestCatalog(true);emit packagesChanged();});return;
     }
     const auto paths=SoftwareActions::localRemovalPaths(app.package,app.desktopFile);
@@ -668,7 +669,7 @@ void SoftwareCatalogPage::uninstall(const SoftwareApp &app) {
     prompt.setTextFormat(Qt::PlainText);prompt.setDefaultButton(QMessageBox::No);
     prompt.setInformativeText(paths.join('\n')+"\n\nSettings outside this installation folder are kept. You can restore the app from Trash.");
     if(prompt.exec()!=QMessageBox::Yes)return;
-    if(paths!=SoftwareActions::localRemovalPaths(app.package,app.desktopFile)){QMessageBox::warning(this,"Uninstall stopped","The installation changed. Refresh the catalog and try again.");return;}
-    for(const auto &path:paths){if(!QFile::moveToTrash(path)){QMessageBox::warning(this,"Uninstall incomplete","Could not move to Trash: "+path);break;}}
+    if(paths!=SoftwareActions::localRemovalPaths(app.package,app.desktopFile)){QMessageBox::warning(this,FusionI18n::text("Uninstall stopped"),FusionI18n::text("The installation changed. Refresh the catalog and try again."));return;}
+    for(const auto &path:paths){if(!QFile::moveToTrash(path)){QMessageBox::warning(this,FusionI18n::text("Uninstall incomplete"),"Could not move to Trash: "+path);break;}}
     requestCatalog(true);emit packagesChanged();
 }

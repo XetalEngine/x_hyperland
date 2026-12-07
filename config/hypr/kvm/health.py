@@ -1,6 +1,9 @@
 """Page-level diagnostics and a slow pulse for problems or component updates."""
-from collections import defaultdict
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+from collections import defaultdict
 from PyQt6.QtCore import Qt,QTimer
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QStyledItemDelegate
@@ -120,5 +123,5 @@ def refresh(window):
     nav.list.viewport().update()
     key=window.tabs.tabText(window.tabs.currentIndex())
     messages=[] if key=='TPM' else issues.get(key,[])  # TPM has its own status card.
-    window.issue_banner.setText('\n'.join(messages[:3])+('\nMore details are shown on this page.' if len(messages)>3 else ''))
+    window.issue_banner.setText('\n'.join(messages[:3])+(tr_ui('\nMore details are shown on this page.') if len(messages)>3 else ''))
     window.issue_banner.setVisible(bool(messages))

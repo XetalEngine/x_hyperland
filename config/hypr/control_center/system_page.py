@@ -1,8 +1,11 @@
 """A theme-aware session dashboard; sampling never blocks the settings UI."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from collections import deque
 import getpass
 import math
-from pathlib import Path
 import socket
 import subprocess
 import time
@@ -36,10 +39,12 @@ def snapshot():
     minutes = max(0, int(time.time()-psutil.boot_time())) // 60
     days, minutes = divmod(minutes, 1440)
     hours, minutes = divmod(minutes, 60)
+    processors = psutil.cpu_count() or 1
+    cpu_detail = tr_ui('1 logical processor') if processors == 1 else tr_ui('{count} logical processors').format(count=processors)
     return dict(cpu=psutil.cpu_percent(interval=.12), memory=memory.percent, disk=disk.percent,
-                cpu_detail=f'{psutil.cpu_count() or 1} logical processors',
-                memory_detail=f'{memory.used/2**30:.1f} / {memory.total/2**30:.1f} GiB in use',
-                disk_detail=f'{disk.free/2**30:.0f} GiB free of {disk.total/2**30:.0f} GiB',
+                cpu_detail=cpu_detail,
+                memory_detail=tr_ui('{used:.1f} / {total:.1f} GiB in use').format(used=memory.used/2**30, total=memory.total/2**30),
+                disk_detail=tr_ui('{free:.0f} GiB free of {total:.0f} GiB').format(free=disk.free/2**30, total=disk.total/2**30),
                 uptime=(f'{days}d ' if days else '')+f'{hours}h {minutes:02d}m',
                 temperatures='  ·  '.join(temperatures))
 
@@ -81,7 +86,7 @@ def surface(painter, rect, palette, design, active=False):
 class ResourceCard(QWidget):
     def __init__(self, title, symbol, storage=False):
         super().__init__(); self.title=title; self.symbol=symbol; self.storage=storage
-        self.value=None; self.detail='Reading system information…'; self.history=deque(maxlen=60)
+        self.value=None; self.detail=tr_ui('Reading system information…'); self.history=deque(maxlen=60)
         self.setMinimumSize(180, 178); self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.update_design()
 
@@ -121,13 +126,13 @@ class ResourceCard(QWidget):
             gradient=QLinearGradient(box.topLeft(), box.bottomLeft())
             gradient.setColorAt(0, color(c['Accent'], .35)); gradient.setColorAt(1, color(c['Accent'], .02))
             p.fillPath(area, gradient); p.setPen(QPen(QColor(c['Accent']), 2, cap=Qt.PenCapStyle.RoundCap)); p.drawPath(path)
-        text(p, QRectF(20, h-29, w-40, 18), 'HOME STORAGE' if self.storage else 'LIVE ACTIVITY  ·  2.5 MIN', 9, c['PlaceholderText'])
+        text(p, QRectF(20, h-29, w-40, 18), tr_ui('HOME STORAGE') if self.storage else tr_ui('LIVE ACTIVITY  ·  2.5 MIN'), 9, c['PlaceholderText'])
         p.end()
 
 
 class ActionTile(QAbstractButton):
     def __init__(self, title, detail, symbol, callback, primary=False):
-        super().__init__(); self.setText(title); self.detail=detail; self.symbol=symbol; self.primary=primary
+        super().__init__(); self.setText(tr_ui(title)); self.detail=tr_ui(detail); self.symbol=symbol; self.primary=primary
         self.setAccessibleName(title); self.setAccessibleDescription(detail); self.setToolTip(detail)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus); self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMinimumSize(140, 87); self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -172,30 +177,30 @@ class SystemPage(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         content=QWidget(); root=QVBoxLayout(content); root.setContentsMargins(20, 14, 20, 14); root.setSpacing(18)
         header=QHBoxLayout(); heading=QVBoxLayout(); heading.setSpacing(6)
-        self.title=QLabel('System & session'); self.title.setObjectName('brand'); heading.addWidget(self.title)
-        self.identity=QLabel(f'{getpass.getuser()} @ {socket.gethostname()}  ·  Hyprland'); self.identity.setObjectName('muted')
+        self.title=QLabel(tr_ui('System & session')); self.title.setObjectName('brand'); heading.addWidget(self.title)
+        self.identity=QLabel(tr_ui('{value} @ {value2}  ·  Hyprland').format(value=getpass.getuser(), value2=socket.gethostname())); self.identity.setObjectName('muted')
         self.identity.setTextFormat(Qt.TextFormat.PlainText); heading.addWidget(self.identity); header.addLayout(heading, 1)
-        self.uptime=QLabel('●  LIVE'); self.uptime.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.uptime=QLabel(tr_ui('●  LIVE')); self.uptime.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.uptime.setObjectName('eyebrow'); header.addWidget(self.uptime); root.addLayout(header)
         resources=QHBoxLayout(); resources.setSpacing(14); self.metrics={}
         for name, title, symbol in [('cpu','Processor','chip'), ('memory','Memory','memory'), ('disk','Home disk','drive')]:
-            card=ResourceCard(title, symbol, name=='disk'); resources.addWidget(card, 1); self.metrics[name]=card
+            card=ResourceCard(tr_ui(title), symbol, name=='disk'); resources.addWidget(card, 1); self.metrics[name]=card
         root.addLayout(resources, 2)
         self.temperatures=QLabel(''); self.temperatures.setObjectName('muted'); self.temperatures.hide(); root.addWidget(self.temperatures)
         controls=QHBoxLayout(); controls.setSpacing(20); self.tiles=[]; self.power_tiles=[]
         tools=QVBoxLayout(); tools.setSpacing(10)
-        title=QLabel('WORKSPACE TOOLS'); title.setObjectName('eyebrow'); tools.addWidget(title)
+        title=QLabel(tr_ui('WORKSPACE TOOLS')); title.setObjectName('eyebrow'); tools.addWidget(title)
         grid=QGridLayout(); grid.setSpacing(10)
-        self.monitor=ActionTile('System monitor','Super + Esc  ·  View applications and processes','monitor',self.open_monitor,True)
+        self.monitor=ActionTile(tr_ui('System monitor'),tr_ui('Super + Esc  ·  View applications and processes'),'monitor',self.open_monitor,True)
         grid.addWidget(self.monitor,0,0,1,2); self.tiles.append(self.monitor)
         monitor_controls=QWidget(); monitor_form=QGridLayout(monitor_controls); monitor_form.setContentsMargins(8,0,8,6)
-        self.monitor_config=QPushButton('Configure…'); self.monitor_config.setIcon(icon('settings',runtime.colors()['Accent'],18))
+        self.monitor_config=QPushButton(tr_ui('Configure…')); self.monitor_config.setIcon(icon('settings',runtime.colors()['Accent'],18))
         self.monitor_config.clicked.connect(self.configure_monitor)
-        self.monitor_default=QPushButton('Set default'); self.monitor_default.clicked.connect(lambda:self.save_monitor(reset=True))
-        self.monitor_default.setToolTip('Restore the default system monitor and turn off sudo. Your shortcut stays the same.')
+        self.monitor_default=QPushButton(tr_ui('Set default')); self.monitor_default.clicked.connect(lambda:self.save_monitor(reset=True))
+        self.monitor_default.setToolTip(tr_ui('Restore the default system monitor and turn off sudo. Your shortcut stays the same.'))
         monitor_form.addWidget(self.monitor_config,0,0); monitor_form.addWidget(self.monitor_default,0,1)
-        self.monitor_sudo=QCheckBox('Run System Monitor as sudo')
-        self.monitor_sudo.setToolTip('Request administrator authentication when launching from here or with the monitor hotkey.')
+        self.monitor_sudo=QCheckBox(tr_ui('Run System Monitor as sudo'))
+        self.monitor_sudo.setToolTip(tr_ui('Request administrator authentication when launching from here or with the monitor hotkey.'))
         self.monitor_sudo.toggled.connect(lambda checked:self.save_monitor(administrator=checked))
         monitor_form.addWidget(self.monitor_sudo,1,0,1,2); grid.addWidget(monitor_controls,1,0,1,2)
         actions=[('Capture selection','Choose a screen area','selection',[str(keys.ROOT/'scripts/screenshot.sh'),'area']),
@@ -207,21 +212,21 @@ class SystemPage(QWidget):
             grid.addWidget(tile,2+i//2,i%2); self.tiles.append(tile)
         tools.addLayout(grid,1); controls.addLayout(tools,1)
         power=QVBoxLayout(); power.setSpacing(10)
-        title=QLabel('SESSION & POWER'); title.setObjectName('eyebrow'); power.addWidget(title)
+        title=QLabel(tr_ui('SESSION & POWER')); title.setObjectName('eyebrow'); power.addWidget(title)
         grid=QGridLayout(); grid.setSpacing(10)
         for i,(title,detail,symbol,argv) in enumerate([
                 ('Suspend','Pause and return later','sleep',['systemctl','suspend']),
                 ('Log out','Return to the login screen','logout',['hyprctl','dispatch','exit']),
                 ('Restart','Start your computer again','restart',['systemctl','reboot']),
                 ('Power off','Shut down your computer','system',['systemctl','poweroff'])]):
-            tile=ActionTile(title,detail,symbol,lambda _,t=title,a=argv:self.power(t,a))
+            tile=ActionTile(tr_ui(title),tr_ui(detail),symbol,lambda _,t=title,a=argv:self.power(t,a))
             tile.setMinimumHeight(112); grid.addWidget(tile,i//2,i%2); self.tiles.append(tile); self.power_tiles.append(tile)
         power.addLayout(grid,1)
-        hint=QLabel('You’ll confirm before changing your session.'); hint.setWordWrap(True); hint.setObjectName('muted'); power.addWidget(hint)
+        hint=QLabel(tr_ui('You’ll confirm before changing your session.')); hint.setWordWrap(True); hint.setObjectName('muted'); power.addWidget(hint)
         controls.addLayout(power,1); root.addLayout(controls,3)
         footer=QHBoxLayout(); self.status=QLabel(''); self.status.setObjectName('muted'); self.status.setWordWrap(True); footer.addWidget(self.status,1)
-        self.shortcut_button=QPushButton('Customize monitor shortcut…'); self.shortcut_button.clicked.connect(self.edit_shortcut); footer.addWidget(self.shortcut_button)
-        power_settings=QPushButton('Power & battery settings…'); power_settings.clicked.connect(lambda: self.navigate('power')); footer.addWidget(power_settings)
+        self.shortcut_button=QPushButton(tr_ui('Customize monitor shortcut…')); self.shortcut_button.clicked.connect(self.edit_shortcut); footer.addWidget(self.shortcut_button)
+        power_settings=QPushButton(tr_ui('Power & battery settings…')); power_settings.clicked.connect(lambda: self.navigate('power')); footer.addWidget(power_settings)
         root.addLayout(footer); scroll.setWidget(content); outer.addWidget(scroll)
         self.timer=QTimer(self); self.timer.setInterval(2500); self.timer.timeout.connect(self.refresh)
         self.update_design()
@@ -246,7 +251,7 @@ class SystemPage(QWidget):
         if self.monitor_busy:return
         self.monitor_busy=True
         for field in (self.monitor_config,self.monitor_default,self.monitor_sudo):field.setEnabled(False)
-        self.status.setText('Saving System Monitor…')
+        self.status.setText(tr_ui('Saving System Monitor…'))
         def work():
             store=keys.Store(); token=expected if expected is not None else store.load()[1]
             return monitor_settings.change(store,token,**changes)
@@ -269,26 +274,26 @@ class SystemPage(QWidget):
             if binding is None:binding=next(b for b in keys.parse(store.defaults.read_text()) if b.id==keys.MONITOR_ID)
             _,command,elevated=keys.application_command(binding.args)
         except (OSError,keys.ConfigError) as error:self.status.setText(str(error));return
-        dialog=QDialog(self);dialog.setWindowTitle('Configure System Monitor');dialog.resize(640,440)
+        dialog=QDialog(self);dialog.setWindowTitle(tr_ui('Configure System Monitor'));dialog.resize(640,440)
         layout=QVBoxLayout(dialog);layout.setContentsMargins(20,18,20,18);layout.setSpacing(12)
-        title=QLabel('Choose your system monitor');title.setObjectName('section');layout.addWidget(title)
-        note=QLabel('This changes the app opened here and by '+binding.shortcut().replace('SUPER','Super').replace('Escape','Esc')+'.')
+        title=QLabel(tr_ui('Choose your system monitor'));title.setObjectName('section');layout.addWidget(title)
+        note=QLabel(tr_ui('This changes the app opened here and by ')+binding.shortcut().replace('SUPER','Super').replace('Escape','Esc')+'.')
         note.setWordWrap(True);layout.addWidget(note)
-        apps=QComboBox();apps.addItem('Current command / choose an installed monitor…',None)
+        apps=QComboBox();apps.addItem(tr_ui('Current command / choose an installed monitor…'),None)
         for name,value in monitor_settings.choices():apps.addItem(name,value)
         layout.addWidget(apps)
-        row=QHBoxLayout();entry=QLineEdit(command);entry.setAccessibleName('System Monitor command');row.addWidget(entry,1)
-        browse=QPushButton('Browse…');row.addWidget(browse);layout.addLayout(row)
+        row=QHBoxLayout();entry=QLineEdit(command);entry.setAccessibleName(tr_ui('System Monitor command'));row.addWidget(entry,1)
+        browse=QPushButton(tr_ui('Browse…'));row.addWidget(browse);layout.addLayout(row)
         def choose_executable():
-            path,_=QFileDialog.getOpenFileName(dialog,'Choose a system monitor','/usr/bin')
+            path,_=QFileDialog.getOpenFileName(dialog,tr_ui('Choose a system monitor'),'/usr/bin')
             if path:entry.setText(shlex.quote(path))
         browse.clicked.connect(choose_executable)
         apps.currentIndexChanged.connect(lambda _:entry.setText(apps.currentData()) if apps.currentData() else None)
-        sudo=QCheckBox('Run as sudo');sudo.setChecked(elevated);layout.addWidget(sudo)
-        extract=QCheckBox('Extract AppImage before launching as sudo');layout.addWidget(extract)
-        extract.setToolTip('Avoids FUSE mount restrictions. Temporary extracted files are removed when the AppImage exits.')
-        remember=QCheckBox('Remember administrator authorization for this app');layout.addWidget(remember)
-        details=QLabel('Authenticate once when saving. Authorization is limited to this executable without arguments; updating the app requires approval again.')
+        sudo=QCheckBox(tr_ui('Run as sudo'));sudo.setChecked(elevated);layout.addWidget(sudo)
+        extract=QCheckBox(tr_ui('Extract AppImage before launching as sudo'));layout.addWidget(extract)
+        extract.setToolTip(tr_ui('Avoids FUSE mount restrictions. Temporary extracted files are removed when the AppImage exits.'))
+        remember=QCheckBox(tr_ui('Remember administrator authorization for this app'));layout.addWidget(remember)
+        details=QLabel(tr_ui('Authenticate once when saving. Authorization is limited to this executable without arguments; updating the app requires approval again.'))
         details.setWordWrap(True);details.setObjectName('muted');layout.addWidget(details)
         def refresh_options():
             text=entry.text()
@@ -314,7 +319,7 @@ class SystemPage(QWidget):
         message=QLabel();message.setWordWrap(True);layout.addWidget(message)
         def failed(text):message.setText(text);buttons.setEnabled(True)
         def save():
-            buttons.setEnabled(False);message.setText('Saving… Complete the administrator prompt if one appears.')
+            buttons.setEnabled(False);message.setText(tr_ui('Saving… Complete the administrator prompt if one appears.'))
             self.save_monitor(expected=token,command=entry.text(),administrator=sudo.isChecked(),
                 extract=extract.isChecked(),remember=sudo.isChecked() and remember.isChecked(),done=dialog.accept,failed=failed)
         buttons.accepted.connect(save)
@@ -324,8 +329,8 @@ class SystemPage(QWidget):
         binding=self.monitor_binding()
         if binding and binding.enabled:
             shortcut=binding.shortcut().replace('SUPER','Super').replace('Escape','Esc')
-        else:shortcut='Choose a shortcut in Hotkeys'
-        self.monitor.detail=shortcut+'  ·  Applications and processes';self.monitor.update()
+        else:shortcut=tr_ui('Choose a shortcut in Hotkeys')
+        self.monitor.detail=tr_ui('{shortcut}  ·  Applications and processes').format(shortcut=shortcut);self.monitor.update()
         self.monitor_sudo.blockSignals(True)
         self.monitor_sudo.setChecked(bool(binding and binding.dispatcher in ('exec','execr') and keys.application_command(binding.args)[2]))
         self.monitor_sudo.blockSignals(False)
@@ -354,14 +359,14 @@ class SystemPage(QWidget):
     def loaded(self, data):
         self.busy=False
         for name,card in self.metrics.items(): card.set_reading(data[name], data[name+'_detail'])
-        self.uptime.setText('●  LIVE  ·  UP '+data['uptime'])
+        self.uptime.setText(tr_ui('●  LIVE  ·  UP {uptime}').format(uptime=data['uptime']))
         self.temperatures.setText(data['temperatures']); self.temperatures.setVisible(bool(data['temperatures']))
 
-    def failed(self, message): self.busy=False; self.status.setText('System information: '+message)
+    def failed(self, message): self.busy=False; self.status.setText(tr_ui('System information: ')+message)
 
     def power(self, title, argv):
         if self.power_busy: return
-        if QMessageBox.question(self,title,f'{title} this session now?',QMessageBox.StandardButton.Yes |
+        if QMessageBox.question(self,title,tr_ui('{title} this session now?').format(title=title),QMessageBox.StandardButton.Yes |
                 QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Yes: return
         self.power_busy=True; self.status.setText(title+'…')
         for tile in self.power_tiles: tile.setEnabled(False)

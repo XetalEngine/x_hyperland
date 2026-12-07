@@ -1,4 +1,5 @@
 #pragma once
+#include "../language/translation.hpp"
 #include "aur_helpers.h"
 #include <QMessageBox>
 #include <QStringList>
@@ -14,7 +15,7 @@ inline DebHelpers confirmDebHelpers(QWidget *parent, bool checkOnly) {
   prompt.setObjectName("debHelperPrompt");
   prompt.setProperty("xetalWindowSized", true);
   prompt.setTextFormat(Qt::PlainText);
-  prompt.setInformativeText("Yes installs both Yay and Paru, then continues with your .deb in the same terminal.");
+  prompt.setInformativeText(FusionI18n::text("Yes installs both Yay and Paru, then continues with your .deb in the same terminal."));
   prompt.setDefaultButton(QMessageBox::Yes);
   return prompt.exec() == QMessageBox::Yes ? DebHelpers::InstallBoth : DebHelpers::Cancel;
 }

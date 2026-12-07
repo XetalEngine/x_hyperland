@@ -1,4 +1,8 @@
 """Named hidden-wallpaper tabs, explicit transfer dialogs and native drop targets."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import json
 
 from PyQt6.QtCore import Qt, QRectF, QTimer, QEasingCurve, pyqtSignal
@@ -21,7 +25,7 @@ class HiddenTabs(QTabBar):
 
     def __init__(self, dock):
         super().__init__(dock); self.dock = dock; self.drop_index = -1; self.glow = 0.
-        self.setAccessibleName('Hidden '+dock.item_label+' tabs')
+        self.setAccessibleName(tr_ui('Hidden ')+dock.item_label+tr_ui(' tabs'))
         self.setExpanding(False); self.setDrawBase(False); self.setUsesScrollButtons(True)
         self.setElideMode(Qt.TextElideMode.ElideRight); self.setAcceptDrops(True)
         self.setChangeCurrentOnDrag(False)
@@ -52,7 +56,7 @@ class HiddenTabs(QTabBar):
             for tab in tabs: self.setTabData(self.addTab(''),tab['id'])
         for i,tab in enumerate(tabs):
             self.setTabText(i,tab['name'].replace('&','&&')+f" · {len(tab['paths'])}")
-            self.setTabToolTip(i,tab['name']+'\nDrop a hidden thumbnail here to move it. Double-click to rename.')
+            self.setTabToolTip(i,tab['name']+tr_ui('\nDrop a hidden thumbnail here to move it. Double-click to rename.'))
             if tab['id']==active: self.setCurrentIndex(i)
         self.blockSignals(False)
 
@@ -60,8 +64,8 @@ class HiddenTabs(QTabBar):
         index = self.tabAt(event.pos()) if event.reason()!=event.Reason.Keyboard else self.currentIndex()
         if index<0: return
         identity = self.tabData(index); menu = QMenu(self)
-        menu.addAction('Rename tab…',lambda:self.renameRequested.emit(identity))
-        delete = menu.addAction('Delete tab…',lambda:self.deleteRequested.emit(identity)); delete.setEnabled(self.count()>1)
+        menu.addAction(tr_ui('Rename tab…'),lambda:self.renameRequested.emit(identity))
+        delete = menu.addAction(tr_ui('Delete tab…'),lambda:self.deleteRequested.emit(identity)); delete.setEnabled(self.count()>1)
         menu.exec(event.globalPos()); menu.deleteLater()
 
     def drag_path(self, mime):
@@ -135,14 +139,14 @@ class HiddenTabs(QTabBar):
 class TabNameDialog(QDialog):
     def __init__(self, options, parent, identity=None, *, model=library):
         super().__init__(parent); self.options = options; self.identity = identity; self.model = model
-        self.setWindowTitle('Rename hidden tab' if identity else 'New hidden tab'); self.resize(460,210)
+        self.setWindowTitle(tr_ui('Rename hidden tab') if identity else tr_ui('New hidden tab')); self.resize(460,210)
         body = QVBoxLayout(self); body.setContentsMargins(24,20,24,20); body.setSpacing(14)
-        title = QLabel('Rename this tab' if identity else 'Name your new tab'); title.setObjectName('sectionTitle'); body.addWidget(title)
+        title = QLabel(tr_ui('Rename this tab') if identity else tr_ui('Name your new tab')); title.setObjectName('sectionTitle'); body.addWidget(title)
         self.name = QLineEdit(model.hidden_tab(options,identity)['name'] if identity else '')
-        self.name.setAccessibleName('Tab name'); self.name.setPlaceholderText('e.g. Landscapes'); self.name.setMaxLength(48); body.addWidget(self.name)
+        self.name.setAccessibleName(tr_ui('Tab name')); self.name.setPlaceholderText(tr_ui('e.g. Landscapes')); self.name.setMaxLength(48); body.addWidget(self.name)
         self.error = QLabel(); self.error.setObjectName('error'); self.error.setWordWrap(True); self.error.hide(); body.addWidget(self.error)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Save)
-        buttons.button(QDialogButtonBox.StandardButton.Save).setText('Rename' if identity else 'Create tab')
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText(tr_ui('Rename') if identity else tr_ui('Create tab'))
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); body.addWidget(buttons)
         self.name.selectAll(); self.name.setFocus()
 
@@ -159,13 +163,13 @@ class DeleteTabDialog(QDialog):
     def __init__(self, options, identity, parent, *, model=library, item_label='wallpapers'):
         super().__init__(parent); self.options = options; self.identity = identity; self.model = model
         tab = model.hidden_tab(options,identity)
-        self.setWindowTitle('Transfer '+item_label+' and delete tab'); self.resize(480,250)
+        self.setWindowTitle(tr_ui('Transfer ')+item_label+tr_ui(' and delete tab')); self.resize(480,250)
         body = QVBoxLayout(self); body.setContentsMargins(24,20,24,20); body.setSpacing(14)
-        heading = QLabel('Delete “'+tab['name']+'”?'); heading.setObjectName('sectionTitle'); heading.setWordWrap(True); body.addWidget(heading)
-        message = QLabel(f"Choose which tab should receive its {len(tab['paths'])} hidden {item_label}. They will stay hidden.")
+        heading = QLabel(tr_ui('Delete “')+tab['name']+'”?'); heading.setObjectName('sectionTitle'); heading.setWordWrap(True); body.addWidget(heading)
+        message = QLabel(tr_ui('Choose which tab should receive its {value} hidden {item_label}. They will stay hidden.').format(value=len(tab['paths']), item_label=item_label))
         message.setWordWrap(True); body.addWidget(message)
-        self.destination = QComboBox(); self.destination.setAccessibleName('Transfer '+item_label+' to tab')
-        self.destination.addItem('Choose a destination tab…',None)
+        self.destination = QComboBox(); self.destination.setAccessibleName(tr_ui('Transfer ')+item_label+tr_ui(' to tab'))
+        self.destination.addItem(tr_ui('Choose a destination tab…'),None)
         for other in options['hidden_tabs']:
             if other['id']!=identity: self.destination.addItem(other['name']+f" · {len(other['paths'])} {item_label}",other['id'])
         body.addWidget(self.destination)

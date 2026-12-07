@@ -65,8 +65,10 @@ class ClockPopupTests(unittest.TestCase):
                 with self.subTest(design=design, mode=mode), self.popup(design, mode) as window:
                     page = window.pages['clock']; viewport = window.scroll.viewport()
                     buttons = page.findChildren(app.QPushButton)
-                    footer = [b for b in buttons if b.text() in ('Today', 'Full calendar ↗')]
+                    footer = page.findChildren(app.QPushButton, 'calendarAction')
                     self.assertEqual(len(footer), 2)
+                    for day in page.findChildren(app.QLabel, 'weekday'):
+                        self.assertGreaterEqual(day.contentsRect().width(), day.fontMetrics().horizontalAdvance(day.text()), day.text())
                     if self.report:
                         self.assertTrue(window.grab().save(str(self.report/f'{design}-{mode}.png')))
                     record = {'design': design, 'mode': mode, 'scale': window.devicePixelRatioF(),
@@ -90,18 +92,18 @@ class ClockPopupTests(unittest.TestCase):
             self.assertGreater(bar.maximum(), 0)
             bar.setValue(bar.maximum()); self.qt.processEvents()
             for control in window.pages['clock'].findChildren(app.QPushButton):
-                if control.text() in ('Today', 'Full calendar ↗'):
+                if control.objectName() == 'calendarAction':
                     self.assert_readable(control, window.scroll.viewport(), 14)
 
     def test_today_and_full_calendar_keep_their_actions(self):
         with self.popup() as window:
             page = window.pages['clock']; page.selected = date(2020, 1, 1); page.shift(-12)
             buttons = {b.text(): b for b in page.findChildren(app.QPushButton)}
-            buttons['Today'].click()
+            buttons[app.tr_ui('Today')].click()
             self.assertEqual(page.selected, date.today())
             selected = date(2027, 2, 15); page.selected = selected; page.refresh_month()
             with patch.object(app.subprocess, 'Popen') as launch:
-                buttons['Full calendar ↗'].click()
+                buttons[app.tr_ui('Full calendar ↗')].click()
             self.assertEqual(launch.call_args.args[0][-2:], ['--calendar-date', selected.isoformat()])
 
 

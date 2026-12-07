@@ -1,7 +1,10 @@
 """Listen, mix and mute the original theme sound packs."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import copy
 import json
-import sys
 import time
 from PyQt6.QtCore import Qt, QRectF, QProcess, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPen, QLinearGradient, QFont
@@ -42,7 +45,7 @@ class SoundArt(QWidget):
 class PackCard(QPushButton):
     def __init__(self,key):
         super().__init__();self.key=key;self.setCheckable(True);self.setMinimumHeight(64)
-        self.setAccessibleName(model.PACKS[key][0]+' sound pack');self.setToolTip(model.PACKS[key][2])
+        self.setAccessibleName(model.PACKS[key][0]+tr_ui(' sound pack'));self.setToolTip(model.PACKS[key][2])
         self.setCursor(Qt.CursorShape.PointingHandCursor)
     def paintEvent(self,event):
         painter=QPainter(self);painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -64,9 +67,9 @@ class SoundsPage(QWidget):
         super().__init__();self.busy=False;self.dirty=False;self.loading=False
         self.baseline={};self.draft=copy.deepcopy(model.DEFAULTS);self.token=None;self.player=None;self.started=0
         root=QVBoxLayout(self);root.setContentsMargins(12,12,12,12);root.setSpacing(10)
-        header=QHBoxLayout();title=QLabel('The sound of your desktop');title.setObjectName('brand');header.addWidget(title,1)
-        self.enabled=QCheckBox('Enable desktop sounds');self.enabled.toggled.connect(lambda v:self.edit('enabled',v));header.addWidget(self.enabled);root.addLayout(header)
-        root.addWidget(note('Original little melodies and gentle chimes. Choose any sound pack with any theme.'))
+        header=QHBoxLayout();title=QLabel(tr_ui('The sound of your desktop'));title.setObjectName('brand');header.addWidget(title,1)
+        self.enabled=QCheckBox(tr_ui('Enable desktop sounds'));self.enabled.toggled.connect(lambda v:self.edit('enabled',v));header.addWidget(self.enabled);root.addLayout(header)
+        root.addWidget(note(tr_ui('Original little melodies and gentle chimes. Choose any sound pack with any theme.')))
         body=QHBoxLayout();body.setSpacing(18)
         gallery=QScrollArea();gallery.setWidgetResizable(True);gallery.setFrameShape(QFrame.Shape.NoFrame)
         gallery.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);gallery.setMinimumWidth(215);gallery.setMaximumWidth(260)
@@ -75,30 +78,30 @@ class SoundsPage(QWidget):
             card=PackCard(key);card.clicked.connect(lambda _,k=key:self.pick(k));column.addWidget(card);self.cards[key]=card
         column.addStretch();gallery.setWidget(items);body.addWidget(gallery)
         right=QWidget();details=QVBoxLayout(right);details.setContentsMargins(0,0,0,0);details.setSpacing(9)
-        self.follow=QCheckBox('Follow desktop theme');self.follow.toggled.connect(self.follow_changed);details.addWidget(self.follow)
+        self.follow=QCheckBox(tr_ui('Follow desktop theme'));self.follow.toggled.connect(self.follow_changed);details.addWidget(self.follow)
         self.name=QLabel();self.name.setObjectName('brand');details.addWidget(self.name)
         self.description=note('');details.addWidget(self.description)
         self.art=SoundArt();details.addWidget(self.art,1)
         self.now=note('');details.addWidget(self.now)
         grid=QGridLayout();grid.setHorizontalSpacing(18);grid.setVerticalSpacing(8);self.events={};self.preview_buttons={}
         for i,(key,(caption,description)) in enumerate(model.EVENTS.items()):
-            line=QHBoxLayout();toggle=QCheckBox(caption);toggle.setToolTip(description)
+            line=QHBoxLayout();toggle=QCheckBox(tr_ui(caption));toggle.setToolTip(tr_ui(description))
             toggle.toggled.connect(lambda v,k=key:self.edit_event(k,v));line.addWidget(toggle,1);self.events[key]=toggle
-            preview=QPushButton('▶ Listen');preview.setAccessibleName('Preview '+caption);preview.clicked.connect(lambda _,k=key:self.preview(k))
+            preview=QPushButton(tr_ui('▶ Listen'));preview.setAccessibleName(tr_ui('Preview ')+caption);preview.clicked.connect(lambda _,k=key:self.preview(k))
             self.preview_buttons[key]=preview;line.addWidget(preview);grid.addLayout(line,i//2,i%2)
         details.addLayout(grid)
-        levels=QHBoxLayout();levels.addWidget(QLabel('Volume'));self.volume=QSlider(Qt.Orientation.Horizontal)
-        self.volume.setRange(0,100);self.volume.setAccessibleName('Desktop sound volume');self.volume.valueChanged.connect(lambda v:self.edit('volume',v))
+        levels=QHBoxLayout();levels.addWidget(QLabel(tr_ui('Volume')));self.volume=QSlider(Qt.Orientation.Horizontal)
+        self.volume.setRange(0,100);self.volume.setAccessibleName(tr_ui('Desktop sound volume'));self.volume.valueChanged.connect(lambda v:self.edit('volume',v))
         levels.addWidget(self.volume,1);self.readout=QLabel();self.readout.setMinimumWidth(42);levels.addWidget(self.readout)
-        self.stop=QPushButton('Stop preview');self.stop.clicked.connect(self.stop_preview);levels.addWidget(self.stop);details.addLayout(levels)
-        self.dnd=QCheckBox('Respect Do Not Disturb');self.dnd.toggled.connect(lambda v:self.edit('respect_dnd',v));details.addWidget(self.dnd)
-        details.addWidget(note('Listen previews your choices before saving, even when sounds are muted. Shutdown music plays after confirming a session action in Fusion.'))
+        self.stop=QPushButton(tr_ui('Stop preview'));self.stop.clicked.connect(self.stop_preview);levels.addWidget(self.stop);details.addLayout(levels)
+        self.dnd=QCheckBox(tr_ui('Respect Do Not Disturb'));self.dnd.toggled.connect(lambda v:self.edit('respect_dnd',v));details.addWidget(self.dnd)
+        details.addWidget(note(tr_ui('Listen previews your choices before saving, even when sounds are muted. Shutdown music plays after confirming a session action in Fusion.')))
         body.addWidget(right,1);root.addLayout(body,1)
         self.status=note('');root.addWidget(self.status)
-        buttons=QHBoxLayout();defaults=QPushButton('Reset defaults');defaults.clicked.connect(lambda:self.fill(copy.deepcopy(model.DEFAULTS)));buttons.addWidget(defaults)
-        buttons.addStretch();self.reload=QPushButton('Reload');self.reload.clicked.connect(lambda:self.refresh(True));buttons.addWidget(self.reload)
-        self.discard=QPushButton('Discard');self.discard.clicked.connect(lambda:self.fill(self.baseline));buttons.addWidget(self.discard)
-        self.apply=QPushButton('Apply sounds');self.apply.setObjectName('primary');self.apply.clicked.connect(self.save);buttons.addWidget(self.apply);root.addLayout(buttons)
+        buttons=QHBoxLayout();defaults=QPushButton(tr_ui('Reset defaults'));defaults.clicked.connect(lambda:self.fill(copy.deepcopy(model.DEFAULTS)));buttons.addWidget(defaults)
+        buttons.addStretch();self.reload=QPushButton(tr_ui('Reload'));self.reload.clicked.connect(lambda:self.refresh(True));buttons.addWidget(self.reload)
+        self.discard=QPushButton(tr_ui('Discard'));self.discard.clicked.connect(lambda:self.fill(self.baseline));buttons.addWidget(self.discard)
+        self.apply=QPushButton(tr_ui('Apply sounds'));self.apply.setObjectName('primary');self.apply.clicked.connect(self.save);buttons.addWidget(self.apply);root.addLayout(buttons)
         self.timer=QTimer(self);self.timer.setInterval(33);self.timer.timeout.connect(self.tick)
         self.refresh()
 
@@ -122,30 +125,30 @@ class SoundsPage(QWidget):
         self.dirty=self.draft!=self.baseline;self.apply.setEnabled(self.dirty);self.discard.setEnabled(self.dirty)
         self.readout.setText(str(self.draft['volume'])+'%');pack=model.resolve(self.draft['pack']);previous=self.art.pack;self.art.pack=pack;self.art.update()
         for key,card in self.cards.items():card.setChecked(key==pack);card.update()
-        title,motif,description,_=model.PACKS[pack];self.name.setText(title+' · '+motif);self.description.setText(description)
+        title,motif,description,_=model.PACKS[pack];self.name.setText(title+' · '+tr_ui(motif));self.description.setText(tr_ui(description))
         self.stop.setEnabled(self.player is not None)
         if previous!=pack and self.player is None:self.now.setText(self.pack_summary())
     def pack_summary(self):
         startup,shutdown=self.art.seconds('startup'),self.art.seconds('shutdown')
-        return (f'Startup · {startup:g} s   /   Shutdown · {shutdown:g} s   /   Eight sounds per pack'
+        return (tr_ui('Startup · {startup:g} s   /   Shutdown · {shutdown:g} s   /   Eight sounds per pack').format(startup=startup, shutdown=shutdown)
                 if startup and shutdown else 'Eight sounds per pack')
     def refresh(self,force=False):
         if self.dirty and not force:return
         try:
             self.baseline,self.token=model.load();self.fill(self.baseline)
-            self.status.setText('Sounds follow '+model.PACKS[model.resolve(self.draft['pack'])][0]+'.' if self.draft['pack']=='follow' else 'Your independent sound pack is saved.')
+            self.status.setText(tr_ui('Sounds follow ')+model.PACKS[model.resolve(self.draft['pack'])][0]+'.' if self.draft['pack']=='follow' else tr_ui('Your independent sound pack is saved.'))
             self.now.setText(self.pack_summary())
         except (OSError,ValueError) as exc:self.status.setText(str(exc))
     def save(self):
         try:
-            self.baseline,self.token=model.save(self.draft,self.token);self.fill(self.baseline);self.status.setText('Sound settings saved. New sounds use these choices immediately.')
+            self.baseline,self.token=model.save(self.draft,self.token);self.fill(self.baseline);self.status.setText(tr_ui('Sound settings saved. New sounds use these choices immediately.'))
         except (OSError,ValueError) as exc:self.status.setText(str(exc))
     def preview(self,event):
         self.stop_preview();self.art.event=event;self.art.position=0;self.art.update()
         process=QProcess(self);self.player=process
         process.setStandardOutputFile(QProcess.nullDevice())
         process.finished.connect(lambda code,_:self.finished(process,code));process.errorOccurred.connect(lambda _:self.finished(process,1))
-        self.started=time.monotonic();self.now.setText('Playing '+model.EVENTS[event][0]+' · '+str(self.art.seconds())+' s')
+        self.started=time.monotonic();self.now.setText(tr_ui('Playing ')+model.EVENTS[event][0]+' · '+str(self.art.seconds())+tr_ui(' s'))
         process.start(sys.executable,[str(model.ROOT/'sounds/play.py'),event,'--preview','--pack',model.resolve(self.draft['pack']),'--volume',str(self.draft['volume'])])
         self.timer.start();self.changed()
     def tick(self):

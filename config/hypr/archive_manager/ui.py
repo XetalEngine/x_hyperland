@@ -1,5 +1,8 @@
 """Native Fusion archive dialogs and the shared animated job surface."""
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import json
 import os
 import tempfile
@@ -31,49 +34,49 @@ class CompressDialog(QDialog):
     def __init__(self, sources, directory, output=None, parent=None):
         super().__init__(parent)
         self.sources = sources
-        self.setWindowTitle('7-Zip · Compress files'); self.resize(720, 570)
+        self.setWindowTitle(tr_ui('7-Zip · Compress files')); self.resize(720, 570)
         layout = QVBoxLayout(self); layout.setContentsMargins(22,22,22,22); layout.setSpacing(12)
         title = plain('Create an archive'); title.setObjectName('settingsHeading'); layout.addWidget(title)
         layout.addWidget(plain(f'{len(sources):,} selected item(s) · Original files are kept'))
         tabs = QTabWidget(); layout.addWidget(tabs,1)
         general = QWidget(); form = QFormLayout(general); form.setSpacing(12); form.setContentsMargins(16,18,16,18)
-        tabs.addTab(general,'Archive')
+        tabs.addTab(general,tr_ui('Archive'))
         advanced = QWidget(); compression = QFormLayout(advanced); compression.setSpacing(12); compression.setContentsMargins(16,18,16,18)
-        tabs.addTab(advanced,'Compression')
+        tabs.addTab(advanced,tr_ui('Compression'))
         row = QHBoxLayout(); self.path = QLineEdit(str(output or Path(directory)/(Path(sources[0]).name+'.7z')))
         self.path.setClearButtonEnabled(True); row.addWidget(self.path)
-        browse = QPushButton('Browse…'); row.addWidget(browse); form.addRow('Archive',row)
+        browse = QPushButton(tr_ui('Browse…')); row.addWidget(browse); form.addRow(tr_ui('Archive'),row)
         browse.clicked.connect(self.browse)
-        self.format = QComboBox(); self.format.addItems(list(FORMATS)); form.addRow('Format',self.format)
-        self.method = QComboBox(); compression.addRow('Compression method', self.method)
+        self.format = QComboBox(); self.format.addItems(list(FORMATS)); form.addRow(tr_ui('Format'),self.format)
+        self.method = QComboBox(); compression.addRow(tr_ui('Compression method'), self.method)
         self.level = QComboBox()
         for name, value in LEVELS.items(): self.level.addItem(name, value)
-        self.level.setCurrentText('Normal'); compression.addRow('Compression level',self.level)
+        self.level.setCurrentText('Normal'); compression.addRow(tr_ui('Compression level'),self.level)
         self.threads = QSpinBox(); self.threads.setRange(1, max(1, os.cpu_count() or 1)); self.threads.setValue(self.threads.maximum())
-        self.threads.setToolTip('Defaults to all logical CPU threads detected on this computer.')
-        compression.addRow('CPU threads',self.threads)
-        self.dictionary = QLineEdit(); self.dictionary.setPlaceholderText('Automatic · or enter 64m, 256m…')
-        compression.addRow('Dictionary size',self.dictionary)
-        self.solid = QCheckBox('Solid archive · better compression for related files'); self.solid.setChecked(True)
+        self.threads.setToolTip(tr_ui('Defaults to all logical CPU threads detected on this computer.'))
+        compression.addRow(tr_ui('CPU threads'),self.threads)
+        self.dictionary = QLineEdit(); self.dictionary.setPlaceholderText(tr_ui('Automatic · or enter 64m, 256m…'))
+        compression.addRow(tr_ui('Dictionary size'),self.dictionary)
+        self.solid = QCheckBox(tr_ui('Solid archive · better compression for related files')); self.solid.setChecked(True)
         compression.addRow('',self.solid)
-        self.links = QCheckBox('Preserve symbolic links'); self.links.setChecked(True); compression.addRow('',self.links)
+        self.links = QCheckBox(tr_ui('Preserve symbolic links')); self.links.setChecked(True); compression.addRow('',self.links)
         self.volume = QComboBox(); self.volume.setEditable(True)
-        self.volume.addItems(['','100m','700m','4g']); self.volume.lineEdit().setPlaceholderText('One file · or enter a split volume size')
-        form.addRow('Split into volumes',self.volume)
-        group = QGroupBox('Password protection'); password_form = QFormLayout(group)
-        self.encrypt = QCheckBox('Encrypt this archive'); password_form.addRow(self.encrypt)
+        self.volume.addItems(['','100m','700m','4g']); self.volume.lineEdit().setPlaceholderText(tr_ui('One file · or enter a split volume size'))
+        form.addRow(tr_ui('Split into volumes'),self.volume)
+        group = QGroupBox(tr_ui('Password protection')); password_form = QFormLayout(group)
+        self.encrypt = QCheckBox(tr_ui('Encrypt this archive')); password_form.addRow(self.encrypt)
         self.password = QLineEdit(); self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.confirm = QLineEdit(); self.confirm.setEchoMode(QLineEdit.EchoMode.Password)
-        password_form.addRow('Password',self.password); password_form.addRow('Confirm password',self.confirm)
+        password_form.addRow(tr_ui('Password'),self.password); password_form.addRow(tr_ui('Confirm password'),self.confirm)
         self.encryption = QComboBox(); self.encryption.addItems(['AES-256','ZipCrypto'])
-        password_form.addRow('Encryption',self.encryption)
-        self.names = QCheckBox('Encrypt file names'); self.names.setChecked(True); password_form.addRow(self.names)
-        self.show_password = QCheckBox('Show password'); password_form.addRow(self.show_password)
+        password_form.addRow(tr_ui('Encryption'),self.encryption)
+        self.names = QCheckBox(tr_ui('Encrypt file names')); self.names.setChecked(True); password_form.addRow(self.names)
+        self.show_password = QCheckBox(tr_ui('Show password')); password_form.addRow(self.show_password)
         self.show_password.toggled.connect(lambda on: [edit.setEchoMode(QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password) for edit in (self.password,self.confirm)])
-        tabs.addTab(group,'Encryption')
+        tabs.addTab(group,tr_ui('Encryption'))
         self.hint = plain(''); layout.addWidget(self.hint)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Save).setText('Create archive')
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText(tr_ui('Create archive'))
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
         self.previous_format = '7z'
         self.format.currentTextChanged.connect(self.changed)
@@ -87,7 +90,7 @@ class CompressDialog(QDialog):
         self.path.setFocus(); self.path.selectAll()
 
     def browse(self):
-        path, _ = QFileDialog.getSaveFileName(self, 'Save archive', self.path.text(), 'Archives (*)',
+        path, _ = QFileDialog.getSaveFileName(self, tr_ui('Save archive'), self.path.text(), 'Archives (*)',
             options=QFileDialog.Option.DontConfirmOverwrite)
         if path: self.path.setText(path)
 
@@ -107,8 +110,8 @@ class CompressDialog(QDialog):
         self.solid.setEnabled(kind == '7z')
         self.dictionary.setEnabled(self.method.currentText() in ('LZMA2','LZMA','PPMd'))
         self.level.setEnabled(kind not in ('tar','wim')); self.threads.setEnabled(kind not in ('tar','wim'))
-        self.hint.setText('This stream format accepts one file. Use tar.'+kind+' for folders.' if kind in ('gz','xz','bz2') else
-                         'The archive is tested before it is saved. Existing destination files require your choice.')
+        self.hint.setText(tr_ui('This stream format accepts one file. Use tar.')+kind+tr_ui(' for folders.') if kind in ('gz','xz','bz2') else
+                         tr_ui('The archive is tested before it is saved. Existing destination files require your choice.'))
 
     def request(self):
         options = dict(format=self.format.currentText(), method=self.method.currentText(), level=self.level.currentData(),
@@ -120,37 +123,37 @@ class CompressDialog(QDialog):
         return request
 
     def accept(self):
-        if not self.path.text().strip(): QMessageBox.warning(self,'Choose an archive','Enter an archive file name.'); return
+        if not self.path.text().strip(): QMessageBox.warning(self,tr_ui('Choose an archive'),tr_ui('Enter an archive file name.')); return
         if self.encrypt.isEnabled() and self.encrypt.isChecked():
             if not self.password.text() or self.password.text() != self.confirm.text():
-                QMessageBox.warning(self,'Check the password','Enter a nonempty password and matching confirmation.'); return
+                QMessageBox.warning(self,tr_ui('Check the password'),tr_ui('Enter a nonempty password and matching confirmation.')); return
         from engine import format_arguments
         try:
             request = self.request(); options = dict(request['options'])
             if 'password' in request: options['password'] = request['password']
             format_arguments(options)
         except (ArchiveError, ValueError) as error:
-            QMessageBox.warning(self,'Check archive settings',str(error)); return
+            QMessageBox.warning(self,tr_ui('Check archive settings'),str(error)); return
         super().accept()
 
 
 class ExtractDialog(QDialog):
     def __init__(self, sources, directory, parent=None):
         super().__init__(parent); self.sources = sources
-        self.setWindowTitle('7-Zip · Extract archives'); self.resize(600, 260)
+        self.setWindowTitle(tr_ui('7-Zip · Extract archives')); self.resize(600, 260)
         layout = QVBoxLayout(self); layout.setContentsMargins(22,22,22,22); layout.setSpacing(12)
         label = plain('Extract files'); label.setObjectName('settingsHeading'); layout.addWidget(label)
         row = QHBoxLayout(); self.path = QLineEdit(str(directory)); row.addWidget(self.path)
-        browse = QPushButton('Browse…'); row.addWidget(browse); layout.addLayout(row)
+        browse = QPushButton(tr_ui('Browse…')); row.addWidget(browse); layout.addLayout(row)
         browse.clicked.connect(self.browse)
-        self.separate = QCheckBox('Create a separate folder for each archive'); self.separate.setChecked(True); layout.addWidget(self.separate)
+        self.separate = QCheckBox(tr_ui('Create a separate folder for each archive')); self.separate.setChecked(True); layout.addWidget(self.separate)
         layout.addWidget(plain('Existing files are handled in the transfer window. Passwords are requested when needed.'))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Extract'); layout.addWidget(buttons)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr_ui('Extract')); layout.addWidget(buttons)
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject)
 
     def browse(self):
-        path = QFileDialog.getExistingDirectory(self,'Extract to',self.path.text())
+        path = QFileDialog.getExistingDirectory(self,tr_ui('Extract to'),self.path.text())
         if path: self.path.setText(path)
 
     def request(self): return dict(operation='extract',sources=self.sources,destination=os.path.abspath(os.path.expanduser(self.path.text())),separate=self.separate.isChecked())
@@ -160,7 +163,7 @@ class ArchiveJob(Job):
     def __init__(self, request, parent=None):
         self.operation = request['operation']
         titles = dict(compress='Compressing files',extract='Extracting files',test='Testing archives',add='Updating archive',delete='Updating archive',rename='Updating archive',list='Reading archive')
-        super().__init__('/archive', '', '7-Zip · Fusion', 3, dict(title=titles[self.operation], immediate=True,
+        super().__init__(tr_ui('/archive'), '', '7-Zip · Fusion', 3, dict(title=titles[self.operation], immediate=True,
             operation=self.operation,
             descriptionValue1=request['sources'][0],descriptionValue2=request.get('output') or request.get('destination','')), parent)
 
@@ -201,7 +204,7 @@ class JobController(QObject):
 
     def local_window(self):
         if self.window is None:
-            self.window=ProgressWindow(self.job);self.window.setWindowTitle('7-Zip · Fusion archive operation')
+            self.window=ProgressWindow(self.job);self.window.setWindowTitle(tr_ui('7-Zip · Fusion archive operation'))
             self.window.dismissed.connect(self.closed.emit);self.window.show()
             if self.job.result is not None:self.window.completed()
 
@@ -240,7 +243,7 @@ class JobController(QObject):
             self.job.update_queue({'state':dict(journal=self.journal,reportFile=str(self.task.report))})
         elif kind == 'password':
             caption = 'The password was not accepted. Try again:' if value.get('wrong') else 'Enter the archive password:'
-            password, accepted = QInputDialog.getText(self.window,'7-Zip · Password',caption,QLineEdit.EchoMode.Password)
+            password, accepted = QInputDialog.getText(self.window,tr_ui('7-Zip · Password'),caption,QLineEdit.EchoMode.Password)
             self.task.command(dict(command='password',password=password if accepted else None))
         elif kind == 'issue':
             status = value['status']
@@ -286,15 +289,15 @@ class ArchiveBrowser(QWidget):
         super().__init__(parent); self.archive = Path(archive); self.password=None; self.reader=None; self.pending_drops={}; self.dragging=False
         self.reload_pending = False
         self.storage = tempfile.TemporaryDirectory(prefix='fusion-archive-browser-')
-        self.setWindowTitle(self.archive.name+' · 7-Zip · Fusion'); self.resize(1000,680)
+        self.setWindowTitle(self.archive.name+tr_ui(' · 7-Zip · Fusion')); self.resize(1000,680)
         layout = QVBoxLayout(self); layout.setContentsMargins(18,18,18,18); layout.setSpacing(10)
         heading = plain(self.archive.name); heading.setObjectName('settingsHeading'); layout.addWidget(heading)
         path = plain(str(self.archive)); path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse); layout.addWidget(path)
         toolbar = QHBoxLayout(); layout.addLayout(toolbar)
         for text, callback in (('Extract…',self.extract),('Test archive',lambda:self.submit('test')),
                 ('Add files…',self.add),('Add folder…',self.add_folder),('Delete selected',self.remove),('Rename…',self.rename),('Reload',self.reload)):
-            button=QPushButton(text); button.clicked.connect(callback); toolbar.addWidget(button)
-        self.search=QLineEdit(); self.search.setPlaceholderText('Search files and paths inside this archive…'); self.search.setClearButtonEnabled(True); layout.addWidget(self.search)
+            button=QPushButton(tr_ui(text)); button.clicked.connect(callback); toolbar.addWidget(button)
+        self.search=QLineEdit(); self.search.setPlaceholderText(tr_ui('Search files and paths inside this archive…')); self.search.setClearButtonEnabled(True); layout.addWidget(self.search)
         self.model=MemberModel(self); self.table=ArchiveTree(); self.table.setModel(self.model)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -379,7 +382,7 @@ class ArchiveBrowser(QWidget):
             self.reload()
     def read_event(self,event):
         if event['event']=='password':
-            value, ok=QInputDialog.getText(self,'Archive password','Enter the archive password:',QLineEdit.EchoMode.Password)
+            value, ok=QInputDialog.getText(self,tr_ui('Archive password'),tr_ui('Enter the archive password:'),QLineEdit.EchoMode.Password)
             if ok: self.password=value
             self.reader.command(dict(command='password',password=value if ok else None))
     def extract(self):
@@ -387,20 +390,20 @@ class ArchiveBrowser(QWidget):
         if dialog.exec()==QDialog.DialogCode.Accepted:
             request=dialog.request(); request['members']=self.selected(); request['password']=self.password; self.launch.emit(request)
     def add(self):
-        files,_=QFileDialog.getOpenFileNames(self,'Add files to archive')
+        files,_=QFileDialog.getOpenFileNames(self,tr_ui('Add files to archive'))
         if files:self.submit('add',add=files)
     def add_folder(self):
-        directory=QFileDialog.getExistingDirectory(self,'Add folder to archive')
+        directory=QFileDialog.getExistingDirectory(self,tr_ui('Add folder to archive'))
         if directory:self.submit('add',add=[directory])
     def remove(self):
         members=self.selected()
-        if members and QMessageBox.question(self,'Delete archive entries?',f'Delete {len(members)} selected entries from this archive?',
+        if members and QMessageBox.question(self,tr_ui('Delete archive entries?'),tr_ui('Delete {value} selected entries from this archive?').format(value=len(members)),
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)==QMessageBox.StandardButton.Yes:
             self.submit('delete',members=members)
     def rename(self):
         members=self.selected()
-        if len(members)!=1: QMessageBox.information(self,'Rename archive entry','Select one file or folder.'); return
-        name,ok=QInputDialog.getText(self,'Rename archive entry','New name / path:',text=members[0])
+        if len(members)!=1: QMessageBox.information(self,tr_ui('Rename archive entry'),tr_ui('Select one file or folder.')); return
+        name,ok=QInputDialog.getText(self,tr_ui('Rename archive entry'),tr_ui('New name / path:'),text=members[0])
         if ok and name and name!=members[0]:self.submit('rename',members=members,new_name=name)
     def closeEvent(self,event):
         if self.dragging: event.ignore(); return

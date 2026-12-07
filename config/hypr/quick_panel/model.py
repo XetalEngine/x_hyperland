@@ -10,6 +10,8 @@ import sys
 import time
 
 import psutil
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'control_center'))
 import audio_layout
 
@@ -63,23 +65,41 @@ def placement(monitor, kind, edge='top', *, app_count=None):
     preferred_width, preferred_height = PANEL_SIZES[kind]
     width_limit = max(1, min(preferred_width, int(w / scale - left - right - 24)))
     width = audio_layout.fit(1 if app_count is None else app_count,width_limit)[0] if kind=='audio' else width_limit
-    height = max(1, min(preferred_height, h / scale - top - bottom - 20))
+    height_limit = max(1, int(h / scale - top - bottom - 20))
+    height = min(preferred_height, height_limit)
     x = w / scale - right - width - 12
     y = top + 10 if edge == 'top' else h / scale - bottom - height - 10
     result = {'monitor': monitor['id'], 'edge': edge, 'x': round(monitor['x'] + x), 'y': round(monitor['y'] + y),
-            'relative_x': round(x), 'relative_y': round(y), 'width': round(width), 'height': round(height)}
+            'relative_x': round(x), 'relative_y': round(y), 'width': width, 'height': height, 'height_limit': height_limit}
     if kind=='audio':result.update(width_limit=width_limit,app_count=1 if app_count is None else app_count)
     return result
 
 
+def fit_placement(request, width, height):
+    """Keep the right edge and the edge facing the taskbar anchored."""
+    height = max(1, min(height, int(request.get('height_limit', request['height']))))
+    target = dict(request, width=width, height=height)
+    for key in ('x', 'relative_x'):
+        if key in request:
+            target[key] += int(request['width']) - width
+    if request.get('edge') == 'bottom':
+        for key in ('y', 'relative_y'):
+            if key in request:
+                target[key] += int(request['height']) - height
+    return target
+
+
 def battery_status(battery):
     if battery is None:
-        return {'present': False, 'percent': 100, 'title': 'AC power', 'detail': 'Desktop · always connected'}
+        return {'present': False, 'percent': 100, 'title': tr_ui('AC power'), 'detail': tr_ui('Desktop · always connected')}
     percent = max(0, min(100, round(battery.percent)))
-    detail = 'Fully charged' if percent >= 99 and battery.power_plugged else 'Charging' if battery.power_plugged else 'On battery'
-    if not battery.power_plugged and battery.secsleft >= 0:
-        detail += ' · ' + duration(battery.secsleft) + ' remaining'
-    return {'present': True, 'percent': percent, 'title': 'Battery', 'detail': detail}
+    if battery.power_plugged:
+        detail = tr_ui('Fully charged') if percent >= 99 else tr_ui('Charging')
+    elif battery.secsleft >= 0:
+        detail = tr_ui('On battery · {time} remaining').format(time=duration(battery.secsleft))
+    else:
+        detail = tr_ui('On battery')
+    return {'present': True, 'percent': percent, 'title': tr_ui('Battery'), 'detail': detail}
 
 
 def backlight(root=Path('/sys/class/backlight')):
@@ -101,7 +121,7 @@ def media_snapshot():
     def number(value):
         try: return max(0, float(value) / 1_000_000)
         except ValueError: return 0
-    return {'player': parts[0], 'title': parts[1] or 'Media player', 'artist': parts[2], 'art': parts[3],
+    return {'player': parts[0], 'title': parts[1] or tr_ui('Media player'), 'artist': parts[2], 'art': parts[3],
             'length': number(parts[4]), 'position': number(parts[5]), 'status': parts[6]}
 
 
@@ -122,6 +142,6 @@ def snapshot():
     except (AttributeError, OSError): battery = None
     return {'cpu': psutil.cpu_percent(interval=.12), 'memory': memory.percent, 'disk': disk.percent,
             'memory_detail': f'{memory.used / 2**30:.1f} / {memory.total / 2**30:.1f} GiB',
-            'disk_detail': f'{disk.free / 2**30:.0f} GiB free', 'uptime': duration(time.time() - psutil.boot_time()),
+            'disk_detail': tr_ui('{free:.0f} GiB free').format(free=disk.free / 2**30), 'uptime': duration(time.time() - psutil.boot_time()),
             'battery': battery_status(battery), 'temperatures': sensors, 'audio': audio,
             'backlight': backlight(), 'media': media_snapshot()}

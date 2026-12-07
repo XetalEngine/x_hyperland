@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "transfers.h"
 #include "transfer_view.h"
 #include "native_transfer.h"
@@ -144,14 +145,14 @@ private:
         QMessageBox::No | QMessageBox::Cancel, window);
     question->setTextFormat(Qt::PlainText);
     question->setObjectName("transferConflictQuestion");
-    question->button(QMessageBox::No)->setText("Skip this file");
+    question->button(QMessageBox::No)->setText(FusionI18n::text("Skip this file"));
     if (canOverwrite) {
-      question->addButton(QMessageBox::Yes)->setText("Replace this file");
-      question->setInformativeText("Replacing overwrites the destination file. Skipping keeps it and continues with the remaining files.");
+      question->addButton(QMessageBox::Yes)->setText(FusionI18n::text("Replace this file"));
+      question->setInformativeText(FusionI18n::text("Replacing overwrites the destination file. Skipping keeps it and continues with the remaining files."));
     }
     question->setDetailedText("From: " + Fusion::ordinaryFileUrl(src).toDisplayString() +
                              "\nTo: " + Fusion::ordinaryFileUrl(dest).toDisplayString());
-    auto *applyAll = new QCheckBox("Do this for all conflicts in this transfer, including subfolders", question);
+    auto *applyAll = new QCheckBox(FusionI18n::text("Do this for all conflicts in this transfer, including subfolders"), question);
     applyAll->setObjectName("applyToAllConflicts");question->setCheckBox(applyAll);
     question->setDefaultButton(QMessageBox::Cancel);question->setEscapeButton(QMessageBox::Cancel);
     question->setAttribute(Qt::WA_DeleteOnClose);
@@ -182,11 +183,11 @@ private:
         }, local);
   }
   void showSummary(KJob *job, const QUrl &src, const QUrl &dest, KIO::RenameDialog_Options options) {
-    auto *dialog=new QDialog(window);dialog->setWindowTitle("Replace or skip files");
+    auto *dialog=new QDialog(window);dialog->setWindowTitle(FusionI18n::text("Replace or skip files"));
     dialog->setObjectName("transferConflictSummary");dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setMinimumWidth(480);
     auto *layout=new QVBoxLayout(dialog);layout->setContentsMargins(24,20,24,20);layout->setSpacing(12);
-    auto *heading=new QLabel("The destination has files with the same names.");
+    auto *heading=new QLabel(FusionI18n::text("The destination has files with the same names."));
     auto font=heading->font();font.setPointSize(font.pointSize()+2);font.setBold(true);heading->setFont(font);
     heading->setWordWrap(true);layout->addWidget(heading);
     auto *context=new QLabel((moving?"Moving to: ":"Copying to: ")+
@@ -203,7 +204,7 @@ private:
         "Keep existing files. Still transfer all new files, including those in matching folders.",2);
     add("individualConflicts","Let me decide for each file",
         "Choose which matching files to replace and which to skip.",3);
-    auto *cancel=new QPushButton("Cancel",dialog);cancel->setDefault(true);
+    auto *cancel=new QPushButton(FusionI18n::text("Cancel"),dialog);cancel->setDefault(true);
     layout->addWidget(cancel,0,Qt::AlignRight);connect(cancel,&QPushButton::clicked,dialog,&QDialog::reject);
     watchQuestion(job, dialog);
     connect(dialog,&QDialog::finished,this,[this,pending=QPointer<KJob>(job),src,dest,options](int answer) {
@@ -606,7 +607,7 @@ KJob *Fusion::dropFiles(const QDropEvent *event, const QUrl &destination,
                        : "Some of these files or folders already exist here. Copy the selection anyway?",
       QMessageBox::Yes | QMessageBox::Cancel, owner);
   question->setObjectName("duplicateDropQuestion");
-  question->setInformativeText("Copies get names ending in _copy1, _copy2, and so on. Existing files are kept.");
+  question->setInformativeText(FusionI18n::text("Copies get names ending in _copy1, _copy2, and so on. Existing files are kept."));
   question->setDefaultButton(QMessageBox::Cancel);question->setAttribute(Qt::WA_DeleteOnClose);
   QObject::connect(question, &QDialog::finished, job, [job](int result) {
     if (result == QMessageBox::Yes) job->choose(TransferOperation::Copy);

@@ -1,7 +1,9 @@
 """Theme controls with a wallpaper preview for every physical display."""
-import copy
-from pathlib import Path
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import copy
 from PyQt6.QtCore import Qt,QRectF,QTimer,pyqtSignal
 from PyQt6.QtGui import QPixmap,QImageReader,QPainter,QPainterPath,QColor,QPen,QFont
 from PyQt6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QLayout,QLabel,QComboBox,QPushButton,QFileDialog,QMessageBox,QFrame,QScrollArea,QCheckBox,QSlider,QSizePolicy)
@@ -97,41 +99,41 @@ class WallpapersPage(QWidget):
         self.busy=False; self.loading=False; self.dirty=False
         root=QVBoxLayout(self); root.setContentsMargins(16,16,16,16)
         self.selector=SelectorSettings(async_run); root.addWidget(self.selector)
-        root.addWidget(label('Your screens, your backdrop','brand'))
-        root.addWidget(label('Click a screen to set its wallpaper, or choose All displays. The preview follows your monitor arrangement.','muted'))
+        root.addWidget(label(tr_ui('Your screens, your backdrop'),'brand'))
+        root.addWidget(label(tr_ui('Click a screen to set its wallpaper, or choose All displays. The preview follows your monitor arrangement.'),'muted'))
         self.canvas=MonitorPictures(); self.canvas.selected.connect(self.select); root.addWidget(self.canvas,1)
-        self.filename_label=label('Current wallpapers appear on each display.','muted'); root.addWidget(self.filename_label)
-        row=QHBoxLayout(); self.choose=button('Choose image…',self.choose_image); row.addWidget(self.choose)
-        self.set_choice=QComboBox();self.set_choice.setAccessibleName('Wallpaper theme set')
+        self.filename_label=label(tr_ui('Current wallpapers appear on each display.'),'muted'); root.addWidget(self.filename_label)
+        row=QHBoxLayout(); self.choose=button(tr_ui('Choose image…'),self.choose_image); row.addWidget(self.choose)
+        self.set_choice=QComboBox();self.set_choice.setAccessibleName(tr_ui('Wallpaper theme set'))
         for style in wallpaper_sets.catalog(runtime.ROOT.parent/'wallpaper'):
             self.set_choice.addItem(runtime.DESIGNS.get(style,style),style)
         self.set_choice.setCurrentIndex(max(0,self.set_choice.findData(runtime.design())))
         row.addWidget(self.set_choice)
-        self.theme_set=button('Use set',self.stage_theme_set);row.addWidget(self.theme_set)
-        self.theme_set.setToolTip('Preview this theme’s three wallpapers across your displays, from left to right. Apply to keep them.')
+        self.theme_set=button(tr_ui('Use set'),self.stage_theme_set);row.addWidget(self.theme_set)
+        self.theme_set.setToolTip(tr_ui('Preview this theme’s three wallpapers across your displays, from left to right. Apply to keep them.'))
         self.monitor=QComboBox(); self.monitor.currentIndexChanged.connect(self.sync); row.addWidget(self.monitor,1)
         self.fit=QComboBox()
-        for title,value in [('Fill screen','cover'),('Fit whole image','contain'),('Stretch','fill'),('Tile','tile')]: self.fit.addItem(title,value)
+        for title,value in [('Fill screen','cover'),('Fit whole image','contain'),('Stretch','fill'),('Tile','tile')]: self.fit.addItem(tr_ui(title),value)
         self.fit.currentIndexChanged.connect(self.change_fit); row.addWidget(self.fit); root.addLayout(row)
         self.pending=label('','status'); self.pending.hide(); root.addWidget(self.pending)
         bottom=QHBoxLayout(); self.status=label('','muted'); bottom.addWidget(self.status,1)
-        self.reload=button('Reload',lambda:self.refresh(True)); bottom.addWidget(self.reload)
-        self.discard=button('Discard',self.reset); bottom.addWidget(self.discard)
-        self.apply=button('Apply wallpaper',self.save,True); bottom.addWidget(self.apply); root.addLayout(bottom); self.update_state()
+        self.reload=button(tr_ui('Reload'),lambda:self.refresh(True)); bottom.addWidget(self.reload)
+        self.discard=button(tr_ui('Discard'),self.reset); bottom.addWidget(self.discard)
+        self.apply=button(tr_ui('Apply wallpaper'),self.save,True); bottom.addWidget(self.apply); root.addLayout(bottom); self.update_state()
     def refresh(self,force=False):
         if self.busy or (self.dirty and not force): return
-        if self.dirty and QMessageBox.question(self,'Discard wallpaper edits?','Discard the wallpaper preview and reload?',
+        if self.dirty and QMessageBox.question(self,tr_ui('Discard wallpaper edits?'),tr_ui('Discard the wallpaper preview and reload?'),
             QMessageBox.StandardButton.Discard|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Discard: return
-        self.busy=True; self.update_state(); self.status.setText('Reading current wallpapers…')
+        self.busy=True; self.update_state(); self.status.setText(tr_ui('Reading current wallpapers…'))
         self.async_run(lambda:(settings.display_models(settings.monitors()),backend.read_wallpapers()),self.loaded,self.failed)
     def loaded(self,result):
         self.models,self.baseline=result; self.draft={}; self.busy=False; self.loading=True
-        selected=self.monitor.currentData(); self.monitor.clear(); self.monitor.addItem('All displays','')
+        selected=self.monitor.currentData(); self.monitor.clear(); self.monitor.addItem(tr_ui('All displays'),'')
         for m in self.models:
             if m['enabled']: self.monitor.addItem(f"{m['number']} · {m['name']} · {m['label']}",m['name'])
         self.monitor.setCurrentIndex(max(0,self.monitor.findData(selected))); self.loading=False
         self.set_choice.setCurrentIndex(max(0,self.set_choice.findData(runtime.design())))
-        self.canvas.models=self.models; self.sync(); self.update_state(); self.status.setText('Wallpapers are saved per theme and per monitor. Switching themes restores its own set.')
+        self.canvas.models=self.models; self.sync(); self.update_state(); self.status.setText(tr_ui('Wallpapers are saved per theme and per monitor. Switching themes restores its own set.'))
         if self.filename:
             filename,self.filename=self.filename,''; self.stage_image(filename)
     def targets(self):
@@ -144,8 +146,8 @@ class WallpapersPage(QWidget):
         self.loading=True; self.canvas.current=self.monitor.currentData() or ''; data=self.effective(); targets=self.targets()
         item=data.get(targets[0],{}) if targets else {}; self.fit.setCurrentIndex(max(0,self.fit.findData(item.get('fit','cover'))))
         if len(targets)==1:
-            path=item.get('original') or item.get('path',''); self.filename_label.setText(Path(path).name if path else 'Choose an image for this display.'); self.filename_label.setToolTip(path)
-        else: self.filename_label.setText('Each screen shows its current wallpaper. Choosing an image here will preview it on all displays.')
+            path=item.get('original') or item.get('path',''); self.filename_label.setText(Path(path).name if path else tr_ui('Choose an image for this display.')); self.filename_label.setToolTip(path)
+        else: self.filename_label.setText(tr_ui('Each screen shows its current wallpaper. Choosing an image here will preview it on all displays.'))
         self.loading=False; self.canvas.wallpapers=data; self.canvas.update()
     def choose_image(self):
         filename=ImagePicker.choose(self,'Choose a wallpaper',str(Path.home()/'Pictures'),'Images (*.png *.jpg *.jpeg *.webp *.bmp)',self.async_run)
@@ -161,7 +163,7 @@ class WallpapersPage(QWidget):
         try:choices=wallpaper_sets.bundled(runtime.ROOT.parent/'wallpaper',self.set_choice.currentData(),self.models)
         except (OSError,ValueError) as error:self.status.setText(str(error));return
         if any(self.canvas.pixmap(item['path']).isNull() for item in choices.values()):
-            self.status.setText('A theme wallpaper could not be read. Reinstall the included artwork.');return
+            self.status.setText(tr_ui('A theme wallpaper could not be read. Reinstall the included artwork.'));return
         self.draft.update(choices);self.sync();self.update_state()
     def change_fit(self,*_):
         if self.loading or self.busy:return
@@ -172,16 +174,16 @@ class WallpapersPage(QWidget):
     def update_state(self):
         self.draft={k:v for k,v in self.draft.items() if v!=self.baseline.get(k)}
         self.dirty=bool(self.draft); self.pending.setVisible(self.dirty)
-        self.pending.setText('WALLPAPER PREVIEW  ·  '+', '.join(self.draft)+'\nApply keeps these choices. Discard returns to your current wallpapers.')
+        self.pending.setText(tr_ui('WALLPAPER PREVIEW  ·  ')+', '.join(self.draft)+tr_ui('\nApply keeps these choices. Discard returns to your current wallpapers.'))
         for w in [self.choose,self.theme_set,self.set_choice,self.monitor,self.fit,self.reload,self.canvas]: w.setEnabled(not self.busy)
         self.apply.setEnabled(self.dirty and not self.busy); self.discard.setEnabled(self.dirty and not self.busy)
     def reset(self):self.draft={};self.sync();self.update_state()
     def save(self):
         if self.busy or not self.dirty:return
         draft,expected=copy.deepcopy(self.draft),copy.deepcopy(self.baseline)
-        self.busy=True;self.update_state();self.status.setText('Applying wallpapers…')
+        self.busy=True;self.update_state();self.status.setText(tr_ui('Applying wallpapers…'))
         self.async_run(lambda:backend.apply_wallpapers(draft,expected),self.saved,self.failed)
-    def saved(self,state):self.baseline=state;self.busy=False;self.reset();self.status.setText('Wallpapers applied and saved for future logins.')
+    def saved(self,state):self.baseline=state;self.busy=False;self.reset();self.status.setText(tr_ui('Wallpapers applied and saved for future logins.'))
     def failed(self,message):self.busy=False;self.update_state();self.status.setText(message)
 
 
@@ -264,81 +266,81 @@ class StartMenuPage(QWidget):
         body=QWidget();scroll.setWidget(body)
         root=QVBoxLayout(body);root.setContentsMargins(6,12,6,6);root.setSpacing(16)
         root.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
-        menu=QHBoxLayout();menu.addWidget(label('Start menu style','section'));menu.addStretch()
-        owner.launcher_style=QComboBox();owner.launcher_style.setAccessibleName('Start menu style')
+        menu=QHBoxLayout();menu.addWidget(label(tr_ui('Start menu style'),'section'));menu.addStretch()
+        owner.launcher_style=QComboBox();owner.launcher_style.setAccessibleName(tr_ui('Start menu style'))
         for value,title in runtime.LAUNCHER_STYLES.items():owner.launcher_style.addItem(title,value)
         owner.launcher_style.setCurrentIndex(owner.launcher_style.findData(owner.baseline[-1]))
         owner.launcher_style.setMinimumWidth(220);menu.addWidget(owner.launcher_style);root.addLayout(menu)
-        root.addWidget(label('Mix any Start menu with your desktop theme. Follow desktop theme keeps them matched.','muted'))
+        root.addWidget(label(tr_ui('Mix any Start menu with your desktop theme. Follow desktop theme keeps them matched.'),'muted'))
         background=QHBoxLayout();background.setSpacing(16)
         self.background_preview=BackgroundPreview();background.addWidget(self.background_preview)
         background_controls=QVBoxLayout();background_controls.setSpacing(5)
-        title=QHBoxLayout();title.addWidget(label('Apps background','section'))
+        title=QHBoxLayout();title.addWidget(label(tr_ui('Apps background'),'section'))
         self.background_source=label('','muted');title.addWidget(self.background_source);title.addStretch();background_controls.addLayout(title)
-        self.wallpaper=QCheckBox('Show background image');self.wallpaper.setChecked(owner.backdrop)
-        self.wallpaper.setToolTip('Show your chosen image behind the entire Apps menu in any design.')
+        self.wallpaper=QCheckBox(tr_ui('Show background image'));self.wallpaper.setChecked(owner.backdrop)
+        self.wallpaper.setToolTip(tr_ui('Show your chosen image behind the entire Apps menu in any design.'))
         self.wallpaper.toggled.connect(owner.set_backdrop);background_controls.addWidget(self.wallpaper)
-        actions=QHBoxLayout();actions.addWidget(button('Choose image…',owner.choose_background))
-        actions.addWidget(button('Use desktop wallpaper',lambda:owner.set_background('')));actions.addStretch()
+        actions=QHBoxLayout();actions.addWidget(button(tr_ui('Choose image…'),owner.choose_background))
+        actions.addWidget(button(tr_ui('Use desktop wallpaper'),lambda:owner.set_background('')));actions.addStretch()
         background_controls.addLayout(actions)
-        visibility_row=QHBoxLayout();visibility_row.addWidget(label('Background visibility'))
+        visibility_row=QHBoxLayout();visibility_row.addWidget(label(tr_ui('Background visibility')))
         self.visibility=QSlider(Qt.Orientation.Horizontal);self.visibility.setRange(0,100);self.visibility.setValue(owner.visibility)
-        self.visibility.setAccessibleName('Background visibility');self.visibility.setToolTip('Bring out the image behind Apps. 0% hides the image; 100% shows its full colors.')
+        self.visibility.setAccessibleName(tr_ui('Background visibility'));self.visibility.setToolTip(tr_ui('Bring out the image behind Apps. 0% hides the image; 100% shows its full colors.'))
         self.visibility.valueChanged.connect(owner.set_visibility);visibility_row.addWidget(self.visibility,1)
         self.visibility_value=QLabel();self.visibility_value.setFixedWidth(40);visibility_row.addWidget(self.visibility_value)
         background_controls.addLayout(visibility_row);background.addLayout(background_controls,1);root.addLayout(background)
-        labels=QHBoxLayout();labels.addWidget(label('Shortcut labels','section'));labels.addStretch()
+        labels=QHBoxLayout();labels.addWidget(label(tr_ui('Shortcut labels'),'section'));labels.addStretch()
         self.label_controls={}
         for key,title in [('names','Show shortcut names'),('hotkeys','Show hotkeys')]:
-            check=QCheckBox(title);check.setChecked(owner.labels[key])
+            check=QCheckBox(tr_ui(title));check.setChecked(owner.labels[key])
             check.toggled.connect(lambda enabled,k=key:owner.set_label(k,enabled));labels.addWidget(check);self.label_controls[key]=check
         root.addLayout(labels)
-        root.addWidget(label('Applies to every Start menu style. Small tiles always show only their icon.','muted'))
-        surface_heading=QHBoxLayout();surface_heading.addWidget(label('Apps backgrounds','section'))
+        root.addWidget(label(tr_ui('Applies to every Start menu style. Small tiles always show only their icon.'),'muted'))
+        surface_heading=QHBoxLayout();surface_heading.addWidget(label(tr_ui('Apps backgrounds'),'section'))
         self.surface_style=label('','muted');self.surface_style.setWordWrap(False)
-        self.surface_style.setToolTip('Each design remembers its own opacity and group-strip artwork.')
+        self.surface_style.setToolTip(tr_ui('Each design remembers its own opacity and group-strip artwork.'))
         surface_heading.addWidget(self.surface_style);surface_heading.addStretch()
-        surface_heading.addWidget(button('Reset surfaces',owner.reset_surfaces));root.addLayout(surface_heading)
+        surface_heading.addWidget(button(tr_ui('Reset surfaces'),owner.reset_surfaces));root.addLayout(surface_heading)
         surfaces=QHBoxLayout();surfaces.setSpacing(22);controls=QVBoxLayout();controls.setSpacing(8)
         self.opacity_controls={}
         for key,title in [('tile_opacity','Icon backgrounds'),('group_opacity','Group strips'),('sidebar_opacity','Left menu')]:
-            row=QHBoxLayout();row.addWidget(label(title));row.addStretch()
+            row=QHBoxLayout();row.addWidget(label(tr_ui(title)));row.addStretch()
             value=QLabel();value.setFixedWidth(54);value.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
-            value.setAccessibleName(title+' opacity');row.addWidget(value);controls.addLayout(row)
+            value.setAccessibleName(title+tr_ui(' opacity'));row.addWidget(value);controls.addLayout(row)
             slider=QSlider(Qt.Orientation.Horizontal);slider.setRange(0,100);slider.setPageStep(10)
-            slider.setAccessibleName(title+' opacity');controls.addWidget(slider)
+            slider.setAccessibleName(title+tr_ui(' opacity'));controls.addWidget(slider)
             slider.valueChanged.connect(lambda number,k=key:owner.set_surface(k,number))
             self.opacity_controls[key]=(slider,value)
-        controls.addWidget(label('0% transparent · 100% opaque','muted'))
-        row=QHBoxLayout();title=label('Group-strip background');title.setWordWrap(False);row.addWidget(title)
+        controls.addWidget(label(tr_ui('0% transparent · 100% opaque'),'muted'))
+        row=QHBoxLayout();title=label(tr_ui('Group-strip background'));title.setWordWrap(False);row.addWidget(title)
         self.group_source=label('','muted');self.group_source.setWordWrap(False);row.addWidget(self.group_source);row.addStretch();controls.addLayout(row)
-        row=QHBoxLayout();row.addWidget(button('Choose image or GIF…',owner.choose_group_image))
-        self.remove_group_image=button('Remove image',lambda:owner.set_surface('group_image',''))
+        row=QHBoxLayout();row.addWidget(button(tr_ui('Choose image or GIF…'),owner.choose_group_image))
+        self.remove_group_image=button(tr_ui('Remove image'),lambda:owner.set_surface('group_image',''))
         row.addWidget(self.remove_group_image);row.addStretch();controls.addLayout(row)
         surfaces.addLayout(controls,1);self.surface_preview=SurfacePreview();surfaces.addWidget(self.surface_preview,1)
         root.addLayout(surfaces)
         self.profile=ProfileCard();self.profile.setMinimumHeight(140);self.profile.setMaximumHeight(160);root.addWidget(self.profile)
-        controls=QHBoxLayout();controls.addWidget(label('Your profile image','muted'));controls.addStretch()
-        controls.addWidget(button('Choose image or GIF…',owner.choose_avatar))
-        account=button('Use account picture',lambda:owner.set_avatar('auto'))
-        account.setToolTip('Use your Linux account’s profile picture, or the bundled Xetal image if none is set. This changes the avatar shown here; it does not edit your account picture.')
+        controls=QHBoxLayout();controls.addWidget(label(tr_ui('Your profile image'),'muted'));controls.addStretch()
+        controls.addWidget(button(tr_ui('Choose image or GIF…'),owner.choose_avatar))
+        account=button(tr_ui('Use account picture'),lambda:owner.set_avatar('auto'))
+        account.setToolTip(tr_ui('Use your Linux account’s profile picture, or the bundled Xetal image if none is set. This changes the avatar shown here; it does not edit your account picture.'))
         controls.addWidget(account)
         root.addLayout(controls);root.addStretch()
         self.refresh_background()
     def refresh_background(self):
         self.background_preview.refresh(self.owner.background,self.owner.backdrop)
-        self.background_source.setText('Custom image' if self.owner.background else 'Desktop wallpaper')
+        self.background_source.setText(tr_ui('Custom image') if self.owner.background else tr_ui('Desktop wallpaper'))
         self.visibility.blockSignals(True);self.visibility.setValue(self.owner.visibility);self.visibility.blockSignals(False)
         self.visibility.setEnabled(self.owner.backdrop);self.visibility_value.setText(str(self.owner.visibility)+'%')
         self.refresh_surfaces()
     def refresh_surfaces(self):
         style=self.owner.menu_design();options=self.owner.surfaces[style]
-        self.surface_style.setText(runtime.DESIGNS[style]+' settings')
+        self.surface_style.setText(runtime.DESIGNS[style]+tr_ui(' settings'))
         for key,(slider,value) in self.opacity_controls.items():
             slider.blockSignals(True);slider.setValue(options[key]);slider.blockSignals(False)
             value.setText(str(options[key])+'%')
         choice=options['group_image']
-        self.group_source.setText('GIF background' if choice.lower().endswith('.gif') else 'Custom image' if choice else 'None')
+        self.group_source.setText(tr_ui('GIF background') if choice.lower().endswith('.gif') else tr_ui('Custom image') if choice else tr_ui('None'))
         self.group_source.setToolTip(choice);self.remove_group_image.setEnabled(bool(choice))
         self.surface_preview.refresh(style,self.owner.mode.currentData(),options,self.owner.background,self.owner.backdrop,self.owner.labels,self.owner.visibility)
         for key,check in self.label_controls.items():
@@ -365,18 +367,18 @@ class ThemePage(QWidget):
         self.labels=runtime.launcher_labels();self.visibility=runtime.launcher_background_visibility()
         self.baseline=theme_draft.current();self.layout_baseline=runtime.layout();self.marker_baseline=runtime.selection_marker()
         root=QVBoxLayout(self);root.setContentsMargins(18,16,18,16)
-        heading=QHBoxLayout();brand=label('Theme & wallpaper','brand');brand.setWordWrap(False);heading.addWidget(brand);heading.addStretch()
-        self.design=QComboBox();self.design.setAccessibleName('Desktop theme')
+        heading=QHBoxLayout();brand=label(tr_ui('Theme & wallpaper'),'brand');brand.setWordWrap(False);heading.addWidget(brand);heading.addStretch()
+        self.design=QComboBox();self.design.setAccessibleName(tr_ui('Desktop theme'))
         for value,title in runtime.DESIGNS.items():self.design.addItem(title,value)
         self.design.setCurrentIndex(self.design.findData(self.baseline[0]));heading.addWidget(self.design)
         self.mode=QComboBox()
-        for value,title in runtime.MODES.items():self.mode.addItem(title,value)
+        for value,title in runtime.MODES.items():self.mode.addItem(tr_ui(title),value)
         self.mode.setCurrentIndex(self.mode.findData(self.baseline[1]));heading.addWidget(self.mode)
-        self.apply=button('Apply theme',self.save_mode,True);heading.addWidget(self.apply);root.addLayout(heading)
-        self.status=label('Choose your design and colors. Keep your apps, shortcuts and workspace just how you like them.','muted');root.addWidget(self.status)
+        self.apply=button(tr_ui('Apply theme'),self.save_mode,True);heading.addWidget(self.apply);root.addLayout(heading)
+        self.status=label(tr_ui('Choose your design and colors. Keep your apps, shortcuts and workspace just how you like them.'),'muted');root.addWidget(self.status)
         self.conflict_actions=QWidget();conflicts=QHBoxLayout(self.conflict_actions);conflicts.setContentsMargins(0,0,0,0)
-        conflicts.addWidget(button('Keep my edits',lambda:self.resolve_conflicts('edited')))
-        conflicts.addWidget(button('Use saved values',lambda:self.resolve_conflicts('saved')));conflicts.addStretch()
+        conflicts.addWidget(button(tr_ui('Keep my edits'),lambda:self.resolve_conflicts('edited')))
+        conflicts.addWidget(button(tr_ui('Use saved values'),lambda:self.resolve_conflicts('saved')));conflicts.addStretch()
         self.conflict_actions.hide();root.addWidget(self.conflict_actions)
         self.tabs=WrappingTabs();self.wallpapers=WallpapersPage(self.component_job,filename);self.appearance=WindowEffectsPage(self.component_job)
         self.file_transfer=FileTransferPage(self.component_job)
@@ -391,10 +393,10 @@ class ThemePage(QWidget):
         self.layout_page=LayoutPage(self);self.custom_page=CustomPage(self)
         self.start_menu_page=StartMenuPage(self)
         self.mix_page=MixMatchPage(self)
-        self.tabs.addTab(self.design_page,'Presets');self.tabs.addTab(self.mix_page,'Mix && match');self.tabs.addTab(self.layout_page,'Design');self.tabs.addTab(self.custom_page,'Custom');self.tabs.addTab(self.start_menu_page,'Start Menu')
-        self.tabs.addTab(self.task_switcher,'Task Switcher');self.tabs.addTab(self.cursors,'Cursors')
-        self.tabs.addTab(self.icons_page,'Icons')
-        self.tabs.addTab(self.wallpapers,'Wallpapers');self.tabs.addTab(self.file_transfer,'File Transfer');self.tabs.addTab(self.appearance,'Window effects');root.addWidget(self.tabs,1)
+        self.tabs.addTab(self.design_page,tr_ui('Presets'));self.tabs.addTab(self.mix_page,tr_ui('Mix && match'));self.tabs.addTab(self.layout_page,tr_ui('Design'));self.tabs.addTab(self.custom_page,tr_ui('Custom'));self.tabs.addTab(self.start_menu_page,tr_ui('Start Menu'))
+        self.tabs.addTab(self.task_switcher,tr_ui('Task Switcher'));self.tabs.addTab(self.cursors,tr_ui('Cursors'))
+        self.tabs.addTab(self.icons_page,tr_ui('Icons'))
+        self.tabs.addTab(self.wallpapers,tr_ui('Wallpapers'));self.tabs.addTab(self.file_transfer,tr_ui('File Transfer'));self.tabs.addTab(self.appearance,tr_ui('Window effects'));root.addWidget(self.tabs,1)
         if filename:self.tabs.setCurrentWidget(self.wallpapers)
         self.design.currentIndexChanged.connect(self.preset_changed);self.mode.currentIndexChanged.connect(self.changed)
         self.design.activated.connect(self.preset_activated)
@@ -469,7 +471,7 @@ class ThemePage(QWidget):
                 self.layout_page.marker.setCurrentIndex(self.layout_page.marker.findData(current_marker))
             self.marker_baseline=current_marker
             self.baseline=saved;self.token=token;self.set_choice(merged);self.conflict_actions.hide();self.changed()
-            self.status.setText('Choices updated. Apply theme to save your changes.')
+            self.status.setText(tr_ui('Choices updated. Apply theme to save your changes.'))
         except (OSError,ValueError) as exc:self.failed(str(exc))
     def has_preset_to_apply(self):
         if self.applying:
@@ -492,7 +494,7 @@ class ThemePage(QWidget):
     def changed(self,*_):
         self.update_controls()
         if not self.applying and (self.preset_selected or self.choice()!=self.baseline):
-            self.status.setText('Previewing appearance changes. Apply theme to save them.')
+            self.status.setText(tr_ui('Previewing appearance changes. Apply theme to save them.'))
         self.design_page.refresh();self.start_menu_page.refresh_surfaces()
     def select_preset(self,design):
         if self.design.currentData()==design:self.preset_changed()
@@ -511,7 +513,7 @@ class ThemePage(QWidget):
             self.design_page.refresh()
             self.update_controls()
             if self.requested_preset is None:
-                self.status.setText(runtime.DESIGNS[design]+' selected. Apply theme to choose its components when the current change finishes.')
+                self.status.setText(runtime.DESIGNS[design]+tr_ui(' selected. Apply theme to choose its components when the current change finishes.'))
             return
         self.preset_selected=True
         self.layout_page.choice.setCurrentIndex(self.layout_page.choice.findData(layouts.default(design)))
@@ -560,11 +562,11 @@ class ThemePage(QWidget):
         if self.busy:
             if self.has_preset_to_apply():
                 self.requested_preset=self.design.currentData()
-                self.status.setText('Waiting to choose components for '+runtime.DESIGNS[self.requested_preset]+'…')
+                self.status.setText(tr_ui('Waiting to choose components for ')+runtime.DESIGNS[self.requested_preset]+'…')
                 self.update_controls()
             return
         if self.pending_components():
-            self.status.setText('Apply or discard pending Theme or System Audio edits before applying a preset.');return
+            self.status.setText(tr_ui('Apply or discard pending Theme or System Audio edits before applying a preset.'));return
         try:
             saved,token=self.read_saved();choice,conflicts=self.merge_choice(saved)
             saved_layout=runtime.layout();edited_layout=self.layout_page.choice.currentData()
@@ -576,7 +578,7 @@ class ThemePage(QWidget):
                 if edited_marker==self.marker_baseline:edited_marker=saved_marker
                 elif saved_marker!=self.marker_baseline and saved_marker!=edited_marker:conflicts.append('Selection marker')
             if conflicts:
-                self.status.setText('Also changed in another window: '+', '.join(conflicts)+'. Choose which values to keep.')
+                self.status.setText(tr_ui('Also changed in another window: ')+', '.join(conflicts)+tr_ui('. Choose which values to keep.'))
                 self.conflict_actions.show();return
             style,value,avatar,backdrop,background,surfaces,labels,visibility,launcher_style=choice
             target=presets.builtin(style,value)
@@ -591,7 +593,7 @@ class ThemePage(QWidget):
     def apply_custom(self,item):
         if self.busy:return
         if self.dirty:
-            self.status.setText('Apply or discard your pending edits before loading a custom preset.');return
+            self.status.setText(tr_ui('Apply or discard your pending edits before loading a custom preset.'));return
         try:self.apply_target(item['name'],item['config'],backend.theme_token())
         except (OSError,ValueError) as error:self.failed(str(error))
     def apply_target(self,name,target,token,selected=None):
@@ -600,12 +602,12 @@ class ThemePage(QWidget):
             if not dialog.exec():return
             selected=dialog.selection()
         finally:dialog.deleteLater()
-        self.conflict_actions.hide();self.applying=True;self.changed();self.status.setText('Applying '+name+'…')
+        self.conflict_actions.hide();self.applying=True;self.changed();self.status.setText(tr_ui('Applying ')+name+'…')
         self.async_run(lambda:backend.apply_components(target,selected,token),lambda token:self.components_saved(name,selected,token),lambda message:self.apply_failed(name,message))
     def components_saved(self,name,selected,token):
         self.applying=False;self.preset_selected=False;self.sync_design_controls()
         self.baseline=theme_draft.current();self.token=token;self.set_choice(self.baseline);self.changed();self.layout_page.refresh()
-        self.status.setText(name+' · applied '+', '.join(presets.COMPONENTS[k][0] for k in presets.COMPONENTS if k in selected)+'.')
+        self.status.setText(name+tr_ui(' · applied ')+', '.join(presets.COMPONENTS[k][0] for k in presets.COMPONENTS if k in selected)+'.')
         self.custom_page.refresh()
         # Read the applied mix before starting asynchronous detailed-page loads.
         self.mix_page.refresh()
@@ -622,7 +624,7 @@ class ThemePage(QWidget):
         self.design_page.refresh();self.start_menu_page.refresh()
         if self.tabs.currentWidget() is self.wallpapers and not self.wallpapers.dirty:self.wallpapers.refresh()
         menu=value[0] if value[-1]=='follow' else value[-1]
-        self.status.setText(runtime.DESIGNS[value[0]]+' desktop · '+runtime.DESIGNS[menu]+' Start menu applied. Older applications may need reopening.')
+        self.status.setText(runtime.DESIGNS[value[0]]+tr_ui(' desktop · ')+runtime.DESIGNS[menu]+tr_ui(' Start menu applied. Older applications may need reopening.'))
     def failed(self,message):self.applying=False;self.changed();self.status.setText(message)
     def apply_failed(self,name,message):
         self.failed(message)

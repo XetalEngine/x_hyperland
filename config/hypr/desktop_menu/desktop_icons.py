@@ -1,10 +1,12 @@
 """Transparent, session-owned desktop icons on the existing bottom layer."""
 from __future__ import annotations
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import json
 import os
-from pathlib import Path
 import subprocess
-import sys
 import time
 import uuid
 import gi
@@ -179,7 +181,7 @@ class Tile(Gtk.EventBox):
         name = self.editor.get_text()
         if name == self.name: self.end_rename(); return False
         if not model.valid_name(name):
-            self.editor.set_tooltip_text('Choose a name without /, and different from . or ..')
+            self.editor.set_tooltip_text(tr_ui('Choose a name without /, and different from . or ..'))
             self.editor.get_style_context().add_class('error'); self.editor.grab_focus(); return False
         self.renaming = True; self.editor.set_editable(False)
         self.canvas.controller.files.call('RenameTo', '(ss)', self.canvas.controller.uri(self.name), name,
@@ -640,9 +642,9 @@ class Canvas(Gtk.Layout):
 
 
 class Icons:
-    def __init__(self, owner, launch_env):
+    def __init__(self, owner, launch_env, desktop_directory=None):
         self.owner, self.launch_env = owner, launch_env
-        self.root = Path.home()/'Desktop'
+        self.root = Path(desktop_directory or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) or Path.home()/'Desktop')
         self.store = model.Store()
         self.settings = model.defaults()
         self.labels_path = PROFILE_ROOT/'file_manager/state/settings.ini'
@@ -756,7 +758,7 @@ class Icons:
         submenu = Gtk.Menu(); submenu.get_style_context().add_class('desktop-context-menu')
         action(submenu, 'Loading templates…', lambda: None, False)
         item.set_submenu(submenu)
-        item.set_sensitive(False); item.set_tooltip_text('Loading templates…')
+        item.set_sensitive(False); item.set_tooltip_text(tr_ui('Loading templates…'))
         alive = True
         def destroyed(*_):
             nonlocal alive
@@ -981,10 +983,10 @@ class Icons:
         self.change(lambda settings: model.move(settings, self.entries, self.areas, monitor, names, point, anchor))
 
     def append_menu(self, menu, row, target=None):
-        view = style_item(Gtk.MenuItem(label='View'), 'view-grid')
+        view = style_item(Gtk.MenuItem(label=tr_ui('View')), 'view-grid')
         view_menu = Gtk.Menu(); view_menu.get_style_context().add_class('desktop-context-menu')
         for setting, label in [('enabled', 'Show Desktop icons'), ('show_trash', 'Show Trash')]:
-            item = style_item(Gtk.CheckMenuItem(label=label), 'view-grid' if setting == 'enabled' else 'user-trash'); item.set_active(self.settings[setting])
+            item = style_item(Gtk.CheckMenuItem(label=tr_ui(label)), 'view-grid' if setting == 'enabled' else 'user-trash'); item.set_active(self.settings[setting])
             if setting == 'show_trash': item.set_sensitive(self.settings['enabled'])
             item.connect('toggled', lambda item, setting=setting: self.setting(setting, item.get_active()))
             view_menu.append(item)
@@ -996,7 +998,7 @@ class Icons:
             item.connect('toggled', lambda item, value=value: item.get_active() and self.setting('size', value))
             view_menu.append(item)
         view.set_submenu(view_menu); menu.attach(view, 0, 1, row, row+1); row += 1
-        arrange = style_item(Gtk.MenuItem(label='Arrange icons'), 'view-sort')
+        arrange = style_item(Gtk.MenuItem(label=tr_ui('Arrange icons')), 'view-sort')
         arrange.set_sensitive(self.settings['enabled'])
         submenu = Gtk.Menu(); submenu.get_style_context().add_class('desktop-context-menu')
         group = None
@@ -1006,13 +1008,13 @@ class Icons:
             item.connect('toggled', lambda item, value=value: item.get_active() and self.setting('flow', value))
             submenu.append(item)
         submenu.append(Gtk.SeparatorMenuItem())
-        auto = style_item(Gtk.CheckMenuItem(label='Auto align'), 'view-align')
-        auto.set_tooltip_text('Snap icons to grid cells while keeping your chosen positions.')
+        auto = style_item(Gtk.CheckMenuItem(label=tr_ui('Auto align')), 'view-align')
+        auto.set_tooltip_text(tr_ui('Snap icons to grid cells while keeping your chosen positions.'))
         auto.set_active(self.settings['auto_align'])
         auto.connect('toggled', lambda item: self.setting('auto_align', item.get_active()))
         submenu.append(auto)
-        automatic = style_item(Gtk.CheckMenuItem(label='Auto arrange'), 'view-sort')
-        automatic.set_tooltip_text('Keep icons packed together in the selected row or column order.')
+        automatic = style_item(Gtk.CheckMenuItem(label=tr_ui('Auto arrange')), 'view-sort')
+        automatic.set_tooltip_text(tr_ui('Keep icons packed together in the selected row or column order.'))
         automatic.set_active(self.settings['auto_arrange'])
         automatic.connect('toggled', lambda item: self.setting('auto_arrange', item.get_active()))
         submenu.append(automatic)
@@ -1023,11 +1025,11 @@ class Icons:
         if self.settings['enabled']:
             menu.attach(Gtk.SeparatorMenuItem(), 0, 1, row, row+1); row += 1
             target = target or self.pointer_target()
-            paste = style_item(Gtk.MenuItem(label='Paste'), 'edit-paste')
+            paste = style_item(Gtk.MenuItem(label=tr_ui('Paste')), 'edit-paste')
             paste.connect('activate', lambda *_: self.paste(target))
             self.clipboard.bind_paste(paste)
             menu.attach(paste, 0, 1, row, row+1); row += 1
-            new = style_item(Gtk.MenuItem(label='New'), 'folder-new')
+            new = style_item(Gtk.MenuItem(label=tr_ui('New')), 'folder-new')
             self.new_menu(new, target)
             menu.attach(new, 0, 1, row, row+1); row += 1
         menu.attach(Gtk.SeparatorMenuItem(), 0, 1, row, row+1); row += 1

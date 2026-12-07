@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Confirm logout without changing the session until Log out is selected."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import fcntl
 import os
-from pathlib import Path
 import subprocess
-import sys
 import time
 
 from PyQt6.QtCore import Qt, QTimer
@@ -35,28 +37,41 @@ QPushButton#logout:focus {border:2px solid #f4adba;}
 
 
 class LogoutDialog(QDialog):
-    def __init__(self, runner=None, exit_sound=None):
-        super().__init__()
+    def __init__(self, runner=None, exit_sound=None, *, parent=None, language=None):
+        super().__init__(parent)
         self.runner = runner or subprocess.run
         self.exit_sound = exit_sound or before_exit
+        self.language = language
         self.submitted = False
-        self.setWindowTitle('Confirm logout')
+        if language:
+            self.setWindowTitle(tr_ui('Display language', code=language))
+            question = tr_ui('Log out now to apply the new language?', code=language)
+            detail = tr_ui('Your language is saved. Logging out will close your open apps.', code=language)
+            cancel_text = tr_ui('Log out later', code=language)
+            logout_text = tr_ui('Log out now', code=language)
+        else:
+            self.setWindowTitle(tr_ui('Confirm logout'))
+            question = tr_ui('Are you sure?')
+            detail = tr_ui('Log out of your desktop?\nYour open applications will close.')
+            cancel_text = tr_ui('Cancel')
+            logout_text = tr_ui('Log out')
         self.setMinimumWidth(440)
         self.resize(470, 270)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(26, 20, 26, 24)
         layout.setSpacing(16)
         header = QHBoxLayout()
-        brand = QLabel('XETAL  /  SESSION')
+        brand = QLabel(tr_ui('XETAL  /  SESSION', code=language))
         brand.setObjectName('eyebrow')
         header.addWidget(brand, 1)
-        self.close_control = close_button(self, callback=self.reject)
+        self.close_control = close_button(self, callback=self.reject, title=tr_ui('Close', code=language))
         header.addWidget(self.close_control)
         layout.addLayout(header)
-        title = QLabel('Are you sure?')
+        title = QLabel(question)
         title.setObjectName('title')
+        title.setWordWrap(True)
         layout.addWidget(title)
-        message = QLabel('Log out of your desktop?\nYour open applications will close.')
+        message = QLabel(detail)
         message.setObjectName('message')
         message.setWordWrap(True)
         layout.addWidget(message)
@@ -68,11 +83,11 @@ class LogoutDialog(QDialog):
         layout.addStretch()
         actions = QHBoxLayout()
         actions.addStretch()
-        self.cancel = QPushButton('Cancel')
+        self.cancel = QPushButton(cancel_text)
         self.cancel.setDefault(True)
         self.cancel.clicked.connect(self.reject)
         actions.addWidget(self.cancel)
-        self.logout = QPushButton('Log out')
+        self.logout = QPushButton(logout_text)
         self.logout.setObjectName('logout')
         self.logout.setAutoDefault(False)
         self.logout.clicked.connect(self.confirm_logout)
@@ -105,7 +120,7 @@ class LogoutDialog(QDialog):
             if result.returncode or result.stdout.strip() != 'ok':
                 raise RuntimeError((result.stderr or result.stdout or 'No response from Hyprland.').strip())
         except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
-            self.error.setText('Could not log out: ' + str(exc)[:500])
+            self.error.setText(tr_ui('Could not log out: ', code=self.language) + str(exc)[:500])
             self.error.show()
             self.submitted = False
             self.logout.setEnabled(True)

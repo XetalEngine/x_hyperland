@@ -1,5 +1,8 @@
 """The attention queue inside a transfer card; file operations stay in the worker."""
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 
 from PyQt6.QtCore import (QAbstractTableModel, QIODevice, QModelIndex, QProcess,
                          QSaveFile, QSortFilterProxyModel, Qt, pyqtSignal)
@@ -97,12 +100,12 @@ class QueuePanel(QWidget):
         self.setCursor(Qt.CursorShape.ArrowCursor)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 10, 8, 8); layout.setSpacing(7)
-        self.heading = QLabel('Items needing attention', self)
+        self.heading = QLabel(tr_ui('Items needing attention'), self)
         self.heading.setObjectName('queueHeading'); layout.addWidget(self.heading)
         self.summary = self.label(layout)
         self.filter = QLineEdit(self); self.filter.setClearButtonEnabled(True)
-        self.filter.setPlaceholderText('Filter items, paths or issues…')
-        self.filter.setAccessibleName('Filter transfer queue'); layout.addWidget(self.filter)
+        self.filter.setPlaceholderText(tr_ui('Filter items, paths or issues…'))
+        self.filter.setAccessibleName(tr_ui('Filter transfer queue')); layout.addWidget(self.filter)
         self.model = QueueModel(self)
         self.proxy = QSortFilterProxyModel(self)
         self.proxy.setSourceModel(self.model)
@@ -123,27 +126,27 @@ class QueuePanel(QWidget):
         layout.addWidget(self.table, 1)
         self.detail = QPlainTextEdit(self); self.detail.setObjectName('transferIssueDetails')
         self.detail.setReadOnly(True); self.detail.setFixedHeight(90)
-        self.detail.setPlaceholderText('Select an item for full details and paths.')
+        self.detail.setPlaceholderText(tr_ui('Select an item for full details and paths.'))
         layout.addWidget(self.detail)
-        self.similar = QCheckBox('Apply to all items with the same issue', self)
-        self.similar.setToolTip('Applies to matching unfinished items. Skip also applies to later matches in this transfer.')
+        self.similar = QCheckBox(tr_ui('Apply to all items with the same issue'), self)
+        self.similar.setToolTip(tr_ui('Applies to matching unfinished items. Skip also applies to later matches in this transfer.'))
         layout.addWidget(self.similar)
         self.hint = self.label(layout)
         self.access = self.label(layout)
         actions = QGridLayout(); actions.setSpacing(6); layout.addLayout(actions)
         self.buttons = {}
         for column, (choice, caption) in enumerate((('retry', 'Retry'), ('skip', 'Skip item'), ('replace', 'Replace…'))):
-            button = self.button(caption, lambda _=False, c=choice: self.decide(c))
+            button = self.button(tr_ui(caption), lambda _=False, c=choice: self.decide(c))
             button.setObjectName('transferIssue_' + choice)
             self.buttons[choice] = button; actions.addWidget(button, 0, column)
-        self.buttons['authorize'] = self.button('Use administrator access…', lambda: self.decide('authorize'))
+        self.buttons['authorize'] = self.button(tr_ui('Use administrator access…'), lambda: self.decide('authorize'))
         self.buttons['authorize'].setObjectName('transferIssue_authorize')
         actions.addWidget(self.buttons['authorize'], 1, 0, 1, 3)
-        self.save = self.button('Save report…', self.choose_report)
+        self.save = self.button(tr_ui('Save report…'), self.choose_report)
         self.save.setObjectName('saveTransferReport'); actions.addWidget(self.save, 2, 0)
-        self.cancel = self.button('Cancel transfer', lambda: self.job.request('cancel'))
+        self.cancel = self.button(tr_ui('Cancel transfer'), lambda: self.job.request('cancel'))
         actions.addWidget(self.cancel, 2, 1)
-        self.hide_button = self.button('Collapse', self.collapse_requested.emit)
+        self.hide_button = self.button(tr_ui('Collapse'), self.collapse_requested.emit)
         actions.addWidget(self.hide_button, 2, 2)
         self.filter.textChanged.connect(self.proxy.setFilterFixedString)
         self.table.selectionModel().selectionChanged.connect(self.refresh)
@@ -183,19 +186,19 @@ class QueuePanel(QWidget):
         retryable = all(r.get('retry_allowed', True) for r in pending)
         self.buttons['retry'].setEnabled(enabled and retryable)
         self.buttons['skip'].setEnabled(enabled)
-        self.buttons['skip'].setText('Skip similar' if pending and self.similar.isChecked() else
-                                     'Skip selected' if len(pending) > 1 else 'Skip item')
+        self.buttons['skip'].setText(tr_ui('Skip similar') if pending and self.similar.isChecked() else
+                                     tr_ui('Skip selected') if len(pending) > 1 else tr_ui('Skip item'))
         self.buttons['replace'].setEnabled(enabled and all(r.get('replace_allowed') is True for r in pending))
         self.buttons['authorize'].setEnabled(enabled and all(str(r.get('category', '')).endswith(':permission') for r in pending))
-        self.buttons['authorize'].setText('Retry as administrator' if state.get('access') == 'authorized' else 'Use administrator access…')
+        self.buttons['authorize'].setText(tr_ui('Retry as administrator') if state.get('access') == 'authorized' else tr_ui('Use administrator access…'))
         self.similar.setEnabled(not done)
         self.cancel.setEnabled(not done and bool(self.job.capabilities & 1) and self.job.pending != 'cancel')
         self.save.setEnabled(bool(state.get('journal') or state.get('reportFile')) and not self.report_process)
         self.access.setText(state.get('accessText', '') if not done else '')
         self.access.setVisible(bool(self.access.text()))
-        self.hint.setText('Runtime endpoints cannot be copied. Skip keeps the originals.' if not retryable else
-                          'Unfinished matching items only. Skip also applies to later matches.' if self.similar.isChecked() else
-                          'Selected unfinished items only. Completed copies are kept.')
+        self.hint.setText(tr_ui('Runtime endpoints cannot be copied. Skip keeps the originals.') if not retryable else
+                          tr_ui('Unfinished matching items only. Skip also applies to later matches.') if self.similar.isChecked() else
+                          tr_ui('Selected unfinished items only. Completed copies are kept.'))
         self.hint.setVisible(enabled)
         if state.get('hintText'): self.hint.setText(state['hintText'])
         text = self.model.presentation(selected[0]).get('details', '') if selected else ''
@@ -210,7 +213,7 @@ class QueuePanel(QWidget):
         if choice == 'replace':
             prompt = ('Replace the destination files for all currently queued conflicts of this type?' if self.similar.isChecked()
                       else 'Replace the destination files for the selected conflicts?')
-            if QMessageBox.question(self, 'Replace destination files?', prompt,
+            if QMessageBox.question(self, tr_ui('Replace destination files?'), prompt,
                                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                     QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes: return
         similar=self.similar.isChecked()
@@ -220,16 +223,16 @@ class QueuePanel(QWidget):
             self.model.clear_requests([r['id'] for r in rows]);self.refresh()
 
     def choose_report(self):
-        path, _ = QFileDialog.getSaveFileName(self, 'Save transfer report', 'transfer-report.txt', 'Text files (*.txt)')
+        path, _ = QFileDialog.getSaveFileName(self, tr_ui('Save transfer report'), 'transfer-report.txt', 'Text files (*.txt)')
         if path: self.save_report(path)
 
     def save_report(self, path):
         if self.report_process or not (self.job.queue_state.get('journal') or self.job.queue_state.get('reportFile')): return
         output = QSaveFile(path)
         if not output.open(QIODevice.OpenModeFlag.WriteOnly):
-            QMessageBox.warning(self, 'Could not save report', output.errorString()); return
+            QMessageBox.warning(self, tr_ui('Could not save report'), output.errorString()); return
         process = QProcess(self); self.report_process = process
-        self.save.setEnabled(False); self.save.setText('Saving…')
+        self.save.setEnabled(False); self.save.setText(tr_ui('Saving…'))
         failed, finished = [False], [False]
 
         def read():
@@ -242,8 +245,8 @@ class QueuePanel(QWidget):
             if not success or failed[0] or not output.commit():
                 output.cancelWriting()
                 message = output.errorString() if failed[0] else bytes(process.readAllStandardError()).decode('utf-8', 'replace')
-                QMessageBox.warning(self, 'Could not save report', message or 'The report could not be saved.')
-            self.report_process = None; process.deleteLater(); self.save.setText('Save report…'); self.refresh()
+                QMessageBox.warning(self, tr_ui('Could not save report'), message or 'The report could not be saved.')
+            self.report_process = None; process.deleteLater(); self.save.setText(tr_ui('Save report…')); self.refresh()
 
         process.readyReadStandardOutput.connect(read)
         process.finished.connect(lambda code, status: complete(code == 0 and status == QProcess.ExitStatus.NormalExit))

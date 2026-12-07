@@ -1,3 +1,4 @@
+#include "../../language/translation.hpp"
 #include "page.h"
 #include "options.h"
 #include "desktop.h"
@@ -27,15 +28,15 @@ void Page::buildLibrary() {
         QLineEdit#protonLibrarySearch { padding: 8px 10px; border-radius: 8px; }
     )");
     auto *toolbar=new QHBoxLayout;toolbar->setSpacing(10);
-    librarySearch=new QLineEdit;librarySearch->setObjectName("protonLibrarySearch");librarySearch->setPlaceholderText("Search your apps…");
-    librarySearch->setClearButtonEnabled(true);librarySearch->setAccessibleName("Search your Windows apps");
+    librarySearch=new QLineEdit;librarySearch->setObjectName("protonLibrarySearch");librarySearch->setPlaceholderText(FusionI18n::text("Search your apps…"));
+    librarySearch->setClearButtonEnabled(true);librarySearch->setAccessibleName(FusionI18n::text("Search your Windows apps"));
     librarySearch->addAction(icon("edit-find",QStyle::SP_FileDialogContentsView),QLineEdit::LeadingPosition);toolbar->addWidget(librarySearch,1);
-    auto *add=button("Add app","protonAddShortcut",toolbar,[this]{addShortcut();});decorate(add,"list-add","Add a Windows app or installer to this environment");
-    auto *tasks=button("Task Manager","protonTaskManager",toolbar,[this]{model.runTaskManager(selectedShortcut);});
+    auto *add=button(FusionI18n::text("Add app"),"protonAddShortcut",toolbar,[this]{addShortcut();});decorate(add,"list-add","Add a Windows app or installer to this environment");
+    auto *tasks=button(FusionI18n::text("Task Manager"),"protonTaskManager",toolbar,[this]{model.runTaskManager(selectedShortcut);});
     decorate(tasks,"utilities-system-monitor","Task Manager — view programs in this app's Windows environment",true);layout->addLayout(toolbar);
     auto *split=new QSplitter;split->setObjectName("protonLibrarySplit");split->setChildrenCollapsible(false);split->setHandleWidth(12);
     auto *gallery=new QWidget;gallery->setMinimumWidth(220);auto *left=new QVBoxLayout(gallery);left->setContentsMargins(0,0,0,0);left->setSpacing(8);
-    libraryCount=hint("Your applications",left);libraryCount->setObjectName("protonLibraryCount");
+    libraryCount=hint(FusionI18n::text("Your applications"),left);libraryCount->setObjectName("protonLibraryCount");
     libraryStack=new QStackedWidget;left->addWidget(libraryStack,1);
     shortcuts=new QListWidget;shortcuts->setObjectName("protonShortcuts");
     shortcuts->setViewMode(QListView::IconMode);shortcuts->setResizeMode(QListView::Adjust);shortcuts->setMovement(QListView::Static);
@@ -47,41 +48,41 @@ void Page::buildLibrary() {
     emptyTitle=new QLabel;emptyTitle->setObjectName("protonEmptyTitle");emptyTitle->setAlignment(Qt::AlignCenter);emptyTitle->setWordWrap(true);
     auto heading=emptyTitle->font();heading.setPointSize(17);heading.setBold(true);emptyTitle->setFont(heading);emptyLayout->addWidget(emptyTitle);
     emptyDescription=hint({},emptyLayout);emptyDescription->setAlignment(Qt::AlignCenter);
-    auto *emptyRow=new QHBoxLayout;emptyRow->addStretch();emptyAction=button("Add app","protonEmptyAction",emptyRow,[this]{
+    auto *emptyRow=new QHBoxLayout;emptyRow->addStretch();emptyAction=button(FusionI18n::text("Add app"),"protonEmptyAction",emptyRow,[this]{
         if(!librarySearch->text().isEmpty())librarySearch->clear();else if(model.current.empty())tabs->setCurrentIndex(4);else addShortcut();
     });emptyRow->addStretch();emptyLayout->addLayout(emptyRow);emptyLayout->addStretch();libraryStack->addWidget(empty);
     split->addWidget(gallery);
     auto *sidebar=new QWidget;sidebar->setMinimumWidth(260);sidebar->setMaximumWidth(340);auto *sideLayout=new QVBoxLayout(sidebar);sideLayout->setContentsMargins(0,0,0,0);
     auto *card=new QFrame;card->setObjectName("protonAppCard");auto *right=new QVBoxLayout(card);right->setContentsMargins(22,24,22,22);right->setSpacing(14);
-    auto *eyebrow=hint("SELECTED APP",right);eyebrow->setObjectName("protonAppEyebrow");eyebrow->setAlignment(Qt::AlignCenter);
+    auto *eyebrow=hint(FusionI18n::text("SELECTED APP"),right);eyebrow->setObjectName("protonAppEyebrow");eyebrow->setAlignment(Qt::AlignCenter);
     shortcutArtwork=new QLabel;shortcutArtwork->setObjectName("protonAppArtwork");shortcutArtwork->setAlignment(Qt::AlignCenter);shortcutArtwork->setMinimumHeight(104);right->addWidget(shortcutArtwork);
     shortcutTitle=new QLabel;shortcutTitle->setObjectName("protonAppName");shortcutTitle->setTextFormat(Qt::PlainText);shortcutTitle->setAlignment(Qt::AlignCenter);shortcutTitle->setWordWrap(true);
     auto appFont=shortcutTitle->font();appFont.setPointSize(20);appFont.setBold(true);shortcutTitle->setFont(appFont);right->addWidget(shortcutTitle);
     shortcutInfo=hint({},right);shortcutInfo->setAlignment(Qt::AlignCenter);shortcutInfo->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Minimum);
     right->addSpacing(6);
-    auto *launch=button("Launch","protonLaunch",right,[this]{launchApp(selectedShortcut);});decorate(launch,"media-playback-start");launch->setMinimumHeight(46);
-    auto *edit=button("App settings","protonEditShortcut",right,[this]{editShortcut();});decorate(edit,"preferences-system","App settings — launch options, compatibility and browser sign-in");
+    auto *launch=button(FusionI18n::text("Launch"),"protonLaunch",right,[this]{launchApp(selectedShortcut);});decorate(launch,"media-playback-start");launch->setMinimumHeight(46);
+    auto *edit=button(FusionI18n::text("App settings"),"protonEditShortcut",right,[this]{editShortcut();});decorate(edit,"preferences-system","App settings — launch options, compatibility and browser sign-in");
     auto *moreRow=new QHBoxLayout;
-    auto *folder=button("App folder","protonAppFolder",moreRow,[this]{if(const auto *s=model.shortcut(selectedShortcut))openFolder(text(util::dirname(s->exe)));});decorate(folder,"folder-open","Open this app's folder",true);
-    auto *more=button("More","protonAppMore",moreRow,[]{});decorate(more,"view-more-symbolic","More actions for this app");moreRow->setStretch(1,1);right->addLayout(moreRow);
+    auto *folder=button(FusionI18n::text("App folder"),"protonAppFolder",moreRow,[this]{if(const auto *s=model.shortcut(selectedShortcut))openFolder(text(util::dirname(s->exe)));});decorate(folder,"folder-open","Open this app's folder",true);
+    auto *more=button(FusionI18n::text("More"),"protonAppMore",moreRow,[]{});decorate(more,"view-more-symbolic","More actions for this app");moreRow->setStretch(1,1);right->addLayout(moreRow);
     sideLayout->addWidget(card);sideLayout->addStretch();split->addWidget(sidebar);split->setStretchFactor(0,1);split->setStretchFactor(1,0);split->setSizes({820,300});layout->addWidget(split,1);
     appMenu=new QMenu(this);appMenu->setObjectName("protonAppMenu");more->setMenu(appMenu);
     auto action=[this](const QString &title,const QString &name,const QString &iconName,std::function<void()> callback){
         auto *result=appMenu->addAction(icon(iconName),title);result->setObjectName(name);connect(result,&QAction::triggered,this,std::move(callback));return result;
     };
-    action("Launch","protonMenuLaunch","media-playback-start",[this]{launchApp(selectedShortcut);});
-    action("App settings…","protonMenuEdit","preferences-system",[this]{editShortcut();});
-    action("Browser sign-in…","protonBrowserSignIn","internet-web-browser",[this]{editShortcut(true);});
-    action("Task Manager in this environment","protonMenuTaskManager","utilities-system-monitor",[this]{model.runTaskManager(selectedShortcut);});
+    action(FusionI18n::text("Launch"),"protonMenuLaunch","media-playback-start",[this]{launchApp(selectedShortcut);});
+    action(FusionI18n::text("App settings…"),"protonMenuEdit","preferences-system",[this]{editShortcut();});
+    action(FusionI18n::text("Browser sign-in…"),"protonBrowserSignIn","internet-web-browser",[this]{editShortcut(true);});
+    action(FusionI18n::text("Task Manager in this environment"),"protonMenuTaskManager","utilities-system-monitor",[this]{model.runTaskManager(selectedShortcut);});
     appMenu->addSeparator();
-    action("Send shortcut to desktop","protonSendDesktop","user-desktop",[this]{model.syncShortcutLinks(selectedShortcut,"desktop");});
-    action("Send to Start Menu favorites","protonSendFavorite","starred",[this]{model.syncShortcutLinks(selectedShortcut,"favorite");});
-    action("Export launcher…","protonExport","document-save-as",[this]{exportShortcut();});
-    action("Duplicate","protonDuplicate","edit-copy",[this]{model.duplicateShortcut(selectedShortcut);});
-    action("Launch command…","protonShowCommand","utilities-terminal",[this]{showCommand();});
-    action("Repair browser sign-in","protonRepairHandlers","view-refresh",[this]{if(model.syncDesktopHandlers())model.report("Browser sign-in handlers refreshed.");});
+    action(FusionI18n::text("Send shortcut to desktop"),"protonSendDesktop","user-desktop",[this]{model.syncShortcutLinks(selectedShortcut,"desktop");});
+    action(FusionI18n::text("Send to Start Menu favorites"),"protonSendFavorite","starred",[this]{model.syncShortcutLinks(selectedShortcut,"favorite");});
+    action(FusionI18n::text("Export launcher…"),"protonExport","document-save-as",[this]{exportShortcut();});
+    action(FusionI18n::text("Duplicate"),"protonDuplicate","edit-copy",[this]{model.duplicateShortcut(selectedShortcut);});
+    action(FusionI18n::text("Launch command…"),"protonShowCommand","utilities-terminal",[this]{showCommand();});
+    action(FusionI18n::text("Repair browser sign-in"),"protonRepairHandlers","view-refresh",[this]{if(model.syncDesktopHandlers())model.report("Browser sign-in handlers refreshed.");});
     appMenu->addSeparator();
-    auto *remove = action("Remove from library…", "protonRemoveShortcut", "edit-delete", [this] {
+    auto *remove = action(FusionI18n::text("Remove from library…"), "protonRemoveShortcut", "edit-delete", [this] {
         const auto *item = shortcuts->currentItem();
         if (!item || !item->isSelected() || item->isHidden()) return;
         const auto id = item->data(Qt::UserRole).toString().toStdString();
@@ -103,7 +104,7 @@ void Page::buildLibrary() {
         auto *launchKey=new QShortcut(QKeySequence(key),shortcuts);launchKey->setContext(Qt::WidgetShortcut);
         connect(launchKey,&QShortcut::activated,this,[this]{launchApp(selectedShortcut);});
     }
-    tabs->addTab(page,"Library");
+    tabs->addTab(page,FusionI18n::text("Library"));
 }
 QIcon Page::shortcutIcon(const Shortcut &s) {
     const auto path=text(s.icon_override.empty()?s.exe:s.icon_override);
@@ -143,14 +144,14 @@ void Page::filterLibrary() {
         if(matches){++visible;if(!first)first=item;}
     }
     if(!shortcuts->currentItem() || shortcuts->currentItem()->isHidden())shortcuts->setCurrentItem(first);
-    libraryCount->setText(query.isEmpty()?QString::number(visible)+(visible==1?" application":" applications"):
-                          QString::number(visible)+" of "+QString::number(shortcuts->count())+" applications");
+    libraryCount->setText(query.isEmpty()?FusionI18n::text(visible==1?"%1 application":"%1 applications").arg(visible):
+                          FusionI18n::text("%1 of %2 applications").arg(visible).arg(shortcuts->count()));
     libraryStack->setCurrentIndex(visible?0:1);
     const bool searching=!query.isEmpty();
-    emptyTitle->setText(searching?"No matching apps":model.current.empty()?"Make room for your Windows apps":"Add your first app");
-    emptyDescription->setText(searching?"Try another name or clear your search.":model.current.empty()?
-        "Create an environment in Settings, then add your apps here.":"Add a Windows app or installer, or drop its file into this window.");
-    emptyAction->setText(searching?"Clear search":model.current.empty()?"Set up an environment":"Add app");
+    emptyTitle->setText(FusionI18n::text(searching?"No matching apps":model.current.empty()?"Make room for your Windows apps":"Add your first app"));
+    emptyDescription->setText(FusionI18n::text(searching?"Try another name or clear your search.":model.current.empty()?
+        "Create an environment in Settings, then add your apps here.":"Add a Windows app or installer, or drop its file into this window."));
+    emptyAction->setText(FusionI18n::text(searching?"Clear search":model.current.empty()?"Set up an environment":"Add app"));
     selectShortcut();
 }
 void Page::selectShortcut() {
@@ -190,10 +191,10 @@ void Page::launchApp(std::string id) {
 void Page::showCommand() {
     const auto *s=model.shortcut(selectedShortcut);if(!s)return;
     QDialog dialog(this);dialog.setObjectName("protonCommandDialog");dialog.setWindowTitle("Launch command · "+text(s->name));dialog.resize(780,560);
-    auto *layout=new QVBoxLayout(&dialog);hint("The command used to launch this app, including its environment and saved options.",layout);
+    auto *layout=new QVBoxLayout(&dialog);hint(FusionI18n::text("The command used to launch this app, including its environment and saved options."),layout);
     auto *command=new QPlainTextEdit(text(spec_to_shell(Desktop::managedLaunch(model.command(*s),*s))));command->setObjectName("protonCommand");command->setReadOnly(true);layout->addWidget(command,1);
-    auto *row=new QHBoxLayout;auto *copy=button("Copy command","protonCopyCommand",row,[command]{QApplication::clipboard()->setText(command->toPlainText());});decorate(copy,"edit-copy");row->addStretch();
-    button("Close","protonCloseCommand",row,[&dialog]{dialog.accept();});layout->addLayout(row);dialog.exec();
+    auto *row=new QHBoxLayout;auto *copy=button(FusionI18n::text("Copy command"),"protonCopyCommand",row,[command]{QApplication::clipboard()->setText(command->toPlainText());});decorate(copy,"edit-copy");row->addStretch();
+    button(FusionI18n::text("Close"),"protonCloseCommand",row,[&dialog]{dialog.accept();});layout->addLayout(row);dialog.exec();
 }
 void Page::addShortcut(bool once) {
     if(model.current.empty()){model.report("Create or select a prefix first.");return;}
@@ -205,23 +206,23 @@ void Page::addShortcut(bool once) {
 }
 void Page::exportShortcut() {
     const auto *s=model.shortcut(selectedShortcut);if(!s)return;
-    const auto file=QFileDialog::getSaveFileName(this,"Export launch script",QDir::homePath()+"/"+text(util::sanitize_filename(s->name))+".sh","Shell script (*.sh)");
+    const auto file=QFileDialog::getSaveFileName(this,FusionI18n::text("Export launch script"),QDir::homePath()+"/"+text(util::sanitize_filename(s->name))+".sh","Shell script (*.sh)");
     if(!file.isEmpty())model.exportScript(selectedShortcut,file);
 }
 void Page::managePrefix() {
     if(model.current.empty())return;
-    QDialog dialog(this);dialog.setWindowTitle("Manage Windows prefix");auto *layout=new QVBoxLayout(&dialog);
+    QDialog dialog(this);dialog.setWindowTitle(FusionI18n::text("Manage Windows prefix"));auto *layout=new QVBoxLayout(&dialog);
     const auto selected=model.current;auto found=std::find_if(model.prefixes.begin(),model.prefixes.end(),[&](const auto &p){return p.path==selected;});
     if(found==model.prefixes.end())return;
     auto *name=new QLineEdit(text(found->name));name->setObjectName("protonPrefixName");layout->addWidget(name);name->setEnabled(found->custom);
-    hint(text(selected),layout);auto *usage=hint("Disk usage has not been measured.",layout);auto *row=new QHBoxLayout;
-    auto *measure=button("Measure disk usage","protonMeasurePrefix",row,[&dialog,usage,selected]{
+    hint(text(selected),layout);auto *usage=hint(FusionI18n::text("Disk usage has not been measured."),layout);auto *row=new QHBoxLayout;
+    auto *measure=button(FusionI18n::text("Measure disk usage"),"protonMeasurePrefix",row,[&dialog,usage,selected]{
         auto *process=new QProcess(&dialog);QObject::connect(process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),usage,[process,usage](int code,QProcess::ExitStatus){
             const auto number=process->readAllStandardOutput().split('\t').value(0).toULongLong();usage->setText(code==0?"Disk usage: "+text(util::human_size(number)):"Could not measure this folder.");process->deleteLater();});
         process->start("du",{"-sb","--",text(selected)});
-    });Q_UNUSED(measure);button("Open folder","protonManageOpen",row,[selected]{openFolder(text(selected));});row->addStretch();layout->addLayout(row);
-    auto *removeFiles=new QCheckBox("Also permanently delete this prefix's Windows files");removeFiles->setObjectName("protonDeletePrefixFiles");layout->addWidget(removeFiles);removeFiles->setEnabled(found->custom);
-    hint("Removing a prefix from this list also removes its shortcuts. By default, its Windows files stay on disk.",layout);
+    });Q_UNUSED(measure);button(FusionI18n::text("Open folder"),"protonManageOpen",row,[selected]{openFolder(text(selected));});row->addStretch();layout->addLayout(row);
+    auto *removeFiles=new QCheckBox(FusionI18n::text("Also permanently delete this prefix's Windows files"));removeFiles->setObjectName("protonDeletePrefixFiles");layout->addWidget(removeFiles);removeFiles->setEnabled(found->custom);
+    hint(FusionI18n::text("Removing a prefix from this list also removes its shortcuts. By default, its Windows files stay on disk."),layout);
     auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel);layout->addWidget(buttons);
     auto *remove=buttons->addButton("Remove prefix…",QDialogButtonBox::DestructiveRole);remove->setEnabled(found->custom);
     connect(buttons,&QDialogButtonBox::accepted,&dialog,[this,name,&dialog]{if(model.renamePrefix(name->text()))dialog.accept();});connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
@@ -230,55 +231,55 @@ void Page::managePrefix() {
 }
 void Page::editShortcut(bool browserSignIn) {
     const auto *original=model.shortcut(selectedShortcut);if(!original)return;Shortcut draft=*original;
-    QDialog dialog(this);dialog.setWindowTitle("Edit Proton shortcut");dialog.setObjectName("protonShortcutEditor");dialog.resize(900,720);
+    QDialog dialog(this);dialog.setWindowTitle(FusionI18n::text("Edit Proton shortcut"));dialog.setObjectName("protonShortcutEditor");dialog.resize(900,720);
     auto *layout=new QVBoxLayout(&dialog);auto *pages=new QTabWidget;layout->addWidget(pages,1);
-    auto *general=new QWidget;auto *form=new QFormLayout(general);pages->addTab(general,"Program");
+    auto *general=new QWidget;auto *form=new QFormLayout(general);pages->addTab(general,FusionI18n::text("Program"));
     auto field=[&](const QString &label,const QString &name,const std::string &value,bool browse=false,bool directory=false){
         auto *edit=new QLineEdit(text(value));edit->setObjectName(name);
         if(!browse)form->addRow(label,edit);else {auto *container=new QWidget;auto *row=new QHBoxLayout(container);row->setContentsMargins(0,0,0,0);row->addWidget(edit,1);
-            button("Browse…",name+"Browse",row,[this,edit,directory]{const auto chosen=directory?QFileDialog::getExistingDirectory(this,"Choose folder",edit->text()):QFileDialog::getOpenFileName(this,"Choose file",edit->text());if(!chosen.isEmpty())edit->setText(chosen);});form->addRow(label,container);}
+            button(FusionI18n::text("Browse…"),name+"Browse",row,[this,edit,directory]{const auto chosen=directory?QFileDialog::getExistingDirectory(this,FusionI18n::text("Choose folder"),edit->text()):QFileDialog::getOpenFileName(this,FusionI18n::text("Choose file"),edit->text());if(!chosen.isEmpty())edit->setText(chosen);});form->addRow(label,container);}
         return edit;
     };
     auto *name=field("Name:","protonShortcutName",draft.name),*exe=field("Executable:","protonShortcutExe",draft.exe,true),*args=field("Arguments:","protonShortcutArgs",draft.args),*workdir=field("Working folder:","protonShortcutWorkdir",draft.workdir,true,true),*icon=field("Icon override:","protonShortcutIcon",draft.icon_override,true);
-    auto *prefix=new QComboBox;prefix->setObjectName("protonShortcutPrefix");for(const auto &p:model.prefixes)prefix->addItem(text(p.name),text(p.path));prefix->setCurrentIndex(prefix->findData(text(draft.prefix)));form->addRow("Prefix:",prefix);
-    auto *runner=new QComboBox;runner->setObjectName("protonShortcutVersion");runner->addItem("Use prefix default","");for(const auto &p:model.discovery.protons)runner->addItem(text(p.name),text(p.dir));
-    int runnerIndex=runner->findData(text(draft.proton));if(runnerIndex<0){runner->addItem("Unavailable: "+text(draft.proton),text(draft.proton));runnerIndex=runner->count()-1;}runner->setCurrentIndex(runnerIndex);form->addRow("Proton override:",runner);
-    auto *verb=new QComboBox;verb->setObjectName("protonVerb");verb->addItems({"run","waitforexitandrun","runinprefix"});verb->setCurrentText(text(draft.verb));form->addRow("Launch verb:",verb);
-    auto *runtime=new QCheckBox("Use the managed UMU runtime");runtime->setObjectName("protonUseRuntime");runtime->setChecked(draft.use_runtime);form->addRow(runtime);
-    auto *softwareCursor=new QCheckBox("Use software cursor (Hyprland)");softwareCursor->setObjectName("protonSoftwareCursor");softwareCursor->setChecked(draft.env["@software_cursor"]=="1");form->addRow(softwareCursor);
-    softwareCursor->setToolTip("Helps with missing or invisible cursors in games. Temporarily changes Hyprland's cursor rendering and restores your previous setting after the app session ends.");
-    auto *cursorHelp=new QLabel("Restores your previous cursor setting when this app exits. For launcher shortcuts, quit the launcher too, including its tray icon. Other apps using this option keep it enabled until they finish.");cursorHelp->setWordWrap(true);form->addRow(cursorHelp);
-    auto *explain=new QLabel("run allows related applications in the same prefix. waitforexitandrun waits for existing prefix programs to finish. runinprefix runs a Wine helper.");explain->setWordWrap(true);form->addRow(explain);
-    auto *integration=new QWidget;auto *integrationLayout=new QVBoxLayout(integration);pages->addTab(integration,"Browser sign-in");
-    hint("Let your Linux browser return sign-in links to this Windows app. Use the installed application's executable and start sign-in from that app.",integrationLayout);
-    auto *receive=new QCheckBox("Receive browser sign-in links for this app");receive->setObjectName("protonHandleUrls");receive->setChecked(draft.desktop.enabled);integrationLayout->addWidget(receive);
+    auto *prefix=new QComboBox;prefix->setObjectName("protonShortcutPrefix");for(const auto &p:model.prefixes)prefix->addItem(text(p.name),text(p.path));prefix->setCurrentIndex(prefix->findData(text(draft.prefix)));form->addRow(FusionI18n::text("Prefix:"),prefix);
+    auto *runner=new QComboBox;runner->setObjectName("protonShortcutVersion");runner->addItem(FusionI18n::text("Use prefix default"),"");for(const auto &p:model.discovery.protons)runner->addItem(text(p.name),text(p.dir));
+    int runnerIndex=runner->findData(text(draft.proton));if(runnerIndex<0){runner->addItem("Unavailable: "+text(draft.proton),text(draft.proton));runnerIndex=runner->count()-1;}runner->setCurrentIndex(runnerIndex);form->addRow(FusionI18n::text("Proton override:"),runner);
+    auto *verb=new QComboBox;verb->setObjectName("protonVerb");verb->addItems({"run","waitforexitandrun","runinprefix"});verb->setCurrentText(text(draft.verb));form->addRow(FusionI18n::text("Launch verb:"),verb);
+    auto *runtime=new QCheckBox(FusionI18n::text("Use the managed UMU runtime"));runtime->setObjectName("protonUseRuntime");runtime->setChecked(draft.use_runtime);form->addRow(runtime);
+    auto *softwareCursor=new QCheckBox(FusionI18n::text("Use software cursor (Hyprland)"));softwareCursor->setObjectName("protonSoftwareCursor");softwareCursor->setChecked(draft.env["@software_cursor"]=="1");form->addRow(softwareCursor);
+    softwareCursor->setToolTip(FusionI18n::text("Helps with missing or invisible cursors in games. Temporarily changes Hyprland's cursor rendering and restores your previous setting after the app session ends."));
+    auto *cursorHelp=new QLabel(FusionI18n::text("Restores your previous cursor setting when this app exits. For launcher shortcuts, quit the launcher too, including its tray icon. Other apps using this option keep it enabled until they finish."));cursorHelp->setWordWrap(true);form->addRow(cursorHelp);
+    auto *explain=new QLabel(FusionI18n::text("run allows related applications in the same prefix. waitforexitandrun waits for existing prefix programs to finish. runinprefix runs a Wine helper."));explain->setWordWrap(true);form->addRow(explain);
+    auto *integration=new QWidget;auto *integrationLayout=new QVBoxLayout(integration);pages->addTab(integration,FusionI18n::text("Browser sign-in"));
+    hint(FusionI18n::text("Let your Linux browser return sign-in links to this Windows app. Use the installed application's executable and start sign-in from that app."),integrationLayout);
+    auto *receive=new QCheckBox(FusionI18n::text("Receive browser sign-in links for this app"));receive->setObjectName("protonHandleUrls");receive->setChecked(draft.desktop.enabled);integrationLayout->addWidget(receive);
     auto *integrationFields=new QWidget;auto *integrationForm=new QFormLayout(integrationFields);integrationForm->setContentsMargins(0,0,0,0);integrationLayout->addWidget(integrationFields);
-    auto *schemes=new QLineEdit(text(draft.desktop.schemes));schemes->setObjectName("protonUrlSchemes");schemes->setPlaceholderText("example-app, another-app");integrationForm->addRow("URL schemes:",schemes);
-    schemes->setToolTip("Names before ://, separated by commas or spaces. For example-app:// links, enter example-app.");
-    auto *argument=new QLineEdit(text(draft.desktop.argument));argument->setObjectName("protonUrlArgument");integrationForm->addRow("URL argument:",argument);
-    argument->setToolTip("One argument containing {url}. Usually {url}; some apps need --url={url}. The link is passed intact.");
-    auto *includeArgs=new QCheckBox("Include the app's normal launch arguments");includeArgs->setObjectName("protonUrlIncludeArgs");includeArgs->setChecked(draft.desktop.include_args);integrationForm->addRow(includeArgs);
-    auto *makeDefault=new QCheckBox("Keep this app as the default for these links in Hyprland");makeDefault->setObjectName("protonUrlDefault");makeDefault->setChecked(draft.desktop.make_default);integrationForm->addRow(makeDefault);
-    auto *privateOutput=new QCheckBox("Hide app output and Proton debug logs during sign-in");privateOutput->setObjectName("protonUrlPrivateOutput");privateOutput->setChecked(draft.desktop.private_output);integrationForm->addRow(privateOutput);
-    privateOutput->setToolTip("Recommended: some apps print sign-in tokens. Callback launches always hide their output; this option also hides the original app's output.");
+    auto *schemes=new QLineEdit(text(draft.desktop.schemes));schemes->setObjectName("protonUrlSchemes");schemes->setPlaceholderText(FusionI18n::text("example-app, another-app"));integrationForm->addRow(FusionI18n::text("URL schemes:"),schemes);
+    schemes->setToolTip(FusionI18n::text("Names before ://, separated by commas or spaces. For example-app:// links, enter example-app."));
+    auto *argument=new QLineEdit(text(draft.desktop.argument));argument->setObjectName("protonUrlArgument");integrationForm->addRow(FusionI18n::text("URL argument:"),argument);
+    argument->setToolTip(FusionI18n::text("One argument containing {url}. Usually {url}; some apps need --url={url}. The link is passed intact."));
+    auto *includeArgs=new QCheckBox(FusionI18n::text("Include the app's normal launch arguments"));includeArgs->setObjectName("protonUrlIncludeArgs");includeArgs->setChecked(draft.desktop.include_args);integrationForm->addRow(includeArgs);
+    auto *makeDefault=new QCheckBox(FusionI18n::text("Keep this app as the default for these links in Hyprland"));makeDefault->setObjectName("protonUrlDefault");makeDefault->setChecked(draft.desktop.make_default);integrationForm->addRow(makeDefault);
+    auto *privateOutput=new QCheckBox(FusionI18n::text("Hide app output and Proton debug logs during sign-in"));privateOutput->setObjectName("protonUrlPrivateOutput");privateOutput->setChecked(draft.desktop.private_output);integrationForm->addRow(privateOutput);
+    privateOutput->setToolTip(FusionI18n::text("Recommended: some apps print sign-in tokens. Callback launches always hide their output; this option also hides the original app's output."));
     integrationFields->setEnabled(receive->isChecked());connect(receive,&QCheckBox::toggled,integrationFields,&QWidget::setEnabled);
-    hint("Save installs the link handlers. Callbacks use the same prefix and runner as the app's latest launch. Disabling this option removes its handlers and restores defaults that are still owned by this shortcut.",integrationLayout);
-    hint("Changes apply to future launches. An already-open app may still be writing its existing log. Export .sh includes this sign-in setup.",integrationLayout);
+    hint(FusionI18n::text("Save installs the link handlers. Callbacks use the same prefix and runner as the app's latest launch. Disabling this option removes its handlers and restores defaults that are still owned by this shortcut."),integrationLayout);
+    hint(FusionI18n::text("Changes apply to future launches. An already-open app may still be writing its existing log. Export .sh includes this sign-in setup."),integrationLayout);
     integrationLayout->addStretch();if(browserSignIn)pages->setCurrentWidget(integration);
     std::map<std::string,QWidget *> options;
     for(const auto &group:OPTION_GROUPS) {
-        auto *scroll=new QScrollArea;scroll->setWidgetResizable(true);auto *content=new QWidget;auto *fields=new QFormLayout(content);fields->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);scroll->setWidget(content);pages->addTab(scroll,group.name);
+        auto *scroll=new QScrollArea;scroll->setWidgetResizable(true);auto *content=new QWidget;auto *fields=new QFormLayout(content);fields->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);scroll->setWidget(content);pages->addTab(scroll,FusionI18n::text(group.name));
         for(const auto &option:group.opts) {
             QWidget *widget=nullptr;const auto value=draft.env[option.key];
-            if(option.kind==OptKind::Bool){auto *check=new QCheckBox(option.label);check->setChecked(value=="1");widget=check;fields->addRow(check);}
-            else if(option.kind==OptKind::Choice){auto *choice=new QComboBox;choice->setEditable(true);choice->addItem("Default","");for(const auto *item:option.choices)choice->addItem(item,item);if(!value.empty())choice->setCurrentText(text(value));widget=choice;fields->addRow(option.label,choice);}
-            else {auto *edit=new QLineEdit(text(value));widget=edit;fields->addRow(option.label,edit);}
-            widget->setObjectName(QString("protonOption_")+option.key);widget->setToolTip(option.tip);options[option.key]=widget;
+            if(option.kind==OptKind::Bool){auto *check=new QCheckBox(FusionI18n::text(option.label));check->setChecked(value=="1");widget=check;fields->addRow(check);}
+            else if(option.kind==OptKind::Choice){auto *choice=new QComboBox;choice->setEditable(true);choice->addItem(FusionI18n::text("Default"),"");for(const auto *item:option.choices)choice->addItem(item,item);if(!value.empty())choice->setCurrentText(text(value));widget=choice;fields->addRow(FusionI18n::text(option.label),choice);}
+            else {auto *edit=new QLineEdit(text(value));widget=edit;fields->addRow(FusionI18n::text(option.label),edit);}
+            widget->setObjectName(QString("protonOption_")+option.key);widget->setToolTip(FusionI18n::text(option.tip));options[option.key]=widget;
         }
     }
-    auto *advanced=new QWidget;auto *advancedForm=new QFormLayout(advanced);pages->addTab(advanced,"Environment");
-    auto *wrapper=new QLineEdit(text(draft.env["@wrapper"]));wrapper->setObjectName("protonWrapper");advancedForm->addRow("Wrapper command:",wrapper);
-    auto *environment=new QPlainTextEdit(text(draft.custom_env));environment->setObjectName("protonCustomEnv");environment->setPlaceholderText("KEY=VALUE, one per line");advancedForm->addRow("Extra environment:",environment);
+    auto *advanced=new QWidget;auto *advancedForm=new QFormLayout(advanced);pages->addTab(advanced,FusionI18n::text("Environment"));
+    auto *wrapper=new QLineEdit(text(draft.env["@wrapper"]));wrapper->setObjectName("protonWrapper");advancedForm->addRow(FusionI18n::text("Wrapper command:"),wrapper);
+    auto *environment=new QPlainTextEdit(text(draft.custom_env));environment->setObjectName("protonCustomEnv");environment->setPlaceholderText(FusionI18n::text("KEY=VALUE, one per line"));advancedForm->addRow(FusionI18n::text("Extra environment:"),environment);
     auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel);layout->addWidget(buttons);
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     connect(buttons,&QDialogButtonBox::accepted,&dialog,[&,this]{
@@ -295,7 +296,7 @@ void Page::editShortcut(bool browserSignIn) {
             if(value.empty())draft.env.erase(key);else draft.env[key]=value;
         }
         draft.env["@wrapper"]=wrapper->text().toStdString();draft.custom_env=environment->toPlainText().toStdString();
-        if(model.updateShortcut(draft))dialog.accept();else QMessageBox::warning(&dialog,"Shortcut not saved",model.notice);
+        if(model.updateShortcut(draft))dialog.accept();else QMessageBox::warning(&dialog,FusionI18n::text("Shortcut not saved"),model.notice);
     });
     dialog.exec();
 }

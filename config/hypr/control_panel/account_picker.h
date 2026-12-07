@@ -5,6 +5,7 @@
 
 namespace FusionAccounts {
 class Picker final : public QDialog {
+  Q_DECLARE_TR_FUNCTIONS(FusionAccountPicturePicker)
 public:
   explicit Picker(const QString &root, const QString &current, QWidget *parent=nullptr) : QDialog(parent), assets(root+"/account_avatars/assets") {
     setObjectName("accountAvatarPicker"); setWindowTitle(tr("Choose an account picture"));

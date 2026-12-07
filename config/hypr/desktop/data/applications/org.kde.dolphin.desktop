@@ -1,8 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=Dolphin
+Name[pt_BR]=Golfinho
 GenericName=File Manager
+GenericName[pt_BR]=Gerenciador de arquivos
 Comment=Browse files with the Hyper Fusion Dolphin profile
+Comment[pt_BR]=Pesquisar arquivos com o perfil Hyper Fusion Dolphin
 Exec=@HYPR@/scripts/dolphin.sh %U
 Icon=system-file-manager
 Terminal=false

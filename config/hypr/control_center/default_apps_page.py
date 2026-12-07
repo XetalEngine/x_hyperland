@@ -1,8 +1,10 @@
 """Settings entry point for the same app associations used by Control Panel."""
-import json
-from pathlib import Path
-import subprocess
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import json
+import subprocess
 
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon
@@ -53,20 +55,20 @@ class DefaultAppsPage(QWidget):
         layout.setSpacing(12)
         heading = QHBoxLayout()
         titles = QVBoxLayout()
-        titles.addWidget(text('Default apps', 'section'))
-        titles.addWidget(text('Choose what opens your folders, files and links across the desktop.', 'muted'))
+        titles.addWidget(text(tr_ui('Default apps'), 'section'))
+        titles.addWidget(text(tr_ui('Choose what opens your folders, files and links across the desktop.'), 'muted'))
         heading.addLayout(titles, 1)
-        self.refresh_button = QPushButton('Refresh')
+        self.refresh_button = QPushButton(tr_ui('Refresh'))
         self.refresh_button.clicked.connect(self.refresh)
         heading.addWidget(self.refresh_button)
         layout.addLayout(heading)
         advanced_card=QFrame(); advanced_card.setObjectName('modernCard')
         advanced_layout=QHBoxLayout(advanced_card); advanced_layout.setContentsMargins(16,14,16,14)
         emblem=QLabel(); emblem.setPixmap(app_icon('preferences-desktop-filetype-association').pixmap(36,36)); advanced_layout.addWidget(emblem)
-        advanced_titles=QVBoxLayout(); advanced_titles.addWidget(text('File types & advanced defaults','section'))
-        advanced_titles.addWidget(text('Choose which app opens each file extension, document type or link.','muted'))
+        advanced_titles=QVBoxLayout(); advanced_titles.addWidget(text(tr_ui('File types & advanced defaults'),'section'))
+        advanced_titles.addWidget(text(tr_ui('Choose which app opens each file extension, document type or link.'),'muted'))
         advanced_layout.addLayout(advanced_titles,1)
-        self.advanced_button=QPushButton('Manage file types…'); self.advanced_button.setObjectName('primary')
+        self.advanced_button=QPushButton(tr_ui('Manage file types…')); self.advanced_button.setObjectName('primary')
         self.advanced_button.setIcon(app_icon('document-properties')); self.advanced_button.setMinimumHeight(42)
         self.advanced_button.clicked.connect(lambda: self.launch([str(ROOT/'scripts/control-panel.sh'),'--section','default-apps']))
         advanced_layout.addWidget(self.advanced_button); layout.addWidget(advanced_card)
@@ -82,12 +84,12 @@ class DefaultAppsPage(QWidget):
         layout.addWidget(scroll, 1)
         footer = QHBoxLayout()
         footer.addStretch()
-        self.undo_button = QPushButton('Undo last change')
+        self.undo_button = QPushButton(tr_ui('Undo last change'))
         self.undo_button.setEnabled(False)
         self.undo_button.clicked.connect(self.undo)
         footer.addWidget(self.undo_button)
         layout.addLayout(footer)
-        self.status = text('Screenshot and recording notifications use your File manager choice.', 'muted')
+        self.status = text(tr_ui('Screenshot and recording notifications use your File manager choice.'), 'muted')
         layout.addWidget(self.status)
 
     def set_busy(self, value):
@@ -125,10 +127,11 @@ class DefaultAppsPage(QWidget):
             description = text(role['description'], 'muted')
             description.setMinimumHeight(32)
             content.addWidget(description)
-            choice = QPushButton(app_icon(app.get('icon', role['icon'])), app.get('name', 'Choose an app')+'  ▾')
+            app_name = app.get('name') or tr_ui('Choose an app')
+            choice = QPushButton(app_icon(app.get('icon', role['icon'])), app_name.replace('&', '&&')+'  ▾')
             choice.setIconSize(QSize(24, 24))
             choice.setMinimumHeight(40)
-            choice.setAccessibleName(role['title']+': '+app.get('name', 'Choose an app'))
+            choice.setAccessibleName(role['title']+': '+app_name)
             choice.clicked.connect(lambda _, selected=role: self.choose(selected))
             content.addWidget(choice)
             self.cards.append(card)
@@ -154,14 +157,14 @@ class DefaultAppsPage(QWidget):
         if self.busy:
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle('Choose '+role['title'].lower())
+        dialog.setWindowTitle(tr_ui('Choose an app: {role}').format(role=role['title']))
         dialog.resize(550, 550)
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(20, 20, 20, 20)
         layout.addWidget(text(role['title'], 'section'))
-        layout.addWidget(text(role['description']+'. This updates the defaults for your account.', 'muted'))
+        layout.addWidget(text(role['description']+tr_ui('. This updates the defaults for your account.'), 'muted'))
         search = QLineEdit()
-        search.setPlaceholderText('Find an installed app…')
+        search.setPlaceholderText(tr_ui('Find an installed app…'))
         search.setClearButtonEnabled(True)
         layout.addWidget(search)
         apps = QListWidget()
@@ -179,7 +182,7 @@ class DefaultAppsPage(QWidget):
                 apps.setCurrentItem(entry)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel)
         apply = buttons.button(QDialogButtonBox.StandardButton.Apply)
-        apply.setText('Use this app')
+        apply.setText(tr_ui('Use this app'))
         apply.setObjectName('primary')
         apply.setEnabled(apps.currentItem() is not None)
         apps.currentItemChanged.connect(lambda current, _: apply.setEnabled(current is not None and not current.isHidden()))

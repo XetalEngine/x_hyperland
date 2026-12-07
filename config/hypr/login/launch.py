@@ -27,6 +27,13 @@ def main():
     session = next((s for s in sessions() if s.identifier == args.session), None)
     if session is None: raise RuntimeError('The selected desktop session is no longer installed.')
     os.environ.update(item.split('=', 1) for item in session_environment(session))
+    if session.desktop.lower() in ('hyprland', 'hyperfusion', 'hyper fusion'):
+        if not (Path(__file__).parent / 'language').is_dir():
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from language.fusion_language import apply_session_language, saved_language
+        language = saved_language()
+        if language:
+            apply_session_language(os.environ, language)
     if args.x11_client:
         os.execvp(session.command[0], session.command)
     runtime = os.environ.get('XDG_RUNTIME_DIR', '/run/user/'+str(os.getuid()))

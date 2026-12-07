@@ -1,4 +1,8 @@
 """The wallpaper shelf: bounded thumbnail painting, scrolling and reversible flights."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import math
 import json
 import uuid
@@ -62,7 +66,7 @@ class DockFoldButton(QAbstractButton):
     def set_collapsed(self,collapsed,animate=False):
         self.setChecked(collapsed); self.animation.stop()
         label=('Expand' if collapsed else 'Collapse')+' hidden '+self.item_label
-        self.setAccessibleName(label); self.setToolTip(label+(' dock' if collapsed else ' to a strip'))
+        self.setAccessibleName(label); self.setToolTip(label+(tr_ui(' dock') if collapsed else tr_ui(' to a strip')))
         end=180. if collapsed else 0.
         if animate:
             self.animation.setStartValue(self.angle); self.animation.setEndValue(end); self.animation.start()
@@ -103,8 +107,8 @@ class HiddenDock(QWidget):
         self.hover = -1; self.focus_index = 0; self.press = None; self.dragged = False
         self.offsets = {}; self.mix = 0.; self.setFixedHeight(74)
         self.setMouseTracking(True); self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName('Hidden '+item_label)
-        self.setAccessibleDescription('Two rows of hidden '+item_label+' in named tabs. Scroll to browse. Click or press Enter to restore. Drag a thumbnail up to another tab to move it.')
+        self.setAccessibleName(tr_ui('Hidden ')+item_label)
+        self.setAccessibleDescription(tr_ui('Two rows of hidden ')+item_label+tr_ui(' in named tabs. Scroll to browse. Click or press Enter to restore. Drag a thumbnail up to another tab to move it.'))
         self.header = QWidget(self)
         self.tab_group=QWidget(self.header) if collapsible else self.header
         row = QHBoxLayout(self.tab_group); row.setContentsMargins(0,0,0,0); row.setSpacing(6)
@@ -113,7 +117,7 @@ class HiddenDock(QWidget):
         self.tabbar.deleteRequested.connect(self.tabDeleted); self.tabbar.pictureDropped.connect(self.moved)
         row.addWidget(self.tabbar)
         def action(caption, tip, callback, width, layout=row):
-            button = QToolButton(layout.parentWidget()); button.setText(caption); button.setToolTip(tip); button.setAccessibleName(tip)
+            button = QToolButton(layout.parentWidget()); button.setText(tr_ui(caption)); button.setToolTip(tr_ui(tip)); button.setAccessibleName(tr_ui(tip))
             button.setCursor(Qt.CursorShape.PointingHandCursor); button.setFixedSize(width,30)
             button.setStyleSheet('QToolButton {padding:2px 6px; min-height:0; border:1px solid '+color('Midlight').name()+'; border-radius:7px;}'
                                 'QToolButton:hover {border-color:'+color('Accent').name()+';}')
@@ -129,7 +133,7 @@ class HiddenDock(QWidget):
         self.delete_tab = action('Delete','Delete active tab and transfer its '+item_label,lambda:self.tabDeleted.emit(self.active_tab),64,actions)
         self.set_tabs(self.tabs,self.active_tab)
         self.scroll = QScrollBar(Qt.Orientation.Horizontal, self)
-        self.scroll.setAccessibleName('Scroll hidden '+item_label)
+        self.scroll.setAccessibleName(tr_ui('Scroll hidden ')+item_label)
         self.scroll.setStyleSheet('QScrollBar:horizontal {height:6px; background:transparent;}'
             'QScrollBar::handle:horizontal {background:'+color('Midlight').name()+'; min-width:32px; border-radius:3px;}'
             'QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal {width:0;}'
@@ -170,7 +174,7 @@ class HiddenDock(QWidget):
     def set_tabs(self, tabs, active):
         self.tabs = tabs; self.active_tab = active; self.tabbar.populate(tabs,active)
         self.delete_tab.setEnabled(len(tabs)>1)
-        self.delete_tab.setToolTip('Delete active tab and transfer its '+self.item_label if len(tabs)>1 else 'Create another tab to transfer '+self.item_label+' before deleting this one.')
+        self.delete_tab.setToolTip(tr_ui('Delete active tab and transfer its ')+self.item_label if len(tabs)>1 else tr_ui('Create another tab to transfer ')+self.item_label+tr_ui(' before deleting this one.'))
         self.add_tab.setEnabled(len(tabs)<64)
 
     def fit(self, height):
@@ -312,7 +316,7 @@ class HiddenDock(QWidget):
             index = self.hit(event.position())
             if index != self.hover:
                 self.hover = index; self.update()
-                self.setToolTip(self.pictures[index].title+'\nClick to restore · Drag up to a tab to move · Right-click for options' if index>=0 else '')
+                self.setToolTip(self.pictures[index].title+tr_ui('\nClick to restore · Drag up to a tab to move · Right-click for options') if index>=0 else '')
             self.setCursor(Qt.CursorShape.PointingHandCursor if index>=0 else Qt.CursorShape.ArrowCursor)
 
     def mouseReleaseEvent(self, event):
@@ -345,7 +349,7 @@ class HiddenDock(QWidget):
         index = self.hit(QPointF(event.pos())) if event.reason()!=event.Reason.Keyboard else self.focus_index
         if not 0<=index<len(self.pictures): return
         picture = self.pictures[index]; menu = QMenu(self)
-        menu.addAction('Restore to gallery',lambda:self.restored.emit(picture))
+        menu.addAction(tr_ui('Restore to gallery'),lambda:self.restored.emit(picture))
         move = menu.addMenu('Move to tab'); move.setEnabled(len(self.tabs)>1)
         for tab in self.tabs:
             action = move.addAction(tab['name'].replace('&','&&'),lambda _=False,identity=tab['id']:self.moved.emit(picture.path,identity))

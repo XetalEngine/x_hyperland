@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Super+W: animated wallpaper browsing and direct per-monitor selection."""
 from __future__ import annotations
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import copy
 import fcntl
 import json
 import os
-from pathlib import Path
 import signal
-import sys
 import threading
 
 from PyQt6.QtCore import Qt, QPoint, QPointF, QRectF, QTimer, QEasingCurve, QCoreApplication, QEvent
@@ -45,25 +47,25 @@ def button(text, action, primary=False):
 
 class Folders(QDialog):
     def __init__(self, options, parent):
-        super().__init__(parent); self.setWindowTitle('Wallpaper folders'); self.resize(850, 460); self.options = copy.deepcopy(options)
+        super().__init__(parent); self.setWindowTitle(tr_ui('Wallpaper folders')); self.resize(850, 460); self.options = copy.deepcopy(options)
         layout = QVBoxLayout(self); layout.setContentsMargins(24,24,24,24); layout.setSpacing(14)
-        layout.addWidget(label('Your pictures. Your videos.', 'sectionTitle'))
-        layout.addWidget(label('Folders and their subfolders stay separate for each wallpaper type.', 'muted'))
-        self.bundled=QCheckBox('Include bundled pictures'); self.bundled.setChecked(options['bundled']);layout.addWidget(self.bundled)
+        layout.addWidget(label(tr_ui('Your pictures. Your videos.'), 'sectionTitle'))
+        layout.addWidget(label(tr_ui('Folders and their subfolders stay separate for each wallpaper type.'), 'muted'))
+        self.bundled=QCheckBox(tr_ui('Include bundled pictures')); self.bundled.setChecked(options['bundled']);layout.addWidget(self.bundled)
         columns=QHBoxLayout();self.folders=QListWidget();self.video_folders=QListWidget()
         for title,widget,key in [('Pictures',self.folders,'folders'),('Videos',self.video_folders,'video_folders')]:
-            box=QGroupBox(title);body=QVBoxLayout(box);widget.addItems(options.get(key,[]));widget.setAccessibleName(title+' wallpaper folders');body.addWidget(widget)
-            actions=QHBoxLayout();actions.addWidget(button('Add '+title.lower()+' folder…',lambda _,k=key:self.add(k)))
-            remove=button('Remove folder',lambda _,w=widget:w.takeItem(w.currentRow()));actions.addWidget(remove);body.addLayout(actions);columns.addWidget(box)
+            box=QGroupBox(tr_ui(title));body=QVBoxLayout(box);widget.addItems(options.get(key,[]));widget.setAccessibleName(title+tr_ui(' wallpaper folders'));body.addWidget(widget)
+            actions=QHBoxLayout();actions.addWidget(button(tr_ui('Add ')+title.lower()+tr_ui(' folder…'),lambda _,k=key:self.add(k)))
+            remove=button(tr_ui('Remove folder'),lambda _,w=widget:w.takeItem(w.currentRow()));actions.addWidget(remove);body.addLayout(actions);columns.addWidget(box)
         layout.addLayout(columns,1)
-        layout.addWidget(label('Removing a folder from the selector never deletes its files.', 'muted'))
+        layout.addWidget(label(tr_ui('Removing a folder from the selector never deletes its files.'), 'muted'))
         self.error=label('','error');self.error.hide();layout.addWidget(self.error)
         bottom=QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel|QDialogButtonBox.StandardButton.Save)
         bottom.rejected.connect(self.reject);bottom.accepted.connect(self.accept);layout.addWidget(bottom)
 
     def add(self,kind='folders'):
         widget=self.video_folders if kind=='video_folders' else self.folders
-        path=QFileDialog.getExistingDirectory(self,'Add video folder' if kind=='video_folders' else 'Add picture folder',str(Path.home()/('Videos' if kind=='video_folders' else 'Pictures')))
+        path=QFileDialog.getExistingDirectory(self,tr_ui('Add video folder') if kind=='video_folders' else tr_ui('Add picture folder'),str(Path.home()/('Videos' if kind=='video_folders' else 'Pictures')))
         if path and str(Path(path).resolve()) not in self.paths(widget):widget.addItem(str(Path(path).resolve()))
 
     def paths(self,widget=None):
@@ -81,8 +83,8 @@ class ScreenButton(QAbstractButton):
     def __init__(self, model, current, choice, thumbnails, parent):
         super().__init__(parent); self.model = model; self.current = current; self.choice = choice; self.thumbnails = thumbnails
         self.setCursor(Qt.CursorShape.PointingHandCursor); self.setFocusPolicy(Qt.FocusPolicy.StrongFocus); self.setMouseTracking(True)
-        self.setAccessibleName(f"Apply wallpaper to display {model['number']}, {model['name']}")
-        self.setToolTip(f"{model['name']} · {model['label']}\n{model['width']} × {model['height']} · {model['scale']:g}× scale")
+        self.setAccessibleName(tr_ui('Apply wallpaper to display {value}, {value2}').format(value=model['number'], value2=model['name']))
+        self.setToolTip(tr_ui('{value} · {value2}\n{value3} × {value4} · {value5:g}× scale').format(value=model['name'], value2=model['label'], value3=model['width'], value4=model['height'], value5=model['scale']))
 
     def enterEvent(self, event): self.update(); super().enterEvent(event)
     def leaveEvent(self, event): self.update(); super().leaveEvent(event)
@@ -130,11 +132,11 @@ class MonitorMap(QWidget):
 
 class ScreenPicker(QDialog):
     def __init__(self, models, current, picture, thumbnails, parent, *, cancel_text='Back to wallpapers'):
-        super().__init__(parent); self.selected = None; self.setWindowTitle('Choose a display'); self.resize(min(1000,parent.width()-80), min(620,parent.height()-80))
+        super().__init__(parent); self.selected = None; self.setWindowTitle(tr_ui('Choose a display')); self.resize(min(1000,parent.width()-80), min(620,parent.height()-80))
         self.setStyleSheet('QLabel#sectionTitle {font-size:23px;font-weight:600;}')
         layout = QVBoxLayout(self); layout.setContentsMargins(30,24,30,24); layout.setSpacing(12)
-        layout.addWidget(label('Where should it live?', 'sectionTitle'))
-        layout.addWidget(label('Your screens, just as they are arranged. Click one to apply the wallpaper.', 'muted'))
+        layout.addWidget(label(tr_ui('Where should it live?'), 'sectionTitle'))
+        layout.addWidget(label(tr_ui('Your screens, just as they are arranged. Click one to apply the wallpaper.'), 'muted'))
         layout.addWidget(MonitorMap(models,current,picture,thumbnails,self.choose,self),1)
         row = QHBoxLayout(); row.addWidget(label(picture.title+'  ·  '+picture.collection, 'muted'),1)
         row.addWidget(button(cancel_text,self.reject)); layout.addLayout(row)
@@ -153,7 +155,7 @@ class Browser(QWidget):
         except (ValueError, OSError) as problem:
             self.options = library.normalize(library.DEFAULTS); self.error_options = True; error = str(problem)
         self.style = style or self.options['style']; self.floating = self.style == 'overlay'
-        self.setWindowTitle('Wallpapers · Floating cards' if self.floating else 'Wallpapers')
+        self.setWindowTitle(tr_ui('Wallpapers · Floating cards') if self.floating else tr_ui('Wallpapers'))
         self.wallpaper_frames = WindowFrames(self)
         self.setObjectName('wallpaperBrowser'); self.setProperty('xetalOverlay', True)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint); self.resize(1440, 850)
@@ -171,8 +173,8 @@ class Browser(QWidget):
         self.hidden_dock.setMaximumWidth(1200)
         self.background_animation = FrameAnimation(self); self.background_animation.setDuration(500); self.background_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.background_animation.valueChanged.connect(self.blend_background)
-        self.media=QComboBox();self.media.setAccessibleName('Wallpaper type')
-        self.media.addItem('Pictures','pictures');self.media.addItem('Videos','videos')
+        self.media=QComboBox();self.media.setAccessibleName(tr_ui('Wallpaper type'))
+        self.media.addItem(tr_ui('Pictures'),'pictures');self.media.addItem(tr_ui('Videos'),'videos')
         self.media.setCurrentIndex(self.media.findData(self.options.get('media','pictures')))
         self.media.currentIndexChanged.connect(self.change_media)
         self.presentation = None
@@ -181,22 +183,22 @@ class Browser(QWidget):
             self.presentation = Presentation(self)
         else:
             layout = QVBoxLayout(self); layout.setContentsMargins(40,30,40,22); layout.setSpacing(14)
-            self.count = label('Opening your collection…', 'muted'); self.count.setWordWrap(False)
-            close = button('✕', self.close); close.setFixedWidth(42); close.setToolTip('Close · Esc / Super+W'); close.setAccessibleName('Close wallpaper browser')
-            self.hero=label('Find your next view.', 'hero'); self.subtitle=label('A little change of scenery.', 'subtitle')
+            self.count = label(tr_ui('Opening your collection…'), 'muted'); self.count.setWordWrap(False)
+            close = button('✕', self.close); close.setFixedWidth(42); close.setToolTip(tr_ui('Close · Esc / Super+W')); close.setAccessibleName(tr_ui('Close wallpaper browser'))
+            self.hero=label(tr_ui('Find your next view.'), 'hero'); self.subtitle=label(tr_ui('A little change of scenery.'), 'subtitle')
             if not self.floating:
-                top = QHBoxLayout(); brand = label('YOUR DESKTOP / WALLPAPERS', 'eyebrow'); brand.setWordWrap(False); top.addWidget(brand); top.addStretch()
+                top = QHBoxLayout(); brand = label(tr_ui('YOUR DESKTOP / WALLPAPERS'), 'eyebrow'); brand.setWordWrap(False); top.addWidget(brand); top.addStretch()
                 top.addWidget(self.count); top.addWidget(close); layout.addLayout(top)
                 layout.addSpacing(6); layout.addWidget(self.hero); layout.addWidget(self.subtitle); layout.addSpacing(8)
             else:
                 for widget in (self.count, self.hero, self.subtitle): widget.setParent(self); widget.hide()
             toolbar = QFrame(); toolbar.setObjectName('wallpaperToolbar'); bar = QHBoxLayout(toolbar); bar.setContentsMargins(14,10,14,10); bar.setSpacing(10)
-            self.play = button('▶  Slideshow', self.toggle_play); self.play.setToolTip('Preview each image in the carousel. Wallpapers change only when you select one.'); bar.addWidget(self.play)
+            self.play = button(tr_ui('▶  Slideshow'), self.toggle_play); self.play.setToolTip(tr_ui('Preview each image in the carousel. Wallpapers change only when you select one.')); bar.addWidget(self.play)
             bar.addWidget(self.media)
-            self.collection = QComboBox(); self.collection.addItem('All collections', ''); self.collection.setMinimumWidth(150); self.collection.currentIndexChanged.connect(self.filter); bar.addWidget(self.collection)
-            self.search = QLineEdit(); self.search.setPlaceholderText('Search wallpapers…'); self.search.setClearButtonEnabled(True); self.search.setAccessibleName('Search wallpapers')
+            self.collection = QComboBox(); self.collection.addItem(tr_ui('All collections'), ''); self.collection.setMinimumWidth(150); self.collection.currentIndexChanged.connect(self.filter); bar.addWidget(self.collection)
+            self.search = QLineEdit(); self.search.setPlaceholderText(tr_ui('Search wallpapers…')); self.search.setClearButtonEnabled(True); self.search.setAccessibleName(tr_ui('Search wallpapers'))
             self.search.textChanged.connect(self.filter); bar.addWidget(self.search,1)
-            self.folder_button = button('＋  Add / remove folders', self.folders); bar.addWidget(self.folder_button)
+            self.folder_button = button(tr_ui('＋  Add / remove folders'), self.folders); bar.addWidget(self.folder_button)
             self.toolbar = toolbar
             if self.floating:
                 bar.addWidget(close); toolbar.setMaximumWidth(1200)
@@ -207,15 +209,15 @@ class Browser(QWidget):
             self.search.returnPressed.connect(self.carousel.activate)
             layout.addWidget(self.carousel,1)
             shelf = QHBoxLayout(); shelf.addStretch(); shelf.addWidget(self.hidden_dock,1); shelf.addStretch(); layout.addLayout(shelf)
-            info = QHBoxLayout(); self.previous = button('←',lambda:self.carousel.step(-1)); self.previous.setAccessibleName('Previous wallpaper'); self.previous.setFixedWidth(46); info.addWidget(self.previous)
-            self.next = button('→',lambda:self.carousel.step(1)); self.next.setAccessibleName('Next wallpaper'); self.next.setFixedWidth(46); info.addWidget(self.next)
-            details = QVBoxLayout(); self.title = label('Your wallpaper collection','imageTitle'); self.meta = label('','muted'); details.addWidget(self.title); details.addWidget(self.meta); info.addLayout(details,1)
-            effects = QVBoxLayout(); effects.addWidget(label('TRANSITION','eyebrow')); self.transition = QComboBox()
+            info = QHBoxLayout(); self.previous = button('←',lambda:self.carousel.step(-1)); self.previous.setAccessibleName(tr_ui('Previous wallpaper')); self.previous.setFixedWidth(46); info.addWidget(self.previous)
+            self.next = button('→',lambda:self.carousel.step(1)); self.next.setAccessibleName(tr_ui('Next wallpaper')); self.next.setFixedWidth(46); info.addWidget(self.next)
+            details = QVBoxLayout(); self.title = label(tr_ui('Your wallpaper collection'),'imageTitle'); self.meta = label('','muted'); details.addWidget(self.title); details.addWidget(self.meta); info.addLayout(details,1)
+            effects = QVBoxLayout(); effects.addWidget(label(tr_ui('TRANSITION'),'eyebrow')); self.transition = QComboBox()
             for key, title in library.TRANSITIONS.items(): self.transition.addItem(title,key)
-            self.transition.setMinimumWidth(125 if self.floating else 155); self.transition.setAccessibleName('Wallpaper transition'); effects.addWidget(self.transition); info.addLayout(effects)
-            self.apply = button('Use wallpaper  ↗',lambda:self.choose(self.carousel.current()),True); self.apply.setMinimumWidth(170); self.apply.setMinimumHeight(48); info.addWidget(self.apply)
-            bottom = QHBoxLayout(); self.status = label('Scroll or drag to explore · Click an image to choose its display','muted'); bottom.addWidget(self.status,1)
-            self.hint=label('← → Browse    Enter Select    Esc Close','muted'); self.hint.setWordWrap(False); bottom.addWidget(self.hint)
+            self.transition.setMinimumWidth(125 if self.floating else 155); self.transition.setAccessibleName(tr_ui('Wallpaper transition')); effects.addWidget(self.transition); info.addLayout(effects)
+            self.apply = button(tr_ui('Use wallpaper  ↗'),lambda:self.choose(self.carousel.current()),True); self.apply.setMinimumWidth(170); self.apply.setMinimumHeight(48); info.addWidget(self.apply)
+            bottom = QHBoxLayout(); self.status = label(tr_ui('Scroll or drag to explore · Click an image to choose its display'),'muted'); bottom.addWidget(self.status,1)
+            self.hint=label(tr_ui('← → Browse    Enter Select    Esc Close'),'muted'); self.hint.setWordWrap(False); bottom.addWidget(self.hint)
             if self.floating:
                 self.apply.setMinimumWidth(140)
                 self.previous.setFixedWidth(36); self.next.setFixedWidth(36)
@@ -250,7 +252,7 @@ class Browser(QWidget):
         if self.presentation:
             self.presentation.fit(width, height); return
         compact=height<760; self.narrow=width<1000
-        self.folder_button.setText('Folders…' if self.narrow else '＋  Add / remove folders')
+        self.folder_button.setText(tr_ui('Folders…') if self.narrow else tr_ui('＋  Add / remove folders'))
         self.collection.setMinimumWidth(115 if self.narrow else 150); self.hint.setVisible(not self.narrow)
         if compact!=self.compact:
             self.compact=compact; self.subtitle.setVisible(not compact and not self.floating); self.carousel.setMinimumHeight(150 if compact else 250)
@@ -259,7 +261,7 @@ class Browser(QWidget):
             self.layout().setSpacing(9 if compact else 14)
         if self.floating:
             self.layout().setContentsMargins(24, 24, 24, 24)
-        self.play.setText(('Ⅱ' if self.slideshow.isActive() else '▶') if self.narrow else ('Ⅱ  Pause slideshow' if self.slideshow.isActive() else '▶  Slideshow'))
+        self.play.setText(('Ⅱ' if self.slideshow.isActive() else '▶') if self.narrow else (tr_ui('Ⅱ  Pause slideshow') if self.slideshow.isActive() else tr_ui('▶  Slideshow')))
 
     def paintEvent(self, _):
         if self.presentation:
@@ -278,7 +280,7 @@ class Browser(QWidget):
     def blend_background(self, value): self.background_mix=float(value); self.update()
 
     def scan(self):
-        self.cancel_scan.set(); token=threading.Event(); self.cancel_scan=token; self.scanning=True; self.count.setText('Finding wallpapers…')
+        self.cancel_scan.set(); token=threading.Event(); self.cancel_scan=token; self.scanning=True; self.count.setText(tr_ui('Finding wallpapers…'))
         options=copy.deepcopy(self.options); monitor=self.monitor_name
         def collect():
             pictures,notices=library.scan(options,cancelled=token.is_set); selected=''
@@ -298,7 +300,7 @@ class Browser(QWidget):
             if Path(picture.path).is_file():
                 if not any(p.path == picture.path for p in self.pictures): self.pictures.append(picture)
                 selected = picture.path; self.center_current = True
-        previous=self.collection.currentData(); self.collection.blockSignals(True); self.collection.clear(); self.collection.addItem('All collections','')
+        previous=self.collection.currentData(); self.collection.blockSignals(True); self.collection.clear(); self.collection.addItem(tr_ui('All collections'),'')
         for name in dict.fromkeys(p.collection for p in self.pictures): self.collection.addItem(name,name)
         self.collection.setCurrentIndex(max(0,self.collection.findData(previous))); self.collection.blockSignals(False)
         self.filter(initial=selected if self.center_current else ''); self.center_current=False
@@ -312,11 +314,11 @@ class Browser(QWidget):
         pictures=[p for p in self.pictures if p.path not in hidden and (not collection or p.collection==collection) and (not search or search in (p.title+' '+p.collection+' '+Path(p.path).name).casefold())]
         current=self.carousel.current(); self.carousel.populate(pictures,initial or (current.path if current else ''),animate=animate)
         self.refresh_hidden_dock(animate=animate,reveal=reveal_hidden)
-        self.count.setText(f'{len(pictures)} wallpapers  /  {len(set(p.collection for p in pictures))} collections')
+        self.count.setText(tr_ui('{value} wallpapers  /  {value2} collections').format(value=len(pictures), value2=len(set((p.collection for p in pictures)))))
         self.apply.setEnabled(bool(pictures)); self.play.setEnabled(len(pictures)>1)
         self.previous.setEnabled(len(pictures)>1); self.next.setEnabled(len(pictures)>1)
         if not pictures:
-            self.title.setText('No matching wallpapers'); self.meta.setText('Restore a thumbnail below, or change your search.' if hidden else 'Try another collection, search or folder.')
+            self.title.setText(tr_ui('No matching wallpapers')); self.meta.setText(tr_ui('Restore a thumbnail below, or change your search.') if hidden else tr_ui('Try another collection, search or folder.'))
         if self.presentation: self.presentation.filtered(pictures)
 
     def refresh_hidden_dock(self, animate=False, reveal=''):
@@ -333,14 +335,14 @@ class Browser(QWidget):
         except (OSError,ValueError) as error:
             self.refresh_hidden_dock(); self.failure(str(error)); return
         self.refresh_hidden_dock(animate=True)
-        self.status.setText('Hide wallpapers into “'+library.hidden_tab(self.options)['name']+'” · Drag hidden thumbnails to another tab to move them.')
+        self.status.setText(tr_ui('Hide wallpapers into “')+library.hidden_tab(self.options)['name']+tr_ui('” · Drag hidden thumbnails to another tab to move them.'))
 
     def edit_hidden_tab(self, dialog):
         self.finish_flight(); self.pause(); self.dialog = dialog
         try:
             if dialog.exec()==QDialog.DialogCode.Accepted:
                 self.options = dialog.options; self.refresh_hidden_dock(animate=True)
-                self.status.setText('Active hidden tab: '+library.hidden_tab(self.options)['name']+' · Drag thumbnails onto a tab to organize them.')
+                self.status.setText(tr_ui('Active hidden tab: ')+library.hidden_tab(self.options)['name']+tr_ui(' · Drag thumbnails onto a tab to organize them.'))
         finally: self.dialog = None; dialog.deleteLater()
 
     def create_hidden_tab(self):
@@ -352,7 +354,7 @@ class Browser(QWidget):
     def delete_hidden_tab(self, identity):
         if self.busy: return
         if len(self.options['hidden_tabs'])<2:
-            self.status.setText('Create another tab to transfer these wallpapers before deleting this one.'); return
+            self.status.setText(tr_ui('Create another tab to transfer these wallpapers before deleting this one.')); return
         self.edit_hidden_tab(DeleteTabDialog(self.options,identity,self))
 
     def move_hidden_picture(self, path, destination):
@@ -363,7 +365,7 @@ class Browser(QWidget):
             self.options = library.save(value,self.options,fields=library.HIDDEN_FIELDS)
         except (OSError,ValueError) as error: self.failure(str(error)); return
         self.refresh_hidden_dock(animate=True,reveal=path)
-        self.status.setText('Wallpaper moved to “'+library.hidden_tab(self.options)['name']+'”.')
+        self.status.setText(tr_ui('Wallpaper moved to “')+library.hidden_tab(self.options)['name']+'”.')
 
     def flight_rect(self, widget, rect):
         return rect.translated(QPointF(widget.mapTo(self,QPoint(0,0))))
@@ -401,7 +403,7 @@ class Browser(QWidget):
             if others: selected = others[0].path
         self.hidden_dock.omitted.add(picture.path)
         self.filter(initial=selected,animate=True,reveal_hidden=picture.path)
-        self.status.setText(picture.title+' hidden in “'+library.hidden_tab(self.options)['name']+'” · Click to restore, or drag to another tab.')
+        self.status.setText(picture.title+tr_ui(' hidden in “')+library.hidden_tab(self.options)['name']+tr_ui('” · Click to restore, or drag to another tab.'))
         self.fly(picture,source,lambda:self.flight_rect(self.hidden_dock,self.hidden_dock.location(picture.path)),source_skew=skew)
 
     def restore_picture(self, picture):
@@ -424,7 +426,7 @@ class Browser(QWidget):
         self.carousel.omitted.add(picture.path)
         self.filter(initial=picture.path,animate=True)
         self.carousel.repaint() # Establish the destination before starting the flight.
-        self.status.setText(picture.title+' restored to the gallery.' if available else picture.title+' unhidden · Its file is currently unavailable.')
+        self.status.setText(picture.title+tr_ui(' restored to the gallery.') if available else picture.title+tr_ui(' unhidden · Its file is currently unavailable.'))
         self.fly(picture,source,lambda:self.flight_rect(self.carousel,self.carousel.picture_rect(picture)),
                  destination_skew=lambda:self.carousel.picture_skew(picture))
         if changed_media:
@@ -446,12 +448,12 @@ class Browser(QWidget):
     def toggle_play(self):
         if self.slideshow.isActive(): self.pause()
         elif len(self.carousel.pictures)>1:
-            self.slideshow.start(); self.play.setText('Ⅱ' if self.narrow else 'Ⅱ  Pause slideshow'); self.status.setText('Slideshow preview · Select a wallpaper to use it')
+            self.slideshow.start(); self.play.setText('Ⅱ' if self.narrow else tr_ui('Ⅱ  Pause slideshow')); self.status.setText(tr_ui('Slideshow preview · Select a wallpaper to use it'))
         if self.presentation: self.presentation.playing(self.slideshow.isActive())
 
     def advance(self): self.carousel.step(1,False)
     def pause(self):
-        self.slideshow.stop(); self.play.setText('▶' if self.narrow else '▶  Slideshow')
+        self.slideshow.stop(); self.play.setText('▶' if self.narrow else tr_ui('▶  Slideshow'))
         if self.presentation: self.presentation.playing(False)
 
     def folders(self):
@@ -483,7 +485,7 @@ class Browser(QWidget):
 
     def choose(self, picture):
         if self.busy or not picture: return
-        self.pause(); self.set_busy(True); self.status.setText('Reading your displays…')
+        self.pause(); self.set_busy(True); self.status.setText(tr_ui('Reading your displays…'))
         if self.preview:
             self.pick_screen(picture,(sample_monitors(),{})); return
         self.jobs.run(lambda:(settings.display_models(settings.monitors()),backend.read_wallpapers()),lambda result:self.pick_screen(picture,result),self.failure)
@@ -495,16 +497,16 @@ class Browser(QWidget):
         self.dialog=ScreenPicker(models,current,picture,self.thumbnails,self)
         accepted=self.dialog.exec()==QDialog.DialogCode.Accepted; selected=self.dialog.selected; self.dialog=None
         if accepted: self.begin_apply(picture,selected,current)
-        else: self.set_busy(False); self.status.setText('Choose another image, or select a display when you are ready.')
+        else: self.set_busy(False); self.status.setText(tr_ui('Choose another image, or select a display when you are ready.'))
 
     def begin_apply(self, picture, monitor, current):
-        if self.preview: self.set_busy(False); self.status.setText('Preview · Wallpaper would be applied to '+monitor['name']); return
+        if self.preview: self.set_busy(False); self.status.setText(tr_ui('Preview · Wallpaper would be applied to ')+monitor['name']); return
         if Path(picture.path).suffix.lower() in library.VIDEO_EXTENSIONS:
             from wallpaper import video
-            self.status.setText('Starting video on '+monitor['name']+'…')
+            self.status.setText(tr_ui('Starting video on ')+monitor['name']+'…')
             self.jobs.run(lambda:video.apply(monitor['name'],picture.path,current,backend),lambda _:self.applied(),self.failure)
             return
-        choice={'path':picture.path,'original':picture.path,'fit':'cover'}; self.status.setText('Preparing '+monitor['name']+'…')
+        choice={'path':picture.path,'original':picture.path,'fit':'cover'}; self.status.setText(tr_ui('Preparing ')+monitor['name']+'…')
         style='none' if self.reduced_motion else self.options['transition']
         self.jobs.run(lambda:transitions.prepare(monitor,current.get(monitor['name'],{}),choice,style),
                       lambda overlay:self.prepared(overlay,monitor,choice,current),self.failure,

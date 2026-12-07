@@ -1,3 +1,4 @@
+#include "../../language/translation.hpp"
 #include "page.h"
 #include "credentials.h"
 #include "view.h"
@@ -24,25 +25,25 @@ Page::Page(const QString &root, QWidget *parent, SessionOpener openSession)
         auto *window = new SessionWindow(p, password); window->showSession();
     };
     auto *outer = new QVBoxLayout(this); outer->setContentsMargins(12, 12, 12, 12); outer->setSpacing(12);
-    auto *heading = new QLabel("RDP · Remote Desktop", this); heading->setObjectName("panelTitle"); outer->addWidget(heading);
+    auto *heading = new QLabel(FusionI18n::text("RDP · Remote Desktop"), this); heading->setObjectName("panelTitle"); outer->addWidget(heading);
     modes = new QTabWidget(this); modes->setObjectName("rdpModes"); modes->setDocumentMode(true); modes->setUsesScrollButtons(false);
     outer->addWidget(modes, 1);
     auto *outgoing = new QWidget(modes); outgoing->setObjectName("rdpOutgoingPage");
     auto *layout = new QVBoxLayout(outgoing); layout->setContentsMargins(0, 10, 0, 0); layout->setSpacing(10);
-    modes->addTab(outgoing, "Connect to a PC · RDP / VNC out");
-    modes->addTab(new HostingPage(root, modes), "Share this desktop · RDP / VNC in");
-    auto *intro = new QLabel("Connect to your PCs. Save a connection and pick up where you left off.", this);
+    modes->addTab(outgoing, FusionI18n::text("Connect to a PC · RDP / VNC out"));
+    modes->addTab(new HostingPage(root, modes), FusionI18n::text("Share this desktop · RDP / VNC in"));
+    auto *intro = new QLabel(FusionI18n::text("Connect to your PCs. Save a connection and pick up where you left off."), this);
     intro->setWordWrap(true); layout->addWidget(intro);
     auto *splitter = new QSplitter(Qt::Horizontal, this); layout->addWidget(splitter, 1);
     auto *sidebar = new QWidget(splitter); sidebar->setMinimumWidth(200); sidebar->setMaximumWidth(360);
     auto *listLayout = new QVBoxLayout(sidebar); listLayout->setContentsMargins(0,0,12,0);
-    filter = new QLineEdit(sidebar); filter->setObjectName("rdpSearch"); filter->setPlaceholderText("Find a saved PC…"); filter->setClearButtonEnabled(true);
+    filter = new QLineEdit(sidebar); filter->setObjectName("rdpSearch"); filter->setPlaceholderText(FusionI18n::text("Find a saved PC…")); filter->setClearButtonEnabled(true);
     listLayout->addWidget(filter);
     connections = new QListWidget(sidebar); connections->setObjectName("rdpConnections"); connections->setMinimumHeight(260);
     connections->setSpacing(5); listLayout->addWidget(connections, 1);
     auto *listActions = new QHBoxLayout;
-    create = new QPushButton("New connection", sidebar); create->setObjectName("rdpNew");
-    remove = new QPushButton("Delete", sidebar); remove->setObjectName("rdpDelete");
+    create = new QPushButton(FusionI18n::text("New connection"), sidebar); create->setObjectName("rdpNew");
+    remove = new QPushButton(FusionI18n::text("Delete"), sidebar); remove->setObjectName("rdpDelete");
     listActions->addWidget(create, 1); listActions->addWidget(remove); listLayout->addLayout(listActions);
     auto *editor = editorWidget = new QWidget(splitter); editor->setMinimumWidth(440);
     auto *editorLayout = new QVBoxLayout(editor); editorLayout->setContentsMargins(12,0,0,0); editorLayout->setSpacing(6);
@@ -53,41 +54,41 @@ Page::Page(const QString &root, QWidget *parent, SessionOpener openSession)
         connect(input, &QLineEdit::textEdited, this, [this] { if (!loading) dirty = true; });
         return input;
     };
-    name = field("rdpName", "Office PC"); form->addRow("Connection name", name);
+    name = field("rdpName", "Office PC"); form->addRow(FusionI18n::text("Connection name"), name);
     host = field("rdpHost", "Hostname or IP address");
     protocol = new QComboBox(editor); protocol->setObjectName("rdpProtocol");
-    protocol->addItem("RDP", "rdp"); protocol->addItem("VNC", "vnc");
-    protocol->setToolTip("RDP is the default. VNC opens the PC in TigerVNC.");
+    protocol->addItem(FusionI18n::text("RDP"), "rdp"); protocol->addItem(FusionI18n::text("VNC"), "vnc");
+    protocol->setToolTip(FusionI18n::text("RDP is the default. VNC opens the PC in TigerVNC."));
     port = new QSpinBox(editor); port->setObjectName("rdpPort"); port->setRange(1,65535); port->setValue(3389);
-    auto *address = new QHBoxLayout; address->addWidget(protocol); address->addWidget(host, 1); address->addWidget(new QLabel("Port", editor)); address->addWidget(port);
-    form->addRow("PC address", address);
-    username = field("rdpUsername", "Username, DOMAIN\\user, or email"); form->addRow("Username", username);
-    domain = field("rdpDomain", "Optional"); form->addRow("Domain", domain);
+    auto *address = new QHBoxLayout; address->addWidget(protocol); address->addWidget(host, 1); address->addWidget(new QLabel(FusionI18n::text("Port"), editor)); address->addWidget(port);
+    form->addRow(FusionI18n::text("PC address"), address);
+    username = field("rdpUsername", "Username, DOMAIN\\user, or email"); form->addRow(FusionI18n::text("Username"), username);
+    domain = field("rdpDomain", "Optional"); form->addRow(FusionI18n::text("Domain"), domain);
     password = field("rdpPassword", "Password"); password->setEchoMode(QLineEdit::Password);
-    auto *reveal = new QToolButton(editor); reveal->setText("Show"); reveal->setCheckable(true); reveal->setObjectName("rdpShowPassword");
+    auto *reveal = new QToolButton(editor); reveal->setText(FusionI18n::text("Show")); reveal->setCheckable(true); reveal->setObjectName("rdpShowPassword");
     connect(reveal, &QToolButton::toggled, this, [this, reveal](bool checked) {
         password->setEchoMode(checked ? QLineEdit::Normal : QLineEdit::Password); reveal->setText(checked ? "Hide" : "Show");
     });
     auto *passwordRow = new QHBoxLayout; passwordRow->addWidget(password, 1); passwordRow->addWidget(reveal);
-    form->addRow("Password", passwordRow);
-    remember = new QCheckBox("Remember password in the system wallet", editor); remember->setObjectName("rdpRemember"); remember->setChecked(true);
+    form->addRow(FusionI18n::text("Password"), passwordRow);
+    remember = new QCheckBox(FusionI18n::text("Remember password in the system wallet"), editor); remember->setObjectName("rdpRemember"); remember->setChecked(true);
     form->addRow({}, remember); editorLayout->addLayout(form);
 
-    auto *sharing = sharingGroup = new QGroupBox("Shared folder", editor); auto *sharingLayout = new QVBoxLayout(sharing);
-    shareFolder = new QCheckBox("Share a folder with the remote PC", sharing); shareFolder->setObjectName("rdpShareFolder");
+    auto *sharing = sharingGroup = new QGroupBox(FusionI18n::text("Shared folder"), editor); auto *sharingLayout = new QVBoxLayout(sharing);
+    shareFolder = new QCheckBox(FusionI18n::text("Share a folder with the remote PC"), sharing); shareFolder->setObjectName("rdpShareFolder");
     sharingLayout->addWidget(shareFolder);
     sharedFolder = field("rdpSharedPath", QDir::homePath());
-    auto *browse = new QPushButton("Browse…", sharing); auto *folderRow = new QHBoxLayout;
+    auto *browse = new QPushButton(FusionI18n::text("Browse…"), sharing); auto *folderRow = new QHBoxLayout;
     folderRow->addWidget(sharedFolder, 1); folderRow->addWidget(browse); sharingLayout->addLayout(folderRow);
-    auto *folderNote = new QLabel("Your home folder is shared as Home on HyperFusion (\\\\tsclient\\Home). The remote PC can read and change its files.", sharing);
+    auto *folderNote = new QLabel(FusionI18n::text("Your home folder is shared as Home on HyperFusion (\\\\tsclient\\Home). The remote PC can read and change its files."), sharing);
     folderNote->setWordWrap(true); folderNote->setObjectName("muted"); sharingLayout->addWidget(folderNote);
     connect(browse, &QPushButton::clicked, this, [this] {
-        const auto path = QFileDialog::getExistingDirectory(this, "Shared folder", sharedFolder->text());
+        const auto path = QFileDialog::getExistingDirectory(this, FusionI18n::text("Shared folder"), sharedFolder->text());
         if (!path.isEmpty()) { sharedFolder->setText(path); dirty = true; }
     });
     connect(shareFolder, &QCheckBox::toggled, this, [this, browse](bool enabled) { sharedFolder->setEnabled(enabled); browse->setEnabled(enabled); });
     editorLayout->addWidget(sharing);
-    auto *options = new QGroupBox("Connection options", editor); auto *optionsLayout = new QGridLayout(options);
+    auto *options = new QGroupBox(FusionI18n::text("Connection options"), editor); auto *optionsLayout = new QGridLayout(options);
     auto check = [&](const char *id, const QString &title, int row, int col) {
         auto *box = new QCheckBox(title, options); box->setObjectName(id); optionsLayout->addWidget(box, row, col); return box;
     };
@@ -98,32 +99,32 @@ Page::Page(const QString &root, QWidget *parent, SessionOpener openSession)
     dynamicResolution = check("rdpDynamicResolution", "Resize desktop with window", 2, 0);
     reconnect = check("rdpReconnect", "Reconnect if interrupted", 2, 1);
     autoAcceptCertificate = check("rdpAutoCertificate", "Automatically accept certificates", 3, 0);
-    autoAcceptCertificate->setToolTip("Accepts unverified or changed server certificates. Turn off to require a trusted certificate.");
+    autoAcceptCertificate->setToolTip(FusionI18n::text("Accepts unverified or changed server certificates. Turn off to require a trusted certificate."));
     fullscreen = check("rdpStartFullscreen", "Start in full screen", 3, 1);
     adminSession = check("rdpAdminSession", "Administrative session", 4, 0);
-    adminSession->setToolTip("Connect to the server's administration session when supported.");
+    adminSession->setToolTip(FusionI18n::text("Connect to the server's administration session when supported."));
     editorLayout->addWidget(options);
-    vncOptions = new QGroupBox("VNC options", editor); vncOptions->setObjectName("vncOptions");
+    vncOptions = new QGroupBox(FusionI18n::text("VNC options"), editor); vncOptions->setObjectName("vncOptions");
     auto *vncForm = new QFormLayout(vncOptions);
     vncSecurity = new QComboBox(vncOptions); vncSecurity->setObjectName("vncSecurity");
-    vncSecurity->addItem("Encrypted connections", "encrypted"); vncSecurity->addItem("Allow legacy unencrypted VNC", "legacy");
-    vncForm->addRow("Security", vncSecurity);
-    vncViewOnly = new QCheckBox("View only · do not send keyboard, mouse or clipboard", vncOptions); vncViewOnly->setObjectName("vncViewOnly");
-    vncShared = new QCheckBox("Keep other viewers connected", vncOptions); vncShared->setObjectName("vncShared");
+    vncSecurity->addItem(FusionI18n::text("Encrypted connections"), "encrypted"); vncSecurity->addItem(FusionI18n::text("Allow legacy unencrypted VNC"), "legacy");
+    vncForm->addRow(FusionI18n::text("Security"), vncSecurity);
+    vncViewOnly = new QCheckBox(FusionI18n::text("View only · do not send keyboard, mouse or clipboard"), vncOptions); vncViewOnly->setObjectName("vncViewOnly");
+    vncShared = new QCheckBox(FusionI18n::text("Keep other viewers connected"), vncOptions); vncShared->setObjectName("vncShared");
     vncForm->addRow({}, vncViewOnly); vncForm->addRow({}, vncShared);
-    auto *vncNote = new QLabel("TigerVNC asks before trusting an unknown certificate. Use legacy mode only for a trusted network or SSH tunnel. VNC does not share folders, printers or microphones here.", vncOptions);
+    auto *vncNote = new QLabel(FusionI18n::text("TigerVNC asks before trusting an unknown certificate. Use legacy mode only for a trusted network or SSH tunnel. VNC does not share folders, printers or microphones here."), vncOptions);
     vncNote->setWordWrap(true); vncNote->setObjectName("muted"); vncForm->addRow(vncNote); editorLayout->addWidget(vncOptions);
-    advancedToggle = new QToolButton(editor); advancedToggle->setText("Gateway and keyboard");
+    advancedToggle = new QToolButton(editor); advancedToggle->setText(FusionI18n::text("Gateway and keyboard"));
     advancedToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); advancedToggle->setArrowType(Qt::RightArrow); advancedToggle->setCheckable(true);
     editorLayout->addWidget(advancedToggle);
     advanced = new QWidget(editor); auto *advancedForm = new QFormLayout(advanced); advancedForm->setContentsMargins(0,0,0,0);
-    gateway = field("rdpGateway", "Optional · gateway.example.com:443 (same account)"); advancedForm->addRow("RD Gateway", gateway);
+    gateway = field("rdpGateway", "Optional · gateway.example.com:443 (same account)"); advancedForm->addRow(FusionI18n::text("RD Gateway"), gateway);
     keyboard = new QComboBox(editor); keyboard->setObjectName("rdpKeyboard");
     for (const auto &entry : QList<QPair<QString, quint32>>{{"English (US)",0x409},{"English (UK)",0x809},
         {"Spanish",0x40a},{"Latin American",0x80a},{"French",0x40c},{"German",0x407},
         {"Portuguese (Brazil)",0x416},{"Portuguese",0x816},{"Italian",0x410},{"Japanese",0x411},{"Russian",0x419}})
         keyboard->addItem(entry.first, entry.second);
-    advancedForm->addRow("Keyboard layout", keyboard); advanced->hide(); editorLayout->addWidget(advanced);
+    advancedForm->addRow(FusionI18n::text("Keyboard layout"), keyboard); advanced->hide(); editorLayout->addWidget(advanced);
     connect(advancedToggle, &QToolButton::toggled, this, [this](bool visible) {
         advanced->setVisible(visible); advancedToggle->setArrowType(visible ? Qt::DownArrow : Qt::RightArrow);
     });
@@ -131,8 +132,8 @@ Page::Page(const QString &root, QWidget *parent, SessionOpener openSession)
     hint->setWordWrap(true); hint->setObjectName("muted"); editorLayout->addWidget(hint);
     status = new QLabel(editor); status->setObjectName("rdpStatus"); status->setTextFormat(Qt::PlainText); status->setWordWrap(true); editorLayout->addWidget(status);
     auto *actions = new QHBoxLayout; actions->addStretch();
-    save = new QPushButton("Save connection", editor); save->setObjectName("rdpSave");
-    connectButton = new QPushButton("Connect", editor); connectButton->setObjectName("rdpConnect");
+    save = new QPushButton(FusionI18n::text("Save connection"), editor); save->setObjectName("rdpSave");
+    connectButton = new QPushButton(FusionI18n::text("Connect"), editor); connectButton->setObjectName("rdpConnect");
     actions->addWidget(save); actions->addWidget(connectButton); editorLayout->addLayout(actions); editorLayout->addStretch();
     splitter->addWidget(sidebar); splitter->addWidget(editor); splitter->setStretchFactor(1,1); splitter->setSizes({240,800});
     connect(create, &QPushButton::clicked, this, &Page::newConnection);
@@ -144,7 +145,7 @@ Page::Page(const QString &root, QWidget *parent, SessionOpener openSession)
     });
     connect(connections, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item, QListWidgetItem *previous) {
         if (loading || !item || busy) return;
-        if (dirty && QMessageBox::question(this, "Unsaved connection", "Discard the unsaved changes to this connection?", QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Discard) {
+        if (dirty && QMessageBox::question(this, FusionI18n::text("Unsaved connection"), FusionI18n::text("Discard the unsaved changes to this connection?"), QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Discard) {
             QSignalBlocker block(connections); connections->setCurrentItem(previous); return;
         }
         for (const auto &p : profiles) if (p.id == item->data(Qt::UserRole).toString()) { load(p); break; }
@@ -245,7 +246,7 @@ void Page::load(const Profile &p) {
     job->start(CredentialJob::Lookup, p);
 }
 void Page::newConnection() {
-    if (dirty && QMessageBox::question(this, "Unsaved connection", "Discard the unsaved changes and create a new connection?", QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Discard) return;
+    if (dirty && QMessageBox::question(this, FusionI18n::text("Unsaved connection"), FusionI18n::text("Discard the unsaved changes and create a new connection?"), QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Discard) return;
     { QSignalBlocker block(connections); connections->setCurrentRow(-1); }
     Profile p; p.id = QUuid::createUuid().toString(QUuid::WithoutBraces); load(p); name->setFocus();
 }
@@ -285,7 +286,7 @@ void Page::removeConnection() {
     auto item = std::find_if(profiles.begin(), profiles.end(), [&](const Profile &p) { return p.id == currentId; });
     if (item == profiles.end()) return;
     const auto p = *item;
-    if (QMessageBox::question(this, "Delete saved connection", "Delete “" + p.name + "” and its saved password?", QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+    if (QMessageBox::question(this, FusionI18n::text("Delete saved connection"), "Delete “" + p.name + "” and its saved password?", QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
     setBusy(true); auto *job = new CredentialJob(this);
     connect(job, &CredentialJob::completed, this, [this, job, p](bool ok, const QString &, const QString &why) {
         job->deleteLater(); setBusy(false);

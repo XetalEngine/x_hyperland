@@ -1,6 +1,9 @@
 """Native Qt interface and focus-scoped keyboard controls."""
 
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from language.fusion_language import tr as tr_ui
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRectF, QSettings, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QIcon, QPainter, QPen, QPixmap, QPolygonF
@@ -128,7 +131,7 @@ class NumberDisplay(QWidget):
         self.error = False
         self.setMinimumHeight(57)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self.setAccessibleName("Result")
+        self.setAccessibleName(tr_ui("Result"))
 
     def set_value(self, text: str, error: bool = False) -> None:
         self._text = text
@@ -167,7 +170,7 @@ class TitleBar(QWidget):
         logo = QLabel()
         logo.setPixmap(QIcon(str(ASSET_DIR / "calculator.svg")).pixmap(19, 19))
         layout.addWidget(logo)
-        title = QLabel("  Xetallic Calculator")
+        title = QLabel(tr_ui("  Xetallic Calculator"))
         title.setObjectName("appTitle")
         layout.addWidget(title)
         layout.addStretch()
@@ -211,9 +214,9 @@ class BaseRow(QFrame):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 0, 12, 0)
-        self.radio = QRadioButton("DEC" if base == 10 else "HEX")
-        self.radio.setAccessibleName("Decimal" if base == 10 else "Hexadecimal")
-        self.radio.setToolTip("Decimal · Ctrl+D" if base == 10 else "Hexadecimal · Ctrl+H")
+        self.radio = QRadioButton(tr_ui("DEC") if base == 10 else tr_ui("HEX"))
+        self.radio.setAccessibleName(tr_ui("Decimal") if base == 10 else tr_ui("Hexadecimal"))
+        self.radio.setToolTip(tr_ui("Decimal · Ctrl+D") if base == 10 else tr_ui("Hexadecimal · Ctrl+H"))
         self.radio.setCursor(Qt.CursorShape.PointingHandCursor)
         self.value = ElidingLabel()
         self.value.setObjectName("baseValue")
@@ -236,7 +239,7 @@ class CalculatorWindow(QWidget):
         self.engine = Calculator()
         self.error = ""
         self.buttons: dict[str, QPushButton] = {}
-        self.setWindowTitle("Programmer Calculator")
+        self.setWindowTitle(tr_ui("Programmer Calculator"))
         self.setWindowIcon(QIcon(str(ASSET_DIR / "calculator.svg")))
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -286,7 +289,7 @@ class CalculatorWindow(QWidget):
         chip.setPixmap(icon("chip", ACCENT, 28).pixmap(28, 28))
         chip.setFixedSize(34, 38)
         header.addWidget(chip)
-        self.heading = QLabel("Programmer")
+        self.heading = QLabel(tr_ui("Programmer"))
         self.heading.setObjectName("heading")
         header.addWidget(self.heading)
         header.addStretch()
@@ -313,15 +316,15 @@ class CalculatorWindow(QWidget):
         display.setContentsMargins(16, 10, 16, 10)
         display.setSpacing(0)
         caption = QHBoxLayout()
-        self.base_caption = QLabel("DECIMAL")
+        self.base_caption = QLabel(tr_ui("DECIMAL"))
         self.base_caption.setObjectName("eyebrow")
         caption.addWidget(self.base_caption)
         caption.addStretch()
-        self.auto_calculate = QRadioButton("Auto calculate")
+        self.auto_calculate = QRadioButton(tr_ui("Auto calculate"))
         self.auto_calculate.setObjectName("autoCalculate")
         self.auto_calculate.setAutoExclusive(False)
         self.auto_calculate.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.auto_calculate.setToolTip("Update the result as you type. Enter saves the calculation to history.")
+        self.auto_calculate.setToolTip(tr_ui("Update the result as you type. Enter saves the calculation to history."))
         self.auto_calculate.toggled.connect(self._auto_calculate_toggled)
         caption.addWidget(self.auto_calculate)
         caption.addSpacing(8)
@@ -352,25 +355,25 @@ class CalculatorWindow(QWidget):
 
         options = QHBoxLayout()
         options.setSpacing(8)
-        word_label = QLabel("WORD SIZE")
+        word_label = QLabel(tr_ui("WORD SIZE"))
         word_label.setObjectName("muted")
         options.addWidget(word_label)
         self.word_size = QComboBox()
-        self.word_size.setAccessibleName("Word size")
+        self.word_size.setAccessibleName(tr_ui("Word size"))
         arrow_path = (ASSET_DIR / "chevron-down.svg").as_posix()
         self.word_size.setStyleSheet(f'QComboBox::down-arrow {{ image: url("{arrow_path}"); width: 12px; height: 12px; }}')
         for bits, label in ((64, "QWORD · 64 bit"), (32, "DWORD · 32 bit"),
                             (16, "WORD · 16 bit"), (8, "BYTE · 8 bit")):
-            self.word_size.addItem(label, bits)
-        self.word_size.setToolTip("Signed two’s-complement word size")
+            self.word_size.addItem(tr_ui(label), bits)
+        self.word_size.setToolTip(tr_ui("Signed two’s-complement word size"))
         self.word_size.currentIndexChanged.connect(self._word_changed)
         options.addWidget(self.word_size)
         options.addStretch()
         self.bits_toggle = QToolButton()
-        self.bits_toggle.setText("Bit view")
+        self.bits_toggle.setText(tr_ui("Bit view"))
         self.bits_toggle.setCheckable(True)
         self.bits_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.bits_toggle.setToolTip("Inspect and toggle individual bits")
+        self.bits_toggle.setToolTip(tr_ui("Inspect and toggle individual bits"))
         self.bits_toggle.toggled.connect(self._toggle_bits)
         options.addWidget(self.bits_toggle)
         layout.addLayout(options)
@@ -395,8 +398,8 @@ class CalculatorWindow(QWidget):
                 button.setMinimumWidth(0)
                 button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
                 button.setCursor(Qt.CursorShape.PointingHandCursor)
-                button.setAccessibleName(f"Bit {bit}")
-                button.setToolTip(f"Toggle bit {bit} · 2^{bit}")
+                button.setAccessibleName(tr_ui('Bit {bit}').format(bit=bit))
+                button.setToolTip(tr_ui('Toggle bit {bit} · 2^{bit2}').format(bit=bit, bit2=bit))
                 button.clicked.connect(lambda checked=False, bit=bit: self._perform(f"bit:{bit}"))
                 bit_layout.addWidget(button, row, column + 1 + column // 4)
                 self.bit_buttons[bit] = button
@@ -453,7 +456,7 @@ class CalculatorWindow(QWidget):
         history_layout.setContentsMargins(0, 4, 0, 0)
         history_layout.setSpacing(12)
         history_heading = QHBoxLayout()
-        label = QLabel("RECENT CALCULATIONS")
+        label = QLabel(tr_ui("RECENT CALCULATIONS"))
         label.setObjectName("eyebrow")
         history_heading.addWidget(label)
         history_heading.addStretch()
@@ -473,16 +476,16 @@ class CalculatorWindow(QWidget):
         self.activity_dot.setFixedWidth(10)
         self.activity_dot.setStyleSheet(f"color: {ACCENT}; font-size: 9px;")
         footer.addWidget(self.activity_dot)
-        self.status = QLabel("Keyboard ready")
+        self.status = QLabel(tr_ui("Keyboard ready"))
         self.status.setObjectName("status")
         footer.addWidget(self.status, 1)
-        self.word_status = QLabel("SIGNED · 64 BIT")
+        self.word_status = QLabel(tr_ui("SIGNED · 64 BIT"))
         self.word_status.setObjectName("muted")
         self.word_status.setStyleSheet("font-size: 10px; letter-spacing: 0.5px;")
         footer.addWidget(self.word_status)
         grip = QSizeGrip(self)
         grip.setFixedSize(13, 13)
-        grip.setToolTip("Resize")
+        grip.setToolTip(tr_ui("Resize"))
         footer.addWidget(grip)
         body.addLayout(footer)
 
@@ -502,9 +505,9 @@ class CalculatorWindow(QWidget):
         self.display_frame.setProperty("error", bool(self.display_error))
         refresh_style(self.display_frame)
         self.expression.setText(self.engine.live_expression_text if auto else self.engine.expression_text)
-        self.base_caption.setText("HEXADECIMAL" if self.engine.base == 16 else "DECIMAL")
+        self.base_caption.setText(tr_ui("HEXADECIMAL") if self.engine.base == 16 else tr_ui("DECIMAL"))
         self.copy_button.setEnabled(not self.display_error)
-        self.word_status.setText(f"SIGNED · {self.engine.bits} BIT")
+        self.word_status.setText(tr_ui('SIGNED · {bits} BIT').format(bits=self.engine.bits))
         self.base_group.blockSignals(True)
         for base, row in self.base_rows.items():
             selected = self.engine.base == base
@@ -594,7 +597,7 @@ class CalculatorWindow(QWidget):
 
     def _toggle_bits(self, checked: bool) -> None:
         self.bits_panel.setVisible(checked)
-        self.bits_toggle.setText("Hide bits" if checked else "Bit view")
+        self.bits_toggle.setText(tr_ui("Hide bits") if checked else tr_ui("Bit view"))
         if not self.isMaximized():
             self.resize(self.width(), self.height() + (105 if checked else -105))
 
@@ -602,7 +605,7 @@ class CalculatorWindow(QWidget):
         if checked:
             self._render_history()
         self.pages.setCurrentIndex(1 if checked else 0)
-        self.heading.setText("History" if checked else "Programmer")
+        self.heading.setText(tr_ui("History") if checked else tr_ui("Programmer"))
 
     def _render_history(self) -> None:
         contents = QWidget()
@@ -612,7 +615,7 @@ class CalculatorWindow(QWidget):
         layout.setSpacing(9)
         self.clear_history_button.setEnabled(bool(self.engine.history))
         if not self.engine.history:
-            empty = QLabel("Your calculations, at a glance.\n\nResults will appear here as you calculate.")
+            empty = QLabel(tr_ui("Your calculations, at a glance.\n\nResults will appear here as you calculate."))
             empty.setObjectName("muted")
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty.setWordWrap(True)
@@ -624,7 +627,7 @@ class CalculatorWindow(QWidget):
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(14, 10, 14, 10)
             card_layout.setSpacing(4)
-            caption = QLabel(f"{'HEX' if item.base == 16 else 'DEC'}  ·  {item.bits} BIT")
+            caption = QLabel(tr_ui('{value}  ·  {bits} BIT').format(value='HEX' if item.base == 16 else 'DEC', bits=item.bits))
             caption.setObjectName("eyebrow")
             card_layout.addWidget(caption)
             expression = ElidingLabel()
@@ -634,7 +637,7 @@ class CalculatorWindow(QWidget):
             result = QPushButton(format_number(item.result, item.base, item.bits, grouped=True))
             result.setObjectName("historyResult")
             result.setCursor(Qt.CursorShape.PointingHandCursor)
-            result.setToolTip("Use this result")
+            result.setToolTip(tr_ui("Use this result"))
             result.clicked.connect(lambda checked=False, item=item: self._restore_history(item))
             card_layout.addWidget(result)
             layout.addWidget(card)
@@ -678,7 +681,7 @@ class CalculatorWindow(QWidget):
 
     def _reset_status(self) -> None:
         active = self.isActiveWindow()
-        self.status.setText("Keyboard ready" if active else "Focus to use keyboard")
+        self.status.setText(tr_ui("Keyboard ready") if active else tr_ui("Focus to use keyboard"))
         self.status.setProperty("notice", False)
         self.status.setProperty("warning", False)
         refresh_style(self.status)
@@ -767,15 +770,15 @@ class CalculatorWindow(QWidget):
 
     def show_shortcuts(self) -> None:
         dialog = QDialog(self)
-        dialog.setWindowTitle("Keyboard shortcuts")
+        dialog.setWindowTitle(tr_ui("Keyboard shortcuts"))
         dialog.setMinimumWidth(370)
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(24, 22, 24, 22)
         layout.setSpacing(16)
-        title = QLabel("At your fingertips.")
+        title = QLabel(tr_ui("At your fingertips."))
         title.setObjectName("heading")
         layout.addWidget(title)
-        intro = QLabel("Shortcuts work while the calculator is focused.")
+        intro = QLabel(tr_ui("Shortcuts work while the calculator is focused."))
         intro.setObjectName("muted")
         layout.addWidget(intro)
         grid = QGridLayout()
@@ -793,7 +796,7 @@ class CalculatorWindow(QWidget):
             grid.addWidget(keycap, row, 0)
             grid.addWidget(QLabel(description), row, 1)
         layout.addLayout(grid)
-        close = QPushButton("Got it")
+        close = QPushButton(tr_ui("Got it"))
         close.setProperty("kind", "equals")
         close.setStyleSheet("font-size: 14px; padding: 9px;")
         close.clicked.connect(dialog.accept)

@@ -1,3 +1,4 @@
+#include "../../language/translation.hpp"
 #include "view.h"
 #include "clipboard.h"
 #include <QApplication>
@@ -139,14 +140,14 @@ SessionWindow::SessionWindow(const Profile &p, const QString &password, QWidget 
     auto *controls = new QHBoxLayout(bar); controls->setContentsMargins(12, 6, 12, 6);
     status = new QLabel(p.name, bar); status->setMinimumWidth(90); status->setMaximumWidth(240);
     status->setTextFormat(Qt::PlainText); controls->addWidget(status);
-    windowed = new QPushButton("Window mode", bar); windowed->setObjectName("rdpWindowMode");
-    fullscreen = new QPushButton("Full screen", bar); fullscreen->setObjectName("rdpFullscreen");
-    auto *secure = new QPushButton("Ctrl+Alt+Del", bar); secure->setObjectName("rdpSecureAttention");
-    disconnectButton = new QPushButton("Disconnect", bar); disconnectButton->setObjectName("rdpDisconnect");
+    windowed = new QPushButton(FusionI18n::text("Window mode"), bar); windowed->setObjectName("rdpWindowMode");
+    fullscreen = new QPushButton(FusionI18n::text("Full screen"), bar); fullscreen->setObjectName("rdpFullscreen");
+    auto *secure = new QPushButton(FusionI18n::text("Ctrl+Alt+Del"), bar); secure->setObjectName("rdpSecureAttention");
+    disconnectButton = new QPushButton(FusionI18n::text("Disconnect"), bar); disconnectButton->setObjectName("rdpDisconnect");
     for (auto *button : {windowed, fullscreen, secure, disconnectButton}) {
         button->setFocusPolicy(Qt::NoFocus); controls->addWidget(button);
     }
-    fullscreen->setToolTip("Ctrl+Alt+Shift+F · show controls with Ctrl+Alt+Shift+Home");
+    fullscreen->setToolTip(FusionI18n::text("Ctrl+Alt+Shift+F · show controls with Ctrl+Alt+Shift+Home"));
     reveal = new QFrame(this); reveal->setObjectName("rdpBarReveal"); reveal->setFixedSize(120, 5);
     reveal->setStyleSheet("background: palette(highlight); border-radius: 2px;");
     reveal->setMouseTracking(true); reveal->installEventFilter(this); bar->installEventFilter(this);
@@ -161,7 +162,7 @@ SessionWindow::SessionWindow(const Profile &p, const QString &password, QWidget 
     connect(view, &DesktopView::fullscreenRequested, this, &SessionWindow::toggleFullscreen);
     connect(view, &DesktopView::controlBarRequested, this, &SessionWindow::showBar);
     connect(fullscreen, &QPushButton::clicked, this, &SessionWindow::toggleFullscreen);
-    connect(windowed, &QPushButton::clicked, this, [this] { showNormal(); fullscreen->setText("Full screen"); layoutBar(); showBar(); view->setFocus(); });
+    connect(windowed, &QPushButton::clicked, this, [this] { showNormal(); fullscreen->setText(FusionI18n::text("Full screen")); layoutBar(); showBar(); view->setFocus(); });
     connect(disconnectButton, &QPushButton::clicked, this, &QWidget::close);
     connect(secure, &QPushButton::clicked, this, [this] {
         if (!engine || !connected) return;
@@ -198,7 +199,7 @@ SessionWindow::SessionWindow(const Profile &p, const QString &password, QWidget 
         connect(engine, &Engine::ended, this, [this](const QString &error) {
             connected = false; view->releaseInput(); message->setText(error.isEmpty() ? "Disconnected" : error);
             message->setTextFormat(Qt::PlainText); message->show(); showBar();
-            disconnectButton->setText("Close"); emit sessionEnded(error);
+            disconnectButton->setText(FusionI18n::text("Close")); emit sessionEnded(error);
         });
         connect(engine, &QThread::finished, this, [this] { if (closing) close(); });
         connect(qApp, &QCoreApplication::aboutToQuit, engine, [this] { engine->stop(); engine->wait(); });
@@ -236,7 +237,7 @@ void SessionWindow::publishClipboard() {
 }
 void SessionWindow::closeEvent(QCloseEvent *event) {
     if (engine && engine->isRunning()) {
-        closing = true; view->releaseInput(); engine->stop(); message->setText("Disconnecting…"); message->show();
+        closing = true; view->releaseInput(); engine->stop(); message->setText(FusionI18n::text("Disconnecting…")); message->show();
         disconnectButton->setEnabled(false); showBar(); event->ignore(); return;
     }
     event->accept();

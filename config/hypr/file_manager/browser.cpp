@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "browser.h"
 #include "icon_labels.h"
 #include "transfers.h"
@@ -381,8 +382,8 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   row->addWidget(navigator, 1);
   filter = new QLineEdit;
   filter->setObjectName("folderFilter");
-  filter->setPlaceholderText("Filter this folder…");
-  filter->setToolTip("Filter names in this folder · Ctrl+Shift+F");
+  filter->setPlaceholderText(FusionI18n::text("Filter this folder…"));
+  filter->setToolTip(FusionI18n::text("Filter names in this folder · Ctrl+Shift+F"));
   filter->setClearButtonEnabled(true);
   row->addWidget(filter);
   layout->addWidget(address);
@@ -396,12 +397,12 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   administratorBar->setObjectName("administratorAccess");
   auto *adminRow = new QHBoxLayout(administratorBar);
   adminRow->setContentsMargins(14, 8, 14, 8);
-  auto *adminLabel = new QLabel("Administrator access · File operations in this tab can use administrator permissions.");
+  auto *adminLabel = new QLabel(FusionI18n::text("Administrator access · File operations in this tab can use administrator permissions."));
   adminLabel->setWordWrap(true);
   adminRow->addWidget(adminLabel, 1);
-  auto *normalAccess = new QPushButton("Use normal access");
+  auto *normalAccess = new QPushButton(FusionI18n::text("Use normal access"));
   normalAccess->setObjectName("normalFolderAccess");
-  normalAccess->setToolTip("Return this tab to ordinary file access. The system may briefly remember authentication.");
+  normalAccess->setToolTip(FusionI18n::text("Return this tab to ordinary file access. The system may briefly remember authentication."));
   adminRow->addWidget(normalAccess);
   connect(normalAccess, &QPushButton::clicked, this, [this] {
     navigate(Fusion::ordinaryFileUrl(location()));
@@ -436,7 +437,7 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   folderAction = new QPushButton;
   folderAction->setObjectName("folderMessageAction");
   messageActions->addWidget(folderAction);
-  auto *back = new QPushButton("Go back");
+  auto *back = new QPushButton(FusionI18n::text("Go back"));
   back->setObjectName("folderMessageBack");
   messageActions->addWidget(back);
   messageActions->addStretch();
@@ -491,7 +492,7 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   connect(computer, &DriveShelf::locationRequested, this, &Browser::navigate);
   connect(computer, &DriveShelf::controlPanelRequested, this, [this] {
     if (!QProcess::startDetached(Fusion::root() + "/scripts/control-panel.sh", {}))
-      QMessageBox::warning(this, "Control Panel", "Could not open Control Panel. Please try again from the Apps menu.");
+      QMessageBox::warning(this, FusionI18n::text("Control Panel"), FusionI18n::text("Could not open Control Panel. Please try again from the Apps menu."));
   });
   stack->addWidget(computer);
   network = new NetworkView(nullptr,networkDiscovery,savedComputers ? savedComputers : NetworkComputers::forSettings(preferences->settings.fileName()),preferences);
@@ -969,7 +970,7 @@ void Browser::renameItem(const QModelIndex &index, const QString &name) {
   const auto item = model->itemForIndex(proxy->mapToSource(index));
   if (item.isNull() || name == item.name()) return;
   if (!Fusion::validName(name)) {
-    notice->setText("Choose a name without /, and different from . or .."); notice->show(); return;
+    notice->setText(FusionI18n::text("Choose a name without /, and different from . or ..")); notice->show(); return;
   }
   const auto from = item.url();
   auto to = from.adjusted(QUrl::RemoveFilename); to.setPath(to.path() + name);
@@ -1058,27 +1059,27 @@ void Browser::updateFolderMessage() {
   currentFolderAction = FolderAction::None;
   if (listingFailed) {
     if (privateFolder) {
-      folderHeading->setText("This folder is private");
+      folderHeading->setText(FusionI18n::text("This folder is private"));
       folderExplanation->setText("Unlock it with an administrator account on this running system. "
           "The desktop will ask for your credentials. The mounted system’s login password is not used.\n\n" + listingError);
       folderSymbol->setPixmap(Fusion::icon("folder-locked", "dialog-password").pixmap(48, 48));
-      folderAction->setText("Unlock folder…");
+      folderAction->setText(FusionI18n::text("Unlock folder…"));
       currentFolderAction = FolderAction::Unlock;
     } else {
-      folderHeading->setText("Could not open this folder");
+      folderHeading->setText(FusionI18n::text("Could not open this folder"));
       folderExplanation->setText(listingError);
       folderSymbol->setPixmap(Fusion::icon("dialog-warning").pixmap(48, 48));
-      folderAction->setText("Try again");
+      folderAction->setText(FusionI18n::text("Try again"));
       currentFolderAction = FolderAction::Retry;
     }
   } else if (!listingBusy && proxy->rowCount() == 0 && filter->text().isEmpty() &&
              !model->dirLister()->showHiddenFiles()) {
     const auto all = model->dirLister()->items(KDirLister::AllItems);
     if (!all.isEmpty() && std::all_of(all.cbegin(), all.cend(), [](const KFileItem &item) { return item.isHidden(); })) {
-      folderHeading->setText("This folder contains hidden files");
+      folderHeading->setText(FusionI18n::text("This folder contains hidden files"));
       folderExplanation->setText(QString("%1 hidden item(s) are available here. Linux settings and app data often have names beginning with a dot.\n\nShow hidden files to see them · Ctrl+H").arg(all.size()));
       folderSymbol->setPixmap(Fusion::icon("folder-hidden", "folder").pixmap(48, 48));
-      folderAction->setText("Show hidden files");
+      folderAction->setText(FusionI18n::text("Show hidden files"));
       currentFolderAction = FolderAction::ShowHidden;
     }
   }

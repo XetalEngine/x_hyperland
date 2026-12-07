@@ -1,7 +1,10 @@
 """Small validated editors for this session's keyboard, pointer and window settings."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import html
 import re
-from pathlib import Path
 import xml.etree.ElementTree as ET
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QGroupBox, QScrollArea,
@@ -61,8 +64,8 @@ class PreferencesPage(QWidget):
         self.schema = INPUT if name == 'input' else APPEARANCE
         self.fields = {}; self.baseline = {}; self.previous = ''; self.token = ''; self.loading = False; self.busy = False; self.dirty = False
         root = QVBoxLayout(self); root.setContentsMargins(20,16,20,16)
-        title = QLabel('Keyboard, mouse & touchpad' if name == 'input' else 'Window shape & effects'); title.setObjectName('brand'); root.addWidget(title)
-        description = QLabel('Preferences apply to your Hyprland session and future Hyprland logins.'); description.setObjectName('muted'); root.addWidget(description)
+        title = QLabel(tr_ui('Keyboard, mouse & touchpad') if name == 'input' else tr_ui('Window shape & effects')); title.setObjectName('brand'); root.addWidget(title)
+        description = QLabel(tr_ui('Preferences apply to your Hyprland session and future Hyprland logins.')); description.setObjectName('muted'); root.addWidget(description)
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.body = QWidget(); body = QVBoxLayout(self.body); body.setContentsMargins(0,8,8,0); body.setSpacing(14)
         devices = {'Keyboard': ('Layouts, key repeat and typing preferences.', 'input-keyboard'),
@@ -73,12 +76,12 @@ class PreferencesPage(QWidget):
             if section not in groups:
                 if name == 'input':
                     description, icon = devices[section]
-                    group = SettingsCard(section, description, icon); form = group.form
+                    group = SettingsCard(tr_ui(section), tr_ui(description), icon); form = group.form
                 else:
-                    group = QGroupBox(section); form = QFormLayout(group); form.setVerticalSpacing(12); form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+                    group = QGroupBox(tr_ui(section)); form = QFormLayout(group); form.setVerticalSpacing(12); form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
                 groups[section] = form; body.addWidget(group)
             if kind == 'bool':
-                widget = QCheckBox('Enabled'); widget.toggled.connect(self.edited)
+                widget = QCheckBox(tr_ui('Enabled')); widget.toggled.connect(self.edited)
             elif kind in ('int','float'):
                 if name == 'input':
                     endpoints = {'input:repeat_rate': ('Slower repeat', 'Faster repeat'),
@@ -87,7 +90,7 @@ class PreferencesPage(QWidget):
                     lower, upper = endpoints[key]
                     widget = ValueSlider(data[0],data[1],step=data[2] if kind=='float' else 1,
                                          decimals=2 if kind=='float' else 0,suffix='' if kind=='float' else data[2],
-                                         lower=lower,upper=upper,accessible_name=title)
+                                         lower=tr_ui(lower),upper=tr_ui(upper),accessible_name=tr_ui(title))
                 else:
                     widget = QSpinBox() if kind == 'int' else QDoubleSpinBox(); widget.setRange(data[0],data[1]); widget.setKeyboardTracking(False)
                     if kind == 'int': widget.setSuffix(data[2])
@@ -95,22 +98,22 @@ class PreferencesPage(QWidget):
                 widget.valueChanged.connect(self.edited)
             elif kind == 'choice':
                 widget = QComboBox()
-                for label,value in data: widget.addItem(label,value)
+                for label,value in data: widget.addItem(tr_ui(label),value)
                 widget.currentIndexChanged.connect(self.edited)
             else:
-                widget = QLineEdit(); widget.setPlaceholderText(data); widget.textChanged.connect(self.edited)
-            widget.setMinimumWidth(280); self.fields[key] = widget; groups[section].addRow(title,widget)
+                widget = QLineEdit(); widget.setPlaceholderText(tr_ui(data)); widget.textChanged.connect(self.edited)
+            widget.setMinimumWidth(280); self.fields[key] = widget; groups[section].addRow(tr_ui(title),widget)
         if name == 'input':
-            self.typing_test = QLineEdit(); self.typing_test.setPlaceholderText('Type here to try your keyboard…')
-            self.typing_test.setClearButtonEnabled(True); self.typing_test.setAccessibleName('Try your keyboard')
-            groups['Keyboard'].addRow('Try it out',self.typing_test)
-            note = QLabel('Keyboard layouts: us = English (US), gb = English (UK), ca = Canadian, de = German, fr = French.\nDevice-specific overrides in your configuration take precedence.'); note.setWordWrap(True); note.setObjectName('muted'); body.addWidget(note)
+            self.typing_test = QLineEdit(); self.typing_test.setPlaceholderText(tr_ui('Type here to try your keyboard…'))
+            self.typing_test.setClearButtonEnabled(True); self.typing_test.setAccessibleName(tr_ui('Try your keyboard'))
+            groups['Keyboard'].addRow(tr_ui('Try it out'),self.typing_test)
+            note = QLabel(tr_ui('Keyboard layouts: us = English (US), gb = English (UK), ca = Canadian, de = German, fr = French.\nDevice-specific overrides in your configuration take precedence.')); note.setWordWrap(True); note.setObjectName('muted'); body.addWidget(note)
         body.addStretch(); scroll.setWidget(self.body); root.addWidget(scroll,1)
         self.changes = QTextEdit(); self.changes.setReadOnly(True); self.changes.setMaximumHeight(135); self.changes.hide(); root.addWidget(self.changes)
-        row = QHBoxLayout(); self.status = QLabel('Choose Reload to read current settings.'); self.status.setWordWrap(True); self.status.setObjectName('muted'); row.addWidget(self.status,1)
-        self.reload = QPushButton('Reload'); self.reload.clicked.connect(lambda: self.refresh(True)); row.addWidget(self.reload)
-        self.discard = QPushButton('Discard'); self.discard.clicked.connect(self.reset); row.addWidget(self.discard)
-        self.apply = QPushButton('Apply changes'); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); row.addWidget(self.apply); root.addLayout(row)
+        row = QHBoxLayout(); self.status = QLabel(tr_ui('Choose Reload to read current settings.')); self.status.setWordWrap(True); self.status.setObjectName('muted'); row.addWidget(self.status,1)
+        self.reload = QPushButton(tr_ui('Reload')); self.reload.clicked.connect(lambda: self.refresh(True)); row.addWidget(self.reload)
+        self.discard = QPushButton(tr_ui('Discard')); self.discard.clicked.connect(self.reset); row.addWidget(self.discard)
+        self.apply = QPushButton(tr_ui('Apply changes')); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); row.addWidget(self.apply); root.addLayout(row)
         self.edited()
 
     def values(self):
@@ -123,12 +126,12 @@ class PreferencesPage(QWidget):
     def refresh(self, force=False):
         if self.busy or (self.dirty and not force): return
         if self.dirty and not self.confirm_discard(): return
-        self.busy = True; self.edited(); self.status.setText('Reading current settings…')
+        self.busy = True; self.edited(); self.status.setText(tr_ui('Reading current settings…'))
         self.async_run(lambda: (settings.read_options(self.fields), self.store.load()), self.loaded, self.failed)
 
     def loaded(self, result):
         values, (self.previous, self.token) = result; self.baseline = values; self.busy = False; self.reset()
-        self.status.setText('Changes are saved only when you choose Apply.')
+        self.status.setText(tr_ui('Changes are saved only when you choose Apply.'))
 
     def reset(self):
         self.loading = True
@@ -138,7 +141,7 @@ class PreferencesPage(QWidget):
             if kind == 'bool': field.setChecked(bool(value))
             elif kind in ('int','float'): field.setValue(value)
             elif kind == 'choice':
-                if field.findData(value)<0: field.addItem('Current: '+str(value),value)
+                if field.findData(value)<0: field.addItem(tr_ui('Current: ')+str(value),value)
                 field.setCurrentIndex(field.findData(value))
             else: field.setText(str(value))
         # Normalize native booleans and numeric values using the actual controls.
@@ -166,11 +169,11 @@ class PreferencesPage(QWidget):
                 if value != self.baseline[key]: raise ValueError('A setting changed outside this page. Reload before applying.')
             self.store.save(settings.option_config(self.previous,differences), self.token)
             return settings.read_options(self.fields), self.store.load()
-        self.busy = True; self.edited(); self.status.setText('Validating and applying…')
+        self.busy = True; self.edited(); self.status.setText(tr_ui('Validating and applying…'))
         self.async_run(work, self.saved, self.failed)
 
-    def saved(self,result): self.loaded(result); self.status.setText('Applied and saved for future Hyprland logins.')
+    def saved(self,result): self.loaded(result); self.status.setText(tr_ui('Applied and saved for future Hyprland logins.'))
     def failed(self,message): self.busy = False; self.edited(); self.status.setText(message)
     def confirm_discard(self):
-        return QMessageBox.question(self,'Discard edits?', 'Discard your unsaved '+('input' if self.name=='input' else 'window')+' preferences?',
+        return QMessageBox.question(self,tr_ui('Discard edits?'), tr_ui('Discard your unsaved ')+(tr_ui('input') if self.name=='input' else tr_ui('window'))+tr_ui(' preferences?'),
             QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)==QMessageBox.StandardButton.Discard

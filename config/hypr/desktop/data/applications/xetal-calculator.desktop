@@ -1,8 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=Calculator
+Name[pt_BR]=Calculadora
 GenericName=Programmer Calculator
+GenericName[pt_BR]=Calculadora Programador
 Comment=Calculate with DEC and HEX, bit operations, and history
+Comment[pt_BR]=Calcule com DEC e HEX, operações de bits e história
 Exec=python3 @HYPR@/calculator/app.py
 Icon=accessories-calculator
 Terminal=false

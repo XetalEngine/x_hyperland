@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Compact, session-owned dashboards anchored to the taskbar."""
 from __future__ import annotations
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import fcntl
 from collections import deque
@@ -8,14 +12,12 @@ from datetime import date, datetime
 import getpass
 import json
 import os
-from pathlib import Path
 import subprocess
-import sys
 import threading
 import time
 from urllib.parse import unquote, urlparse
 
-from PyQt6.QtCore import (Qt, QEvent, QObject, QPointF, QRectF, QSize, QTimer, QRunnable,
+from PyQt6.QtCore import (Qt, QDate, QLocale, QEvent, QObject, QPointF, QRectF, QSize, QTimer, QRunnable,
                          QThreadPool, pyqtSignal, QSignalBlocker, QUrl)
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket, QNetworkAccessManager, QNetworkRequest
@@ -34,7 +36,7 @@ import wheel_guard
 import model
 import network_status
 from protocol import Request
-from placement import prepare,resize_mapped
+from placement import PANEL_TITLE, prepare, resize_mapped
 from session_ui import ram_cache
 
 
@@ -64,6 +66,7 @@ def label(text='', name='', center=False):
 
 
 def button(text, title, callback, name=''):
+    title = tr_ui(title)
     control = QPushButton(text); control.setToolTip(title); control.setAccessibleName(title)
     if name: control.setObjectName(name)
     control.setCursor(Qt.CursorShape.PointingHandCursor); control.clicked.connect(callback)
@@ -98,19 +101,19 @@ class ClockPage(QWidget):
         controls.addWidget(button('›', 'Next year', lambda: self.shift(12), 'calendarNavigation')); month_layout.addLayout(controls)
         grid = QGridLayout(); grid.setSpacing(3); self.days = []
         for i, day in enumerate(('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')):
-            grid.addWidget(label(day, 'weekday', True), 0, i)
+            grid.addWidget(label(tr_ui(day), 'weekday', True), 0, i)
         for i in range(42):
             control = button('', '', lambda _, index=i: self.select(index)); control.setObjectName('day')
             control.setMinimumSize(28, 28); self.days.append(control); grid.addWidget(control, i // 7 + 1, i % 7)
         month_layout.addLayout(grid); layout.addWidget(month)
         self.selected_label = label('', 'muted', True); layout.addWidget(self.selected_label)
-        actions = QHBoxLayout(); actions.addWidget(button('Today', 'Jump to today', self.today, 'calendarAction')); actions.addStretch()
-        actions.addWidget(button('Full calendar ↗', 'Open the full calendar in Fusion Settings', open_calendar, 'calendarAction'))
+        actions = QHBoxLayout(); actions.addWidget(button(tr_ui('Today'), 'Jump to today', self.today, 'calendarAction')); actions.addStretch()
+        actions.addWidget(button(tr_ui('Full calendar ↗'), 'Open the full calendar in Fusion Settings', open_calendar, 'calendarAction'))
         layout.addLayout(actions); layout.addStretch(); self.tick(); self.refresh_month()
 
     def tick(self):
         now = datetime.now().astimezone(); self.time.setText(now.strftime('%H:%M:%S'))
-        self.today_label.setText(now.strftime('%A, %d %B %Y  ·  %Z'))
+        self.today_label.setText(QLocale().toString(QDate(now.date()), QLocale.FormatType.LongFormat) + '  ·  ' + now.strftime('%Z'))
         if getattr(self, 'last_date', None) != now.date(): self.last_date = now.date(); self.refresh_month()
 
     def shift(self, delta):
@@ -123,14 +126,14 @@ class ClockPage(QWidget):
         self.selected = self.dates[index]; self.year, self.month = self.selected.year, self.selected.month; self.refresh_month()
 
     def refresh_month(self):
-        self.month_label.setText(date(self.year, self.month, 1).strftime('%B')); self.year_label.setText(str(self.year))
+        self.month_label.setText(QLocale().monthName(self.month)); self.year_label.setText(str(self.year))
         self.dates = model.month_days(self.year, self.month)
         for control, day in zip(self.days, self.dates):
-            control.setText(str(day.day)); control.setToolTip(day.strftime('%A, %d %B %Y'))
+            control.setText(str(day.day)); control.setToolTip(QLocale().toString(QDate(day), QLocale.FormatType.LongFormat))
             control.setAccessibleName(control.toolTip()); control.setProperty('outside', day.month != self.month)
             control.setProperty('selected', day == self.selected); control.setProperty('today', day == date.today())
             control.style().unpolish(control); control.style().polish(control)
-        self.selected_label.setText(self.selected.strftime('%A, %d %B %Y'))
+        self.selected_label.setText(QLocale().toString(QDate(self.selected), QLocale.FormatType.LongFormat))
 
 
 class Gauge(QWidget):
@@ -159,7 +162,7 @@ class TemperatureGraph(QWidget):
         for fraction in (.25, .5, .75):
             y = box.top() + box.height() * fraction; p.drawLine(QPointF(box.left(), y), QPointF(box.right(), y))
         if not self.values:
-            p.setPen(QColor(colors['PlaceholderText'])); p.drawText(box, Qt.AlignmentFlag.AlignCenter, 'Waiting for temperature samples'); return
+            p.setPen(QColor(colors['PlaceholderText'])); p.drawText(box, Qt.AlignmentFlag.AlignCenter, tr_ui('Waiting for temperature samples')); return
         points = [QPointF(box.left() + i * box.width() / 89, box.bottom() - min(110, max(0, n)) / 110 * box.height()) for i, n in enumerate(self.values)]
         path = QPainterPath(points[0])
         for point in points[1:]: path.lineTo(point)
@@ -175,45 +178,45 @@ class PowerPage(QWidget):
         layout = QVBoxLayout(self); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(9)
         profile, box = card(); row = QHBoxLayout(); self.avatar = Avatar(70); row.addWidget(self.avatar)
         info = QVBoxLayout(); info.setSpacing(4); info.addWidget(label(getpass.getuser(), 'username'))
-        self.uptime = label('Your session', 'muted'); info.addWidget(self.uptime); row.addLayout(info, 1); box.addLayout(row)
+        self.uptime = label(tr_ui('Your session'), 'muted'); info.addWidget(self.uptime); row.addLayout(info, 1); box.addLayout(row)
         controls = QHBoxLayout(); controls.setSpacing(7)
         for glyph, key, title in [('⏻', 'poweroff', 'Power off'), ('↻', 'reboot', 'Restart'), ('⇥', 'logout', 'Log out'), ('⌑', 'lock', 'Lock screen'), ('☾', 'suspend', 'Suspend')]:
-            control = button(glyph, title, lambda _, k=key, t=title: self.power(k, t)); control.setObjectName('powerAction'); controls.addWidget(control)
+            control = button(tr_ui(glyph), title, lambda _, k=key, t=title: self.power(k, t)); control.setObjectName('powerAction'); controls.addWidget(control)
         box.addLayout(controls)
-        settings=QPushButton('Power & battery settings…'); settings.clicked.connect(self.open_power_settings); box.addWidget(settings)
+        settings=QPushButton(tr_ui('Power & battery settings…')); settings.clicked.connect(self.open_power_settings); box.addWidget(settings)
         layout.addWidget(profile)
         battery, box = card(); row = QHBoxLayout(); self.battery_icon = label('▰', 'battery'); row.addWidget(self.battery_icon)
-        info = QVBoxLayout(); self.battery_title = label('Power', 'section'); self.battery_detail = label('', 'muted')
+        info = QVBoxLayout(); self.battery_title = label(tr_ui('Power'), 'section'); self.battery_detail = label('', 'muted')
         info.addWidget(self.battery_title); info.addWidget(self.battery_detail); row.addLayout(info, 1); box.addLayout(row); layout.addWidget(battery)
         metrics, box = card(); row = QHBoxLayout(); self.gauges = {}
         for key, title in [('cpu', 'CPU'), ('memory', 'RAM'), ('disk', 'DISK')]:
-            self.gauges[key] = Gauge(title); row.addWidget(self.gauges[key], 1)
+            self.gauges[key] = Gauge(tr_ui(title)); row.addWidget(self.gauges[key], 1)
         box.addLayout(row); layout.addWidget(metrics)
         levels, box = card(); self.sliders = {}; self.readouts = {}; self.pending = {}
         for key, glyph, title in [('audio', '♪', 'Volume'), ('backlight', '☀', 'Brightness')]:
-            row = QHBoxLayout(); symbol = button(glyph, 'Mute / unmute' if key == 'audio' else title, self.mute if key == 'audio' else lambda: None)
+            row = QHBoxLayout(); symbol = button(tr_ui(glyph), 'Mute / unmute' if key == 'audio' else title, self.mute if key == 'audio' else lambda: None)
             symbol.setFixedWidth(28); row.addWidget(symbol)
-            slider = QSlider(Qt.Orientation.Horizontal); slider.setRange(0, 100); slider.setAccessibleName(title); slider.setEnabled(False)
+            slider = QSlider(Qt.Orientation.Horizontal); slider.setRange(0, 100); slider.setAccessibleName(tr_ui(title)); slider.setEnabled(False)
             slider.valueChanged.connect(lambda value, k=key: self.queue_level(k, value)); self.sliders[key] = slider; row.addWidget(slider, 1)
             value = label('—', 'muted'); value.setFixedWidth(42); value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.readouts[key] = value; row.addWidget(value); box.addLayout(row)
         self.level_timer = QTimer(self); self.level_timer.setSingleShot(True); self.level_timer.timeout.connect(self.apply_levels)
         layout.addWidget(levels)
-        temperatures, box = card(); row = QHBoxLayout(); row.addWidget(label('Core temperature', 'section'), 1)
+        temperatures, box = card(); row = QHBoxLayout(); row.addWidget(label(tr_ui('Core temperature'), 'section'), 1)
         self.temperature = label('—', 'accent'); row.addWidget(self.temperature); box.addLayout(row)
         self.graph = TemperatureGraph(); box.addWidget(self.graph); self.sensors = label('', 'muted'); self.sensors.setWordWrap(True); box.addWidget(self.sensors)
         layout.addWidget(temperatures)
         media, box = card(); row = QHBoxLayout(); self.art = label('♫', 'art', True); self.art.setFixedSize(62, 62); row.addWidget(self.art)
-        info = QVBoxLayout(); self.song = label('Nothing playing', 'section'); self.artist = label('Open your music or video player', 'muted')
+        info = QVBoxLayout(); self.song = label(tr_ui('Nothing playing'), 'section'); self.artist = label(tr_ui('Open your music or video player'), 'muted')
         for control in (self.song, self.artist): control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         info.addWidget(self.song); info.addWidget(self.artist); row.addLayout(info, 1); box.addLayout(row)
         self.progress = QSlider(Qt.Orientation.Horizontal); self.progress.setRange(0, 1000); self.progress.setEnabled(False)
-        self.progress.setAccessibleName('Playback position'); self.progress.sliderReleased.connect(self.seek); box.addWidget(self.progress)
+        self.progress.setAccessibleName(tr_ui('Playback position')); self.progress.sliderReleased.connect(self.seek); box.addWidget(self.progress)
         times = QHBoxLayout(); self.elapsed = label('0:00', 'muted'); self.length = label('0:00', 'muted')
         times.addWidget(self.elapsed); times.addStretch(); times.addWidget(self.length); box.addLayout(times)
         controls = QHBoxLayout(); controls.addStretch(); self.media_buttons = []
         for glyph, action, title in [('◀', 'previous', 'Previous track'), ('▶', 'play-pause', 'Play / pause'), ('■', 'stop', 'Stop'), ('▶▏', 'next', 'Next track')]:
-            control = button(glyph, title, lambda _, a=action: self.media_action(a)); control.setFixedWidth(45); control.setEnabled(False)
+            control = button(tr_ui(glyph), title, lambda _, a=action: self.media_action(a)); control.setFixedWidth(45); control.setEnabled(False)
             if action == 'play-pause': self.play = control
             controls.addWidget(control); self.media_buttons.append(control)
         controls.addStretch(); box.addLayout(controls); layout.addWidget(media)
@@ -228,26 +231,26 @@ class PowerPage(QWidget):
         self.busy = False; self.status.setText(message[:250]); self.status.show()
 
     def loaded(self, data):
-        self.busy = False; self.data = data; self.uptime.setText('Up ' + data['uptime']); self.avatar.refresh()
+        self.busy = False; self.data = data; self.uptime.setText(tr_ui('Up {uptime}').format(uptime=data['uptime'])); self.avatar.refresh()
         battery = data['battery']; self.battery_title.setText(f"{battery['title']}  {battery['percent']}%")
         self.battery_detail.setText(battery['detail']); self.battery_icon.setText('▰' if battery['percent'] >= 50 else '▱')
         for key, gauge in self.gauges.items(): gauge.value = data[key]; gauge.update()
         self.gauges['memory'].setToolTip(data['memory_detail']); self.gauges['disk'].setToolTip(data['disk_detail'])
         for key, slider in self.sliders.items():
             value = data[key]; slider.setEnabled(bool(value))
-            slider.setToolTip('Volume' if key == 'audio' else 'Display brightness' if value else 'No adjustable backlight on this display')
+            slider.setToolTip(tr_ui('Volume') if key == 'audio' else tr_ui('Display brightness') if value else tr_ui('No adjustable backlight on this display'))
             if value and not slider.isSliderDown() and key not in self.pending:
                 with QSignalBlocker(slider): slider.setValue(value['percent'])
-                self.readouts[key].setText('Mute' if value.get('muted') else str(value['percent']) + '%')
+                self.readouts[key].setText(tr_ui('Mute') if value.get('muted') else str(value['percent']) + '%')
         sensors = data['temperatures']
         if sensors:
-            temperature = max(value for _, value in sensors); self.temperature.setText(f'{temperature:.0f} °C')
+            temperature = max(value for _, value in sensors); self.temperature.setText(tr_ui('{temperature:.0f} °C').format(temperature=temperature))
             self.graph.values.append(temperature); self.graph.update()
             self.sensors.setText('   ·   '.join(f'{name}: {value:.0f}°' for name, value in sensors[:6]))
             self.sensors.setToolTip('\n'.join(f'{name}: {value:.1f} °C' for name, value in sensors))
-        else: self.temperature.setText('—'); self.sensors.setText('No CPU temperature sensor reported')
-        media = data['media']; self.song.setText(media['title'] if media else 'Nothing playing')
-        self.song.setToolTip(self.song.text()); self.artist.setText(media['artist'] if media else 'Open your music or video player')
+        else: self.temperature.setText('—'); self.sensors.setText(tr_ui('No CPU temperature sensor reported'))
+        media = data['media']; self.song.setText(media['title'] if media else tr_ui('Nothing playing'))
+        self.song.setToolTip(self.song.text()); self.artist.setText(media['artist'] if media else tr_ui('Open your music or video player'))
         self.artist.setToolTip(self.artist.text()); self.play.setText('Ⅱ' if media and media['status'] == 'Playing' else '▶')
         for control in self.media_buttons: control.setEnabled(bool(media))
         length = media['length'] if media else 0; position = media['position'] if media else 0
@@ -322,7 +325,7 @@ class PowerPage(QWidget):
             self.owner.hide(); subprocess.Popen(actions[key], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); return
         self.owner.modal = True
         try:
-            confirmed = QMessageBox.question(self, title, title + ' this session now?',
+            confirmed = QMessageBox.question(self, tr_ui(title), tr_ui('{action} this session now?').format(action=tr_ui(title)),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
             if confirmed == QMessageBox.StandardButton.Yes: self.execute(actions[key], exit_sound=key in ('poweroff','reboot','logout'))
         finally: self.owner.modal = False
@@ -335,31 +338,31 @@ class NetworkPage(QWidget):
         summary, box = card(); row = QHBoxLayout(); row.setSpacing(14)
         self.symbol = label(network_status.OFFLINE, 'networkHero', True); self.symbol.setFixedWidth(48); row.addWidget(self.symbol)
         info = QVBoxLayout(); info.setSpacing(4)
-        self.title = label('Checking connections…', 'networkTitle'); self.title.setWordWrap(True)
-        self.internet = label('Internet status', 'muted'); self.internet.setWordWrap(True)
+        self.title = label(tr_ui('Checking connections…'), 'networkTitle'); self.title.setWordWrap(True)
+        self.internet = label(tr_ui('Internet status'), 'muted'); self.internet.setWordWrap(True)
         info.addWidget(self.title); info.addWidget(self.internet); row.addLayout(info, 1); box.addLayout(row)
         layout.addWidget(summary); self.details = {}; self.toggles = {}
         for key, glyph, title, action in [('lan', network_status.LAN, 'Ethernet / LAN', 'Settings'),
                 ('wifi', network_status.WIFI, 'Wi-Fi', 'Networks'), ('vpn', '󰌾', 'VPN', 'Manage'),
                 ('bluetooth', '', 'Bluetooth', 'Devices')]:
             frame, box = card(); row = QHBoxLayout(); row.setSpacing(10)
-            symbol = label(glyph, 'networkGlyph', True); symbol.setFixedWidth(28); row.addWidget(symbol)
-            info = QVBoxLayout(); info.setSpacing(4); info.addWidget(label(title, 'section'))
-            detail = label('Checking…', 'muted'); detail.setWordWrap(True)
+            symbol = label(tr_ui(glyph), 'networkGlyph', True); symbol.setFixedWidth(28); row.addWidget(symbol)
+            info = QVBoxLayout(); info.setSpacing(4); info.addWidget(label(tr_ui(title), 'section'))
+            detail = label(tr_ui('Checking…'), 'muted'); detail.setWordWrap(True)
             detail.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             self.details[key] = detail; info.addWidget(detail); row.addLayout(info, 1)
             controls = QVBoxLayout(); controls.setSpacing(4)
             if key in ('wifi', 'bluetooth'):
-                toggle = button('Off', 'Turn ' + title + ' on', lambda checked, k=key: self.toggle(k, checked))
+                toggle = button(tr_ui('Off'), tr_ui('Turn {radio} on').format(radio=title), lambda checked, k=key: self.toggle(k, checked))
                 toggle.setObjectName('radioToggle'); toggle.setCheckable(True); toggle.setEnabled(False)
                 self.toggles[key] = toggle; controls.addWidget(toggle)
-            manage = button(action + ' ›', 'Open ' + title + ' settings', lambda _, k=key: self.open_settings(k))
+            manage = button(tr_ui(action) + ' ›', tr_ui('Open {name} settings').format(name=tr_ui(title)), lambda _, k=key: self.open_settings(k))
             manage.setObjectName('networkManage'); controls.addWidget(manage)
             row.addLayout(controls); box.addLayout(row); layout.addWidget(frame)
         self.message = label('', 'muted'); self.message.setWordWrap(True); self.message.hide(); layout.addWidget(self.message)
         footer = QHBoxLayout(); self.refresh_button = button('↻', 'Refresh connection status', self.refresh)
         footer.addWidget(self.refresh_button); footer.addStretch()
-        footer.addWidget(button('Network settings ↗', 'Open full network settings', lambda: self.open_settings('network')))
+        footer.addWidget(button(tr_ui('Network settings ↗'), 'Open full network settings', lambda: self.open_settings('network')))
         layout.addLayout(footer); layout.addStretch()
 
     def refresh(self):
@@ -377,28 +380,28 @@ class NetworkPage(QWidget):
         # A status read started before a click must not undo a pending toggle.
         if self.changing: return
         self.data = data; active = data['active']; self.symbol.setText(data['icon'])
-        self.title.setText(('Wi-Fi connected' if data['kind'] == 'wifi' else 'Ethernet connected') if active else 'Not connected')
-        self.internet.setText(data['internet'])
+        self.title.setText((tr_ui('Wi-Fi connected') if data['kind'] == 'wifi' else tr_ui('Ethernet connected')) if active else tr_ui('Not connected'))
+        self.internet.setText(tr_ui(data['internet']))
         self.title.setToolTip((active['connection'] or active['name']) if active else '')
         for key in ('lan', 'wifi'):
             group = data[key]; connected = [d for d in group['devices'] if d['connected']]
-            if not data['available']: text = 'NetworkManager is unavailable'
-            elif not group['available']: text = 'No adapter detected'
-            elif key == 'wifi' and not group['hardware']: text = 'Blocked by the hardware switch'
-            elif key == 'wifi' and not group['enabled']: text = 'Wi-Fi is off'
-            elif connected: text = '\n'.join((d['connection'] or d['name']) + ' · Connected' for d in connected)
-            else: text = 'Not connected'
+            if not data['available']: text = tr_ui('NetworkManager is unavailable')
+            elif not group['available']: text = tr_ui('No adapter detected')
+            elif key == 'wifi' and not group['hardware']: text = tr_ui('Blocked by the hardware switch')
+            elif key == 'wifi' and not group['enabled']: text = tr_ui('Wi-Fi is off')
+            elif connected: text = '\n'.join(tr_ui('{connection} · Connected').format(connection=d['connection'] or d['name']) for d in connected)
+            else: text = tr_ui('Not connected')
             self.details[key].setText(text); self.details[key].setToolTip(text)
-        self.details['vpn'].setText('\n'.join(data['vpn']) if data['vpn'] else 'No active VPN' if data['available'] else 'VPN status unavailable')
+        self.details['vpn'].setText('\n'.join(data['vpn']) if data['vpn'] else tr_ui('No active VPN') if data['available'] else tr_ui('VPN status unavailable'))
         bluetooth = data['bluetooth']
-        self.details['bluetooth'].setText('No controller available' if not bluetooth['available'] else 'Bluetooth is off' if not bluetooth['enabled']
-            else '\n'.join(bluetooth['devices']) if bluetooth['devices'] else 'On · No connected devices')
+        self.details['bluetooth'].setText(tr_ui('No controller available') if not bluetooth['available'] else tr_ui('Bluetooth is off') if not bluetooth['enabled']
+            else '\n'.join(bluetooth['devices']) if bluetooth['devices'] else tr_ui('On · No connected devices'))
         for key, toggle in self.toggles.items():
             state = data[key]; enabled = state['enabled']
             with QSignalBlocker(toggle): toggle.setChecked(enabled)
-            toggle.setText('On' if enabled else 'Off')
+            toggle.setText(tr_ui('On') if enabled else tr_ui('Off'))
             title = 'Wi-Fi' if key == 'wifi' else 'Bluetooth'
-            toggle.setToolTip('Turn ' + title + (' off' if enabled else ' on'))
+            toggle.setToolTip((tr_ui('Turn {radio} off') if enabled else tr_ui('Turn {radio} on')).format(radio=title))
             toggle.setAccessibleName(toggle.toolTip())
             toggle.setEnabled(state['available'] and (data['available'] and state['hardware'] if key == 'wifi' else True))
 
@@ -408,7 +411,7 @@ class NetworkPage(QWidget):
 
     def toggle(self, key, enabled):
         if self.changing or not self.data: return
-        self.revision += 1; self.changing = True; self.message.setText('Updating radio…'); self.message.show()
+        self.revision += 1; self.changing = True; self.message.setText(tr_ui('Updating radio…')); self.message.show()
         for toggle in self.toggles.values(): toggle.setEnabled(False)
         def finished(error=''):
             self.changing = False; self.message.setText(error); self.message.setVisible(bool(error)); self.refresh()
@@ -432,12 +435,16 @@ class Popup(QWidget):
 
     def __init__(self, kind='clock', preview=False):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
-        self.setObjectName('quickPanel'); self.setWindowTitle('Hyper Fusion quick panel'); self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setObjectName('quickPanel'); self.setWindowTitle(PANEL_TITLE); self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.preview = preview; self.kind = kind; self.modal = False; self.armed = False; self.dismissed_at = 0
         self.generation=0;self.opened_at=0
-        self.audio_request=None;self.audio_resizing=False;self.resize_cancel=threading.Event()
-        self.audio_resize=QTimer(self);self.audio_resize.setSingleShot(True);self.audio_resize.setInterval(100)
-        self.audio_resize.timeout.connect(self.fit_audio)
+        self.placement_request = None
+        self.resize_pending = False
+        self.resize_cancel = threading.Event()
+        self.fit_timer = QTimer(self)
+        self.fit_timer.setSingleShot(True)
+        self.fit_timer.setInterval(100)
+        self.fit_timer.timeout.connect(self.fit_contents)
         root = QVBoxLayout(self); root.setContentsMargins(12, 8, 12, 12); root.setSpacing(5)
         grip = Grip(); header = QHBoxLayout(grip); header.setContentsMargins(3, 0, 0, 0)
         self.caption = label('', 'eyebrow'); self.caption.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents); header.addWidget(self.caption, 1)
@@ -529,13 +536,63 @@ class Popup(QWidget):
             sys.path.append(str(ROOT / 'control_center'))
             from audio_page import AudioPage
             self.pages['audio'] = AudioPage(async_run, listen=not self.preview, compact=True, open_settings=self.open_audio)
-            self.pages['audio'].appCountChanged.connect(lambda _:self.audio_resize.start())
+            self.pages['audio'].appCountChanged.connect(lambda _: self.schedule_fit())
         previous = self.scroll.takeWidget()
-        if previous: previous.hide(); previous.setParent(self)
+        if previous:
+            previous.removeEventFilter(self)
+            previous.hide(); previous.setParent(self)
         self.kind = kind; self.scroll.setWidget(self.pages[kind]); self.pages[kind].show()
+        self.pages[kind].installEventFilter(self)
         self.caption.setObjectName('audioTitle' if kind=='audio' else 'eyebrow')
-        self.caption.setText({'clock': 'LOCAL TIME', 'power': 'YOUR SESSION', 'network': 'NETWORK & CONNECTIONS', 'audio': 'Audio mixer'}[kind])
+        self.caption.setText(tr_ui({'clock': 'LOCAL TIME', 'power': 'YOUR SESSION', 'network': 'NETWORK & CONNECTIONS', 'audio': 'Audio mixer'}[kind]))
         self.refresh_style()
+
+    def schedule_fit(self):
+        if self.placement_request and self.isVisible() and not self.fit_timer.isActive():
+            self.fit_timer.start()
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.LayoutRequest and watched is self.scroll.widget():
+            self.schedule_fit()
+        return super().eventFilter(watched, event)
+
+    def content_placement(self, request, *, first_map=False):
+        page = self.pages[self.kind]
+        width = int(request['width'])
+        if self.kind == 'audio':
+            count = request.get('app_count', 1) if first_map or page.app_count is None else page.app_count
+            width, _ = model.audio_layout.fit(count, request.get('width_limit', model.audio_layout.MAX_WIDTH))
+            page.fit_compact(width, count)
+
+        page.ensurePolished()
+        if first_map:
+            # Hidden cards can still carry the size hints of their previous
+            # stylesheet. Settle their child layouts before measuring the page.
+            for child in reversed(page.findChildren(QWidget)):
+                if child.layout() is not None:
+                    child.layout().activate()
+        layout = page.layout()
+        layout.activate()
+        outer = self.layout()
+        margins = outer.contentsMargins()
+        frame = 2 * self.scroll.frameWidth()
+        chrome = margins.top() + margins.bottom() + outer.itemAt(0).widget().sizeHint().height() + outer.spacing() + frame
+        available_width = max(1, width - margins.left() - margins.right() - frame)
+        limit = int(request.get('height_limit', request['height']))
+
+        def page_height(at_width):
+            hint = layout.totalHeightForWidth(at_width) if layout.hasHeightForWidth() else layout.totalSizeHint().height()
+            return max(hint, layout.totalMinimumSize().height())
+
+        natural = page_height(available_width)
+        if natural + chrome > limit:
+            natural = page_height(max(1, available_width - self.scroll.verticalScrollBar().sizeHint().width()))
+        # QScrollArea may otherwise compress cards below their readable height.
+        page.setMinimumHeight(natural)
+        height = natural + chrome
+        if self.kind == 'audio':
+            height = max(height, model.audio_layout.HEIGHT)
+        return model.fit_placement(request, width, height)
 
     def present(self, request):
         kind = request.get('kind', 'clock')
@@ -543,30 +600,27 @@ class Popup(QWidget):
         if self.isVisible() and self.kind == kind: self.hide(); return
         if kind == self.kind and time.monotonic() - self.dismissed_at < .25: return
         try:
-            if self.preview:
-                size = int(request['width']), int(request['height'])
-            else:
-                if 'monitor' not in request:
-                    monitors = json.loads(model.command(['hyprctl', '-j', 'monitors']))
-                    cursor = json.loads(model.command(['hyprctl', '-j', 'cursorpos']))
-                    options = json.loads((ROOT / 'waybar/options.json').read_text())
-                    request = dict(request, **model.placement(model.monitor_at(monitors, cursor), kind, options.get('position', 'top')))
-                size = prepare(request)
+            if not self.preview and 'monitor' not in request:
+                monitors = json.loads(model.command(['hyprctl', '-j', 'monitors']))
+                cursor = json.loads(model.command(['hyprctl', '-j', 'cursorpos']))
+                options = json.loads((ROOT / 'waybar/options.json').read_text())
+                request = dict(request, **model.placement(model.monitor_at(monitors, cursor), kind, options.get('position', 'top')))
+            # Static rules apply at map time. Measure with this page's actual font
+            # and width before presenting it on the requested output.
+            if self.isVisible(): self.hide()
+            self.change_kind(kind)
+            request = dict(request, height_limit=request.get('height_limit', request['height']))
+            target = self.content_placement(request, first_map=True)
+            if not self.preview: prepare(target)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
             print(error, file=sys.stderr)
             return
-        # A different page/output needs a fresh map so its static geometry rules
-        # apply again. Unmapping also lets the compositor take the Burn snapshot.
-        if self.isVisible(): self.hide()
         self.generation+=1;self.opened_at=time.monotonic()
-        self.change_kind(kind); self.armed = False
-        self.audio_request=dict(request) if kind=='audio' else None
-        if kind=='audio':
-            self.audio_request.setdefault('width_limit',model.audio_layout.MAX_WIDTH)
-            self.pages['audio'].fit_compact(size[0],request.get('app_count',1))
-            self.audio_resize.start()
-        self.resize(*size)
+        self.armed = False
+        self.placement_request = target
+        self.resize(target['width'], target['height'])
         self.show(); self.raise_(); self.activateWindow()
+        self.schedule_fit()
         if not self.preview:
             if hasattr(self,'activation'):self.activation.cancel();self.activation.deleteLater()
             self.activation = BarActivation(self); self.activation.start()
@@ -576,31 +630,31 @@ class Popup(QWidget):
         if kind == 'power': self.pages['power'].refresh()
         if kind == 'network': self.pages['network'].refresh()
 
-    def fit_audio(self):
-        if self.kind!='audio' or not self.isVisible() or not self.audio_request:return
-        page=self.pages['audio']
-        if page.app_count is None:return
-        # Keep a held fader or open device picker under the pointer.
-        if (self.audio_resizing or self.dismissal_protected() or QApplication.mouseButtons()!=Qt.MouseButton.NoButton
-                or any(slider.isSliderDown() for slider in page.findChildren(QSlider))):
-            self.audio_resize.start();return
-        request=self.audio_request
-        width,_=model.audio_layout.fit(page.app_count,request['width_limit'])
-        page.fit_compact(width)
-        if width==request['width'] and width==self.width():return
-        target=dict(request,width=width)
-        for key in ('x','relative_x'):
-            if key in request:target[key]=request[key]+request['width']-width
+    def fit_contents(self):
+        request = self.placement_request
+        if not request or not self.isVisible() or self.resize_pending: return
+        if (self.dismissal_protected() or QApplication.mouseButtons() != Qt.MouseButton.NoButton
+                or any(slider.isSliderDown() for slider in self.pages[self.kind].findChildren(QSlider))):
+            self.schedule_fit()
+            return
+        target = self.content_placement(request)
+        size = QSize(target['width'], target['height'])
+        if size == self.size() and size == QSize(request['width'], request['height']): return
         if self.preview:
-            self.resize(width,int(request['height']));self.audio_request=target;return
-        self.audio_resizing=True;generation=self.generation;cancelled=threading.Event();self.resize_cancel=cancelled
+            self.placement_request = target
+            self.resize(size)
+            return
+        self.resize_pending = True
+        cancelled = self.resize_cancel
         def finished(applied):
-            self.audio_resizing=False
-            if cancelled.is_set() or generation!=self.generation or self.kind!='audio' or not self.isVisible():return
+            if cancelled.is_set(): return
+            self.resize_pending = False
             if applied:
-                self.audio_request=target;self.resize(width,int(target['height']))
-                if page.app_count is not None:self.audio_resize.start()
-            elif time.monotonic()-self.opened_at<2:self.audio_resize.start()
+                self.placement_request = target
+                self.resize(size)
+                self.schedule_fit()
+            elif time.monotonic() - self.opened_at < 2:
+                self.schedule_fit()
         def failed(error):
             print(error,file=sys.stderr);finished(False)
         async_run(lambda:resize_mapped(target,os.getpid(),cancelled),finished,failed)
@@ -621,11 +675,16 @@ class Popup(QWidget):
                 def checked(outside,generation=generation):
                     if outside is True and generation==self.generation and self.isVisible() and not self.dismissal_protected():
                         self.hide();self.dismissed_at=time.monotonic()
-                check_pointer(self,checked,'Hyper Fusion quick panel')
+                check_pointer(self,checked,PANEL_TITLE)
             elif event.startswith(b'workspace>>'):self.hide()
 
     def hideEvent(self, event):
-        self.generation+=1;self.resize_cancel.set();self.audio_resize.stop()
+        self.generation += 1
+        self.resize_cancel.set()
+        self.resize_cancel = threading.Event()
+        self.resize_pending = False
+        self.placement_request = None
+        self.fit_timer.stop()
         self.clock_timer.stop(); self.power_timer.stop(); self.network_timer.stop(); super().hideEvent(event)
 
     def keyPressEvent(self, event):

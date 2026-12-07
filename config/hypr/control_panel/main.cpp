@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "backend/mainwindow.h"
 #include "backend/window_enum_backend.h"
 #include "backend/window_enum_hyprland.h"
@@ -80,16 +81,14 @@ int main(int argc, char **argv) {
                      HyperPanel::root() + "/control_panel/state");
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                      HyperPanel::root() + "/control_panel/state");
-  // Language: Dashboard flag dropdown persists the choice; applied on startup.
-  // CACHYOSTOOLS_LANG=pt_BR|de|en overrides the saved setting (handy for
-  // testing).
+  // An explicit desktop choice takes precedence over the old panel-only setting.
   QString lang = qEnvironmentVariable("CACHYOSTOOLS_LANG");
-  if (lang.isEmpty()) {
-    lang = QSettings("XetalHyperland", "ControlPanel")
-               .value("language/code", "en")
-               .toString();
-  }
-  if (lang != "en") {
+  if (lang.isEmpty()) lang = FusionI18n::preference();
+  if (lang.isEmpty())
+    lang = QSettings("XetalHyperland", "ControlPanel").value("language/code").toString();
+  if (lang.isEmpty()) lang = FusionI18n::systemLanguage();
+  FusionI18n::install(app, HyperPanel::root(), lang);
+  if (lang != "en" && lang != "en_US") {
     QTranslator *qtTranslator = new QTranslator(&app);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QString qtTrDir = QLibraryInfo::path(QLibraryInfo::TranslationsPath);

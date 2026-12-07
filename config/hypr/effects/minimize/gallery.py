@@ -1,7 +1,9 @@
 """Visual dock selection shared by Minimize and Mix & match; never applies settings."""
-import math
-from pathlib import Path
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from language.fusion_language import tr as tr_ui
+import math
 
 from PyQt6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QRadialGradient
@@ -22,7 +24,7 @@ def title(value):
 
 
 def note(text):
-    label = QLabel(text); label.setWordWrap(True); label.setObjectName('muted'); return label
+    label = QLabel(tr_ui(text)); label.setWordWrap(True); label.setObjectName('muted'); return label
 
 
 class DesignCard(QPushButton):
@@ -61,7 +63,7 @@ class DesignList(QScrollArea):
         super().__init__(); self._value = 'follow'; self.cards = {}
         self.setWidgetResizable(True); self.setFrameShape(QFrame.Shape.NoFrame); self.setFixedWidth(212)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setAccessibleName('Dock designs')
+        self.setAccessibleName(tr_ui('Dock designs'))
         content = QWidget(); layout = QVBoxLayout(content); layout.setContentsMargins(0, 2, 8, 2); layout.setSpacing(9)
         for design in model.DOCK_STYLES:
             card = DesignCard(design); card.clicked.connect(lambda _, value=design: self.setValue(value))
@@ -93,7 +95,7 @@ class DockPreview(QWidget):
 
     def __init__(self):
         super().__init__(); self.setMinimumSize(240, 180); self.setMouseTracking(True)
-        self.setAccessibleName('Animated dock preview'); self.setToolTip('Hover to zoom. Click a sample slot to restore it.')
+        self.setAccessibleName(tr_ui('Animated dock preview')); self.setToolTip(tr_ui('Hover to zoom. Click a sample slot to restore it.'))
         self.options = dict(model.DEFAULTS); self.count = 3; self.weights = [1., 1., 1.]; self.zooms = [1., 1., 1.]
         self.restored = set(); self.active = -1
         self.hover = -1; self.slots = []; self.phase = 0.; self.reveal = 1.; self.hiding = False
@@ -303,29 +305,29 @@ class DockPreview(QWidget):
 
 class PreviewPanel(QGroupBox):
     def __init__(self):
-        super().__init__('Live preview'); self.setMinimumWidth(280)
+        super().__init__(tr_ui('Live preview')); self.setMinimumWidth(280)
         layout = QVBoxLayout(self); layout.setContentsMargins(12, 16, 12, 12); layout.setSpacing(9)
         self.name = QLabel(); self.name.setWordWrap(True); layout.addWidget(self.name)
         self.description = note(''); layout.addWidget(self.description)
         self.scene = DockPreview(); layout.addWidget(self.scene, 1)
         self.summary = note(''); self.summary.setAlignment(Qt.AlignmentFlag.AlignCenter); layout.addWidget(self.summary)
-        controls = QHBoxLayout(); self.add = QPushButton('Add window'); self.remove = QPushButton('Restore window')
+        controls = QHBoxLayout(); self.add = QPushButton(tr_ui('Add window')); self.remove = QPushButton(tr_ui('Restore window'))
         self.add.clicked.connect(self.scene.add_window); self.remove.clicked.connect(self.scene.restore_window)
         controls.addWidget(self.add); controls.addWidget(self.remove); layout.addLayout(controls)
-        self.hide_sample = QPushButton('Preview hiding'); self.hide_sample.clicked.connect(self.scene.toggle_hiding)
-        self.scene.hidingChanged.connect(lambda hidden: self.hide_sample.setText('Show preview' if hidden else 'Preview hiding'))
+        self.hide_sample = QPushButton(tr_ui('Preview hiding')); self.hide_sample.clicked.connect(self.scene.toggle_hiding)
+        self.scene.hidingChanged.connect(lambda hidden: self.hide_sample.setText(tr_ui('Show preview') if hidden else tr_ui('Preview hiding')))
         layout.addWidget(self.hide_sample)
         self.help = note(''); layout.addWidget(self.help)
         self.scene.countChanged.connect(self.count_changed); self.configure(model.DEFAULTS)
 
     def configure(self, options):
         self.scene.configure(options)
-        self.name.setText(('Waybar dock · No effect' if options['effect']=='none' else 'Waybar dock · Fireballs') if options['presentation'] == 'waybar' else
-                          model.DOCK_STYLES[self.scene.style] if options['presentation'] == 'dock' else 'Classic edge stack · Fireball')
-        self.description.setText(('Follows '+title(self.scene.style)+'. ' if options['dock_style'] == 'follow' and options['presentation']=='dock' else '')+
-                                 'Uses your desktop colors'+(' and custom accent.' if not options['follow_theme'] else '.'))
-        self.help.setText('Click a sample to restore or focus it. Its icon stays in place. Preview only; your real windows stay where they are.' if options['presentation']=='waybar' else
-                          'Hover to zoom; click a slot to restore it. Move near the edge to reveal a hidden dock. Preview only.')
+        self.name.setText((tr_ui('Waybar dock · No effect') if options['effect']=='none' else tr_ui('Waybar dock · Fireballs')) if options['presentation'] == 'waybar' else
+                          model.DOCK_STYLES[self.scene.style] if options['presentation'] == 'dock' else tr_ui('Classic edge stack · Fireball'))
+        self.description.setText((tr_ui('Follows ')+title(self.scene.style)+'. ' if options['dock_style'] == 'follow' and options['presentation']=='dock' else '')+
+                                 tr_ui('Uses your desktop colors')+(tr_ui(' and custom accent.') if not options['follow_theme'] else '.'))
+        self.help.setText(tr_ui('Click a sample to restore or focus it. Its icon stays in place. Preview only; your real windows stay where they are.') if options['presentation']=='waybar' else
+                          tr_ui('Hover to zoom; click a slot to restore it. Move near the edge to reveal a hidden dock. Preview only.'))
         self.hide_sample.setVisible(options['presentation']!='waybar')
         self.count_changed(self.scene.count)
 
@@ -333,9 +335,9 @@ class PreviewPanel(QGroupBox):
         self.add.setEnabled(count < 5)
         self.remove.setEnabled(count > len(self.scene.restored) if self.scene.options['presentation']=='waybar' else count > 0)
         self.hide_sample.setEnabled(count > 0 and self.scene.options['presentation'] == 'dock' and self.scene.options['auto_hide'])
-        self.summary.setText(f'{count} sample window'+('s' if count != 1 else '')+
-                             (' · Always visible' if self.scene.options['presentation']=='waybar' else
-                              f" · {self.scene.options['size']} px · {self.scene.options['dock_zoom']}% hover zoom"))
+        self.summary.setText(tr_ui('{count} sample window').format(count=count)+(tr_ui('s') if count != 1 else '')+
+                             (tr_ui(' · Always visible') if self.scene.options['presentation']=='waybar' else
+                              tr_ui(' · {value} px · {value2}% hover zoom').format(value=self.scene.options['size'], value2=self.scene.options['dock_zoom'])))
 
 
 class PreviewDetails(QScrollArea):
@@ -362,8 +364,8 @@ class PreviewDetails(QScrollArea):
 
 class DesignDialog(QDialog):
     def __init__(self, value, parent=None):
-        super().__init__(parent); self.setWindowTitle('Choose a dock design'); self.resize(820, 610)
-        layout = QVBoxLayout(self); layout.addWidget(note('Mix any dock design with your desktop theme. Preview it here, then choose Use design.'))
+        super().__init__(parent); self.setWindowTitle(tr_ui('Choose a dock design')); self.resize(820, 610)
+        layout = QVBoxLayout(self); layout.addWidget(note(tr_ui('Mix any dock design with your desktop theme. Preview it here, then choose Use design.')))
         workspace = QHBoxLayout(); self.designs = DesignList(); self.preview = PreviewPanel()
         workspace.addWidget(self.designs); workspace.addWidget(self.preview, 1); layout.addLayout(workspace, 1)
         try: self.options = model.load()[0]
@@ -371,7 +373,7 @@ class DesignDialog(QDialog):
         self.options = dict(self.options, presentation='dock', dock_style=value)
         self.designs.valueChanged.connect(self.select); self.designs.setValue(value); self.select(value)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Use design')
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr_ui('Use design'))
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
         app = QApplication.instance()
         if hasattr(app, 'hypr_theme'): app.hypr_theme.changed.connect(self.desktop_changed)
@@ -401,7 +403,7 @@ class DesignButton(QPushButton):
         if changed: self.valueChanged.emit(value)
 
     def refresh(self):
-        self.colors = runtime.colors(); self.setToolTip(model.DOCK_STYLES[self._value]+' · Browse designs'); self.update()
+        self.colors = runtime.colors(); self.setToolTip(model.DOCK_STYLES[self._value]+tr_ui(' · Browse designs')); self.update()
 
     def choose(self):
         dialog = DesignDialog(self._value, self)

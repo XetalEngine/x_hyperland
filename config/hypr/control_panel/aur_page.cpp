@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "aur_page.h"
 #include "aur_helpers.h"
 #include "backend/package_install.h"
@@ -58,7 +59,7 @@ AurPage::AurPage(const QString &profileRoot, const QString &terminal, QWidget *p
         titleRow->addWidget(label(title(name),"aurCardTitle"));
         if(name=="yay"){
             auto *recommended=label("Recommended","aurRecommended");recommended->setWordWrap(false);
-            recommended->setToolTip("Our recommended package helper for HyperFusion.");titleRow->addWidget(recommended);
+            recommended->setToolTip(FusionI18n::text("Our recommended package helper for HyperFusion."));titleRow->addWidget(recommended);
         }
         titleRow->addStretch();text->addLayout(titleRow);state=label({});text->addWidget(state);row->addLayout(text,1);
         button=new QPushButton;button->setObjectName(name=="yay"?"aurInstallYay":"aurInstallParu");button->setMinimumHeight(40);
@@ -72,20 +73,20 @@ AurPage::AurPage(const QString &profileRoot, const QString &terminal, QWidget *p
     auto *searchCard = new QFrame; searchCard->setObjectName("aurCard");
     auto *searchLayout = new QVBoxLayout(searchCard); searchLayout->setContentsMargins(16, 14, 16, 14); searchLayout->setSpacing(10);
     auto *searchRow = new QHBoxLayout;
-    query = new QLineEdit; query->setObjectName("aurQuery"); query->setPlaceholderText("Search packages by name or description…");
-    query->setAccessibleName("Search packages"); query->setClearButtonEnabled(true);
+    query = new QLineEdit; query->setObjectName("aurQuery"); query->setPlaceholderText(FusionI18n::text("Search packages by name or description…"));
+    query->setAccessibleName(FusionI18n::text("Search packages")); query->setClearButtonEnabled(true);
     query->setMinimumHeight(30); searchRow->addWidget(query, 1);
     search = new QPushButton(QIcon::fromTheme("edit-find"), "Search"); search->setObjectName("aurSearch"); search->setProperty("aurPrimary", true);
     searchRow->addWidget(search); searchLayout->addLayout(searchRow);
     auto *filters = new QHBoxLayout; filters->setSpacing(10);
-    helper = new QComboBox; helper->setObjectName("aurHelper"); helper->setAccessibleName("Package helper");
-    helper->addItem("Automatic", ""); helper->addItem("Yay", "yay"); helper->addItem("Paru", "paru");
+    helper = new QComboBox; helper->setObjectName("aurHelper"); helper->setAccessibleName(FusionI18n::text("Package helper"));
+    helper->addItem(FusionI18n::text("Automatic"), ""); helper->addItem(FusionI18n::text("Yay"), "yay"); helper->addItem(FusionI18n::text("Paru"), "paru");
     auto *helperLabel = label("Use"); filters->addWidget(helperLabel); filters->addWidget(helper);
     helperLabel->setVisible(mode == Mode::Helpers); helper->setVisible(mode == Mode::Helpers);
-    field = new QComboBox; field->setObjectName("aurField"); field->setAccessibleName("Search field");
+    field = new QComboBox; field->setObjectName("aurField"); field->setAccessibleName(FusionI18n::text("Search field"));
     field->addItems({"Name or description", "Name", "Description"});
     filters->addSpacing(8); filters->addWidget(label("Match")); filters->addWidget(field);
-    match = new QComboBox; match->setObjectName("aurMatch"); match->setAccessibleName("Match type");
+    match = new QComboBox; match->setObjectName("aurMatch"); match->setAccessibleName(FusionI18n::text("Match type"));
     match->addItems({"Contains", "Exact"}); filters->addWidget(match); filters->addStretch(); searchLayout->addLayout(filters);
     QSettings settings("XetalHyperland", "ControlPanel");
     field->setCurrentIndex((qBound(0, settings.value("defaults/packages/searchMode", 2).toInt(), 2) + 1) % 3);
@@ -103,7 +104,7 @@ AurPage::AurPage(const QString &profileRoot, const QString &terminal, QWidget *p
     emptyHint = label("Search above to see packages from your repositories and the AUR."); emptyHint->setAlignment(Qt::AlignCenter);
     emptyLayout->addWidget(emptyHint); emptyLayout->addStretch(); results->addWidget(empty);
     table = new QTableWidget(0, 5); table->setObjectName("aurResults");
-    table->setHorizontalHeaderLabels({"Package", "Version", "Source", "Votes", "Description"});
+    table->setHorizontalHeaderLabels({FusionI18n::text("Package"), FusionI18n::text("Version"), FusionI18n::text("Source"), FusionI18n::text("Votes"), FusionI18n::text("Description")});
     table->setSelectionBehavior(QAbstractItemView::SelectRows); table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers); table->setWordWrap(false); table->setShowGrid(false);
     table->verticalHeader()->hide(); table->verticalHeader()->setDefaultSectionSize(42);
@@ -124,7 +125,7 @@ AurPage::AurPage(const QString &profileRoot, const QString &terminal, QWidget *p
     actions->addWidget(actionHint); resultLayout->addLayout(actions);
     outer->addWidget(resultCard, 1);
     status = label("Ready to search.", "aurStatus"); outer->addWidget(status);
-    auto *detailToggle = new QToolButton; detailToggle->setObjectName("aurDetailsToggle"); detailToggle->setText("Details");
+    auto *detailToggle = new QToolButton; detailToggle->setObjectName("aurDetailsToggle"); detailToggle->setText(FusionI18n::text("Details"));
     detailToggle->setCheckable(true); detailToggle->setArrowType(Qt::RightArrow); detailToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     outer->addWidget(detailToggle, 0, Qt::AlignLeft);
     details = new QPlainTextEdit; details->setObjectName("aurDetails"); details->setReadOnly(true); details->setMaximumHeight(130);
@@ -189,15 +190,15 @@ void AurPage::refreshHelpers() {
 }
 void AurPage::rebuildMenu() {
     manage->clear();
-    auto *both = manage->addAction("Install both helpers…", this, [this] { helperAction("both", "install"); });
+    auto *both = manage->addAction(FusionI18n::text("Install both helpers…"), this, [this] { helperAction("both", "install"); });
     both->setEnabled(!HyperPanel::aurHelperInstalled("yay") || !HyperPanel::aurHelperInstalled("paru"));
     for (const auto &name : {QString("yay"), QString("paru")}) {
         const bool installed = HyperPanel::aurHelperInstalled(name);
         auto *menu = manage->addMenu(title(name) + (installed ? " · Installed" : " · Not installed"));
         menu->addAction(installed ? "Reinstall…" : "Install…", this, [this, name, installed] { helperAction(name, installed ? "reinstall" : "install"); });
-        if (installed) menu->addAction("Uninstall…", this, [this, name] { helperAction(name, "remove"); });
+        if (installed) menu->addAction(FusionI18n::text("Uninstall…"), this, [this, name] { helperAction(name, "remove"); });
     }
-    manage->addSeparator(); manage->addAction("Clear package cache…", this, &AurPage::clearCacheRequested);
+    manage->addSeparator(); manage->addAction(FusionI18n::text("Clear package cache…"), this, &AurPage::clearCacheRequested);
 }
 void AurPage::startSearch() {
     if (busy) { cancelled = true; worker.kill(); return; }
@@ -205,8 +206,8 @@ void AurPage::startSearch() {
     if (chosen.isEmpty() || text.isEmpty()) { query->setFocus(); return; }
     busy = true; cancelled = timedOut = tooLarge = false; output.clear(); errors.clear(); packages.clear();
     searchedQuery = text; table->setRowCount(0); results->setCurrentIndex(0);
-    emptyTitle->setText("Searching…"); emptyHint->setText("Looking for “" + text + "” using " + title(chosen) + '.');
-    resultTitle->setText("Packages"); search->setText("Cancel"); search->setIcon(QIcon::fromTheme("process-stop"));
+    emptyTitle->setText(FusionI18n::text("Searching…")); emptyHint->setText("Looking for “" + text + "” using " + title(chosen) + '.');
+    resultTitle->setText(FusionI18n::text("Packages")); search->setText(FusionI18n::text("Cancel")); search->setIcon(QIcon::fromTheme("process-stop"));
     query->setEnabled(false); helper->setEnabled(false); field->setEnabled(false); match->setEnabled(false); updateActions();
     setStatus("Searching with " + title(chosen) + "…");
     auto env = QProcessEnvironment::systemEnvironment(); env.insert("LC_ALL", "C"); worker.setProcessEnvironment(env);
@@ -217,7 +218,7 @@ void AurPage::finishSearch(int code, QProcess::ExitStatus exit) {
     if (!busy) return;
     deadline.stop(); busy = false; output += worker.readAllStandardOutput(); errors += worker.readAllStandardError();
     query->setEnabled(true); helper->setEnabled(true); field->setEnabled(true); match->setEnabled(true);
-    search->setText("Search"); search->setIcon(QIcon::fromTheme("edit-find"));
+    search->setText(FusionI18n::text("Search")); search->setIcon(QIcon::fromTheme("edit-find"));
     if (!cancelled && !timedOut && !tooLarge && exit == QProcess::NormalExit && (code == 0 || (code == 1 && errors.trimmed().isEmpty()))) {
         packages = AurSearch::parse(QString::fromUtf8(output)); showResults();
         setStatus(QString("%1 packages shown.").arg(table->rowCount()), QString::fromUtf8(errors));
@@ -245,7 +246,7 @@ void AurPage::showResults() {
     }
     resultTitle->setText(QString("Packages · %1").arg(table->rowCount()));
     results->setCurrentIndex(table->rowCount() ? 1 : 0);
-    if (!table->rowCount()) { emptyTitle->setText("No matching packages"); emptyHint->setText("Try another name or a broader match."); }
+    if (!table->rowCount()) { emptyTitle->setText(FusionI18n::text("No matching packages")); emptyHint->setText(FusionI18n::text("Try another name or a broader match.")); }
     setStatus(QString("%1 packages shown.").arg(table->rowCount()), QString::fromUtf8(errors));
     updateActions();
 }
@@ -277,7 +278,7 @@ void AurPage::packageAction(bool uninstall) {
     prompt.setTextFormat(Qt::PlainText); prompt.setProperty("xetalWindowSized", true);
     prompt.setInformativeText(chosen == "pacman" ? "Repositories will be refreshed and pending system updates included. Review the full transaction in the terminal." : "Review the package changes and password prompts in the terminal.");
     QCheckBox *skipReview = nullptr;
-    if (!uninstall && chosen != "pacman") { skipReview = new QCheckBox("Skip build-file review", &prompt); prompt.setCheckBox(skipReview); }
+    if (!uninstall && chosen != "pacman") { skipReview = new QCheckBox(FusionI18n::text("Skip build-file review"), &prompt); prompt.setCheckBox(skipReview); }
     if (prompt.exec() != QMessageBox::Yes) return;
     const auto script = uninstall ? terminalCommand((chosen == "pacman" ? "sudo pacman" : shQuote(chosen)) + " -Rns -- " + shQuote(package.name))
         : PackageInstall::script(chosen, title(chosen), package.target(), skipReview && skipReview->isChecked());
@@ -288,7 +289,7 @@ void AurPage::helperAction(const QString &name, const QString &action) {
         QString("%1 %2?").arg(action == "remove" ? "Uninstall" : action == "reinstall" ? "Reinstall" : "Install", title(name)),
         QMessageBox::Yes | QMessageBox::No, this);
     prompt.setTextFormat(Qt::PlainText); prompt.setProperty("xetalWindowSized", true);
-    prompt.setInformativeText("Review the changes in the terminal. Sudo asks for your password there.");
+    prompt.setInformativeText(FusionI18n::text("Review the changes in the terminal. Sudo asks for your password there."));
     if (prompt.exec() != QMessageBox::Yes) return;
     if (action == "remove") {
         launch({"-e", "bash", "-c", terminalCommand("sudo pacman -Rns -- " + shQuote(name))}, "Helper removal opened in the terminal."); return;

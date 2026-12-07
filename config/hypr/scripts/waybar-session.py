@@ -100,8 +100,11 @@ def main():
         return 1
     instance = Path(runtime)/'hypr'/signature
     root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root))
+    from language.waybar import session_config
     try:
-        return supervise(instance, ['waybar', '--config', str(root/'waybar/config.json'),
+        config = session_config(root/'waybar/config.json', instance)
+        return supervise(instance, ['waybar', '--config', str(config),
                                     '--style', str(root/'waybar/style.css')])
     except OSError as error:
         print(f'Taskbar session ended: {error}', flush=True)

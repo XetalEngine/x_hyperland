@@ -1,3 +1,4 @@
+#include "../../language/translation.hpp"
 #include "page.h"
 #include "src/util.h"
 #include <QDesktopServices>
@@ -5,39 +6,39 @@
 namespace XetalProton {
 using namespace Ui;
 void Page::buildTools() {
-    toolTabs=new QTabWidget;toolTabs->setObjectName("protonToolTabs");tabs->addTab(toolTabs,"Downloads");
+    toolTabs=new QTabWidget;toolTabs->setObjectName("protonToolTabs");tabs->addTab(toolTabs,FusionI18n::text("Downloads"));
     auto *catalog=new QWidget;auto *layout=new QVBoxLayout(catalog);auto *top=new QHBoxLayout;
     providers=new QComboBox;providers->setObjectName("protonProviders");for(const auto &p:toolstore::providers())providers->addItem(text(p.name),text(p.id));top->addWidget(providers,1);
-    button("Load releases","protonLoadReleases",top,[this]{model.loadReleases(1);});
-    button("Upstream website","protonUpstream",top,[this]{QDesktopServices::openUrl(QUrl(text(toolstore::provider(model.provider).website)));});layout->addLayout(top);
+    button(FusionI18n::text("Load releases"),"protonLoadReleases",top,[this]{model.loadReleases(1);});
+    button(FusionI18n::text("Upstream website"),"protonUpstream",top,[this]{QDesktopServices::openUrl(QUrl(text(toolstore::provider(model.provider).website)));});layout->addLayout(top);
     providerInfo=hint(text(toolstore::provider(model.provider).description),layout);
-    auto *filters=new QHBoxLayout;releaseSearch=new QLineEdit;releaseSearch->setObjectName("protonReleaseSearch");releaseSearch->setPlaceholderText("Search versions or variants…");filters->addWidget(releaseSearch,1);
-    prereleases=new QCheckBox("Prereleases");incompatible=new QCheckBox("Show incompatible builds");filters->addWidget(prereleases);filters->addWidget(incompatible);layout->addLayout(filters);
+    auto *filters=new QHBoxLayout;releaseSearch=new QLineEdit;releaseSearch->setObjectName("protonReleaseSearch");releaseSearch->setPlaceholderText(FusionI18n::text("Search versions or variants…"));filters->addWidget(releaseSearch,1);
+    prereleases=new QCheckBox(FusionI18n::text("Prereleases"));incompatible=new QCheckBox(FusionI18n::text("Show incompatible builds"));filters->addWidget(prereleases);filters->addWidget(incompatible);layout->addLayout(filters);
     releaseTable=table({"Version","Variant / archive","Size","Status"},"protonReleases");releaseTable->setColumnWidth(0,185);releaseTable->setColumnWidth(1,365);releaseTable->setColumnWidth(2,100);layout->addWidget(releaseTable,1);
-    auto *actions=new QHBoxLayout;download=button("Download and install","protonDownload",actions,[this]{
+    auto *actions=new QHBoxLayout;download=button(FusionI18n::text("Download and install"),"protonDownload",actions,[this]{
         const int row=releaseTable->currentRow();if(row<0)return;const auto index=releaseTable->item(row,0)->data(Qt::UserRole).toULongLong();if(index<model.releases.size())model.installRelease(model.releases[index]);
     });
-    older=button("Load older releases","protonOlderReleases",actions,[this]{model.loadReleases(model.page+1);});
-    button("Release notes","protonReleaseNotes",actions,[this]{const int row=releaseTable->currentRow();if(row<0)return;const auto i=releaseTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.releases.size())QDesktopServices::openUrl(QUrl(text(model.releases[i].page_url)));});actions->addStretch();layout->addLayout(actions);
-    hint("Downloads can be cancelled and retried. Recoverable partial downloads resume; completed tools install alongside existing versions. UMU is installed automatically with Proton.",layout);
-    toolTabs->addTab(catalog,"Available");
+    older=button(FusionI18n::text("Load older releases"),"protonOlderReleases",actions,[this]{model.loadReleases(model.page+1);});
+    button(FusionI18n::text("Release notes"),"protonReleaseNotes",actions,[this]{const int row=releaseTable->currentRow();if(row<0)return;const auto i=releaseTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.releases.size())QDesktopServices::openUrl(QUrl(text(model.releases[i].page_url)));});actions->addStretch();layout->addLayout(actions);
+    hint(FusionI18n::text("Downloads can be cancelled and retried. Recoverable partial downloads resume; completed tools install alongside existing versions. UMU is installed automatically with Proton."),layout);
+    toolTabs->addTab(catalog,FusionI18n::text("Available"));
     connect(providers,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int index){if(index<0 || model.busy())return;model.provider=providers->itemData(index).toString().toStdString();model.releases.clear();model.page=0;model.more=false;refreshTools();model.loadReleases(1);});
     connect(releaseSearch,&QLineEdit::textChanged,this,&Page::refreshTools);connect(prereleases,&QCheckBox::toggled,this,&Page::refreshTools);connect(incompatible,&QCheckBox::toggled,this,&Page::refreshTools);
     connect(releaseTable,&QTableWidget::itemSelectionChanged,this,&Page::selectDownload);
     auto *local=new QWidget;auto *localLayout=new QVBoxLayout(local);
-    hint("Select a downloaded Proton version for the current prefix. Updating a tool keeps your current prefix selections.",localLayout);
+    hint(FusionI18n::text("Select a downloaded Proton version for the current prefix. Updating a tool keeps your current prefix selections."),localLayout);
     installedTable=table({"Tool","Version","Kind","Folder"},"protonInstalled");installedTable->setColumnWidth(0,230);installedTable->setColumnWidth(1,190);localLayout->addWidget(installedTable,1);
     auto *installedActions=new QHBoxLayout;
-    useInstalled=button("Use for this prefix","protonUseInstalled",installedActions,[this]{const int row=installedTable->currentRow();if(row<0)return;const auto i=installedTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.installed.size() && model.installed[i].kind==toolstore::Kind::Proton)model.selectProton(model.installed[i].directory);});
-    button("Open folder","protonOpenTool",installedActions,[this]{const int row=installedTable->currentRow();if(row>=0)openFolder(installedTable->item(row,3)->text());});
-    removeInstalled=button("Uninstall Selected","protonRemoveTool",installedActions,[this]{const int row=installedTable->currentRow();if(row<0)return;const auto i=installedTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.installed.size() && confirm("Remove downloaded tool","Remove "+text(model.installed[i].name)+"? Prefixes and installed Windows applications will remain."))model.removeTool(model.installed[i]);});
-    installedActions->addStretch();localLayout->addLayout(installedActions);toolTabs->addTab(local,"Installed");
+    useInstalled=button(FusionI18n::text("Use for this prefix"),"protonUseInstalled",installedActions,[this]{const int row=installedTable->currentRow();if(row<0)return;const auto i=installedTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.installed.size() && model.installed[i].kind==toolstore::Kind::Proton)model.selectProton(model.installed[i].directory);});
+    button(FusionI18n::text("Open folder"),"protonOpenTool",installedActions,[this]{const int row=installedTable->currentRow();if(row>=0)openFolder(installedTable->item(row,3)->text());});
+    removeInstalled=button(FusionI18n::text("Uninstall Selected"),"protonRemoveTool",installedActions,[this]{const int row=installedTable->currentRow();if(row<0)return;const auto i=installedTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.installed.size() && confirm("Remove downloaded tool","Remove "+text(model.installed[i].name)+"? Prefixes and installed Windows applications will remain."))model.removeTool(model.installed[i]);});
+    installedActions->addStretch();localLayout->addLayout(installedActions);toolTabs->addTab(local,FusionI18n::text("Installed"));
     connect(installedTable,&QTableWidget::itemSelectionChanged,this,&Page::refreshTask);
     auto *updates=new QWidget;auto *updatesLayout=new QVBoxLayout(updates);auto *updateActions=new QHBoxLayout;
-    button("Check for updates","protonCheckUpdates",updateActions,[this]{model.checkUpdates();});
-    button("Install selected update","protonInstallUpdate",updateActions,[this]{const int row=updateTable->currentRow();if(row<0)return;const auto i=updateTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.updates.size())model.installRelease(model.updates[i].release);});updateActions->addStretch();updatesLayout->addLayout(updateActions);
-    toolNotice=hint("Updates install alongside your current tools. Choose the new version for a prefix when ready.",updatesLayout);
-    updateTable=table({"Tool","Installed","Available","Variant"},"protonUpdates");updateTable->setColumnWidth(0,200);updateTable->setColumnWidth(1,190);updateTable->setColumnWidth(2,190);updatesLayout->addWidget(updateTable,1);toolTabs->addTab(updates,"Updates");
+    button(FusionI18n::text("Check for updates"),"protonCheckUpdates",updateActions,[this]{model.checkUpdates();});
+    button(FusionI18n::text("Install selected update"),"protonInstallUpdate",updateActions,[this]{const int row=updateTable->currentRow();if(row<0)return;const auto i=updateTable->item(row,0)->data(Qt::UserRole).toULongLong();if(i<model.updates.size())model.installRelease(model.updates[i].release);});updateActions->addStretch();updatesLayout->addLayout(updateActions);
+    toolNotice=hint(FusionI18n::text("Updates install alongside your current tools. Choose the new version for a prefix when ready."),updatesLayout);
+    updateTable=table({"Tool","Installed","Available","Variant"},"protonUpdates");updateTable->setColumnWidth(0,200);updateTable->setColumnWidth(1,190);updateTable->setColumnWidth(2,190);updatesLayout->addWidget(updateTable,1);toolTabs->addTab(updates,FusionI18n::text("Updates"));
     connect(updateTable,&QTableWidget::itemSelectionChanged,this,&Page::refreshTask);
 }
 void Page::refreshTools() {

@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "software_page.h"
 #include "software_packages.h"
 #include "software_catalog.h"
@@ -74,7 +75,7 @@ SoftwarePage::SoftwarePage(QWidget *legacy, const QString &root, const QString &
     connect(refresh, &QPushButton::clicked, this, &SoftwarePage::refreshSection); heading->addWidget(refresh); outer->addLayout(heading);
 
     sections = new PanelTabs(this); sections->setObjectName("softwareSections"); sections->setDocumentMode(true); outer->addWidget(sections, 1);
-    browser = new SoftwareCatalogPage(root, terminal, sections); sections->addTab(browser, "Browse");
+    browser = new SoftwareCatalogPage(root, terminal, sections); sections->addTab(browser, FusionI18n::text("Browse"));
     connect(browser, &SoftwareCatalogPage::openTool, this, &SoftwarePage::openTool);
     connect(browser, &SoftwareCatalogPage::installDebRequested, this, &SoftwarePage::installDebRequested);
     connect(browser, &SoftwareCatalogPage::packagesChanged, this, [this] { loaded = false; if (isVisible() && sections->currentIndex() == 1) refreshInstalled(); });
@@ -82,7 +83,7 @@ SoftwarePage::SoftwarePage(QWidget *legacy, const QString &root, const QString &
     auto *installedPage = take<QWidget>(legacy, "uninstallTab");
     auto *repairPage = take<QWidget>(legacy, "pacmanDoctorTab");
     for (auto *page : {installedPage, repairPage}) retire(page->layout(), storage);
-    sections->addTab(installedPage, "Installed"); sections->addTab(repairPage, "Repair");
+    sections->addTab(installedPage, FusionI18n::text("Installed")); sections->addTab(repairPage, FusionI18n::text("Repair"));
 
     auto *installedLayout = qobject_cast<QVBoxLayout *>(installedPage->layout()); installedLayout->setContentsMargins(0, 12, 0, 0); installedLayout->setSpacing(12);
     auto *metrics = new QHBoxLayout; metrics->setSpacing(12); installedLayout->addLayout(metrics);
@@ -91,27 +92,27 @@ SoftwarePage::SoftwarePage(QWidget *legacy, const QString &root, const QString &
     for (const auto &entry : metricValues) { auto *layout = card(metrics, {}, 1); layout->addWidget(label(entry.second)); layout->addWidget(entry.first); }
     auto *listCard = card(installedLayout, {}, 1);
     auto *filters = new QHBoxLayout;
-    filter = take<QLineEdit>(legacy, "uninstallSearch"); filter->setClearButtonEnabled(true); filter->setPlaceholderText("Filter installed packages…"); add(filters, filter, 1);
+    filter = take<QLineEdit>(legacy, "uninstallSearch"); filter->setClearButtonEnabled(true); filter->setPlaceholderText(FusionI18n::text("Filter installed packages…")); add(filters, filter, 1);
     auto *source = take<QComboBox>(legacy, "uninstallSourceFilter"); add(filters, source); listCard->addLayout(filters);
     installed = take<QTableWidget>(legacy, "uninstallTable"); installed->setProperty("softwareList", true);
     installed->setEditTriggers(QAbstractItemView::NoEditTriggers); installed->setShowGrid(false); installed->verticalHeader()->hide(); installed->verticalHeader()->setDefaultSectionSize(36);
     installed->setWordWrap(false); installed->setTextElideMode(Qt::ElideRight); installed->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     installed->setMinimumHeight(220); add(listCard, installed, 1);
     auto *actions = new QHBoxLayout;
-    remove = take<QPushButton>(legacy, "uninstallButton"); remove->setText("Uninstall selected…"); remove->setIcon(QIcon::fromTheme("edit-delete")); remove->setProperty("softwarePrimary", true); add(actions, remove);
+    remove = take<QPushButton>(legacy, "uninstallButton"); remove->setText(FusionI18n::text("Uninstall selected…")); remove->setIcon(QIcon::fromTheme("edit-delete")); remove->setProperty("softwarePrimary", true); add(actions, remove);
     reinstall = new QPushButton(QIcon::fromTheme("view-refresh"), "Reinstall…"); reinstall->setObjectName("softwareReinstall"); actions->addWidget(reinstall);
     connect(reinstall, &QPushButton::clicked, this, &SoftwarePage::reinstallPackage);
     details = new QPushButton(QIcon::fromTheme("dialog-information"), "Details"); details->setObjectName("softwareDetails"); actions->addWidget(details);
     connect(details, &QPushButton::clicked, this, &SoftwarePage::showPackageDetails);
     actions->addStretch(); add(actions, take<QLabel>(legacy, "uninstallSelectedSizeLabel"));
-    auto *more = new QPushButton("More"); more->setObjectName("softwareInstalledMore"); auto *menu = new QMenu(more); more->setMenu(menu);
-    menu->addAction("Remove unused dependencies…", take<QPushButton>(legacy, "orphanCleanButton"), &QPushButton::click);
-    menu->addAction("Clean package cache…", take<QPushButton>(legacy, "cacheCleanButton"), &QPushButton::click);
+    auto *more = new QPushButton(FusionI18n::text("More")); more->setObjectName("softwareInstalledMore"); auto *menu = new QMenu(more); more->setMenu(menu);
+    menu->addAction(FusionI18n::text("Remove unused dependencies…"), take<QPushButton>(legacy, "orphanCleanButton"), &QPushButton::click);
+    menu->addAction(FusionI18n::text("Clean package cache…"), take<QPushButton>(legacy, "cacheCleanButton"), &QPushButton::click);
     actions->addWidget(more); listCard->addLayout(actions);
     auto *options = fold(installedLayout, "Removal options", "softwareRemovalOptions"); auto *optionRow = new QHBoxLayout;
     auto *helperLabel = take<QLabel>(legacy, "uninstallHelperLabel"); add(optionRow, helperLabel); add(optionRow, take<QComboBox>(legacy, "uninstallHelperCombo"));
-    auto *deps = take<QCheckBox>(legacy, "uninstallDepsCheckBox"); deps->setText("Also remove dependencies no longer needed"); add(optionRow, deps); optionRow->addStretch(); options->addLayout(optionRow);
-    installedStatus = take<QLabel>(legacy, "uninstallCountLabel"); installedStatus->setWordWrap(true); installedStatus->setText("Open Installed to load your packages."); add(installedLayout, installedStatus);
+    auto *deps = take<QCheckBox>(legacy, "uninstallDepsCheckBox"); deps->setText(FusionI18n::text("Also remove dependencies no longer needed")); add(optionRow, deps); optionRow->addStretch(); options->addLayout(optionRow);
+    installedStatus = take<QLabel>(legacy, "uninstallCountLabel"); installedStatus->setWordWrap(true); installedStatus->setText(FusionI18n::text("Open Installed to load your packages.")); add(installedLayout, installedStatus);
     connect(installed, &QTableWidget::itemSelectionChanged, this, &SoftwarePage::updateActions);
     connect(installed, &QTableWidget::cellDoubleClicked, this, [this] { showPackageDetails(); });
     disconnect(filter, nullptr, legacy, nullptr); disconnect(source, nullptr, legacy, nullptr);
@@ -123,10 +124,10 @@ SoftwarePage::SoftwarePage(QWidget *legacy, const QString &root, const QString &
     auto *canvas = new QWidget; canvas->setObjectName("softwareRepairCanvas"); auto *repairBody = new QVBoxLayout(canvas); repairBody->setContentsMargins(0, 0, 4, 8); repairBody->setSpacing(12);
     repairScroll->setWidget(canvas); repairLayout->addWidget(repairScroll); repairScroll->viewport()->installEventFilter(this);
     auto *statusRow = new QHBoxLayout; auto *repairStatus = take<QLabel>(legacy, "pacDocStatus"); repairStatus->setWordWrap(true); repairStatus->setStyleSheet({}); add(statusRow, repairStatus, 1);
-    auto *diagnose = take<QPushButton>(legacy, "pacDocDiagnose"); diagnose->setText("Check now"); diagnose->setIcon(QIcon::fromTheme("view-refresh")); add(statusRow, diagnose); repairBody->addLayout(statusRow);
+    auto *diagnose = take<QPushButton>(legacy, "pacDocDiagnose"); diagnose->setText(FusionI18n::text("Check now")); diagnose->setIcon(QIcon::fromTheme("view-refresh")); add(statusRow, diagnose); repairBody->addLayout(statusRow);
     repairColumns = new QBoxLayout(QBoxLayout::LeftToRight); repairColumns->setSpacing(12); repairBody->addLayout(repairColumns);
     auto *health = card(repairColumns, "Package health", 1); health->addWidget(label("Read-only checks. Hover a result for advice."));
-    diagnostics = new QTreeWidget; diagnostics->setObjectName("softwareDiagnosis"); diagnostics->setHeaderLabels({"Check", "Result"}); diagnostics->setRootIsDecorated(false); diagnostics->setIndentation(0);
+    diagnostics = new QTreeWidget; diagnostics->setObjectName("softwareDiagnosis"); diagnostics->setHeaderLabels({FusionI18n::text("Check"), FusionI18n::text("Result")}); diagnostics->setRootIsDecorated(false); diagnostics->setIndentation(0);
     diagnostics->setSelectionMode(QAbstractItemView::NoSelection); diagnostics->setUniformRowHeights(true);
     diagnostics->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents); diagnostics->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     diagnostics->setMinimumHeight(330); health->addWidget(diagnostics, 1);
@@ -203,7 +204,7 @@ void SoftwarePage::refreshInstalled() {
     selectedNames.clear();
     for (const auto &index : installed->selectionModel()->selectedRows()) if (auto *item = installed->item(index.row(), 0)) selectedNames.insert(item->text());
     loading = true; stage = 0; timedOut = false; foreignNames.clear();
-    installedStatus->setText("Reading installed packages…"); installed->setEnabled(false); updateActions(); runRead({"-Qmq"});
+    installedStatus->setText(FusionI18n::text("Reading installed packages…")); installed->setEnabled(false); updateActions(); runRead({"-Qmq"});
 }
 void SoftwarePage::runRead(const QStringList &args) {
     output.clear(); errors.clear(); auto env = QProcessEnvironment::systemEnvironment(); env.insert("LC_ALL", "C"); loader.setProcessEnvironment(env);
@@ -220,11 +221,11 @@ void SoftwarePage::readFinished(int code, QProcess::ExitStatus exit) {
     if (stage == 0) { for (const auto &name : QString::fromUtf8(output).split('\n', Qt::SkipEmptyParts)) foreignNames.insert(name.trimmed()); stage = 1; runRead({"-Qi"}); return; }
     const auto packages = SoftwarePackages::parse(QString::fromUtf8(output));
     // A successful but malformed read must not replace a previously useful list.
-    if (packages.isEmpty() && !output.trimmed().isEmpty()) { loading = false; installed->setEnabled(true); installedStatus->setText("Package metadata could not be read. Your previous list has been kept."); updateActions(); return; }
+    if (packages.isEmpty() && !output.trimmed().isEmpty()) { loading = false; installed->setEnabled(true); installedStatus->setText(FusionI18n::text("Package metadata could not be read. Your previous list has been kept.")); updateActions(); return; }
     const int sortColumn = installed->columnCount() ? installed->horizontalHeader()->sortIndicatorSection() : 2;
     const auto order = installed->columnCount() ? installed->horizontalHeader()->sortIndicatorOrder() : Qt::DescendingOrder;
     installed->setSortingEnabled(false); installed->setRowCount(0); installed->setColumnCount(6);
-    installed->setHorizontalHeaderLabels({"Package", "Version", "Size", "Source", "Description", "Installed"});
+    installed->setHorizontalHeaderLabels({FusionI18n::text("Package"), FusionI18n::text("Version"), FusionI18n::text("Size"), FusionI18n::text("Source"), FusionI18n::text("Description"), FusionI18n::text("Installed")});
     installed->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     const int widths[]{210, 140, 95, 115, 260, 100}; for (int i = 0; i < 6; ++i) installed->setColumnWidth(i, widths[i]);
     installed->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
@@ -248,7 +249,7 @@ void SoftwarePage::readFinished(int code, QProcess::ExitStatus exit) {
             installed->selectionModel()->select(installed->model()->index(row, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
     loading = false; loaded = true; installed->setEnabled(true);
     count->setText(QString::number(packages.size())); space->setText(SoftwarePackages::sizeText(bytes)); foreign->setText(QString::number(foreignCount));
-    installedStatus->setText("Select packages to manage them. Double-click a row for details."); updateActions();
+    installedStatus->setText(FusionI18n::text("Select packages to manage them. Double-click a row for details.")); updateActions();
 }
 void SoftwarePage::updateActions() {
     const auto rows = installed->selectionModel()->selectedRows();
@@ -299,7 +300,7 @@ bool SoftwarePage::eventFilter(QObject *object, QEvent *event) {
 void SoftwarePage::showPackageDetails() {
     const auto rows = installed->selectionModel()->selectedRows(); if (loading || rows.size() != 1) return;
     const int row = rows.first().row(); auto *dialog = new QDialog(this); dialog->setAttribute(Qt::WA_DeleteOnClose); dialog->setProperty("xetalWindowSized", true);
-    dialog->setObjectName("softwarePackageDetails"); dialog->setWindowTitle("Package details"); dialog->setWindowModality(Qt::WindowModal); dialog->resize(580, 360);
+    dialog->setObjectName("softwarePackageDetails"); dialog->setWindowTitle(FusionI18n::text("Package details")); dialog->setWindowModality(Qt::WindowModal); dialog->resize(580, 360);
     auto *layout = new QVBoxLayout(dialog); layout->setContentsMargins(20, 18, 20, 18); layout->setSpacing(12);
     layout->addWidget(label(installed->item(row, 0)->text(), "softwareCardTitle")); layout->addWidget(label(installed->item(row, 4)->text()));
     auto *form = new QFormLayout;
@@ -311,9 +312,9 @@ void SoftwarePage::reinstallPackage() {
     const auto package = installed->item(rows.first().row(), 0)->text();
     QMessageBox confirmation(QMessageBox::Question, "Reinstall package", "Reinstall " + package + '?', QMessageBox::Yes | QMessageBox::No, this);
     confirmation.setTextFormat(Qt::PlainText); confirmation.setProperty("xetalWindowSized", true);
-    confirmation.setInformativeText("Repositories will be refreshed and pending system updates included. Review the full transaction in the terminal.");
+    confirmation.setInformativeText(FusionI18n::text("Repositories will be refreshed and pending system updates included. Review the full transaction in the terminal."));
     if (confirmation.exec() != QMessageBox::Yes) return;
     qint64 pid = 0;
-    if (!QProcess::startDetached(terminal, {"-e", "bash", "-c", PackageInstall::script("pacman", "Pacman", package, false, SoftwareActions::pinCommand(root,package))}, {}, &pid)) { installedStatus->setText("Could not open the installation terminal."); return; }
-    installedStatus->setText("Reinstallation opened in the terminal. Review the changes there."); TerminalExit::watch(this, pid, [this] { refreshInstalled(); });
+    if (!QProcess::startDetached(terminal, {"-e", "bash", "-c", PackageInstall::script("pacman", "Pacman", package, false, SoftwareActions::pinCommand(root,package))}, {}, &pid)) { installedStatus->setText(FusionI18n::text("Could not open the installation terminal.")); return; }
+    installedStatus->setText(FusionI18n::text("Reinstallation opened in the terminal. Review the changes there.")); TerminalExit::watch(this, pid, [this] { refreshInstalled(); });
 }

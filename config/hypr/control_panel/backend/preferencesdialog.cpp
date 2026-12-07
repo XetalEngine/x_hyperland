@@ -376,8 +376,12 @@ void PreferencesDialog::buildGeneral() {
     addCombo(startup, "preferences/startupTab", tr("Start on"), {});
     auto *saving = addCard(page, tr("Saving preferences"));
     addCheck(saving, "preferences/autoSaveEnabled", tr("Save changes automatically"), tr("Turn this off to review changes, then use Apply or Save & Close."));
-    auto *language = addCard(page, tr("Language"), tr("Language changes take effect after restarting the app."));
-    addCombo(language, "language/code", tr("Interface language"), {{"English", "en"}, {"Português (Brasil)", "pt_BR"}, {"Deutsch", "de"}});
+    auto *language = addCard(page, tr("Language"));
+    auto *languageButton = new QPushButton(tr("Open language settings"), language);
+    language->layout()->addWidget(languageButton);
+    connect(languageButton, &QPushButton::clicked, this, [] {
+        QProcess::startDetached(HyperPanel::root() + "/scripts/control-center.sh", {"--tab", "language"});
+    });
 }
 
 void PreferencesDialog::buildAppearance() {

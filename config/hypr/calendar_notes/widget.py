@@ -1,8 +1,12 @@
 """A month grid with compact headers and directly editable day notes."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from datetime import date, timedelta
 import sqlite3
 
-from PyQt6.QtCore import (QAbstractTableModel, QDate, QEvent, QModelIndex,
+from PyQt6.QtCore import (QAbstractTableModel, QDate, QLocale, QEvent, QModelIndex,
                          QPersistentModelIndex, QRect, Qt, QTimer, pyqtSignal)
 from PyQt6.QtGui import QColor, QFont, QPalette, QPen, QTextOption
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView,
@@ -62,7 +66,7 @@ class MonthModel(QAbstractTableModel):
         if role == DAY: return day
         if role in (Qt.ItemDataRole.DisplayRole, EDIT): return text
         if role in (Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.AccessibleTextRole):
-            return day.strftime('%A, %d %B %Y')+'\n'+(text or 'Double-click or start typing to add a note.')
+            return QLocale().toString(QDate(day.year, day.month, day.day), QLocale.FormatType.LongFormat)+'\n'+(text or tr_ui('Double-click or start typing to add a note.'))
 
     def flags(self, index):
         if self.day(index) is None: return Qt.ItemFlag.NoItemFlags
@@ -71,10 +75,10 @@ class MonthModel(QAbstractTableModel):
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if role == Qt.ItemDataRole.DisplayRole:
             if orientation == Qt.Orientation.Horizontal:
-                return ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')[section]
+                return tr_ui(('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')[section])
             return str(self.days[section*7].isocalendar().week) if self.days[section*7] else ''
         if role == Qt.ItemDataRole.ToolTipRole and orientation == Qt.Orientation.Vertical:
-            return 'Week '+str(self.headerData(section, orientation))
+            return tr_ui('Week {number}').format(number=self.headerData(section, orientation))
 
     def save(self, index, text, revision):
         day = self.day(index)
@@ -143,8 +147,8 @@ class NoteDelegate(QStyledItemDelegate):
     def createEditor(self, parent, option, index):
         editor = QPlainTextEdit(parent)
         editor.setObjectName('calendarNoteEditor')
-        editor.setPlaceholderText('Write a note…')
-        editor.setAccessibleName('Note for '+index.data(DAY).strftime('%A, %d %B %Y'))
+        editor.setPlaceholderText(tr_ui('Write a note…'))
+        editor.setAccessibleName(tr_ui('Note for ')+QLocale().toString(QDate(index.data(DAY)), QLocale.FormatType.LongFormat))
         editor.setTabChangesFocus(True)
         editor.setStyleSheet('QPlainTextEdit { padding: 4px; border: 1px solid palette(highlight); }')
         note = index.model().notes.get(index.data(DAY).isoformat())
@@ -210,16 +214,16 @@ class NoteCalendar(QWidget):
         self.selected = date.today()
         layout = QVBoxLayout(self); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
         controls = QHBoxLayout()
-        previous = QPushButton('‹'); previous.setAccessibleName('Previous month'); previous.setFixedWidth(38)
+        previous = QPushButton('‹'); previous.setAccessibleName(tr_ui('Previous month')); previous.setFixedWidth(38)
         previous.clicked.connect(lambda: self.shift(-1)); controls.addWidget(previous); controls.addStretch()
-        self.month = QComboBox(); self.month.setAccessibleName('Month')
-        self.month.addItems([QDate(2026, m, 1).toString('MMMM') for m in range(1, 13)])
+        self.month = QComboBox(); self.month.setAccessibleName(tr_ui('Month'))
+        self.month.addItems([QLocale().monthName(m) for m in range(1, 13)])
         self.month.setMinimumWidth(140); self.month.setCurrentIndex(self.selected.month-1)
         controls.addWidget(self.month)
         self.year = QSpinBox(); self.year.setRange(1, 9999); self.year.setValue(self.selected.year)
-        self.year.setAccessibleName('Year'); self.year.setFixedWidth(88); controls.addWidget(self.year)
+        self.year.setAccessibleName(tr_ui('Year')); self.year.setFixedWidth(88); controls.addWidget(self.year)
         controls.addStretch()
-        following = QPushButton('›'); following.setAccessibleName('Next month'); following.setFixedWidth(38)
+        following = QPushButton('›'); following.setAccessibleName(tr_ui('Next month')); following.setFixedWidth(38)
         following.clicked.connect(lambda: self.shift(1)); controls.addWidget(following)
         layout.addLayout(controls)
         self.table = DayTable(); self.table.setObjectName('calendarDays')

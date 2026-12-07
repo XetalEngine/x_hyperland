@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "picker.h"
 #include <KWindowSystem>
 #include <cstdio>
@@ -93,7 +94,7 @@ PickerWindow::PickerWindow(const QJsonObject &value, const QString &settingsPath
   if (filters.isEmpty()) types->addItem("All files");
   types->setCurrentIndex(selected);
   types->setVisible(!directory);
-  auto *typeLabel = new QLabel("File &type");
+  auto *typeLabel = new QLabel(FusionI18n::text("File &type"));
   typeLabel->setBuddy(types);
   typeLabel->setVisible(!directory);
   layout->addWidget(typeLabel, 1, 0);
@@ -131,7 +132,7 @@ PickerWindow::PickerWindow(const QJsonObject &value, const QString &settingsPath
   auto *hint = new QLabel("Fusion Files · " + QString(saving ? "Choose where to save" : directory ? "Choose a folder" : "Choose files to open"));
   hint->setObjectName("muted");
   layout->addWidget(hint, row, 0, 1, 2);
-  auto *cancel = new QPushButton("Cancel");
+  auto *cancel = new QPushButton(FusionI18n::text("Cancel"));
   cancel->setObjectName("pickerCancel");
   auto *accept = new QPushButton(label(value.value("accept_label").toString(saving ? "Save" : directory ? "Select folder" : "Open")));
   accept->setObjectName("pickerAccept");
@@ -230,7 +231,7 @@ void PickerWindow::acceptSelection() {
       info.setFile(url.toLocalFile());
       if (!QFileInfo(info.absolutePath()).isDir() || info.isDir()) { fail("Choose an existing folder and a file name."); return; }
       if (info.exists() && !request.value("dont_confirm_overwrite").toBool() &&
-          QMessageBox::question(this, "Replace file?", "“" + info.fileName() + "” already exists. Replace it?",
+          QMessageBox::question(this, FusionI18n::text("Replace file?"), "“" + info.fileName() + "” already exists. Replace it?",
                                 QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
     }
   }

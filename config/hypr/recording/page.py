@@ -1,5 +1,8 @@
 """Recording preferences inside Fusion Settings."""
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import subprocess
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QIcon
@@ -17,30 +20,30 @@ class CapturePage(QWidget):
         self.pending = self.loading = False
         self.state = {'phase': 'idle'}
         outer = QVBoxLayout(self); outer.setContentsMargins(22,18,22,16); outer.setSpacing(10)
-        outer.addWidget(caption('Screen recording', 'brand'))
-        outer.addWidget(caption('Capture the display under your pointer. Alt + F9 starts recording and stops to save.'))
+        outer.addWidget(caption(tr_ui('Screen recording'), 'brand'))
+        outer.addWidget(caption(tr_ui('Capture the display under your pointer. Alt + F9 starts recording and stops to save.')))
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
         outer.addWidget(scroll, 1)
         content = QWidget(); scroll.setWidget(content); body = QVBoxLayout(content)
         body.setContentsMargins(0,4,8,0); body.setSpacing(14)
-        live = SettingsCard('Record your desktop', 'Your recording stays on the same display until you stop it.', 'media-record')
+        live = SettingsCard(tr_ui('Record your desktop'), tr_ui('Your recording stays on the same display until you stop it.'), 'media-record')
         body.addWidget(live)
-        self.activity = caption('Ready to record', 'recordingActivity'); live.body.addWidget(self.activity)
+        self.activity = caption(tr_ui('Ready to record'), 'recordingActivity'); live.body.addWidget(self.activity)
         row = QHBoxLayout(); live.body.addLayout(row)
-        self.record = QPushButton('Start recording'); self.record.setObjectName('primary'); self.record.clicked.connect(self.toggle)
+        self.record = QPushButton(tr_ui('Start recording')); self.record.setObjectName('primary'); self.record.clicked.connect(self.toggle)
         self.record.setIcon(QIcon.fromTheme('media-record'))
-        open_folder = QPushButton('Open recordings'); open_folder.setIcon(QIcon.fromTheme('folder-videos')); open_folder.clicked.connect(self.browse)
+        open_folder = QPushButton(tr_ui('Open recordings')); open_folder.setIcon(QIcon.fromTheme('folder-videos')); open_folder.clicked.connect(self.browse)
         row.addWidget(self.record); row.addWidget(open_folder); row.addStretch()
         self.options_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight); self.options_layout.setSpacing(14)
         body.addLayout(self.options_layout)
-        video = SettingsCard('Video', 'Balance smooth playback, detail and file size.', 'video-display')
-        sound = SettingsCard('Audio', 'Choose what your recording should hear.', 'audio-card')
+        video = SettingsCard(tr_ui('Video'), tr_ui('Balance smooth playback, detail and file size.'), 'video-display')
+        sound = SettingsCard(tr_ui('Audio'), tr_ui('Choose what your recording should hear.'), 'audio-card')
         self.options_layout.addWidget(video, 2); self.options_layout.addWidget(sound, 1)
-        self.fps = ValueSlider(1,240,suffix=' FPS',lower='Smaller files',upper='Smoother motion',accessible_name='Recording frame rate')
-        video.form.addRow('Frame rate', self.fps)
+        self.fps = ValueSlider(1,240,suffix=' FPS',lower=tr_ui('Smaller files'),upper=tr_ui('Smoother motion'),accessible_name=tr_ui('Recording frame rate'))
+        video.form.addRow(tr_ui('Frame rate'), self.fps)
         rates = QHBoxLayout()
         for rate in (24,30,60,64,120):
-            preset = QPushButton(str(rate)); preset.setToolTip(str(rate)+' frames per second')
+            preset = QPushButton(str(rate)); preset.setToolTip(str(rate)+tr_ui(' frames per second'))
             preset.clicked.connect(lambda checked=False, value=rate: self.fps.setValue(value)); rates.addWidget(preset)
         rates.addStretch(); video.form.addRow('',rates)
         for name, label, choices in [
@@ -48,33 +51,33 @@ class CapturePage(QWidget):
             ('quality', 'Quality', [('High quality', 'high'), ('Balanced', 'balanced'), ('Smaller files', 'small')]),
             ('encoder', 'Encoding', [('Automatic · GPU when available', 'auto'), ('Software · CPU', 'software')])]:
             combo = QComboBox(); setattr(self, name, combo)
-            for title, value in choices: combo.addItem(title, value)
-            (sound if name=='audio' else video).form.addRow(label, combo)
-        video.form.addRow('Format', caption('MP4 · ready to play and share'))
-        sound.body.addWidget(caption('Desktop audio uses your current output device. Microphone uses your current input.'))
+            for title, value in choices: combo.addItem(tr_ui(title), value)
+            (sound if name=='audio' else video).form.addRow(tr_ui(label), combo)
+        video.form.addRow(tr_ui('Format'), caption(tr_ui('MP4 · ready to play and share')))
+        sound.body.addWidget(caption(tr_ui('Desktop audio uses your current output device. Microphone uses your current input.')))
         sound.body.addStretch()
-        output = SettingsCard('Save your recordings', 'New recordings go to your Videos folder unless you choose another location.', 'folder-videos')
+        output = SettingsCard(tr_ui('Save your recordings'), tr_ui('New recordings go to your Videos folder unless you choose another location.'), 'folder-videos')
         body.addWidget(output); form = output.form
         folder = QWidget(); folder_row = QHBoxLayout(folder); folder_row.setContentsMargins(0,0,0,0)
         self.directory = QLineEdit(); self.directory.setPlaceholderText(str(backend.videos_directory()))
-        choose = QPushButton('Choose…'); choose.setIcon(QIcon.fromTheme('document-open-folder')); choose.clicked.connect(self.choose_folder)
-        default = QPushButton('Use Videos'); default.clicked.connect(self.directory.clear)
+        choose = QPushButton(tr_ui('Choose…')); choose.setIcon(QIcon.fromTheme('document-open-folder')); choose.clicked.connect(self.choose_folder)
+        default = QPushButton(tr_ui('Use Videos')); default.clicked.connect(self.directory.clear)
         folder_row.addWidget(self.directory,1); folder_row.addWidget(choose); folder_row.addWidget(default)
-        form.addRow('Folder',folder)
+        form.addRow(tr_ui('Folder'),folder)
         self.destination_note = caption(''); form.addRow('',self.destination_note)
-        self.filename = QLineEdit(); form.addRow('Filename',self.filename)
-        self.filename_preview = caption(''); form.addRow('Preview',self.filename_preview)
-        form.addRow(caption('Use {date}, {time} or {monitor} in the name. MP4 is added automatically; existing files are kept.'))
-        tokens = caption('More name fields: {year} · {month} · {day} · {hour} · {minute} · {second}')
+        self.filename = QLineEdit(); form.addRow(tr_ui('Filename'),self.filename)
+        self.filename_preview = caption(''); form.addRow(tr_ui('Preview'),self.filename_preview)
+        form.addRow(caption(tr_ui('Use {date}, {time} or {monitor} in the name. MP4 is added automatically; existing files are kept.')))
+        tokens = caption(tr_ui('More name fields: {year} · {month} · {day} · {hour} · {minute} · {second}'))
         form.addRow(tokens)
         body.addStretch()
         self.status = caption(''); outer.addWidget(self.status)
         footer = QHBoxLayout(); outer.addLayout(footer)
-        defaults = QPushButton('Defaults'); defaults.clicked.connect(lambda: self.set_value(backend.DEFAULTS)); footer.addWidget(defaults)
+        defaults = QPushButton(tr_ui('Defaults')); defaults.clicked.connect(lambda: self.set_value(backend.DEFAULTS)); footer.addWidget(defaults)
         footer.addStretch()
-        reload_button = QPushButton('Reload'); reload_button.clicked.connect(self.reload); footer.addWidget(reload_button)
-        self.discard = QPushButton('Discard'); self.discard.clicked.connect(lambda: self.set_value(self.baseline)); footer.addWidget(self.discard)
-        self.apply = QPushButton('Apply recording options'); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); footer.addWidget(self.apply)
+        reload_button = QPushButton(tr_ui('Reload')); reload_button.clicked.connect(self.reload); footer.addWidget(reload_button)
+        self.discard = QPushButton(tr_ui('Discard')); self.discard.clicked.connect(lambda: self.set_value(self.baseline)); footer.addWidget(self.discard)
+        self.apply = QPushButton(tr_ui('Apply recording options')); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); footer.addWidget(self.apply)
         self.fps.valueChanged.connect(self.changed)
         for combo in (self.audio,self.quality,self.encoder): combo.currentIndexChanged.connect(self.changed)
         self.directory.textChanged.connect(self.changed); self.filename.textChanged.connect(self.changed)
@@ -100,7 +103,7 @@ class CapturePage(QWidget):
         if self.loading: return
         self.apply.setEnabled(self.dirty); self.discard.setEnabled(self.dirty)
         directory = self.directory.text().strip()
-        self.destination_note.setText(('Custom folder: '+str(Path(directory).expanduser())) if directory else 'Default: '+str(backend.videos_directory()))
+        self.destination_note.setText((tr_ui('Custom folder: ')+str(Path(directory).expanduser())) if directory else tr_ui('Default: ')+str(backend.videos_directory()))
         try:
             self.filename_preview.setText(backend.recording_name(self.filename.text()))
         except ValueError as error:
@@ -114,17 +117,17 @@ class CapturePage(QWidget):
     def reload(self):
         try:
             self.baseline, self.token = backend.load(); self.set_value(self.baseline)
-            self.status.setText('64 FPS · MP4 · Videos folder by default. Alt + F9 can be changed in Hotkeys.')
+            self.status.setText(tr_ui('64 FPS · MP4 · Videos folder by default. Alt + F9 can be changed in Hotkeys.'))
         except (OSError, ValueError) as error: self.status.setText(str(error))
 
     def save(self):
         try:
             self.baseline, self.token = backend.save(self.value(), self.token)
-            self.changed(); self.status.setText('Saved for your next recording.')
+            self.changed(); self.status.setText(tr_ui('Saved for your next recording.'))
         except (OSError, ValueError) as error: self.status.setText(str(error))
 
     def choose_folder(self):
-        selected = QFileDialog.getExistingDirectory(self, 'Save recordings to', self.directory.text() or str(backend.videos_directory()))
+        selected = QFileDialog.getExistingDirectory(self, tr_ui('Save recordings to'), self.directory.text() or str(backend.videos_directory()))
         if selected: self.directory.setText(selected)
 
     def browse(self):
@@ -154,14 +157,14 @@ class CapturePage(QWidget):
         self.state = state; phase = state.get('phase', 'idle')
         capturing = phase in ('starting', 'recording')
         self.record.setIcon(QIcon.fromTheme('media-playback-stop' if capturing else 'media-record'))
-        self.record.setText('Stop and save' if capturing else 'Saving…' if phase in ('stopping', 'saving') else 'Start recording')
+        self.record.setText(tr_ui('Stop and save') if capturing else tr_ui('Saving…') if phase in ('stopping', 'saving') else tr_ui('Start recording'))
         self.record.setEnabled(not self.pending and phase not in ('stopping', 'saving') and (capturing or not self.dirty))
         messages = {'starting': 'Starting on '+state.get('monitor', '')+'…',
                     'recording': f"Recording {state.get('monitor', '')} · {service.elapsed(state)} · {state.get('fps', 64)} FPS",
                     'stopping': 'Stopping capture…', 'saving': 'Saving your MP4…',
                     'saved': 'Saved: '+state.get('file', ''),
                     'error': state.get('error', '')+'\n'+state.get('recovery', '')}
-        self.activity.setText(messages.get(phase, 'Apply your changes before recording.' if self.dirty else 'Ready to record · Alt + F9'))
+        self.activity.setText(tr_ui(messages.get(phase, 'Apply your changes before recording.' if self.dirty else 'Ready to record · Alt + F9')))
 
     def resizeEvent(self, event):
         direction = QBoxLayout.Direction.LeftToRight if self.width() >= 900 else QBoxLayout.Direction.TopToBottom

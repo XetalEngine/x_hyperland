@@ -1,8 +1,11 @@
 """Application identities and icon overrides shared by Waybar's two app strips."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import fcntl
 import json
 import os
-from pathlib import Path
 import tempfile
 
 import catalog
@@ -106,8 +109,8 @@ def customize(action, ident):
         # not save /proc command lines, which can contain documents or secrets.
         choices = sorted(apps, key=lambda key: apps[key].get_display_name().casefold())
         labels = [apps[key].get_display_name()+'  ·  '+key for key in choices]
-        label, accepted = QInputDialog.getItem(None, 'Pin to Waybar',
-            'Choose the application to open for '+ident+':', labels, 0, False)
+        label, accepted = QInputDialog.getItem(None, tr_ui('Pin to Waybar'),
+            tr_ui('Choose the application to open for ')+ident+':', labels, 0, False)
         if accepted:
             app_id = choices[labels.index(label)]
             update('classes', ident.casefold(), app_id)
@@ -117,7 +120,7 @@ def customize(action, ident):
         raise ValueError('This application is no longer installed.')
     current = icon_for(ident, apps[ident])
     picker = IconPicker(current)
-    picker.setWindowTitle('Change Waybar icon · '+apps[ident].get_display_name())
+    picker.setWindowTitle(tr_ui('Change Waybar icon · ')+apps[ident].get_display_name())
     if picker.exec() == QDialog.DialogCode.Accepted:
         value = shortcuts.cache_icon({'icon': picker.value}, current)['icon']
         update('icons', ident, value)

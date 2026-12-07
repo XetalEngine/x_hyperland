@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "computer_views.h"
 #include "explorer_style.h"
 #include <functional>
@@ -181,15 +182,15 @@ WindowsComputerView::WindowsComputerView(Fusion::Preferences *settings, QWidget 
   auto *info = new QVBoxLayout(information); info->setContentsMargins(4, 4, 8, 4); info->setSpacing(7);
   auto *computer = new QLabel; QPixmap picture(64, 64); picture.fill(Qt::transparent); QPainter painter(&picture); artwork(painter, picture.rect(), "computer", "winme"); painter.end(); computer->setPixmap(picture);
   info->addWidget(computer);
-  infoName = new QLabel("My Computer"); infoName->setObjectName("explorerInfoName"); infoName->setTextFormat(Qt::PlainText); infoName->setWordWrap(true); info->addWidget(infoName);
+  infoName = new QLabel(FusionI18n::text("My Computer")); infoName->setObjectName("explorerInfoName"); infoName->setTextFormat(Qt::PlainText); infoName->setWordWrap(true); info->addWidget(infoName);
   infoDetails = new QLabel; infoDetails->setObjectName("explorerInfoDetails"); infoDetails->setTextFormat(Qt::PlainText); infoDetails->setWordWrap(true); info->addWidget(infoDetails);
-  info->addWidget(new QLabel("See also:"));
+  info->addWidget(new QLabel(FusionI18n::text("See also:")));
   auto link = [&](const QString &title, const QUrl &url) {
     auto *button = new QToolButton; button->setText(title); button->setCursor(Qt::PointingHandCursor); info->addWidget(button, 0, Qt::AlignLeft);
     connect(button, &QToolButton::clicked, this, [this, url] { emit locationRequested(url); });
   };
   link("Home", QUrl::fromLocalFile(QDir::homePath())); link("Network", QUrl("remote:/"));
-  auto *panel = new QToolButton; panel->setText("Control Panel"); panel->setCursor(Qt::PointingHandCursor); info->addWidget(panel, 0, Qt::AlignLeft);
+  auto *panel = new QToolButton; panel->setText(FusionI18n::text("Control Panel")); panel->setCursor(Qt::PointingHandCursor); info->addWidget(panel, 0, Qt::AlignLeft);
   connect(panel, &QToolButton::clicked, this, &WindowsComputerView::controlPanelRequested);
   info->addStretch(); layout->addWidget(information);
   content = new QWidget; content->setObjectName("explorerContent");
@@ -208,7 +209,7 @@ WindowsComputerView::WindowsComputerView(Fusion::Preferences *settings, QWidget 
     });
     sections.insert(category, section);
   }
-  emptyMessage = new QLabel("Nothing to show. Connect a drive or enable Show unmounted drives.");
+  emptyMessage = new QLabel(FusionI18n::text("Nothing to show. Connect a drive or enable Show unmounted drives."));
   emptyMessage->setObjectName("explorerEmpty"); emptyMessage->setWordWrap(true); groups->addWidget(emptyMessage);
   groups->addStretch(); layout->addWidget(content, 1); setWidget(body);
   content->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -290,7 +291,7 @@ void WindowsComputerView::refresh(const QString &nextMode, const QList<Volume> &
     auto &section = it.value();
     static_cast<ExplorerStyle::Heading *>(section.heading)->themed = themed;
     section.heading->update();
-    section.heading->setText(titles[it.key()] + QString(" (%1)").arg(section.keys.size()));
+    section.heading->setText(FusionI18n::text(titles[it.key()]) + QString(" (%1)").arg(section.keys.size()));
     section.heading->setVisible(!(mode == "winme" && it.key() == 1));
     const bool expanded = mode == "winme" && it.key() == 1 ? true : preferences->settings.value("computer/groups/" + settingsMode + '/' + QString::number(it.key()), true).toBool();
     { QSignalBlocker block(section.heading); section.heading->setChecked(expanded); }
@@ -316,7 +317,7 @@ void WindowsComputerView::choose(const QString &key, bool notify) {
   selected = items.contains(key) ? key : QString();
   for (auto *item : items) item->setChecked(item->key == selected);
   auto *item = items.value(selected);
-  infoName->setText(item ? item->title : "My Computer");
+  infoName->setText(item ? item->title : FusionI18n::text("My Computer"));
   infoDetails->setText(item ? (item->volume.device.isEmpty() ? "Double-click to open." : item->detail() + "\n\n" + item->volume.driveModel)
                            : "Select an item to view its description.\n\nDisplays the files and folders on your computer.");
   if (notify) emit volumeSelected(item ? item->volume.device : QString());

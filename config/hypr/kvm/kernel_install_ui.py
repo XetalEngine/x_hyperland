@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Explicit, themed compatible-kernel setup shared by KVM and Control Panel."""
-import argparse
-from pathlib import Path
-import platform
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import argparse
+import platform
 import threading
 
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
@@ -44,29 +46,29 @@ class InstallJob(QThread):
 class KernelInstallDialog(QDialog):
     def __init__(self, release=None, parent=None, *, busy=lambda:False, catalog=None):
         super().__init__(parent)
-        self.setWindowTitle('Install compatible KVM kernel')
+        self.setWindowTitle(tr_ui('Install compatible KVM kernel'))
         self.resize(800, 600)
         self.job = None;self.busy = busy;self.target = None
         layout = QVBoxLayout(self);layout.setSpacing(14)
-        title = QLabel('Use the kernel built for KVM interception', self)
+        title = QLabel(tr_ui('Use the kernel built for KVM interception'), self)
         title.setStyleSheet('font-size:20px;font-weight:600;');title.setWordWrap(True);layout.addWidget(title)
-        layout.addWidget(QLabel('Compatible kernels · newest first', self))
+        layout.addWidget(QLabel(tr_ui('Compatible kernels · newest first'), self))
         self.kernels = QComboBox(self);self.kernels.setObjectName('compatibleKernelSelection')
         layout.addWidget(self.kernels)
         self.description = QLabel(self);self.description.setWordWrap(True);layout.addWidget(self.description)
-        self.aur = QCheckBox('Try the AUR if needed — set up missing yay and paru automatically', self)
+        self.aur = QCheckBox(tr_ui('Try the AUR if needed — set up missing yay and paru automatically'), self)
         self.aur.setChecked(True);layout.addWidget(self.aur)
-        details = QLabel('Search the package cache, configured repositories and Arch archive for the exact kernel and headers. '
+        details = QLabel(tr_ui('Search the package cache, configured repositories and Arch archive for the exact kernel and headers. '
                          'The AUR fallback builds community packages as your user and verifies their kernel release before installation.\n\n'
                          'Installing may downgrade or replace linux and linux-headers. Recovery packages are saved first. '
                          'Missing dependencies may require a system update. Administrator authentication will be requested. '
-                         'Reboot into the installed kernel when setup finishes.', self)
+                         'Reboot into the installed kernel when setup finishes.'), self)
         details.setWordWrap(True);layout.addWidget(details)
-        self.status = QLabel('Ready to check and install.', self);self.status.setWordWrap(True);layout.addWidget(self.status)
+        self.status = QLabel(tr_ui('Ready to check and install.'), self);self.status.setWordWrap(True);layout.addWidget(self.status)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.progress = QProgressBar(self);self.progress.hide();layout.addWidget(self.progress)
         self.log = QPlainTextEdit(self);self.log.setReadOnly(True);self.log.setMaximumBlockCount(2000)
-        self.log.setPlaceholderText('Installation details appear here.');layout.addWidget(self.log, 1)
+        self.log.setPlaceholderText(tr_ui('Installation details appear here.'));layout.addWidget(self.log, 1)
         self.buttons = QDialogButtonBox(self)
         self.proceed = self.buttons.addButton('Proceed', QDialogButtonBox.ButtonRole.AcceptRole)
         self.cancel_button = self.buttons.addButton('Cancel', QDialogButtonBox.ButtonRole.RejectRole)
@@ -80,7 +82,7 @@ class KernelInstallDialog(QDialog):
             choices = sorted(set(choices),key=kernel_order,reverse=True)
             if not choices:raise RuntimeError('No compatible kernels are listed. Check for component updates first.')
             for value in choices:
-                self.kernels.addItem(value+(' · running' if value==platform.release() else ''), value)
+                self.kernels.addItem(value+(tr_ui(' · running') if value==platform.release() else ''), value)
             selected=release or (platform.release() if platform.release() in choices else choices[0])
             self.kernels.setCurrentIndex(choices.index(selected))
             self.kernels.currentIndexChanged.connect(self.select_kernel)
@@ -91,21 +93,21 @@ class KernelInstallDialog(QDialog):
     def select_kernel(self):
         if self.job:return
         self.target = None
-        self.proceed.setEnabled(True);self.aur.setEnabled(True);self.cancel_button.setText('Cancel')
-        self.status.setText('Ready to check and install.')
+        self.proceed.setEnabled(True);self.aur.setEnabled(True);self.cancel_button.setText(tr_ui('Cancel'))
+        self.status.setText(tr_ui('Ready to check and install.'))
         try:
             self.target = kernel.Target.parse(self.kernels.currentData())
-            self.description.setText('Running: '+platform.release()+'\nRequired: '+self.target.release+
-                                     '\nPackages: linux + linux-headers '+self.target.version)
+            self.description.setText(tr_ui('Running: ')+platform.release()+tr_ui('\nRequired: ')+self.target.release+
+                                     tr_ui('\nPackages: linux + linux-headers ')+self.target.version)
             problem = kernel.platform_problem()
             if problem:raise RuntimeError(problem)
             if kernel.complete(self.target):
                 if self.target.release == platform.release():
-                    self.status.setText('You are already running this kernel and its matching headers are installed. No installation or reboot is needed.')
+                    self.status.setText(tr_ui('You are already running this kernel and its matching headers are installed. No installation or reboot is needed.'))
                 else:
-                    self.status.setText('This kernel and its matching headers are already installed. Boot '+self.target.release+
-                                        ', then reopen KVM Settings. No installation is needed.')
-                self.proceed.setEnabled(False);self.aur.setEnabled(False);self.cancel_button.setText('Close')
+                    self.status.setText(tr_ui('This kernel and its matching headers are already installed. Boot ')+self.target.release+
+                                        tr_ui(', then reopen KVM Settings. No installation is needed.'))
+                self.proceed.setEnabled(False);self.aur.setEnabled(False);self.cancel_button.setText(tr_ui('Close'))
         except (ValueError, RuntimeError) as error:
             self.status.setText(str(error));self.proceed.setEnabled(False);self.aur.setEnabled(False)
 
@@ -114,7 +116,7 @@ class KernelInstallDialog(QDialog):
         import module_policy
         reason = module_policy.busy_reason()
         if self.busy() or reason:
-            self.status.setText('Shut down running VMs and finish other KVM operations before installing a kernel. '+reason);return
+            self.status.setText(tr_ui('Shut down running VMs and finish other KVM operations before installing a kernel. ')+reason);return
         self.proceed.setEnabled(False);self.aur.setEnabled(False);self.kernels.setEnabled(False)
         self.progress.setRange(0, 0);self.progress.show()
         self.job = InstallJob(self.target, self.aur.isChecked(), self)
@@ -129,19 +131,19 @@ class KernelInstallDialog(QDialog):
         self.cancel_button.setEnabled(not text.startswith('Installing packages'))
 
     def show_result(self, success, message):
-        self.status.setText(('Completed. ' if success else 'Setup stopped. ')+message)
+        self.status.setText((tr_ui('Completed. ') if success else tr_ui('Setup stopped. '))+message)
         self.progress.setRange(0, 1);self.progress.setValue(int(success))
 
     def finished_job(self):
         self.job.deleteLater();self.job = None
         self.kernels.setEnabled(True)
-        self.cancel_button.setEnabled(True);self.cancel_button.setText('Close')
+        self.cancel_button.setEnabled(True);self.cancel_button.setText(tr_ui('Close'))
 
     def cancel_or_close(self):
         if self.job:
             if self.job.installer.mutating:return
             self.job.cancel.set();self.cancel_button.setEnabled(False)
-            self.status.setText('Canceling before the next package operation…')
+            self.status.setText(tr_ui('Canceling before the next package operation…'))
         else:self.reject()
 
     def reject(self):

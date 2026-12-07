@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Standalone Theme window, also used by Dolphin image actions."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import os
-from pathlib import Path
-import sys
 from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QHBoxLayout, QMessageBox
 from PyQt6.QtCore import QTimer
 from PyQt6.QtNetwork import QLocalSocket
@@ -15,7 +17,7 @@ import wheel_guard
 
 class ThemeWindow(QWidget):
     def __init__(self,filename=''):
-        super().__init__();self.setWindowTitle('Hyprland Theme');self.resize(1100,780);self.setMinimumSize(850,650)
+        super().__init__();self.setWindowTitle(tr_ui('Hyprland Theme'));self.resize(1100,780);self.setMinimumSize(850,650)
         wheel_guard.install(QApplication.instance())
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0)
         self.page=ThemePage(async_run,filename);layout.addWidget(self.page);self.page.refresh()
@@ -25,7 +27,7 @@ class ThemeWindow(QWidget):
     def closeEvent(self,event):
         if self.page.busy:
             event.ignore();return
-        if self.page.dirty and QMessageBox.question(self,'Discard theme edits?','Discard your unsaved theme and wallpaper choices?',
+        if self.page.dirty and QMessageBox.question(self,tr_ui('Discard theme edits?'),tr_ui('Discard your unsaved theme and wallpaper choices?'),
             QMessageBox.StandardButton.Discard|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Discard:
             event.ignore();return
         super().closeEvent(event)

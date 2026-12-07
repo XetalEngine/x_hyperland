@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Hyprland application menu. All menu preferences stay in this directory."""
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import pgettext, tr as tr_ui
 import argparse
 import copy
 import datetime
@@ -8,10 +11,9 @@ import fcntl
 import json
 import os
 import subprocess
-import sys
 import time
 
-from PyQt6.QtCore import Qt, QSize, QRect, QRectF, QTimer, QEvent, QEasingCurve, QPropertyAnimation, pyqtProperty, pyqtSignal, QFileSystemWatcher
+from PyQt6.QtCore import QDate, QLocale, Qt, QSize, QRect, QRectF, QTimer, QEvent, QEasingCurve, QPropertyAnimation, pyqtProperty, pyqtSignal, QFileSystemWatcher
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPixmap, QLinearGradient, QPen, QIcon, QFont, QKeySequence, QShortcut
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (QApplication, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
@@ -196,14 +198,14 @@ class Menu(QWidget):
     def __init__(self, preview=False):
         super().__init__(None, Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setWindowTitle('Xetal applications')
+        self.setWindowTitle(tr_ui('Xetal applications'))
         self.setMinimumSize(*geometry.MINIMUM)
         self.resize(*(geometry.DEFAULT if preview else geometry.size()))
         self.setMouseTracking(True)
         self.preview = preview
         self.bar_activation = None
         self.size_grip = QSizeGrip(self)
-        self.size_grip.setToolTip('Drag to resize the Apps menu')
+        self.size_grip.setToolTip(tr_ui('Drag to resize the Apps menu'))
         self.size_grip.setStyleSheet('background: transparent;')
         self.interaction_depth = 0
         self.started = time.monotonic()
@@ -233,8 +235,8 @@ class Menu(QWidget):
         self.raw_avatar=Avatar(50,design=theme_runtime.launcher_design);raw_row.addWidget(self.raw_avatar)
         self.raw_avatar.clicked.connect(lambda:self.run_command([catalog.ROOT/'scripts/control-center.sh','--tab','theme']))
         raw_titles=QVBoxLayout();raw_titles.setSpacing(5)
-        self.raw_brand=label('XETAL', 'brand');self.raw_brand.setStyleSheet('font-size:19px; letter-spacing:3px;');raw_titles.addWidget(self.raw_brand)
-        self.raw_eyebrow=label('YOUR WORKSPACE', 'eyebrow');self.raw_eyebrow.setStyleSheet('font-size:8px; letter-spacing:1px;');raw_titles.addWidget(self.raw_eyebrow)
+        self.raw_brand=label(tr_ui('XETAL'), 'brand');self.raw_brand.setStyleSheet('font-size:19px; letter-spacing:3px;');raw_titles.addWidget(self.raw_brand)
+        self.raw_eyebrow=label(tr_ui('YOUR WORKSPACE'), 'eyebrow');self.raw_eyebrow.setStyleSheet('font-size:8px; letter-spacing:1px;');raw_titles.addWidget(self.raw_eyebrow)
         raw_row.addLayout(raw_titles,1);sidebar.addWidget(self.raw_header)
         self.profile=ProfileCard(compact=True,backdrop=False,design=theme_runtime.launcher_design);self.profile.setMaximumHeight(145);sidebar.addWidget(self.profile)
         self.profile.avatar.clicked.connect(lambda:self.run_command([catalog.ROOT/'scripts/control-center.sh','--tab','home' if theme_runtime.design()=='modern' else 'theme']))
@@ -254,7 +256,7 @@ class Menu(QWidget):
                            ('Development', 'applications-development'), ('Internet', 'applications-internet'),
                            ('Media', 'applications-multimedia'), ('Games', 'applications-games'),
                            ('Utilities', 'applications-utilities')]:
-            button = QPushButton(QIcon.fromTheme(icon), '  ' + name)
+            button = QPushButton(QIcon.fromTheme(icon), '  ' + tr_ui(name))
             button.setObjectName('launcherNav')
             button.setCheckable(True)
             button.setFixedWidth(180)
@@ -269,7 +271,8 @@ class Menu(QWidget):
             ('KVM', 'chip', [catalog.ROOT/'scripts/kvm-settings.sh']),
             ('Fusion Settings', 'fusion-settings', [catalog.ROOT/'scripts/control-center.sh', '--tab', 'hotkeys']),
             ('Session & power', 'system-shutdown', [catalog.ROOT/'scripts/control-center.sh', '--tab', 'system'])]:
-            button = QPushButton(QIcon.fromTheme(icon), '  ' + name)
+            title = pgettext('start-menu/sidebar', name) if icon == 'fusion-settings' else tr_ui(name)
+            button = QPushButton(QIcon.fromTheme(icon), '  ' + title.replace('&', '&&'))
             button.setObjectName('launcherNav')
             button.setFixedWidth(180)
             if icon=='fusion-settings':
@@ -284,33 +287,33 @@ class Menu(QWidget):
         sidebar.addWidget(self.sidebar_scroll, 1)
         sidebar.addSpacing(10)
         self.raw_account=label('●  ' + os.environ.get('USER', 'xetal'), 'eyebrow');sidebar.addWidget(self.raw_account)
-        self.raw_session=label('Hyprland session', 'muted');sidebar.addWidget(self.raw_session)
+        self.raw_session=label(tr_ui('Hyprland session'), 'muted');sidebar.addWidget(self.raw_session)
         outer.addWidget(sidebar_widget)
         main = QVBoxLayout()
         main.setSpacing(16)
         greeting = QHBoxLayout()
         greeting.setSpacing(8)
         self.close_button=close_button(self,title='Close Apps')
-        self.heading = label('Favorites', 'section')
+        self.heading = label(tr_ui('Favorites'), 'section')
         greeting.addWidget(self.heading)
         self.refresh_button = QPushButton(self)
         self.refresh_button.setIcon(QIcon.fromTheme('view-refresh', self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload)))
         self.refresh_button.setIconSize(QSize(18, 18))
         self.refresh_button.setFixedSize(30, 30)
         self.refresh_button.setStyleSheet('padding: 6px;')
-        self.refresh_button.setAccessibleName('Refresh apps')
-        self.refresh_button.setToolTip('Refresh installed apps (F5)')
+        self.refresh_button.setAccessibleName(tr_ui('Refresh apps'))
+        self.refresh_button.setToolTip(tr_ui('Refresh installed apps (F5)'))
         self.refresh_button.clicked.connect(self.catalog_changed)
         greeting.addWidget(self.refresh_button)
         self.favorites_board = Board(Tiles.draw)
         self.favorite_trash = TrashTarget(self.favorites_board)
         greeting.addWidget(self.favorite_trash)
         greeting.addStretch()
-        self.add_group_button = QPushButton('+ New group')
+        self.add_group_button = QPushButton(tr_ui('+ New group'))
         self.add_group_button.setStyleSheet('padding:5px 8px; color:palette(link);')
         self.add_group_button.clicked.connect(lambda: self.new_group())
         greeting.addWidget(self.add_group_button)
-        self.create_button = QPushButton(QIcon.fromTheme('list-add'), 'New shortcut')
+        self.create_button = QPushButton(QIcon.fromTheme('list-add'), tr_ui('New shortcut'))
         self.create_button.setStyleSheet('padding:5px 8px;')
         self.create_button.clicked.connect(lambda: self.perform('new'))
         greeting.addWidget(self.create_button)
@@ -322,7 +325,7 @@ class Menu(QWidget):
         main.addLayout(greeting)
         self.search = QLineEdit()
         self.search.setObjectName('appSearch')
-        self.search.setPlaceholderText('Search apps, Control Panel, and Fusion Settings…')
+        self.search.setPlaceholderText(tr_ui('Search apps, Control Panel, and Fusion Settings…'))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.populate)
         self.search.returnPressed.connect(self.activate_current)
@@ -671,8 +674,8 @@ class Menu(QWidget):
 
     def tick(self):
         now = datetime.datetime.now()
-        self.clock.setText(now.strftime('%a, %b %d   ·   %H:%M' if self.width() >= 1100 else '%H:%M'))
-        self.clock.setToolTip(now.strftime('%A, %B %d'))
+        self.clock.setText(QLocale().toString(QDate(now.date()), 'ddd, dd MMM') + now.strftime('   ·   %H:%M') if self.width() >= 1100 else now.strftime('%H:%M'))
+        self.clock.setToolTip(QLocale().toString(QDate(now.date()), QLocale.FormatType.LongFormat))
 
     def report(self, message=''):
         self.status.setText(message)
@@ -736,8 +739,13 @@ class Menu(QWidget):
         grouped = self.page == 'Favorites' and not query
         self.views.setCurrentWidget(self.favorites_board if grouped else self.grid)
         self.add_group_button.setVisible(grouped)
-        self.heading.setText('Search results' if query else self.page)
-        self.count.setText(f'{len(apps)} '+('results' if query else 'apps'))
+        self.heading.setText(tr_ui('Search results') if query else tr_ui(self.page))
+        count = len(apps)
+        if query:
+            caption = tr_ui('{count} result') if count == 1 else tr_ui('{count} results')
+        else:
+            caption = tr_ui('{count} app') if count == 1 else tr_ui('{count} apps')
+        self.count.setText(caption.format(count=count))
         if hasattr(self, 'status'):
             self.report(self.layout_error if grouped and self.layout_error else
                         'No matching applications. Try a different name.' if not apps else '')
@@ -809,7 +817,7 @@ class Menu(QWidget):
             column = selected['column'] if selected else 0
         self.interaction_depth += 1
         try:
-            title, accepted = QInputDialog.getText(self, 'New favorite group', 'Group title:')
+            title, accepted = QInputDialog.getText(self, tr_ui('New favorite group'), tr_ui('Group title:'))
             if accepted and title.strip():
                 self.change_layout(lambda data: data['groups'].append(favorite_layout.group(title.strip(), column)))
         finally:
@@ -820,7 +828,7 @@ class Menu(QWidget):
         group = favorite_layout.find_group(self.favorite_layout, ident)
         self.interaction_depth += 1
         try:
-            title, accepted = QInputDialog.getText(self, 'Rename group', 'Group title:', text=group['title'])
+            title, accepted = QInputDialog.getText(self, tr_ui('Rename group'), tr_ui('Group title:'), text=group['title'])
             if accepted and title.strip():
                 self.change_layout(lambda data: favorite_layout.find_group(data, ident).update(title=title.strip()))
         finally:
@@ -844,11 +852,11 @@ class Menu(QWidget):
     def group_context_at(self, ident, position):
         group = favorite_layout.find_group(self.favorite_layout, ident)
         menu = QMenu(self)
-        menu.addAction('Rename group…').setData('rename')
-        left = menu.addAction('Move group one column left'); left.setData('left'); left.setEnabled(group['column'] > 0)
-        right = menu.addAction('Move group one column right'); right.setData('right'); right.setEnabled(group['column'] < 63)
+        menu.addAction(tr_ui('Rename group…')).setData('rename')
+        left = menu.addAction(tr_ui('Move group one column left')); left.setData('left'); left.setEnabled(group['column'] > 0)
+        right = menu.addAction(tr_ui('Move group one column right')); right.setData('right'); right.setEnabled(group['column'] < 63)
         menu.addSeparator()
-        remove = menu.addAction('Remove group · keep its apps'); remove.setData('remove')
+        remove = menu.addAction(tr_ui('Remove group · keep its apps')); remove.setData('remove')
         remove.setEnabled(len(self.favorite_layout['groups']) > 1 or not group['tiles'])
         self.interaction_depth += 1
         try:
@@ -866,8 +874,8 @@ class Menu(QWidget):
 
     def group_background_menu(self, column, position):
         menu = QMenu(self)
-        menu.addAction('New group…').setData('group')
-        menu.addAction('New shortcut…').setData('shortcut')
+        menu.addAction(tr_ui('New group…')).setData('group')
+        menu.addAction(tr_ui('New shortcut…')).setData('shortcut')
         self.interaction_depth += 1
         try:
             action = menu.exec(position)
@@ -938,7 +946,7 @@ class Menu(QWidget):
     def build_context_menu(self, app_id=None):
         menu = QMenu(self)
         def add(text, icon, action, enabled=True):
-            item = menu.addAction(QIcon.fromTheme(icon), text)
+            item = menu.addAction(QIcon.fromTheme(icon), tr_ui(text))
             item.setData(action); item.setEnabled(enabled)
             return item
         if app_id:
@@ -960,7 +968,7 @@ class Menu(QWidget):
                 sizes = menu.addMenu('Tile size')
                 current = favorite_layout.find_tile(self.favorite_layout, app_id)[1]['size']
                 for size, title in [('medium', 'Medium · icon, name and hotkey'), ('small', 'Small · icon only')]:
-                    action = sizes.addAction(title); action.setData('tile-size:' + size)
+                    action = sizes.addAction(tr_ui(title)); action.setData('tile-size:' + size)
                     action.setCheckable(True); action.setChecked(current == size)
                 groups = menu.addMenu('Move to group')
                 for group in self.favorite_layout['groups']:
@@ -1022,7 +1030,7 @@ class Menu(QWidget):
                 self.report('Shortcut saved.')
                 break
             except (OSError, ValueError) as exc:
-                dialog.error.setText('Could not save: ' + str(exc))
+                dialog.error.setText(tr_ui('Could not save: ') + str(exc))
         dialog.deleteLater()
 
     def perform(self, action, app_id=None):
@@ -1076,10 +1084,10 @@ class Menu(QWidget):
                 self.report('Original shortcut settings restored.')
             elif action == 'delete':
                 prompt = QMessageBox(self)
-                prompt.setWindowTitle('Delete shortcut copy?')
+                prompt.setWindowTitle(tr_ui('Delete shortcut copy?'))
                 prompt.setTextFormat(Qt.TextFormat.PlainText)
-                prompt.setText('Delete “' + entry.get_display_name() + '” from this menu?')
-                prompt.setInformativeText('The installed application and its original shortcut are kept.')
+                prompt.setText(tr_ui('Delete “') + entry.get_display_name() + tr_ui('” from this menu?'))
+                prompt.setInformativeText(tr_ui('The installed application and its original shortcut are kept.'))
                 delete = prompt.addButton('Delete copy', QMessageBox.ButtonRole.DestructiveRole)
                 cancel = prompt.addButton(QMessageBox.StandardButton.Cancel)
                 prompt.setDefaultButton(cancel); prompt.setEscapeButton(cancel); prompt.exec()
@@ -1131,7 +1139,7 @@ class Menu(QWidget):
             self.pending_outside_click = True
             self.close_if_outside()
 
-        check_pointer(self, checked)
+        check_pointer(self, checked, self.windowTitle())
 
     def close_if_outside(self):
         self.dismiss_timer.stop()

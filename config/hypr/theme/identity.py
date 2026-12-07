@@ -1,8 +1,11 @@
 """Account artwork and wallpaper-backed cards; no account settings are written."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import getpass
 import json
 import os
-from pathlib import Path
 import socket
 
 from PyQt6.QtCore import Qt, QRectF, QSize, pyqtSignal
@@ -135,7 +138,7 @@ class ProfileCard(QWidget):
         detail.setTextFormat(Qt.TextFormat.PlainText); detail.setWordWrap(True)
         text.addWidget(detail)
         if not compact:
-            caption = self.caption = QLabel('Your desktop. Your space.')
+            caption = self.caption = QLabel(tr_ui('Your desktop. Your space.'))
             caption.setStyleSheet('background:transparent; color:#c6d8e8; font-size:13px;')
             text.addWidget(caption); text.addStretch()
         layout.addLayout(text, 1)

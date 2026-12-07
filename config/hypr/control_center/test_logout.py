@@ -1,14 +1,19 @@
 """Logout confirmation interactions; never dispatch to a real compositor."""
+import os
 import subprocess
+import tempfile
 import unittest
-from unittest.mock import Mock
+from functools import partial
+from unittest.mock import Mock, patch
 
 from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QDialog
+from PyQt6.QtWidgets import QApplication, QDialog, QLabel
 
 import keys
 import logout
+import language_page
+from language import fusion_language
 
 QT = QApplication.instance() or QApplication([])
 
@@ -104,6 +109,58 @@ class LogoutTests(unittest.TestCase):
             self.assertEqual(target.category, 'System')
             records.append(target)
         self.assertEqual(*records)
+
+
+class LanguageLogoutTests(unittest.TestCase):
+    def setUp(self):
+        config = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {'XDG_CONFIG_HOME': config}))
+        self.enterContext(patch.object(fusion_language, '_active', 'en_US'))
+        self.runner = Mock(return_value=subprocess.CompletedProcess([], 0, 'ok\n', ''))
+        self.enterContext(patch.object(language_page, 'LogoutDialog',
+            partial(logout.LogoutDialog, runner=self.runner, exit_sound=lambda parent, done: done())))
+        self.page = language_page.LanguagePage()
+        self.page.show()
+        self.addCleanup(self.page.close)
+
+    def apply(self, code):
+        self.page.buttons[code].click()
+        self.page.apply.click()
+        dialog = QT.activeModalWidget()
+        self.assertIsInstance(dialog, logout.LogoutDialog)
+        self.assertIs(dialog.parentWidget(), self.page)
+        self.assertEqual(fusion_language.saved_language(), code)
+        self.runner.assert_not_called()
+        return dialog
+
+    def test_later_escape_and_close_keep_the_choice_and_session(self):
+        for dismiss in (lambda d: d.cancel.click(), lambda d: QTest.keyClick(d, Qt.Key.Key_Escape),
+                        lambda d: d.close(), lambda d: QTest.keyClick(d.cancel, Qt.Key.Key_Return)):
+            with self.subTest(dismiss=dismiss):
+                dialog = self.apply('pt_BR')
+                self.assertEqual(dialog.findChild(QLabel, 'title').text(), 'Sair agora para aplicar o novo idioma?')
+                self.assertEqual(dialog.logout.text(), 'Sair agora')
+                self.assertEqual(dialog.cancel.text(), 'Sair depois')
+                self.assertTrue(dialog.cancel.isDefault())
+                dismiss(dialog)
+                self.assertIsNone(QT.activeModalWidget())
+                self.assertEqual(fusion_language.saved_language(), 'pt_BR')
+                self.runner.assert_not_called()
+
+    def test_now_dispatches_once_after_saving(self):
+        dialog = self.apply('en_US')
+        self.assertEqual((dialog.logout.text(), dialog.cancel.text()), ('Log out now', 'Log out later'))
+        QTest.mouseClick(dialog.logout, Qt.MouseButton.LeftButton)
+        dialog.confirm_logout()
+        self.runner.assert_called_once_with(['hyprctl', 'dispatch', 'exit'], capture_output=True,
+                                            text=True, timeout=4)
+
+    def test_save_failure_keeps_the_session_without_prompting(self):
+        with patch.object(language_page, 'save_language', side_effect=OSError('read only')):
+            self.page.apply.click()
+        self.assertIn('read only', self.page.status.text())
+        self.assertIsNone(QT.activeModalWidget())
+        self.runner.assert_not_called()
 
 
 if __name__ == '__main__':

@@ -1,4 +1,5 @@
 #pragma once
+#include "../language/translation.hpp"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>

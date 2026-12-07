@@ -1,9 +1,11 @@
 """Theme → File Transfer: independent designs, live previews and saved options."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import copy
 import json
-from pathlib import Path
 import subprocess
-import sys
 
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
@@ -17,7 +19,7 @@ from .window import ProgressWindow, theme_runtime
 
 
 def label(text, name='muted'):
-    widget = QLabel(text); widget.setObjectName(name); widget.setWordWrap(True); return widget
+    widget = QLabel(tr_ui(text)); widget.setObjectName(name); widget.setWordWrap(True); return widget
 
 
 class StyleCard(QPushButton):
@@ -143,15 +145,15 @@ class FileTransferPage(QWidget):
             self.invalid = True; error = str(problem)
         self.draft = copy.deepcopy(self.baseline)
         root = QVBoxLayout(self); root.setContentsMargins(12, 10, 12, 10); root.setSpacing(8)
-        heading = QHBoxLayout(); heading.addWidget(label('File Transfer', 'brand')); heading.addStretch()
-        self.style = QComboBox(); self.style.setAccessibleName('File Transfer style')
-        for value, title in preferences.STYLES.items(): self.style.addItem(title, value)
+        heading = QHBoxLayout(); heading.addWidget(label(tr_ui('File Transfer'), 'brand')); heading.addStretch()
+        self.style = QComboBox(); self.style.setAccessibleName(tr_ui('File Transfer style'))
+        for value, title in preferences.STYLES.items(): self.style.addItem(tr_ui(title), value)
         heading.addWidget(self.style); root.addLayout(heading)
         workspace = QHBoxLayout(); workspace.setSpacing(14)
         self.style_scroll = StyleList(); self.style_scroll.setWidgetResizable(True)
         self.style_scroll.setFrameShape(QFrame.Shape.NoFrame); self.style_scroll.setFixedWidth(212)
         self.style_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.style_scroll.setAccessibleName('File Transfer styles')
+        self.style_scroll.setAccessibleName(tr_ui('File Transfer styles'))
         styles = QWidget(); cards = QVBoxLayout(styles); cards.setContentsMargins(0, 2, 8, 2); cards.setSpacing(10)
         for name in preferences.STYLES:
             if name not in preferences.PROFILES: continue
@@ -160,25 +162,25 @@ class FileTransferPage(QWidget):
             cards.addWidget(card); self.cards[name] = card
         cards.addStretch(); self.style_scroll.setWidget(styles); workspace.addWidget(self.style_scroll)
         self._visible_style = None
-        preview_box = QGroupBox('Live preview'); preview_box.setMinimumWidth(300)
+        preview_box = QGroupBox(tr_ui('Live preview')); preview_box.setMinimumWidth(300)
         left = QVBoxLayout(preview_box); left.setContentsMargins(10, 14, 10, 12)
         self.preview = PreviewView()
         self.size_hint = label(''); self.size_hint.setWordWrap(False); self.size_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        row = QHBoxLayout(); self.operation = QComboBox(); self.operation.setAccessibleName('Preview operation')
-        for value, title in OPERATIONS.items(): self.operation.addItem(title, value)
-        self.sample_state = QComboBox(); self.sample_state.setAccessibleName('Preview status')
+        row = QHBoxLayout(); self.operation = QComboBox(); self.operation.setAccessibleName(tr_ui('Preview operation'))
+        for value, title in OPERATIONS.items(): self.operation.addItem(tr_ui(title), value)
+        self.sample_state = QComboBox(); self.sample_state.setAccessibleName(tr_ui('Preview status'))
         for value, title in STATES.items():
-            self.sample_state.addItem(title, value)
+            self.sample_state.addItem(tr_ui(title), value)
         row.addWidget(self.operation, 1); row.addWidget(self.sample_state); left.addLayout(row)
         left.addWidget(self.preview, 1); left.addWidget(self.size_hint)
-        self.popup = QPushButton('Preview popup'); self.popup.clicked.connect(self.open_popup)
-        preview_note = label('Preview only · no files are changed.'); preview_note.setWordWrap(False)
+        self.popup = QPushButton(tr_ui('Preview popup')); self.popup.clicked.connect(self.open_popup)
+        preview_note = label(tr_ui('Preview only · no files are changed.')); preview_note.setWordWrap(False)
         left.addWidget(preview_note)
         options_scroll = QScrollArea(); options_scroll.setMinimumWidth(320)
         options_scroll.setWidgetResizable(True); options_scroll.setFrameShape(QFrame.Shape.NoFrame)
         options_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         panel = QWidget(); settings = QVBoxLayout(panel); settings.setContentsMargins(0, 0, 2, 0); settings.setSpacing(12)
-        self.look_title = QGroupBox('Appearance'); appearance = QFormLayout(self.look_title); appearance.setSpacing(9)
+        self.look_title = QGroupBox(tr_ui('Appearance')); appearance = QFormLayout(self.look_title); appearance.setSpacing(9)
         settings.addWidget(self.look_title)
         for key, title, suffix in (('width', 'Window width', ' px'), ('height', 'Window height', ' px'),
                                    ('radius', 'Corner radius', ' px'), ('border', 'Border width', ' px'),
@@ -186,64 +188,64 @@ class FileTransferPage(QWidget):
             self.number(appearance, 'profile', key, title, suffix)
         self.slider(appearance, 'profile', 'opacity', 'Background opacity', '%')
         self.slider(appearance, 'profile', 'glow', 'Glow intensity', '%')
-        colors = QHBoxLayout(); self.color = QPushButton('Choose color…'); self.color.clicked.connect(self.choose_color)
-        self.theme_color = QPushButton('Theme color'); self.theme_color.clicked.connect(lambda: self.set_accent(''))
-        colors.addWidget(self.color, 1); colors.addWidget(self.theme_color); appearance.addRow('Accent color', colors)
-        motion = QGroupBox('Animation'); form = QFormLayout(motion); form.setSpacing(9); settings.addWidget(motion)
+        colors = QHBoxLayout(); self.color = QPushButton(tr_ui('Choose color…')); self.color.clicked.connect(self.choose_color)
+        self.theme_color = QPushButton(tr_ui('Theme color')); self.theme_color.clicked.connect(lambda: self.set_accent(''))
+        colors.addWidget(self.color, 1); colors.addWidget(self.theme_color); appearance.addRow(tr_ui('Accent color'), colors)
+        motion = QGroupBox(tr_ui('Animation')); form = QFormLayout(motion); form.setSpacing(9); settings.addWidget(motion)
         self.check(form, 'animation', 'enabled', 'Animate files')
         self.slider(form, 'animation', 'speed', 'Animation speed', '%')
         self.number(form, 'animation', 'density', 'Flying files / packets', '')
         self.check(form, 'animation', 'trails', 'Motion trails')
         self.check(form, 'animation', 'smooth', 'Smooth progress changes')
-        info = QGroupBox('Information'); form = QFormLayout(info); form.setSpacing(9); settings.addWidget(info)
+        info = QGroupBox(tr_ui('Information')); form = QFormLayout(info); form.setSpacing(9); settings.addWidget(info)
         paths = QComboBox()
-        for value, title in (('names', 'Folder names'), ('full', 'Full paths'), ('hidden', 'Hidden')): paths.addItem(title, value)
-        paths.setAccessibleName('Source and destination'); paths.currentIndexChanged.connect(lambda *_: self.edit('information', 'paths', paths.currentData()))
-        self.fields[('information', 'paths')] = paths; form.addRow('Source / destination', paths)
+        for value, title in (('names', 'Folder names'), ('full', 'Full paths'), ('hidden', 'Hidden')): paths.addItem(tr_ui(title), value)
+        paths.setAccessibleName(tr_ui('Source and destination')); paths.currentIndexChanged.connect(lambda *_: self.edit('information', 'paths', paths.currentData()))
+        self.fields[('information', 'paths')] = paths; form.addRow(tr_ui('Source / destination'), paths)
         for key, title in (('percentage', 'Show percentage'), ('amount', 'Show transferred amount'),
                            ('speed', 'Show transfer speed'), ('remaining', 'Show estimated time left')):
             self.check(form, 'information', key, title)
-        behavior = QGroupBox('Timing'); form = QFormLayout(behavior); form.setSpacing(9); settings.addWidget(behavior)
+        behavior = QGroupBox(tr_ui('Timing')); form = QFormLayout(behavior); form.setSpacing(9); settings.addWidget(behavior)
         self.number(form, 'behavior', 'show_delay', 'Show after', ' ms')
         self.check(form, 'behavior', 'auto_close', 'Close completed operations automatically')
         self.number(form, 'behavior', 'close_delay', 'Keep completion visible', ' ms')
-        form.addRow(label('Errors stay visible until you close them. Pause and Cancel keep controlling the real operation.'))
+        form.addRow(label(tr_ui('Errors stay visible until you close them. Pause and Cancel keep controlling the real operation.')))
         for form in panel.findChildren(QFormLayout):
             form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
             form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         settings.addStretch(); options_scroll.setWidget(panel)
         self.details = TransferDetails(preview_box, options_scroll); workspace.addWidget(self.details, 1)
         root.addLayout(workspace, 1)
-        self.status = label('Choose any transfer style with any desktop theme.'); root.addWidget(self.status)
+        self.status = label(tr_ui('Choose any transfer style with any desktop theme.')); root.addWidget(self.status)
         actions = QHBoxLayout()
-        self.defaults = QPushButton('Reset defaults'); self.defaults.clicked.connect(self.reset_defaults); actions.addWidget(self.defaults)
+        self.defaults = QPushButton(tr_ui('Reset defaults')); self.defaults.clicked.connect(self.reset_defaults); actions.addWidget(self.defaults)
         actions.addWidget(self.popup)
-        actions.addStretch(); self.reload_button = QPushButton('Reload'); self.reload_button.clicked.connect(lambda: self.refresh(True)); actions.addWidget(self.reload_button)
-        self.discard = QPushButton('Discard'); self.discard.clicked.connect(self.reset); actions.addWidget(self.discard)
-        self.apply = QPushButton('Apply File Transfer'); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); actions.addWidget(self.apply)
+        actions.addStretch(); self.reload_button = QPushButton(tr_ui('Reload')); self.reload_button.clicked.connect(lambda: self.refresh(True)); actions.addWidget(self.reload_button)
+        self.discard = QPushButton(tr_ui('Discard')); self.discard.clicked.connect(self.reset); actions.addWidget(self.discard)
+        self.apply = QPushButton(tr_ui('Apply File Transfer')); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); actions.addWidget(self.apply)
         root.addLayout(actions)
         self.style.currentIndexChanged.connect(self.style_changed)
         self.operation.currentIndexChanged.connect(self.preview_changed); self.sample_state.currentIndexChanged.connect(self.preview_changed)
         if hasattr(QApplication.instance(), 'hypr_theme'):
             QApplication.instance().hypr_theme.changed.connect(self.desktop_changed)
         self.reset()
-        if error: self.status.setText('Cannot read File Transfer settings: '+error+'. Reload after repairing the file.')
+        if error: self.status.setText(tr_ui('Cannot read File Transfer settings: ')+error+tr_ui('. Reload after repairing the file.'))
 
     def number(self, form, section, key, title, suffix):
         field = QSpinBox(); field.setRange(*preferences.RANGES[key]); field.setSuffix(suffix)
-        field.setKeyboardTracking(False); field.setAccessibleName(title)
+        field.setKeyboardTracking(False); field.setAccessibleName(tr_ui(title))
         field.valueChanged.connect(lambda value: self.edit(section, key, value))
-        self.fields[(section, key)] = field; form.addRow(title, field)
+        self.fields[(section, key)] = field; form.addRow(tr_ui(title), field)
 
     def slider(self, form, section, key, title, suffix):
         row = QHBoxLayout(); field = QSlider(Qt.Orientation.Horizontal); field.setRange(*preferences.RANGES[key])
-        field.setAccessibleName(title); value = QLabel(); value.setFixedWidth(43); value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        field.setAccessibleName(tr_ui(title)); value = QLabel(); value.setFixedWidth(43); value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         field.valueChanged.connect(lambda n: value.setText(str(n)+suffix))
         field.valueChanged.connect(lambda n: self.edit(section, key, n))
-        self.fields[(section, key)] = field; row.addWidget(field, 1); row.addWidget(value); form.addRow(title, row)
+        self.fields[(section, key)] = field; row.addWidget(field, 1); row.addWidget(value); form.addRow(tr_ui(title), row)
 
     def check(self, form, section, key, title):
-        field = QCheckBox(title); field.toggled.connect(lambda value: self.edit(section, key, value))
+        field = QCheckBox(tr_ui(title)); field.toggled.connect(lambda value: self.edit(section, key, value))
         self.fields[(section, key)] = field; form.addRow(field)
 
     def design(self):
@@ -273,7 +275,7 @@ class FileTransferPage(QWidget):
             elif isinstance(field, QComboBox): field.setCurrentIndex(field.findData(value))
             else: field.setValue(value)
         self.loading = False
-        self.look_title.setTitle(preferences.STYLES[self.design()]+' appearance')
+        self.look_title.setTitle(preferences.STYLES[self.design()]+tr_ui(' appearance'))
         self.update_color()
 
     def changed(self):
@@ -292,7 +294,7 @@ class FileTransferPage(QWidget):
         custom = self.draft['profiles'][self.design()]['accent']
         color = QColor(custom or theme_runtime.colors(style=self.design())['Accent'])
         pixmap = QPixmap(18, 18); pixmap.fill(color); self.color.setIcon(QIcon(pixmap))
-        self.color.setText(custom.upper() if custom else 'Theme accent'); self.theme_color.setEnabled(bool(custom) and not self.busy)
+        self.color.setText(custom.upper() if custom else tr_ui('Theme accent')); self.theme_color.setEnabled(bool(custom) and not self.busy)
 
     def set_accent(self, value):
         self.draft['profiles'][self.design()]['accent'] = value; self.update_color(); self.changed()
@@ -308,7 +310,7 @@ class FileTransferPage(QWidget):
     def update_preview(self):
         self.preview.configure(self.draft, self.operation.currentData() or 'copy', self.sample_state.currentData() or 'running')
         profile = self.draft['profiles'][self.design()]
-        self.size_hint.setText(f"{preferences.STYLES[self.design()]} · {profile['width']} × {profile['height']} px")
+        self.size_hint.setText(tr_ui('{value} · {value2} × {value3} px').format(value=preferences.STYLES[self.design()], value2=profile['width'], value3=profile['height']))
         for card in self.cards.values(): card.refresh(self.draft, self.design())
         if self._visible_style != self.design():
             self._visible_style = self.design()
@@ -326,7 +328,7 @@ class FileTransferPage(QWidget):
 
     def refresh(self, force=False):
         if self.busy or (self.dirty and not force): return
-        if self.dirty and QMessageBox.question(self, 'Discard File Transfer edits?', 'Reload the saved settings and discard these edits?',
+        if self.dirty and QMessageBox.question(self, tr_ui('Discard File Transfer edits?'), tr_ui('Reload the saved settings and discard these edits?'),
                 QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Discard: return
         try:
@@ -336,12 +338,12 @@ class FileTransferPage(QWidget):
     def save(self):
         if self.busy or not self.dirty or self.invalid: return
         values, token = preferences.normalize(self.draft), self.token
-        self.busy = True; self.changed(); self.status.setText('Saving File Transfer settings…')
+        self.busy = True; self.changed(); self.status.setText(tr_ui('Saving File Transfer settings…'))
         self.async_run(lambda: preferences.save(values, token), self.saved, self.failed)
 
     def saved(self, result):
         self.baseline, self.token = result; self.busy = False; self.reset()
-        self.status.setText('Saved. Transfer windows use these choices now and at future logins.')
+        self.status.setText(tr_ui('Saved. Transfer windows use these choices now and at future logins.'))
 
     def failed(self, message):
         self.busy = False; self.changed(); self.status.setText(str(message))

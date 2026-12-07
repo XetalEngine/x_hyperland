@@ -16,3 +16,4 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: python3 tools/version.py --check HEAD
       - run: python3 -m unittest discover -s tests -p test_release_version.py -v
+      - run: python3 -m unittest discover -s tests -p test_display_language.py -v

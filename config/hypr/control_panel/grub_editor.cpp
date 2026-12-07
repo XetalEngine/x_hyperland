@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "grub_editor.h"
 #include "grub_appearance.h"
 #include "native.h"
@@ -45,40 +46,40 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
   auto *currentLayout = new QVBoxLayout(currentPage); currentLayout->setSpacing(14);
   auto *addPage = new QWidget(tabs);
   auto *addLayout = new QVBoxLayout(addPage); addLayout->setSpacing(14);
-  tabs->addTab(currentPage, "Current Grub"); tabs->addTab(addPage, "Add Entry");
+  tabs->addTab(currentPage, FusionI18n::text("Current Grub")); tabs->addTab(addPage, FusionI18n::text("Add Entry"));
   appearance = new GrubAppearance(QFileInfo(helper).dir().filePath("grub_appearance.py"), tabs);
-  tabs->addTab(appearance, "Appearance");
+  tabs->addTab(appearance, FusionI18n::text("Appearance"));
   connect(appearance, &GrubAppearance::requested, this, &GrubEditor::request);
   auto *optionsPage = new QWidget(tabs);
   auto *optionsLayout = new QVBoxLayout(optionsPage); optionsLayout->setSpacing(14);
-  tabs->addTab(optionsPage, "Boot preferences");
+  tabs->addTab(optionsPage, FusionI18n::text("Boot preferences"));
   optionsLayout->addWidget(label("Choose which system starts, whether GRUB remembers your last selection, and how long the boot menu waits.", optionsPage));
   auto *form = new QFormLayout; form->setRowWrapPolicy(QFormLayout::WrapLongRows);
   defaultEntry = new QComboBox(optionsPage); defaultEntry->setObjectName("grubDefaultEntry");
   defaultEntry->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); defaultEntry->setMinimumContentsLength(20);
-  form->addRow("Default / initial entry", defaultEntry);
-  rememberEntry = new QCheckBox("Remember the last selected operating system", optionsPage); rememberEntry->setObjectName("grubRememberEntry");
+  form->addRow(FusionI18n::text("Default / initial entry"), defaultEntry);
+  rememberEntry = new QCheckBox(FusionI18n::text("Remember the last selected operating system"), optionsPage); rememberEntry->setObjectName("grubRememberEntry");
   form->addRow("", rememberEntry);
   rememberReason = label("Load boot preferences to check whether this boot volume supports saved selections.", optionsPage, "grubRememberReason");
   form->addRow("", rememberReason);
   bootTimeout = new QSpinBox(optionsPage); bootTimeout->setObjectName("grubTimeout"); bootTimeout->setRange(-1, 3600);
   bootTimeout->setSpecialValueText("Wait until I choose"); bootTimeout->setSuffix(" seconds"); bootTimeout->setValue(5);
-  form->addRow("Wait before booting", bootTimeout);
+  form->addRow(FusionI18n::text("Wait before booting"), bootTimeout);
   timeoutStyle = new QComboBox(optionsPage); timeoutStyle->setObjectName("grubTimeoutStyle");
-  timeoutStyle->addItem("Show the boot menu", "menu"); timeoutStyle->addItem("Show a countdown", "countdown"); timeoutStyle->addItem("Hide until interrupted", "hidden");
-  form->addRow("Menu visibility", timeoutStyle);
+  timeoutStyle->addItem(FusionI18n::text("Show the boot menu"), "menu"); timeoutStyle->addItem(FusionI18n::text("Show a countdown"), "countdown"); timeoutStyle->addItem(FusionI18n::text("Hide until interrupted"), "hidden");
+  form->addRow(FusionI18n::text("Menu visibility"), timeoutStyle);
   optionsLayout->addLayout(form);
   optionsLayout->addWidget(label("A timeout of 0 boots immediately. Hold Shift or press Esc to reveal a hidden menu. Preferences are also saved for future GRUB regeneration. Entry names and ordering edited in Current Grub can be replaced by system generators when GRUB is regenerated.", optionsPage, "muted"));
   optionsLayout->addStretch(1);
   auto *optionActions = new QHBoxLayout;
-  optionsLoad = new QPushButton("Reload preferences", optionsPage); optionsLoad->setObjectName("grubOptionsLoad");
-  optionsUndo = new QPushButton("Undo preferences", optionsPage); optionsUndo->setObjectName("grubOptionsUndo");
-  optionsSave = new QPushButton("Apply boot preferences", optionsPage); optionsSave->setObjectName("grubOptionsSave"); optionsSave->setProperty("primary", true);
+  optionsLoad = new QPushButton(FusionI18n::text("Reload preferences"), optionsPage); optionsLoad->setObjectName("grubOptionsLoad");
+  optionsUndo = new QPushButton(FusionI18n::text("Undo preferences"), optionsPage); optionsUndo->setObjectName("grubOptionsUndo");
+  optionsSave = new QPushButton(FusionI18n::text("Apply boot preferences"), optionsPage); optionsSave->setObjectName("grubOptionsSave"); optionsSave->setProperty("primary", true);
   optionActions->addWidget(optionsLoad); optionActions->addWidget(optionsUndo); optionActions->addStretch(); optionActions->addWidget(optionsSave); optionsLayout->addLayout(optionActions);
 
   auto *firmwarePage = new QWidget(tabs);
   auto *firmwareLayout = new QVBoxLayout(firmwarePage); firmwareLayout->setSpacing(14);
-  tabs->addTab(firmwarePage, "UEFI boot option");
+  tabs->addTab(firmwarePage, FusionI18n::text("UEFI boot option"));
   firmwareLayout->addWidget(label("Register this Linux installation in UEFI", firmwarePage, "panelTitle"));
   firmwareLayout->addWidget(label("Create a dedicated EFI loader that opens this installation’s GRUB menu. It will appear beside Windows Boot Manager and other entries in your firmware boot choices.", firmwarePage));
   firmwareStatus = label("Load firmware details to find mounted EFI System Partitions.", firmwarePage, "grubFirmwareStatus");
@@ -86,20 +87,20 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
   auto *efiForm = new QFormLayout; efiForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
   efiPartition = new QComboBox(firmwarePage); efiPartition->setObjectName("grubEfiPartition");
   efiPartition->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); efiPartition->setMinimumContentsLength(20);
-  efiForm->addRow("EFI System Partition", efiPartition);
+  efiForm->addRow(FusionI18n::text("EFI System Partition"), efiPartition);
   firmwareLabel = new QLineEdit("Hyper Fusion", firmwarePage); firmwareLabel->setObjectName("grubFirmwareLabel"); firmwareLabel->setMaxLength(80);
-  efiForm->addRow("Name in firmware", firmwareLabel);
-  firmwareFirst = new QCheckBox("Make this the first firmware boot choice", firmwarePage); firmwareFirst->setObjectName("grubFirmwareFirst");
+  efiForm->addRow(FusionI18n::text("Name in firmware"), firmwareLabel);
+  firmwareFirst = new QCheckBox(FusionI18n::text("Make this the first firmware boot choice"), firmwarePage); firmwareFirst->setObjectName("grubFirmwareFirst");
   efiForm->addRow("", firmwareFirst); firmwareLayout->addLayout(efiForm);
   firmwareEntries = new QTreeWidget(firmwarePage); firmwareEntries->setObjectName("grubFirmwareEntries");
-  firmwareEntries->setHeaderLabels({"Boot ID", "Existing firmware entry", "EFI loader"}); firmwareEntries->setRootIsDecorated(false);
+  firmwareEntries->setHeaderLabels({FusionI18n::text("Boot ID"), FusionI18n::text("Existing firmware entry"), FusionI18n::text("EFI loader")}); firmwareEntries->setRootIsDecorated(false);
   firmwareEntries->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   firmwareEntries->header()->setSectionResizeMode(1, QHeaderView::Stretch);
   firmwareEntries->header()->setSectionResizeMode(2, QHeaderView::Stretch);
   firmwareEntries->setMinimumHeight(80); firmwareLayout->addWidget(firmwareEntries, 1);
   auto *efiActions = new QHBoxLayout;
-  firmwareLoad = new QPushButton("Reload firmware details", firmwarePage); firmwareLoad->setObjectName("grubFirmwareLoad");
-  firmwareRegister = new QPushButton("Review registration…", firmwarePage); firmwareRegister->setObjectName("grubFirmwareRegister"); firmwareRegister->setProperty("primary", true);
+  firmwareLoad = new QPushButton(FusionI18n::text("Reload firmware details"), firmwarePage); firmwareLoad->setObjectName("grubFirmwareLoad");
+  firmwareRegister = new QPushButton(FusionI18n::text("Review registration…"), firmwarePage); firmwareRegister->setObjectName("grubFirmwareRegister"); firmwareRegister->setProperty("primary", true);
   efiActions->addWidget(firmwareLoad); efiActions->addStretch(); efiActions->addWidget(firmwareRegister); firmwareLayout->addLayout(efiActions);
   layout->addWidget(tabs, 1);
   currentLayout->addWidget(label("Your current boot menu. Select an entry to edit its name or boot commands, or remove it from the menu.", currentPage));
@@ -108,18 +109,18 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
   choicesLayout = new QBoxLayout(QBoxLayout::TopToBottom);
   choicesLayout->setContentsMargins(0, 0, 0, 0); choicesLayout->setSpacing(14);
   addLayout->addLayout(choicesLayout);
-  auto *driveBox = new QGroupBox("1  Choose a drive", addPage);
+  auto *driveBox = new QGroupBox(FusionI18n::text("1  Choose a drive"), addPage);
   auto *driveLayout = new QVBoxLayout(driveBox);
   driveLayout->setSizeConstraint(QLayout::SetMinimumSize);
   auto *driveRow = new QHBoxLayout;
   driveCount = label("All drives · mounted and unmounted", driveBox, "grubDriveCount");
   driveCount->setWordWrap(false);
   driveRow->addWidget(driveCount, 1);
-  refresh = new QPushButton("Refresh drives", driveBox); refresh->setObjectName("grubRefresh");
+  refresh = new QPushButton(FusionI18n::text("Refresh drives"), driveBox); refresh->setObjectName("grubRefresh");
   refresh->setIcon(QIcon::fromTheme("view-refresh")); driveRow->addWidget(refresh);
   driveLayout->addLayout(driveRow);
   drives = new QTreeWidget(driveBox); drives->setObjectName("grubDrives");
-  drives->setHeaderLabels({"Drive", "Device", "Capacity", "Status"});
+  drives->setHeaderLabels({FusionI18n::text("Drive"), FusionI18n::text("Device"), FusionI18n::text("Capacity"), FusionI18n::text("Status")});
   drives->setRootIsDecorated(false); drives->setUniformRowHeights(true);
   drives->setAlternatingRowColors(true); drives->setSelectionMode(QAbstractItemView::SingleSelection);
   drives->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -130,15 +131,15 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
   drives->setContextMenuPolicy(Qt::CustomContextMenu);
   driveLayout->addWidget(drives);
   auto *driveActions = new QHBoxLayout;
-  properties = new QPushButton("Properties…", driveBox); properties->setObjectName("grubProperties");
+  properties = new QPushButton(FusionI18n::text("Properties…"), driveBox); properties->setObjectName("grubProperties");
   properties->setIcon(QIcon::fromTheme("document-properties")); driveActions->addWidget(properties);
   driveActions->addStretch(1);
-  detect = new QPushButton("Detect bootable systems", driveBox); detect->setObjectName("grubDetect");
+  detect = new QPushButton(FusionI18n::text("Detect bootable systems"), driveBox); detect->setObjectName("grubDetect");
   detect->setIcon(QIcon::fromTheme("system-search")); driveActions->addWidget(detect);
   driveLayout->addLayout(driveActions);
   choicesLayout->addWidget(driveBox, 1);
 
-  auto *systemBox = new QGroupBox("2  Boot partition to add", addPage);
+  auto *systemBox = new QGroupBox(FusionI18n::text("2  Boot partition to add"), addPage);
   auto *systemLayout = new QVBoxLayout(systemBox);
   systemLayout->setSizeConstraint(QLayout::SetMinimumSize);
   systems = new QListWidget(systemBox); systems->setObjectName("grubSystems");
@@ -150,9 +151,9 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
   auto *nameRow = new QHBoxLayout;
   nameRow->addWidget(label("Name in GRUB", systemBox));
   name = new QLineEdit(systemBox); name->setObjectName("grubName"); name->setMaxLength(100);
-  name->setPlaceholderText("For example: Windows 11 or My Linux");
+  name->setPlaceholderText(FusionI18n::text("For example: Windows 11 or My Linux"));
   nameRow->addWidget(name, 1);
-  add = new QPushButton("Add to GRUB", systemBox); add->setObjectName("grubAdd");
+  add = new QPushButton(FusionI18n::text("Add to GRUB"), systemBox); add->setObjectName("grubAdd");
   add->setProperty("primary", true); add->setIcon(QIcon::fromTheme("list-add"));
   nameRow->addWidget(add);
   systemLayout->addLayout(nameRow);
@@ -165,10 +166,10 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
   status = label("Reading your current boot menu…", this, "grubStatus");
   status->setTextInteractionFlags(Qt::TextSelectableByMouse); layout->addWidget(status);
 
-  auto *savedBox = new QGroupBox("Boot menu entries", currentPage);
+  auto *savedBox = new QGroupBox(FusionI18n::text("Boot menu entries"), currentPage);
   auto *savedLayout = new QVBoxLayout(savedBox);
   entries = new QTreeWidget(savedBox); entries->setObjectName("grubEntries");
-  entries->setHeaderLabels({"Name in GRUB", "Type", "Source"});
+  entries->setHeaderLabels({FusionI18n::text("Name in GRUB"), FusionI18n::text("Type"), FusionI18n::text("Source")});
   entries->setAlternatingRowColors(true); entries->setSelectionMode(QAbstractItemView::SingleSelection);
   entries->setSelectionBehavior(QAbstractItemView::SelectRows);
   entries->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -181,16 +182,16 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
   saved = label("Reading the current menu…", savedBox, "grubSaved");
   saved->setWordWrap(false); savedLayout->addWidget(saved);
   auto *savedActions = new QHBoxLayout;
-  load = new QPushButton("Load current menu", savedBox); load->setObjectName("grubLoad");
+  load = new QPushButton(FusionI18n::text("Load current menu"), savedBox); load->setObjectName("grubLoad");
   load->setIcon(QIcon::fromTheme("view-refresh"));
-  rename = new QPushButton("Edit entry…", savedBox); rename->setObjectName("grubEdit");
+  rename = new QPushButton(FusionI18n::text("Edit entry…"), savedBox); rename->setObjectName("grubEdit");
   rename->setIcon(QIcon::fromTheme("document-edit"));
-  remove = new QPushButton("Remove from menu…", savedBox); remove->setObjectName("grubRemove");
-  undo = new QPushButton("Undo last change", savedBox); undo->setObjectName("grubUndo");
+  remove = new QPushButton(FusionI18n::text("Remove from menu…"), savedBox); remove->setObjectName("grubRemove");
+  undo = new QPushButton(FusionI18n::text("Undo last change"), savedBox); undo->setObjectName("grubUndo");
   savedActions->addWidget(load); savedActions->addWidget(rename); savedActions->addWidget(remove);
-  moveUp = new QPushButton("Move up", savedBox); moveUp->setObjectName("grubMoveUp");
-  moveDown = new QPushButton("Move down", savedBox); moveDown->setObjectName("grubMoveDown");
-  moveUp->setToolTip("Move within the menu; crossing a source boundary moves its complete group."); moveDown->setToolTip(moveUp->toolTip());
+  moveUp = new QPushButton(FusionI18n::text("Move up"), savedBox); moveUp->setObjectName("grubMoveUp");
+  moveDown = new QPushButton(FusionI18n::text("Move down"), savedBox); moveDown->setObjectName("grubMoveDown");
+  moveUp->setToolTip(FusionI18n::text("Move within the menu; crossing a source boundary moves its complete group.")); moveDown->setToolTip(moveUp->toolTip());
   savedActions->addWidget(moveUp); savedActions->addWidget(moveDown);
   savedActions->addStretch(); savedActions->addWidget(undo);
   savedLayout->addLayout(savedActions); currentLayout->addWidget(savedBox, 1);
@@ -215,7 +216,7 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
       {"timeout", bootTimeout->value()}, {"style", timeoutStyle->currentData().toString()}}}});
   });
   connect(optionsUndo, &QPushButton::clicked, this, [this] {
-    if (QMessageBox::question(this, "Undo boot preferences?", "Restore the menu and preferences from before the last preference change?",
+    if (QMessageBox::question(this, FusionI18n::text("Undo boot preferences?"), FusionI18n::text("Restore the menu and preferences from before the last preference change?"),
         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
       request({{"action", "boot-options-undo"}, {"options_revision", optionsRevision}});
   });
@@ -234,7 +235,7 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
     auto *row = drives->itemAt(point); if (!row) return;
     const auto metadata = row->data(0, Qt::UserRole).toJsonObject();
     QMenu menu(this);
-    auto *action = menu.addAction(QIcon::fromTheme("document-properties"), "Properties…");
+    auto *action = menu.addAction(QIcon::fromTheme("document-properties"), FusionI18n::text("Properties…"));
     if (menu.exec(drives->viewport()->mapToGlobal(point)) == action) showDriveProperties(metadata);
   });
   connect(systems, &QListWidget::currentRowChanged, this, &GrubEditor::chooseSystem);
@@ -256,12 +257,12 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
     QString message = "Remove “"+item["name"].toString()+"” from the GRUB menu?\nThe system and its drive stay intact.";
     if (item["kind"] == "submenu") message += "\nThe entries inside this submenu will also be removed.";
     if (item["managed_id"].toString().isEmpty()) message += "\nRegenerating GRUB can restore entries created by system generators.";
-    if (QMessageBox::question(this, "Remove boot entry?", message, QMessageBox::Yes | QMessageBox::Cancel,
+    if (QMessageBox::question(this, FusionI18n::text("Remove boot entry?"), message, QMessageBox::Yes | QMessageBox::Cancel,
         QMessageBox::Cancel) == QMessageBox::Yes)
       request({{"action", "remove-current"}, {"id", item["id"]}});
   });
   connect(undo, &QPushButton::clicked, this, [this] {
-    if (QMessageBox::question(this, "Undo last GRUB change?", "Restore the boot menu from before your last saved change?",
+    if (QMessageBox::question(this, FusionI18n::text("Undo last GRUB change?"), FusionI18n::text("Restore the boot menu from before your last saved change?"),
         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
       request({{"action", "undo"}});
   });
@@ -272,7 +273,7 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
     setBusy(false);
   });
   connect(reader, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-    if (error == QProcess::FailedToStart) { status->setText("Could not start drive detection."); setBusy(false); }
+    if (error == QProcess::FailedToStart) { status->setText(FusionI18n::text("Could not start drive detection.")); setBusy(false); }
   });
   connect(worker, &QProcess::started, this, [this] {
     worker->write(QJsonDocument(pending).toJson(QJsonDocument::Compact)+'\n'); pending = {};
@@ -294,7 +295,7 @@ GrubEditor::GrubEditor(const QString &helper, QWidget *parent) : QWidget(parent)
     }
   });
   connect(worker, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-    if (error == QProcess::FailedToStart) { status->setText("Could not open administrator authentication."); setBusy(false); }
+    if (error == QProcess::FailedToStart) { status->setText(FusionI18n::text("Could not open administrator authentication.")); setBusy(false); }
   });
   updateActions();
 }
@@ -383,12 +384,12 @@ void GrubEditor::moveEntry(int direction) {
   auto *neighbor = parent ? parent->child(index+direction) : entries->topLevelItem(index+direction);
   if (!neighbor) return;
   if (neighbor->data(0, Qt::UserRole).toJsonObject()["source"] != entry()["source"] &&
-      QMessageBox::question(this, "Move boot entry groups?", "These entries come from different GRUB generators. Move their complete source groups together to keep each system’s setup commands intact?\n\nA later GRUB regeneration can restore the generated order.",
+      QMessageBox::question(this, FusionI18n::text("Move boot entry groups?"), FusionI18n::text("These entries come from different GRUB generators. Move their complete source groups together to keep each system’s setup commands intact?\n\nA later GRUB regeneration can restore the generated order."),
         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
   request({{"action", "move-current"}, {"id", entry()["id"]}, {"direction", direction}});
 }
 void GrubEditor::reviewFirmware(const QJsonObject &review) {
-  QDialog dialog(this); dialog.setObjectName("grubFirmwareReview"); dialog.setWindowTitle("Register this system in UEFI?"); dialog.resize(720, 520);
+  QDialog dialog(this); dialog.setObjectName("grubFirmwareReview"); dialog.setWindowTitle(FusionI18n::text("Register this system in UEFI?")); dialog.resize(720, 520);
   auto *layout = new QVBoxLayout(&dialog);
   layout->addWidget(label(review["scope"].toString(), &dialog));
   auto *details = new QPlainTextEdit(&dialog); details->setObjectName("grubFirmwareReviewDetails"); details->setReadOnly(true);
@@ -417,7 +418,7 @@ void GrubEditor::scanDrive() {
   if (busy || !supported || drive().isEmpty()) return;
   const auto selected = drive();
   systems->clear(); name->clear(); notes->hide();
-  selection->setText("Finding bootable systems on this drive…");
+  selection->setText(FusionI18n::text("Finding bootable systems on this drive…"));
   request({{"action", "scan"}, {"drive", selected["path"]}, {"drive_token", selected["token"]}});
 }
 void GrubEditor::showDriveProperties(const QJsonObject &metadata) {
@@ -455,7 +456,7 @@ void GrubEditor::showDriveProperties(const QJsonObject &metadata) {
   details->setHorizontalSpacing(18); details->setVerticalSpacing(10); layout->addLayout(details);
   layout->addWidget(label("Partitions & volumes", &dialog, "panelTitle"));
   auto *volumes = new QTreeWidget(&dialog); volumes->setObjectName("grubVolumeDetails");
-  volumes->setHeaderLabels({"Device", "Device path", "Size", "Type", "File system", "Label", "Mount point", "Status", "Disk ID", "UUID", "Partition UUID", "Partition type"});
+  volumes->setHeaderLabels({FusionI18n::text("Device"), FusionI18n::text("Device path"), FusionI18n::text("Size"), FusionI18n::text("Type"), FusionI18n::text("File system"), FusionI18n::text("Label"), FusionI18n::text("Mount point"), FusionI18n::text("Status"), FusionI18n::text("Disk ID"), FusionI18n::text("UUID"), FusionI18n::text("Partition UUID"), FusionI18n::text("Partition type")});
   volumes->setRootIsDecorated(false); volumes->setAlternatingRowColors(true);
   volumes->setSelectionBehavior(QAbstractItemView::SelectRows);
   volumes->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -510,7 +511,7 @@ void GrubEditor::editEntry() {
   const auto selected = entry();
   if (busy || !selected["editable"].toBool()) return;
   QDialog dialog(this); dialog.setObjectName("grubEditDialog");
-  dialog.setWindowTitle("Edit boot entry"); dialog.resize(720, 330);
+  dialog.setWindowTitle(FusionI18n::text("Edit boot entry")); dialog.resize(720, 330);
   auto *layout = new QVBoxLayout(&dialog); layout->setSpacing(14);
   layout->addWidget(label("Name in GRUB", &dialog));
   auto *title = new QLineEdit(selected["name"].toString(), &dialog);
@@ -518,7 +519,7 @@ void GrubEditor::editEntry() {
   QGroupBox *advanced = nullptr;
   QPlainTextEdit *commands = nullptr;
   if (selected["kind"] != "submenu") {
-    advanced = new QGroupBox("Edit boot commands (advanced)", &dialog);
+    advanced = new QGroupBox(FusionI18n::text("Edit boot commands (advanced)"), &dialog);
     advanced->setObjectName("grubAdvanced"); advanced->setCheckable(true); advanced->setChecked(false);
     auto *body = new QVBoxLayout(advanced);
     commands = new QPlainTextEdit(advanced); commands->setObjectName("grubCommands");
@@ -612,8 +613,8 @@ void GrubEditor::result(const QJsonObject &data) {
     const int rowHeight = drives->topLevelItemCount() ? drives->sizeHintForRow(0) : 24;
     drives->setMinimumHeight(qBound(140, drives->header()->sizeHint().height()+
         rowHeight*drives->topLevelItemCount()+8, 270));
-    if (!drives->currentItem()) selection->setText("Select a drive above to find Windows or Linux.");
-    else if (operation == "refresh") selection->setText("Select Detect bootable systems to inspect this drive’s partitions.");
+    if (!drives->currentItem()) selection->setText(FusionI18n::text("Select a drive above to find Windows or Linux."));
+    else if (operation == "refresh") selection->setText(FusionI18n::text("Select Detect bootable systems to inspect this drive’s partitions."));
   }
   if (data.contains("revision")) revision = data["revision"].toString();
   if (data.contains("menu_revision")) {
@@ -652,8 +653,8 @@ void GrubEditor::result(const QJsonObject &data) {
     load->setText(menuRevision.isEmpty() ? "Load current menu" : "Reload menu"); chooseEntry();
     if (operation == "add" || operation == "edit-current" || operation == "remove-current") tabs->setCurrentIndex(0);
   } else if (menuRevision.isEmpty()) {
-    saved->setText("Load your current menu to see its boot entries.");
-    load->setText("Load current menu");
+    saved->setText(FusionI18n::text("Load your current menu to see its boot entries."));
+    load->setText(FusionI18n::text("Load current menu"));
   }
   if (data.contains("candidates")) {
     systems->clear();
@@ -669,13 +670,13 @@ void GrubEditor::result(const QJsonObject &data) {
       if (target.value("available").toBool() && first < 0) first = systems->count()-1;
     }
     if (systems->count()) systems->setCurrentRow(first < 0 ? 0 : first);
-    else selection->setText("No supported bootloader was detected on this drive.");
+    else selection->setText(FusionI18n::text("No supported bootloader was detected on this drive."));
     QStringList messages;
     for (const auto &note : data["notes"].toArray()) messages.append(note.toString());
     notes->setText(messages.join('\n')); notes->setVisible(!messages.isEmpty());
     status->setText(first >= 0 ? "Detected. Choose the name you want in GRUB, then Add to GRUB." : "Choose another drive or check the detection details above.");
   } else if (tabs->currentIndex() == 2 && supported && menuRevision.isEmpty()) {
-    status->setText("Administrator access is needed to read this GRUB menu. Choose Load GRUB menu to continue.");
+    status->setText(FusionI18n::text("Administrator access is needed to read this GRUB menu. Choose Load GRUB menu to continue."));
   } else status->setText(data.value("message").toString(tabs->currentIndex() == 2 ?
       "Choose a design. Review & apply creates your backups before confirmation." :
       "Select an entry to edit, or open Add Entry to add another system."));

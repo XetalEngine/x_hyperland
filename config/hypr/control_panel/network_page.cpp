@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "network_page.h"
 #include "native.h"
 #include <QtWidgets>
@@ -241,8 +242,8 @@ void NetworkPage::actions(QWidget *box, const QList<QPushButton *> &buttons) {
     row->addStretch(); content(box)->addLayout(row);
 }
 void NetworkPage::menu(QWidget *box, const QList<QPushButton *> &buttons) {
-    auto *more = new QToolButton(box); more->setText("More"); more->setIcon(QIcon::fromTheme("view-more-symbolic"));
-    more->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); more->setAccessibleName("More network actions");
+    auto *more = new QToolButton(box); more->setText(FusionI18n::text("More")); more->setIcon(QIcon::fromTheme("view-more-symbolic"));
+    more->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); more->setAccessibleName(FusionI18n::text("More network actions"));
     more->setPopupMode(QToolButton::InstantPopup); auto *choices = new QMenu(more);
     for (auto *button : buttons) {
         button->setParent(box); button->hide();
@@ -275,22 +276,22 @@ void NetworkPage::sync() {
         for (int c = 0; c < table->columnCount(); ++c) header->setSectionResizeMode(c, QHeaderView::ResizeToContents);
         if (table->columnCount()) header->setSectionResizeMode(0, QHeaderView::Stretch);
         if (name == "interfaceConfigTable" && table->columnCount() == 5) {
-            table->setHorizontalHeaderLabels({"Adapter", "Addressing", "IPv4 address", "Gateway", "Link"});
+            table->setHorizontalHeaderLabels({FusionI18n::text("Adapter"), FusionI18n::text("Addressing"), FusionI18n::text("IPv4 address"), FusionI18n::text("Gateway"), FusionI18n::text("Link")});
             header->setSectionResizeMode(0, QHeaderView::ResizeToContents); header->setSectionResizeMode(2, QHeaderView::Stretch);
             table->setColumnHidden(3, true);
         } else if (name == "wifiTable" && table->columnCount() == 6) {
-            table->setHorizontalHeaderLabels({"", "Network", "Signal", "Security", "Channel", "Link rate"});
+            table->setHorizontalHeaderLabels({"", FusionI18n::text("Network"), FusionI18n::text("Signal"), FusionI18n::text("Security"), FusionI18n::text("Channel"), FusionI18n::text("Link rate")});
             header->setSectionResizeMode(0, QHeaderView::Fixed); table->setColumnWidth(0, 28);
             table->horizontalHeaderItem(0)->setText(""); header->setSectionResizeMode(1, QHeaderView::Stretch);
             table->setColumnHidden(4, true); table->setColumnHidden(5, true);
         } else if (name == "connectionsTable" && table->columnCount() == 5) {
-            table->setHorizontalHeaderLabels({"Connection", "Type", "Adapter", "Active", "Auto-connect"});
+            table->setHorizontalHeaderLabels({FusionI18n::text("Connection"), FusionI18n::text("Type"), FusionI18n::text("Adapter"), FusionI18n::text("Active"), FusionI18n::text("Auto-connect")});
         } else if (name == "interfaceStatsTable" && table->columnCount() == 8) {
-            table->setHorizontalHeaderLabels({"Adapter", "Received", "Sent", "Received packets", "Sent packets", "Receive errors", "Send errors", "Link speed"});
+            table->setHorizontalHeaderLabels({FusionI18n::text("Adapter"), FusionI18n::text("Received"), FusionI18n::text("Sent"), FusionI18n::text("Received packets"), FusionI18n::text("Sent packets"), FusionI18n::text("Receive errors"), FusionI18n::text("Send errors"), FusionI18n::text("Link speed")});
         } else if (name == "bridgeTable" && table->columnCount() == 3) {
-            table->setHorizontalHeaderLabels({"Bridge", "Attached adapters", "Link"});
+            table->setHorizontalHeaderLabels({FusionI18n::text("Bridge"), FusionI18n::text("Attached adapters"), FusionI18n::text("Link")});
         } else if (name == "libvirtNetworkTable" && table->columnCount() == 4) {
-            table->setHorizontalHeaderLabels({"Network", "Mode", "State", "Start at boot"});
+            table->setHorizontalHeaderLabels({FusionI18n::text("Network"), FusionI18n::text("Mode"), FusionI18n::text("State"), FusionI18n::text("Start at boot")});
         }
         for (int row = 0; row < table->rowCount(); ++row) {
             for (int c = 0; c < table->columnCount(); ++c) if (auto *item = table->item(row, c)) {

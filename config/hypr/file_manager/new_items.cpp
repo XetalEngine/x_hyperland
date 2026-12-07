@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "new_items.h"
 #include "menu_icons.h"
 #include "core.h"
@@ -25,29 +26,29 @@ void warning(QWidget *parent, const QString &text) {
   box->setTextFormat(Qt::PlainText); box->setAttribute(Qt::WA_DeleteOnClose); box->open();
 }
 bool editTemplate(Fusion::NewItem &item, QWidget *parent) {
-  QDialog dialog(parent); dialog.setWindowTitle("Template entry"); dialog.resize(560, 460);
+  QDialog dialog(parent); dialog.setWindowTitle(FusionI18n::text("Template entry")); dialog.resize(560, 460);
   auto *layout = new QVBoxLayout(&dialog);
   auto *form = new QFormLayout; layout->addLayout(form);
   auto *name = new QLineEdit(item.name); name->setObjectName("templateName");
   auto *filename = new QLineEdit(item.filename); filename->setObjectName("templateFilename");
-  auto *kind = new QComboBox; kind->addItem("Text document", "text"); kind->addItem("Existing template file", "file");
+  auto *kind = new QComboBox; kind->addItem(FusionI18n::text("Text document"), "text"); kind->addItem(FusionI18n::text("Existing template file"), "file");
   kind->setCurrentIndex(item.kind == "file" ? 1 : 0);
-  form->addRow("Menu label", name); form->addRow("Default file name", filename); form->addRow("Create from", kind);
+  form->addRow(FusionI18n::text("Menu label"), name); form->addRow(FusionI18n::text("Default file name"), filename); form->addRow(FusionI18n::text("Create from"), kind);
   auto *stack = new QStackedWidget; layout->addWidget(stack, 1);
   auto *textPage = new QWidget; auto *textLayout = new QVBoxLayout(textPage); textLayout->setContentsMargins(0, 0, 0, 0);
-  textLayout->addWidget(new QLabel("Starting text (optional)"));
+  textLayout->addWidget(new QLabel(FusionI18n::text("Starting text (optional)")));
   auto *text = new QPlainTextEdit(item.text); text->setObjectName("templateText"); text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
   textLayout->addWidget(text); stack->addWidget(textPage);
   auto *filePage = new QWidget; auto *fileLayout = new QVBoxLayout(filePage); fileLayout->setContentsMargins(0, 0, 0, 0);
   auto *fileRow = new QHBoxLayout;
   auto *source = new QLineEdit(item.source); source->setObjectName("templateSource");
-  auto *browse = new QPushButton("Browse…"); fileRow->addWidget(source, 1); fileRow->addWidget(browse); fileLayout->addLayout(fileRow);
-  auto *hint = new QLabel("A copy of this file will be created with your chosen name. Keep the template file available. Its contents are never executed or changed.");
+  auto *browse = new QPushButton(FusionI18n::text("Browse…")); fileRow->addWidget(source, 1); fileRow->addWidget(browse); fileLayout->addLayout(fileRow);
+  auto *hint = new QLabel(FusionI18n::text("A copy of this file will be created with your chosen name. Keep the template file available. Its contents are never executed or changed."));
   hint->setWordWrap(true); fileLayout->addWidget(hint); fileLayout->addStretch(); stack->addWidget(filePage);
   stack->setCurrentIndex(kind->currentIndex());
   QObject::connect(kind, &QComboBox::currentIndexChanged, stack, &QStackedWidget::setCurrentIndex);
   QObject::connect(browse, &QPushButton::clicked, &dialog, [&] {
-    const auto path = QFileDialog::getOpenFileName(&dialog, "Choose template file", source->text());
+    const auto path = QFileDialog::getOpenFileName(&dialog, FusionI18n::text("Choose template file"), source->text());
     if (!path.isEmpty()) { source->setText(path); if (filename->text().isEmpty()) filename->setText(QFileInfo(path).fileName()); }
   });
   auto *error = new QLabel; error->setWordWrap(true); layout->addWidget(error);
@@ -126,10 +127,10 @@ QList<Fusion::NewItem> Fusion::newItems() {
 }
 void Fusion::configureTemplates(QWidget *parent) {
   auto catalog = loadTemplates();
-  QDialog dialog(parent); dialog.setObjectName("templateOptions"); dialog.setWindowTitle("Template Options"); dialog.resize(600, 460);
+  QDialog dialog(parent); dialog.setObjectName("templateOptions"); dialog.setWindowTitle(FusionI18n::text("Template Options")); dialog.resize(600, 460);
   auto *layout = new QVBoxLayout(&dialog);
-  auto *heading = new QLabel("Your New menu"); heading->setObjectName("settingsHeading"); layout->addWidget(heading);
-  auto *hint = new QLabel("Folder and Text document are always available. Add custom entries below; these settings apply to Fusion Files and the desktop.");
+  auto *heading = new QLabel(FusionI18n::text("Your New menu")); heading->setObjectName("settingsHeading"); layout->addWidget(heading);
+  auto *hint = new QLabel(FusionI18n::text("Folder and Text document are always available. Add custom entries below; these settings apply to Fusion Files and the desktop."));
   hint->setWordWrap(true); layout->addWidget(hint);
   auto *list = new QListWidget; list->setObjectName("templateEntries"); layout->addWidget(list, 1);
   auto fill = [&](int selected) {
@@ -191,13 +192,13 @@ bool Fusion::promptNewItem(const QString &id, const QUrl &directory, QWidget *pa
   QObject::connect(dialog, &QDialog::rejected, owner, [callbacks] { if (callbacks.finished) callbacks.finished(); });
   QObject::connect(dialog, &QInputDialog::textValueSelected, owner, [=](const QString &name) {
     if (!validName(name)) {
-      warning(parent, "Choose a name without /, and different from . or ..");
+      warning(parent, FusionI18n::text("Choose a name without /, and different from . or .."));
       if (callbacks.finished) callbacks.finished(); return;
     }
     auto destination = directory; destination.setPath(directory.path() + (directory.path().endsWith('/') ? "" : "/") + name);
     if (callbacks.target) callbacks.target(destination);
     auto *job = createNewItem(item, name, directory);
-    if (!job) { warning(parent, "The template or destination is no longer available."); if (callbacks.finished) callbacks.finished(); return; }
+    if (!job) { warning(parent, FusionI18n::text("The template or destination is no longer available.")); if (callbacks.finished) callbacks.finished(); return; }
     QObject::connect(job, &KJob::result, owner, [callbacks, destination](KJob *result) {
       if (!result->error() && callbacks.created) callbacks.created(destination);
       if (callbacks.finished) callbacks.finished();
@@ -217,9 +218,9 @@ void Fusion::addNewMenu(QMenu *menu, const QUrl &directory, QWidget *parent, QOb
   for (const auto &item : newItems()) {
     auto *action = submenu->addAction(menuIcon(item.kind == "folder" ? "folder-new" : "text-x-generic"), QString(item.name).replace('&', "&&"));
     action->setObjectName("new:" + item.id); action->setEnabled(item.enabled);
-    if (!item.enabled) action->setToolTip("The template file is unavailable. Update its path in Template Options.");
+    if (!item.enabled) action->setToolTip(FusionI18n::text("The template file is unavailable. Update its path in Template Options."));
     QObject::connect(action, &QAction::triggered, owner, [=] { promptNewItem(item.id, directory, parent, owner, callbacks); });
   }
   submenu->addSeparator();
-  submenu->addAction(menuIcon("configure"), "Template Options…", owner, [parent] { configureTemplates(parent); });
+  submenu->addAction(menuIcon("configure"), FusionI18n::text("Template Options…"), owner, [parent] { configureTemplates(parent); });
 }

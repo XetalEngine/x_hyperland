@@ -1,4 +1,8 @@
 """A persistent, softly flashing warning beside each launch button."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtWidgets import QLabel, QPushButton, QSizePolicy
 
@@ -16,7 +20,7 @@ class ModuleWarning(QLabel):
         self.timer.setInterval(800)
         self.timer.timeout.connect(self.pulse)
         self.pulse()
-        self.install_button = QPushButton('Install kernel…', button.parentWidget())
+        self.install_button = QPushButton(tr_ui('Install kernel…'), button.parentWidget())
         self.install_button.setObjectName('installKvmKernel')
         if install_kernel:self.install_button.clicked.connect(install_kernel)
         self.install_button.hide()
@@ -36,7 +40,7 @@ class ModuleWarning(QLabel):
     def kernel_action(self, release, *, available=True):
         self.install_button.setVisible(bool(release))
         self.install_button.setEnabled(available)
-        self.install_button.setToolTip('Find and install kernel '+release+' with matching headers. Requires confirmation and a reboot.' if release else '')
+        self.install_button.setToolTip(tr_ui('Find and install kernel ')+release+tr_ui(' with matching headers. Requires confirmation and a reboot.') if release else '')
 
     def pulse(self):
         self.phase = not self.phase

@@ -12,7 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def guide_url(section='home', root=ROOT):
     if section not in ('home', 'feedback', 'shortcuts'):
         raise ValueError('Unknown guide section')
-    path = root / 'tour/index.html'
+    sys.path.insert(0, str(ROOT))
+    from language.fusion_language import current_language
+    code = current_language()
+    path = root / ('tour/index.html' if code == 'en_US' else f'tour/index.{code}.html')
     if not path.is_file():
         raise FileNotFoundError('The desktop tour is missing. Reinstall the desktop guide files.')
     # The bundled guide uses the fresh-install palette. Reading mode and

@@ -19,6 +19,8 @@ import uuid
 from gi.repository import Gio
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from language.fusion_language import pgettext, tr as tr_ui
 TYPE = re.compile(r'^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$')
 APP_ID = re.compile(r'^[^\x00-\x20/\\;=]+\.desktop$')
 
@@ -154,11 +156,11 @@ def snapshot():
     for role in ROLES:
         members = role_types(role, types)
         chosen = defaults.get(role[4][0], '')
-        roles.append(dict(id=role[0], title=role[1], description=role[2], icon=role[3],
+        roles.append(dict(id=role[0], title=pgettext('default-app/role', role[1]), description=tr_ui(role[2]), icon=role[3],
                           types=members, default=chosen,
                           mixed=any(defaults.get(m, '') != chosen for m in members)))
     globs = extensions()
-    filetypes = [dict(id=mime, name=(mime.split('/', 1)[1].upper()+' links')
+    filetypes = [dict(id=mime, name=tr_ui('{scheme} links').format(scheme=mime.split('/', 1)[1].upper())
                      if mime.startswith('x-scheme-handler/') else (Gio.content_type_get_description(mime) or mime),
                      extensions=globs.get(mime, ''), default=defaults[mime]) for mime in types]
     return dict(revision=token, apps=sorted(applications, key=lambda a: (a['name'].casefold(), a['id'])),
@@ -258,7 +260,7 @@ def apply_choice(data, *, applications=None):
         if role is None:
             raise ValueError('Unknown default-app category.')
         selected = role_types(role, types)
-        title = role[1]
+        title = pgettext('default-app/role', role[1])
     elif isinstance(data.get('type'), str) and data['type'] in types:
         selected, title = [data['type']], data['type']
     else:
@@ -291,7 +293,7 @@ def apply_choice(data, *, applications=None):
                 else:
                     atomic_write(path, change['before'], change['mode'])
         raise
-    return dict(ok=True, undo=token, message=apps[ident].get_display_name()+' is now the default for '+title+'.')
+    return dict(ok=True, undo=token, message=tr_ui('{app} is now the default for {role}.').format(app=apps[ident].get_display_name(), role=title))
 
 
 def undo(data):
@@ -325,7 +327,7 @@ def undo(data):
             if read(path) == change['before']:
                 atomic_write(path, change['after'], change['mode'])
         raise
-    return dict(ok=True, message='Your previous defaults were restored.')
+    return dict(ok=True, message=tr_ui('Your previous defaults were restored.'))
 
 
 def prepare_session_environment():

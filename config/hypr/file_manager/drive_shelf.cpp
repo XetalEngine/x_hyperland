@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "drive_shelf.h"
 #include "menu_icons.h"
 #include "computer_views.h"
@@ -80,7 +81,7 @@ VolumeCard::VolumeCard(QWidget *parent) : QFrame(parent) {
   actionStack = new QStackedLayout(actionsBody); actionStack->setContentsMargins(0, 0, 0, 0);
   status = new QLabel; status->setObjectName("volumeStatusBadge");
   status->setTextFormat(Qt::PlainText); status->setAlignment(Qt::AlignCenter); actionStack->addWidget(status);
-  mount = new QPushButton("Mount"); mount->setObjectName("mountVolume"); mount->setMinimumWidth(66);
+  mount = new QPushButton(FusionI18n::text("Mount")); mount->setObjectName("mountVolume"); mount->setMinimumWidth(66);
   mount->installEventFilter(this); actionStack->addWidget(mount);
   row->addWidget(actionsBody, 0, Qt::AlignVCenter);
   connect(mount, &QPushButton::clicked, this, [this] { emit selected(); emit mountRequested(); });
@@ -210,10 +211,10 @@ DriveShelf::DriveShelf(Fusion::Preferences *settings, Drives *service, QWidget *
   headerLayout = new QGridLayout; headerLayout->setContentsMargins(0, 0, 0, 0); headerLayout->setHorizontalSpacing(12); headerLayout->setVerticalSpacing(6);
   headingBody = new QWidget;
   auto *identity = new QVBoxLayout(headingBody); identity->setContentsMargins(0, 0, 0, 0); identity->setSpacing(2);
-  auto *title = new QLabel("This PC"); title->setObjectName("computerHeading"); identity->addWidget(title);
-  auto *subtitle = new QLabel("Storage and devices"); subtitle->setObjectName("computerSubtitle"); identity->addWidget(subtitle);
-  showUnmounted = new QCheckBox("Show unmounted drives", this); showUnmounted->setObjectName("showUnmountedDrives");
-  showUnmounted->setToolTip("Show the Unmounted devices section. Connected removable devices stay visible.");
+  auto *title = new QLabel(FusionI18n::text("This PC")); title->setObjectName("computerHeading"); identity->addWidget(title);
+  auto *subtitle = new QLabel(FusionI18n::text("Storage and devices")); subtitle->setObjectName("computerSubtitle"); identity->addWidget(subtitle);
+  showUnmounted = new QCheckBox(FusionI18n::text("Show unmounted drives"), this); showUnmounted->setObjectName("showUnmountedDrives");
+  showUnmounted->setToolTip(FusionI18n::text("Show the Unmounted devices section. Connected removable devices stay visible."));
   showUnmounted->setChecked(preferences->settings.value("computer/showUnmounted", true).toBool());
   connect(showUnmounted, &QCheckBox::toggled, this, [this](bool show) {
     preferences->settings.setValue("computer/showUnmounted", show); topologyChanged = true; refresh();
@@ -286,8 +287,8 @@ DriveShelf::DriveShelf(Fusion::Preferences *settings, Drives *service, QWidget *
   connect(windowsView, &WindowsComputerView::backgroundContextRequested, this, &DriveShelf::backgroundContextRequested);
   connect(windowsView, &WindowsComputerView::locationRequested, this, &DriveShelf::locationRequested);
   connect(windowsView, &WindowsComputerView::controlPanelRequested, this, &DriveShelf::controlPanelRequested);
-  empty = new QLabel("No drives detected."); empty->setObjectName("emptyDrives"); layout->addWidget(empty);
-  hint = new QLabel("Double-click a volume to open · Right-click for more options"); hint->setObjectName("muted");
+  empty = new QLabel(FusionI18n::text("No drives detected.")); empty->setObjectName("emptyDrives"); layout->addWidget(empty);
+  hint = new QLabel(FusionI18n::text("Double-click a volume to open · Right-click for more options")); hint->setObjectName("muted");
   hint->setWordWrap(true); layout->addWidget(hint);
   refresh();
 }
@@ -406,12 +407,12 @@ void DriveShelf::refresh() {
       group.name = new ShelfLabel("driveRowTitle"); group.description = new ShelfLabel("driveRowDescription");
       identity->addWidget(group.name); identity->addWidget(group.description); header->addLayout(identity, 1);
       group.systemBody = new QWidget(group.heading); group.systemBody->setObjectName("systemPartitionIcons");
-      group.systemBody->setAccessibleName("System partitions");
+      group.systemBody->setAccessibleName(FusionI18n::text("System partitions"));
       group.systemLayout = new QBoxLayout(QBoxLayout::LeftToRight, group.systemBody);
       group.systemLayout->setContentsMargins(0, 0, 0, 0); group.systemLayout->setSpacing(3);
       header->addWidget(group.systemBody);
-      group.automatic = new QCheckBox("Auto mount"); group.automatic->setObjectName("autoMountDrive");
-      group.automatic->setToolTip("Mount this drive's previously approved volumes at sign-in and when reconnected.");
+      group.automatic = new QCheckBox(FusionI18n::text("Auto mount")); group.automatic->setObjectName("autoMountDrive");
+      group.automatic->setToolTip(FusionI18n::text("Mount this drive's previously approved volumes at sign-in and when reconnected."));
       header->addWidget(group.automatic);
       connect(group.automatic, &QCheckBox::clicked, this, [this, key](bool enabled) { drives->setAutoMount(key, enabled); });
       group.dataLayout = new QVBoxLayout; group.dataLayout->setContentsMargins(0, 0, 0, 0); group.dataLayout->setSpacing(rowGap);

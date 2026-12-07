@@ -1,5 +1,8 @@
 """Adapter icons, scoped connection actions and Wi-Fi discovery for Settings."""
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 
 from PyQt6.QtCore import Qt, QTimer, QSize, QRect, QPointF
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QFont
@@ -98,34 +101,34 @@ class AddVpnDialog(QDialog):
     def __init__(self, parent, launch):
         super().__init__(parent)
         self.launch = launch
-        self.setWindowTitle('Add VPN connection')
+        self.setWindowTitle(tr_ui('Add VPN connection'))
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setMinimumWidth(440)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 20, 22, 20)
         layout.setSpacing(12)
-        layout.addWidget(text('Add a VPN connection', 'brand'))
-        layout.addWidget(text('Choose your VPN type to enter the details from your provider or workplace. '
-                              'If you already have a configuration file, choose Import VPN profile.', 'muted'))
-        layout.addWidget(text('VPN type'))
+        layout.addWidget(text(tr_ui('Add a VPN connection'), 'brand'))
+        layout.addWidget(text(tr_ui('Choose your VPN type to enter the details from your provider or workplace. '
+                              'If you already have a configuration file, choose Import VPN profile.'), 'muted'))
+        layout.addWidget(text(tr_ui('VPN type')))
         self.kind = QComboBox()
         for label, kind in (('OpenVPN', 'vpn:org.freedesktop.NetworkManager.openvpn'),
                             ('WireGuard', 'wireguard'),
                             ('OpenConnect / Cisco AnyConnect', 'vpn:org.freedesktop.NetworkManager.openconnect'),
                             ('L2TP / IPsec', 'vpn:org.freedesktop.NetworkManager.l2tp'),
                             ('Other installed VPN types…', 'vpn')):
-            self.kind.addItem(label, kind)
+            self.kind.addItem(tr_ui(label), kind)
         layout.addWidget(self.kind)
-        self.create = QPushButton('Create connection…')
+        self.create = QPushButton(tr_ui('Create connection…'))
         self.create.setIcon(QIcon.fromTheme('list-add'))
         self.create.clicked.connect(lambda: self.open_editor(['--create', '--type', self.kind.currentData()]))
         layout.addWidget(self.create)
-        self.import_profile = QPushButton('Import VPN profile…')
+        self.import_profile = QPushButton(tr_ui('Import VPN profile…'))
         self.import_profile.setIcon(QIcon.fromTheme('document-open'))
         self.import_profile.clicked.connect(self.import_file)
         layout.addWidget(self.import_profile)
-        layout.addWidget(text('OpenVPN (.ovpn), WireGuard (.conf), or another supported VPN configuration. '
-                              'You can review the connection before saving it.', 'muted'))
+        layout.addWidget(text(tr_ui('OpenVPN (.ovpn), WireGuard (.conf), or another supported VPN configuration. '
+                              'You can review the connection before saving it.'), 'muted'))
         self.error = text('')
         self.error.hide()
         layout.addWidget(self.error)
@@ -137,13 +140,13 @@ class AddVpnDialog(QDialog):
         try:
             self.launch(['nm-connection-editor', *arguments], isolated=True)
         except OSError as error:
-            self.error.setText('Could not open the VPN editor: '+str(error))
+            self.error.setText(tr_ui('Could not open the VPN editor: ')+str(error))
             self.error.show()
         else:
             self.accept()
 
     def import_file(self):
-        filename, _ = QFileDialog.getOpenFileName(self, 'Import VPN profile', str(Path.home()),
+        filename, _ = QFileDialog.getOpenFileName(self, tr_ui('Import VPN profile'), str(Path.home()),
             'VPN configurations (*.ovpn *.conf *.pcf);;All files (*)')
         if filename:
             self.open_editor(['--import', filename])
@@ -167,25 +170,25 @@ class NetworkPage(QWidget):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(10)
-        layout.addWidget(text('Network connections', 'brand'))
-        layout.addWidget(text('Select an adapter or right-click its icon to connect, disconnect or change its settings.', 'muted'))
+        layout.addWidget(text(tr_ui('Network connections'), 'brand'))
+        layout.addWidget(text(tr_ui('Select an adapter or right-click its icon to connect, disconnect or change its settings.'), 'muted'))
         toolbar = QHBoxLayout()
-        self.wifi = QCheckBox('Wi-Fi enabled')
+        self.wifi = QCheckBox(tr_ui('Wi-Fi enabled'))
         self.wifi.clicked.connect(lambda on: self.perform(['radio', 'wifi', 'on' if on else 'off'], 'Changing Wi-Fi…'))
         toolbar.addWidget(self.wifi)
-        self.system_adapters = QCheckBox('Show system adapters')
+        self.system_adapters = QCheckBox(tr_ui('Show system adapters'))
         self.system_adapters.toggled.connect(self.render_adapters)
         toolbar.addWidget(self.system_adapters)
         toolbar.addStretch()
-        self.add_vpn = QPushButton('Add VPN Connection…')
+        self.add_vpn = QPushButton(tr_ui('Add VPN Connection…'))
         self.add_vpn.setIcon(QIcon.fromTheme('list-add'))
-        self.add_vpn.setToolTip('Create a VPN connection or import a VPN profile.')
+        self.add_vpn.setToolTip(tr_ui('Create a VPN connection or import a VPN profile.'))
         self.add_vpn.clicked.connect(self.show_add_vpn)
         toolbar.addWidget(self.add_vpn)
-        saved = QPushButton('Saved connections / VPN')
+        saved = QPushButton(tr_ui('Saved connections / VPN'))
         saved.clicked.connect(lambda: self.open_editor())
         toolbar.addWidget(saved)
-        self.refresh_button = QPushButton('Refresh')
+        self.refresh_button = QPushButton(tr_ui('Refresh'))
         self.refresh_button.clicked.connect(self.refresh)
         toolbar.addWidget(self.refresh_button)
         layout.addLayout(toolbar)
@@ -208,9 +211,9 @@ class NetworkPage(QWidget):
         self.devices.itemActivated.connect(lambda item: self.show_details(item.data(ROLE)))
         layout.addWidget(self.devices, 1)
         actions = QHBoxLayout()
-        self.connect_button = QPushButton('Connect')
-        self.disconnect_button = QPushButton('Disconnect')
-        self.details_button = QPushButton('Details…')
+        self.connect_button = QPushButton(tr_ui('Connect'))
+        self.disconnect_button = QPushButton(tr_ui('Disconnect'))
+        self.details_button = QPushButton(tr_ui('Details…'))
         for button, callback, icon in ((self.connect_button, lambda: self.connect_adapter(self.selected()), 'network-connect'),
                                        (self.disconnect_button, lambda: self.disconnect_adapter(self.selected()), 'network-disconnect'),
                                        (self.details_button, lambda: self.show_details(self.selected()), 'document-properties')):
@@ -218,17 +221,17 @@ class NetworkPage(QWidget):
             button.clicked.connect(callback)
             actions.addWidget(button)
         actions.addStretch()
-        panel = QPushButton('Control Panel → Network')
+        panel = QPushButton(tr_ui('Control Panel → Network'))
         panel.setIcon(QIcon.fromTheme('preferences-system-network', QIcon.fromTheme('network-workgroup')))
         panel.clicked.connect(self.open_panel)
         actions.addWidget(panel)
         layout.addLayout(actions)
-        self.summary = text('Loading adapters…', 'muted')
+        self.summary = text(tr_ui('Loading adapters…'), 'muted')
         layout.addWidget(self.summary)
-        layout.addWidget(text('Available Wi-Fi networks', 'section'))
+        layout.addWidget(text(tr_ui('Available Wi-Fi networks'), 'section'))
         self.networks = QTableWidget(0, 5)
         self.networks.setObjectName('availableWifiNetworks')
-        self.networks.setHorizontalHeaderLabels(['Network', 'Signal', 'Security', 'Adapter', 'Status'])
+        self.networks.setHorizontalHeaderLabels([tr_ui('Network'), tr_ui('Signal'), tr_ui('Security'), tr_ui('Adapter'), tr_ui('Status')])
         self.networks.verticalHeader().hide()
         self.networks.verticalHeader().setDefaultSectionSize(36)
         self.networks.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -244,16 +247,16 @@ class NetworkPage(QWidget):
         self.networks.itemDoubleClicked.connect(lambda item: self.connect_network())
         layout.addWidget(self.networks, 2)
         controls = QHBoxLayout()
-        self.scan_button = QPushButton('Scan networks')
+        self.scan_button = QPushButton(tr_ui('Scan networks'))
         self.scan_button.clicked.connect(lambda: self.perform(['device', 'wifi', 'rescan'], 'Scanning Wi-Fi…'))
-        self.join_button = QPushButton('Connect selected…')
+        self.join_button = QPushButton(tr_ui('Connect selected…'))
         self.join_button.setObjectName('primary')
         self.join_button.clicked.connect(self.connect_network)
         controls.addWidget(self.scan_button)
         controls.addWidget(self.join_button)
         controls.addStretch()
         layout.addLayout(controls)
-        self.status = text('Ready', 'status')
+        self.status = text(tr_ui('Ready'), 'status')
         layout.addWidget(self.status)
         self.timer = QTimer(self)
         self.timer.setInterval(4000)
@@ -278,7 +281,7 @@ class NetworkPage(QWidget):
             self.terminal = None
             self.terminal_timer.stop()
             self.busy = False
-            self.status.setText('Connection request finished.')
+            self.status.setText(tr_ui('Connection request finished.'))
         if self.loading or self.busy:
             return
         self.loading = True
@@ -327,8 +330,8 @@ class NetworkPage(QWidget):
                 self.devices.setCurrentItem(item)
         self.devices.verticalScrollBar().setValue(scroll)
         connected = sum(d['connected'] for d in adapters)
-        self.summary.setText(f'{len(adapters)} adapters · {connected} connected · '+
-                             ('Double-click an adapter for connection details.' if adapters else 'No adapters found.'))
+        self.summary.setText(tr_ui('{value} adapters · {connected} connected · ').format(value=len(adapters), connected=connected)+
+                             (tr_ui('Double-click an adapter for connection details.') if adapters else tr_ui('No adapters found.')))
         self.update_actions()
 
     def update_actions(self):
@@ -363,7 +366,7 @@ class NetworkPage(QWidget):
                     self.busy = self.terminal is not None
                     if self.terminal:
                         self.terminal_timer.start()
-                    self.status.setText('Enter the connection password in the terminal. Status refreshes automatically.')
+                    self.status.setText(tr_ui('Enter the connection password in the terminal. Status refreshes automatically.'))
                     self.update_actions()
                 except OSError as problem:
                     self.status.setText(str(problem))
@@ -402,16 +405,16 @@ class NetworkPage(QWidget):
     def make_adapter_menu(self, adapter):
         menu = QMenu(self)
         if adapter:
-            connect = menu.addAction('Connect', lambda: self.connect_adapter(adapter))
+            connect = menu.addAction(tr_ui('Connect'), lambda: self.connect_adapter(adapter))
             connect.setEnabled(adapter['can_connect'] and not self.busy)
-            disconnect = menu.addAction('Disconnect', lambda: self.disconnect_adapter(adapter))
+            disconnect = menu.addAction(tr_ui('Disconnect'), lambda: self.disconnect_adapter(adapter))
             disconnect.setEnabled(adapter['can_disconnect'] and not self.busy)
             menu.addSeparator()
-            menu.addAction('Connection details…', lambda: self.show_details(adapter))
-            menu.addAction('Edit connection…' if adapter['uuid'] else 'Saved connections / VPN…', lambda: self.open_editor(adapter))
+            menu.addAction(tr_ui('Connection details…'), lambda: self.show_details(adapter))
+            menu.addAction(tr_ui('Edit connection…') if adapter['uuid'] else tr_ui('Saved connections / VPN…'), lambda: self.open_editor(adapter))
             menu.addSeparator()
-        menu.addAction('Control Panel → Network', self.open_panel)
-        menu.addAction('Refresh', self.refresh)
+        menu.addAction(tr_ui('Control Panel → Network'), self.open_panel)
+        menu.addAction(tr_ui('Refresh'), self.refresh)
         return menu
 
     def wifi_menu(self, point):
@@ -421,14 +424,14 @@ class NetworkPage(QWidget):
         self.networks.selectRow(item.row())
         network = self.selected_network()
         menu = QMenu(self)
-        action = menu.addAction('Connect', self.connect_network)
+        action = menu.addAction(tr_ui('Connect'), self.connect_network)
         action.setEnabled(bool(network['ssid']) and not network['connected'] and not self.busy)
         adapter = next((d for d in self.data['adapters'] if d['device'] == network['device']), None)
-        action = menu.addAction('Disconnect', lambda: self.disconnect_adapter(adapter))
+        action = menu.addAction(tr_ui('Disconnect'), lambda: self.disconnect_adapter(adapter))
         action.setEnabled(bool(adapter and adapter['can_disconnect'] and network['connected']) and not self.busy)
         menu.addSeparator()
-        menu.addAction('Saved connections / VPN…', lambda: self.open_editor())
-        menu.addAction('Control Panel → Network', self.open_panel)
+        menu.addAction(tr_ui('Saved connections / VPN…'), lambda: self.open_editor())
+        menu.addAction(tr_ui('Control Panel → Network'), self.open_panel)
         menu.exec(self.networks.viewport().mapToGlobal(point))
         menu.deleteLater()
 
@@ -445,9 +448,9 @@ class NetworkPage(QWidget):
         titles=QVBoxLayout(); titles.addWidget(text(adapter['title']+' · '+adapter['device'],'section'))
         titles.addWidget(text(adapter['status']+' · '+(adapter['connection'] or 'No active connection'),'muted'))
         heading.addLayout(titles,1); layout.addLayout(heading)
-        status=text('Reading connection details…','muted'); layout.addWidget(status)
+        status=text(tr_ui('Reading connection details…'),'muted'); layout.addWidget(status)
         details = QTreeWidget(); details.setObjectName('networkDetails')
-        details.setColumnCount(2); details.setHeaderLabels(['Property','Value'])
+        details.setColumnCount(2); details.setHeaderLabels([tr_ui('Property'),tr_ui('Value')])
         details.setAlternatingRowColors(True); details.setRootIsDecorated(False)
         details.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         details.header().setSectionResizeMode(0,QHeaderView.ResizeMode.Interactive)
@@ -475,7 +478,7 @@ class NetworkPage(QWidget):
                     for label,value,key in rows:
                         item=QTreeWidgetItem(section,[label,value]); item.setToolTip(0,key); item.setToolTip(1,value)
                     section.setExpanded(True)
-                status.setText('Select rows to copy their values.' if groups else 'No connection details were returned.')
+                status.setText(tr_ui('Select rows to copy their values.') if groups else tr_ui('No connection details were returned.'))
         def failed(message):
             if active[0]: status.setText(message)
         self.async_run(lambda: backend.run(['-t', '-f', 'GENERAL,IP4,IP6', 'device', 'show', adapter['device']]), show, failed)

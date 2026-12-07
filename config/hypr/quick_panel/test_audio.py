@@ -55,7 +55,7 @@ class MixerPopupTests(unittest.TestCase):
         self.assertEqual(len(self.page.columns),10)
         self.assertEqual(self.window.width(),1896)
         self.assertEqual(self.page.scroll.horizontalScrollBar().maximum(),0)
-        self.window.audio_request['width_limit']=850;self.window.fit_audio();QTest.qWait(25)
+        self.window.placement_request['width_limit']=850;self.window.fit_contents();QTest.qWait(25)
         position=self.page.master.mapTo(self.window,QPoint())
         scroll=self.page.scroll.horizontalScrollBar()
         self.assertGreater(scroll.maximum(),0)
@@ -116,7 +116,7 @@ class MixerPopupTests(unittest.TestCase):
         self.assertEqual(self.page.status.text(),'No apps playing audio.')
 
     def test_wheel_scrolls_apps_without_changing_volume(self):
-        self.window.audio_request['width_limit']=850;self.window.fit_audio();QTest.qWait(20)
+        self.window.placement_request['width_limit']=850;self.window.fit_contents();QTest.qWait(20)
         column=next(iter(self.page.columns.values()));before=column.volume.value()
         pos=QPointF(column.volume.rect().center())
         event=QWheelEvent(pos,QPointF(column.volume.mapToGlobal(pos.toPoint())),QPoint(),QPoint(0,-120),

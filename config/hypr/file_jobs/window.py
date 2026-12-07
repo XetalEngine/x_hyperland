@@ -1,7 +1,9 @@
 """A compact, draggable file-operation card with an original vector animation."""
-from pathlib import Path
-import os
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import os
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'theme'))
 import runtime as theme_runtime
 
@@ -40,7 +42,7 @@ class ProgressWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setProperty('xetalCloseButton', True)
         self.setCursor(Qt.CursorShape.ArrowCursor if embedded else Qt.CursorShape.OpenHandCursor)
-        self.setAccessibleName('Xetal file operation')
+        self.setAccessibleName(tr_ui('Xetal file operation'))
         self.phase = 0.0
         self.display_percent = 0.0
         self.closed = False
@@ -76,16 +78,16 @@ class ProgressWindow(QWidget):
         self.animation.timeout.connect(self.tick)
         self.dismiss_timer = QTimer(self); self.dismiss_timer.setSingleShot(True)
         self.dismiss_timer.timeout.connect(self.dismiss)
-        self.cancel = QPushButton('Cancel', self)
+        self.cancel = QPushButton(tr_ui('Cancel'), self)
         self.cancel.setObjectName('cancelOperation')
         self.cancel.clicked.connect(self.close)
         self.pause = QToolButton(self)
         self.pause.clicked.connect(self.toggle_pause)
         self.close_button = QToolButton(self); self.close_button.setText('×')
         self.close_button.setObjectName('closeOperation'); self.close_button.clicked.connect(self.close)
-        self.details = QPushButton('Details', self); self.details.clicked.connect(self.show_error)
+        self.details = QPushButton(tr_ui('Details'), self); self.details.clicked.connect(self.show_error)
         self.details.hide()
-        self.review = QPushButton('Review queue', self); self.review.setObjectName('reviewTransferQueue')
+        self.review = QPushButton(tr_ui('Review queue'), self); self.review.setObjectName('reviewTransferQueue')
         self.review.clicked.connect(self.toggle_queue); self.review.hide()
         for button in (self.cancel, self.pause, self.close_button, self.details, self.review):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -161,7 +163,7 @@ class ProgressWindow(QWidget):
         self.refresh()
 
     def refresh(self):
-        self.setWindowTitle(self.placement.binding_title if self.placement and self.placement.binding_title else self.job.title + ' — Xetal Files')
+        self.setWindowTitle(self.placement.binding_title if self.placement and self.placement.binding_title else self.job.title + tr_ui(' — Xetal Files'))
         self.setAccessibleDescription(self.job.summary())
         paths = [p for p in self.job.paths if p]
         self.setToolTip('\n→ '.join(paths) + ('\n' + self.job.data['currentFile'] if self.job.data.get('currentFile') else ''))
@@ -172,7 +174,7 @@ class ProgressWindow(QWidget):
             self.resize_question(animate=False)
         done = self.job.result is not None
         cancelable = bool(self.job.capabilities & 1)
-        self.cancel.setText('Close' if done else 'Cancel')
+        self.cancel.setText(tr_ui('Close') if done else tr_ui('Cancel'))
         self.cancel.setEnabled(done or (cancelable and self.job.pending != 'cancel'))
         self.close_button.setEnabled(self.cancel.isEnabled())
         caption = 'Close progress' if done else 'Cancel operation'
@@ -182,11 +184,11 @@ class ProgressWindow(QWidget):
         self.pause.setEnabled(not self.job.pending and not self.job.question)
         suspended = self.job.data.get('suspended', False)
         self.pause.setText('▶' if suspended else 'Ⅱ')
-        self.pause.setToolTip('Resume operation' if suspended else 'Pause operation')
+        self.pause.setToolTip(tr_ui('Resume operation') if suspended else tr_ui('Pause operation'))
         self.pause.setAccessibleName(self.pause.toolTip())
         self.details.setVisible(self.job.result == 'failed' or bool(self.job.result and self.job.data.get('warningMessage')))
         self.review.setVisible(bool(self.job.queue_rows) or (not done and bool(self.job.data.get('issueCount') or self.job.data.get('pendingIssues'))))
-        self.review.setText('Hide queue ▴' if self.queue_open and self.job.queue_rows else 'Review queue ▾')
+        self.review.setText(tr_ui('Hide queue ▴') if self.queue_open and self.job.queue_rows else tr_ui('Review queue ▾'))
         if not done and self.job.data.get('pendingIssues') and not self.isVisible() and not self.embedded and not self.preview:
             self.show()
         self.layout_controls()
@@ -327,7 +329,7 @@ class ProgressWindow(QWidget):
         if self.job.queue_rows:
             self.queue_open = True; self.resize_question(); self.refresh(); return
         dialog = QMessageBox(self)
-        dialog.setWindowTitle('File operation')
+        dialog.setWindowTitle(tr_ui('File operation'))
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setText(self.job.summary())
         if self.job.data.get('warningMessage'): dialog.setDetailedText(self.job.data['warningMessage'])

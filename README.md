@@ -25,6 +25,8 @@
   <a href="#documentation">Documentation</a>
 </p>
 
+Choose **Fusion Settings → Language** for English (United States) or Português (Brasil). Both ISO installers offer the same choice before installation. [Display languages and contributor guide](docs/LANGUAGES.md)
+
 ## What makes up Hyper Fusion?
 
 **As of November 25, 2026 · Hyper Fusion 0.0.0.324-alpha**

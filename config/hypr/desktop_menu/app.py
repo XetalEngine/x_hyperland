@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """A native wallpaper context menu, owned by this Hyprland session."""
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import fcntl
 import os
 import signal
 import socket
 import subprocess
-import sys
 import menu_config
 import appearance
 import menu_hotkeys
@@ -21,6 +23,8 @@ import runtime as theme_runtime
 # session environment and use the existing profile-specific launchers.
 LAUNCH_ENV = os.environ.copy()
 os.environ.update(theme_runtime.environment(LAUNCH_ENV))
+from gi.repository import GLib
+DESKTOP_DIRECTORY = Path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) or Path.home()/'Desktop')
 os.environ.update(GDK_BACKEND='wayland', GSETTINGS_BACKEND='keyfile',
                   XDG_CONFIG_HOME=str(ROOT / 'apps'))
 
@@ -45,7 +49,7 @@ class DesktopSurface(Gtk.Window):
         self.desktop_monitor = monitor
         self.menu_context = None
         self.set_name('xetal-desktop-background')
-        self.set_title('Xetal desktop menu')
+        self.set_title(tr_ui('Xetal desktop menu'))
         self.set_decorated(False)
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
@@ -101,7 +105,7 @@ class DesktopSurface(Gtk.Window):
                         if style['show_icons'] and kind != 'heading':
                             image = menu_icons.image(entry['icon'], style['icon_size'])
                             if image is not None: row.pack_start(image, False, False, 0)
-                        label = Gtk.Label(label=entry['label'], xalign=0)
+                        label = Gtk.Label(label=menu_config.display_label(entry), xalign=0)
                         label.set_ellipsize(Pango.EllipsizeMode.END); label.set_max_width_chars(24)
                         row.pack_start(label, True, True, 0)
                         if kind == 'heading':
@@ -118,7 +122,7 @@ class DesktopSurface(Gtk.Window):
                 if col: item.get_style_context().add_class('after-split')
                 menu.attach(item, col, col+1, offset+index, offset+index+1)
         if not desktop and not columns:
-            empty = Gtk.MenuItem(label='Empty submenu'); empty.set_sensitive(False); menu.append(empty)
+            empty = Gtk.MenuItem(label=tr_ui('Empty submenu')); empty.set_sensitive(False); menu.append(empty)
         menu.show_all()
         return menu
 
@@ -163,7 +167,7 @@ class Desktop:
         self.config = menu_config.defaults()
         self.hotkeys = {}
         self.store = menu_config.Store()
-        self.icons = Icons(self, LAUNCH_ENV)
+        self.icons = Icons(self, LAUNCH_ENV, DESKTOP_DIRECTORY)
         self.provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(display.get_default_screen(), self.provider,
                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)

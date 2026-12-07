@@ -1,3 +1,4 @@
+#include "../../language/translation.hpp"
 #include "page.h"
 #include "src/util.h"
 #include <QDesktopServices>
@@ -99,20 +100,20 @@ Page::Page(QWidget *parent) : QWidget(parent), model(this) {
     setObjectName("protonTab"); setAcceptDrops(true);
     auto *layout=new QVBoxLayout(this); layout->setContentsMargins(8,8,8,8);
     auto *header=new QHBoxLayout;auto *titles=new QVBoxLayout;titles->setSpacing(3);
-    auto *intro=new QLabel("Windows apps");intro->setObjectName("protonHeading");intro->setStyleSheet("font-size:26px;font-weight:700;background:transparent;");titles->addWidget(intro);
-    hint("Your apps, ready when you are.",titles);header->addLayout(titles,1);
-    header->addWidget(new QLabel("Environment"));prefixChoice=new QComboBox;prefixChoice->setObjectName("protonPrefix");
+    auto *intro=new QLabel(FusionI18n::text("Windows apps"));intro->setObjectName("protonHeading");intro->setStyleSheet("font-size:26px;font-weight:700;background:transparent;");titles->addWidget(intro);
+    hint(FusionI18n::text("Your apps, ready when you are."),titles);header->addLayout(titles,1);
+    header->addWidget(new QLabel(FusionI18n::text("Environment")));prefixChoice=new QComboBox;prefixChoice->setObjectName("protonPrefix");
     prefixChoice->setMinimumWidth(150);prefixChoice->setMaximumWidth(290);prefixChoice->setMinimumHeight(36);
     prefixChoice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    prefixChoice->setToolTip("Choose the Windows environment whose apps you want to use. Manage environments in Settings.");
-    prefixChoice->setAccessibleName("Windows environment");header->addWidget(prefixChoice);layout->addLayout(header);
+    prefixChoice->setToolTip(FusionI18n::text("Choose the Windows environment whose apps you want to use. Manage environments in Settings."));
+    prefixChoice->setAccessibleName(FusionI18n::text("Windows environment"));header->addWidget(prefixChoice);layout->addLayout(header);
     tabs=new QTabWidget; tabs->setObjectName("protonSections"); layout->addWidget(tabs,1);
     buildLibrary(); buildTools(); buildDependencies(); buildProcesses(); buildSettings();
     const QStringList tabIcons={"view-grid","download","applications-system","utilities-system-monitor","preferences-system"};
     for(int i=0;i<tabs->count();++i)tabs->setTabIcon(i,icon(tabIcons[i]));
     auto *jobRow=new QHBoxLayout; progress=new QProgressBar; progress->setObjectName("protonProgress"); jobRow->addWidget(progress,1);
-    cancelButton=button("Cancel","protonCancel",jobRow,[this]{model.cancel();}); layout->addLayout(jobRow);
-    status=hint("Get Proton in Downloads, then create an environment in Settings.",layout); status->setObjectName("protonStatus");
+    cancelButton=button(FusionI18n::text("Cancel"),"protonCancel",jobRow,[this]{model.cancel();}); layout->addLayout(jobRow);
+    status=hint(FusionI18n::text("Get Proton in Downloads, then create an environment in Settings."),layout); status->setObjectName("protonStatus");
     connect(prefixChoice,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int i){if(!refreshing && i>=0) model.selectPrefix(prefixChoice->itemData(i).toString().toStdString());});
     connect(protonChoice,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int i){if(!refreshing && i>=0) model.selectProton(protonChoice->itemData(i).toString().toStdString());});
     connect(&model,&Controller::changed,this,&Page::refresh);
@@ -173,21 +174,21 @@ void Page::openFolder(const QString &path) {
 void Page::openFile(const QString &path) { QDesktopServices::openUrl(QUrl::fromLocalFile(path)); }
 void Page::buildProcesses() {
     auto *page=new QWidget; auto *layout=new QVBoxLayout(page);
-    hint("Launched applications and installers keep running when you close this panel. Logs include first-launch runtime downloads.",layout);
+    hint(FusionI18n::text("Launched applications and installers keep running when you close this panel. Logs include first-launch runtime downloads."),layout);
     processTable=table({"Application","PID","State","Started","Prefix"},"protonProcesses");layout->addWidget(processTable,1);
     auto *actions=new QHBoxLayout;
-    button("Show log","protonProcessLog",actions,[this]{const auto row=processTable->currentRow();if(row>=0)viewLog(processTable->item(row,0)->data(Qt::UserRole+1).toString());});
-    for(bool force:{false,true}) button(force?"Force stop":"Terminate",force?"protonKill":"protonTerminate",actions,[this,force]{
+    button(FusionI18n::text("Show log"),"protonProcessLog",actions,[this]{const auto row=processTable->currentRow();if(row>=0)viewLog(processTable->item(row,0)->data(Qt::UserRole+1).toString());});
+    for(bool force:{false,true}) button(FusionI18n::text(force?"Force stop":"Terminate"),force?"protonKill":"protonTerminate",actions,[this,force]{
         const int row=processTable->currentRow();if(row<0)return;
         if(force && !confirm("Force stop application","Force stopping may lose unsaved Windows data. Continue?"))return;
         model.stopProcess(processTable->item(row,0)->data(Qt::UserRole).toLongLong(),force);
     });
-    button("Open full log","protonOpenLog",actions,[this]{if(!activeLog.isEmpty())openFile(activeLog);});
-    button("Open logs folder","protonLogsFolder",actions,[]{openFolder(text(util::logs_dir()));}); actions->addStretch();layout->addLayout(actions);
+    button(FusionI18n::text("Open full log"),"protonOpenLog",actions,[this]{if(!activeLog.isEmpty())openFile(activeLog);});
+    button(FusionI18n::text("Open logs folder"),"protonLogsFolder",actions,[]{openFolder(text(util::logs_dir()));}); actions->addStretch();layout->addLayout(actions);
     processLog=new QPlainTextEdit;processLog->setObjectName("protonLog");processLog->setReadOnly(true);processLog->setMaximumBlockCount(2000);layout->addWidget(processLog,1);
     events=new QPlainTextEdit;events->setObjectName("protonEvents");events->setReadOnly(true);events->setMaximumBlockCount(250);events->setMaximumHeight(115);layout->addWidget(events);
     connect(processTable,&QTableWidget::itemSelectionChanged,this,[this]{const int row=processTable->currentRow();if(row>=0){activeLog=processTable->item(row,0)->data(Qt::UserRole+1).toString();readLog();}});
-    tabs->addTab(page,"Processes and logs");
+    tabs->addTab(page,FusionI18n::text("Processes and logs"));
 }
 void Page::refreshProcesses() {
     const auto row=processTable->currentRow();const auto id=row>=0?processTable->item(row,0)->data(Qt::UserRole):QVariant();
@@ -215,51 +216,51 @@ void Page::buildSettings() {
     auto *scroll=new QScrollArea;scroll->setObjectName("protonSettings");scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
     auto *page=new QWidget;auto *layout=new QVBoxLayout(page);layout->setContentsMargins(16,18,16,18);layout->setSpacing(18);scroll->setWidget(page);
     auto section=[layout](const QString &title){auto *group=new QGroupBox(title);auto *content=new QVBoxLayout(group);content->setContentsMargins(16,20,16,16);content->setSpacing(12);layout->addWidget(group);return content;};
-    auto *environment=section("Windows environment");
-    hint("Each environment (a Wine prefix) keeps its own apps, Windows files and settings. Choose the active one at the top of this page.",environment);
+    auto *environment=section(FusionI18n::text("Windows environment"));
+    hint(FusionI18n::text("Each environment (a Wine prefix) keeps its own apps, Windows files and settings. Choose the active one at the top of this page."),environment);
     auto *prefixRow=new QHBoxLayout;
-    auto *create=button("New…","protonNewPrefix",prefixRow,[this]{bool ok=false;const auto name=QInputDialog::getText(this,"New Windows environment","Name:",QLineEdit::Normal,{},&ok);if(ok)model.createPrefix(name);});decorate(create,"list-add");
-    auto *import=button("Import…","protonImportPrefix",prefixRow,[this]{const auto path=QFileDialog::getExistingDirectory(this,"Import Proton environment",text(model.config.prefixes_root));if(!path.isEmpty())model.importPrefix(path);});decorate(import,"document-open");
-    auto *manage=button("Manage…","protonManagePrefix",prefixRow,[this]{managePrefix();});decorate(manage,"preferences-system");
-    auto *reload=button("Reload","protonReload",prefixRow,[this]{if(!model.busy())model.reload();});decorate(reload,"view-refresh","Reload environments and installed Proton versions",true);
+    auto *create=button(FusionI18n::text("New…"),"protonNewPrefix",prefixRow,[this]{bool ok=false;const auto name=QInputDialog::getText(this,FusionI18n::text("New Windows environment"),FusionI18n::text("Name:"),QLineEdit::Normal,{},&ok);if(ok)model.createPrefix(name);});decorate(create,"list-add");
+    auto *import=button(FusionI18n::text("Import…"),"protonImportPrefix",prefixRow,[this]{const auto path=QFileDialog::getExistingDirectory(this,FusionI18n::text("Import Proton environment"),text(model.config.prefixes_root));if(!path.isEmpty())model.importPrefix(path);});decorate(import,"document-open");
+    auto *manage=button(FusionI18n::text("Manage…"),"protonManagePrefix",prefixRow,[this]{managePrefix();});decorate(manage,"preferences-system");
+    auto *reload=button(FusionI18n::text("Reload"),"protonReload",prefixRow,[this]{if(!model.busy())model.reload();});decorate(reload,"view-refresh","Reload environments and installed Proton versions",true);
     prefixRow->addStretch();environment->addLayout(prefixRow);
-    auto *runnerRow=new QHBoxLayout;runnerRow->addWidget(new QLabel("Proton version"));
+    auto *runnerRow=new QHBoxLayout;runnerRow->addWidget(new QLabel(FusionI18n::text("Proton version")));
     protonChoice=new QComboBox;protonChoice->setObjectName("protonVersion");protonChoice->setMinimumContentsLength(22);
     protonChoice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);runnerRow->addWidget(protonChoice,1);
-    auto *get=button("Get Proton","protonGetProton",runnerRow,[this]{tabs->setCurrentIndex(1);});decorate(get,"download");environment->addLayout(runnerRow);
+    auto *get=button(FusionI18n::text("Get Proton"),"protonGetProton",runnerRow,[this]{tabs->setCurrentIndex(1);});decorate(get,"download");environment->addLayout(runnerRow);
     prefixPath=hint({},environment);prefixPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    auto *tools=section("Windows tools");
-    hint("Tools and maintenance for the selected environment.",tools);
+    auto *tools=section(FusionI18n::text("Windows tools"));
+    hint(FusionI18n::text("Tools and maintenance for the selected environment."),tools);
     auto *toolRow=new QHBoxLayout;
-    auto *drive=button("Open C: drive","protonDriveC",toolRow,[this]{openFolder(text(model.current)+"/pfx/drive_c");});decorate(drive,"drive-harddisk");
-    auto *run=button("Run a file…","protonRunOnce",toolRow,[this]{addShortcut(true);});decorate(run,"system-run","Run a Windows file without adding it to your library");
-    auto *helpers=button("More tools","protonHelpers",toolRow,[]{});decorate(helpers,"applications-system");auto *menu=new QMenu(helpers);
+    auto *drive=button(FusionI18n::text("Open C: drive"),"protonDriveC",toolRow,[this]{openFolder(text(model.current)+"/pfx/drive_c");});decorate(drive,"drive-harddisk");
+    auto *run=button(FusionI18n::text("Run a file…"),"protonRunOnce",toolRow,[this]{addShortcut(true);});decorate(run,"system-run","Run a Windows file without adding it to your library");
+    auto *helpers=button(FusionI18n::text("More tools"),"protonHelpers",toolRow,[]{});decorate(helpers,"applications-system");auto *menu=new QMenu(helpers);
     for(const auto &entry:std::vector<std::tuple<QString,std::string,QString>>{
         {"Wine configuration","winecfg","preferences-system"},{"Registry Editor","regedit","preferences-other"},
         {"Windows Control Panel","control","preferences-system"},{"Task Manager","taskmgr","utilities-system-monitor"},
         {"Explorer","explorer","system-file-manager"},{"Command prompt","cmd","utilities-terminal"}}){
         auto *action=menu->addAction(icon(std::get<2>(entry)),std::get<0>(entry));connect(action,&QAction::triggered,this,[this,entry]{model.runTool(std::get<1>(entry));});
     }
-    menu->addSeparator();connect(menu->addAction(icon("folder-open"),"Open environment folder"),&QAction::triggered,this,[this]{openFolder(text(model.current));});
+    menu->addSeparator();connect(menu->addAction(icon("folder-open"),FusionI18n::text("Open environment folder")),&QAction::triggered,this,[this]{openFolder(text(model.current));});
     menu->addSeparator();
-    connect(menu->addAction("Stop all programs in this environment"),&QAction::triggered,this,[this]{if(confirm("Stop environment","Stop all Windows programs in the selected environment?"))model.runTool("wineboot","-k");});
-    connect(menu->addAction("Force stop this environment's wineserver"),&QAction::triggered,this,[this]{if(confirm("Force stop environment","Unsaved Windows data may be lost. Force stop this environment?"))model.forceStopPrefix();});
+    connect(menu->addAction(FusionI18n::text("Stop all programs in this environment")),&QAction::triggered,this,[this]{if(confirm("Stop environment","Stop all Windows programs in the selected environment?"))model.runTool("wineboot","-k");});
+    connect(menu->addAction(FusionI18n::text("Force stop this environment's wineserver")),&QAction::triggered,this,[this]{if(confirm("Force stop environment","Unsaved Windows data may be lost. Force stop this environment?"))model.forceStopPrefix();});
     helpers->setMenu(menu);toolRow->addStretch();tools->addLayout(toolRow);
-    auto *maintenance=new QHBoxLayout;auto *init=button("Initialize / repair environment","protonInit",maintenance,[this]{model.runTool("wineboot","-u");});decorate(init,"view-refresh");
-    auto *repair=button("Repair browser links","protonSettingsRepairHandlers",maintenance,[this]{if(model.syncDesktopHandlers())model.report("Browser sign-in handlers refreshed.");});decorate(repair,"internet-web-browser");maintenance->addStretch();tools->addLayout(maintenance);
-    auto *library=section("Library preferences");
-    discoverSteam=new QCheckBox("Include environments and Proton versions from Steam");discoverSteam->setObjectName("protonDiscoverSteam");library->addWidget(discoverSteam);
+    auto *maintenance=new QHBoxLayout;auto *init=button(FusionI18n::text("Initialize / repair environment"),"protonInit",maintenance,[this]{model.runTool("wineboot","-u");});decorate(init,"view-refresh");
+    auto *repair=button(FusionI18n::text("Repair browser links"),"protonSettingsRepairHandlers",maintenance,[this]{if(model.syncDesktopHandlers())model.report("Browser sign-in handlers refreshed.");});decorate(repair,"internet-web-browser");maintenance->addStretch();tools->addLayout(maintenance);
+    auto *library=section(FusionI18n::text("Library preferences"));
+    discoverSteam=new QCheckBox(FusionI18n::text("Include environments and Proton versions from Steam"));discoverSteam->setObjectName("protonDiscoverSteam");library->addWidget(discoverSteam);
     connect(discoverSteam,&QCheckBox::toggled,this,[this](bool value){if(!refreshing){auto next=model.config;next.discover_steam=value;model.save(next);}});
-    launchAdded=new QCheckBox("Launch apps immediately after adding them");launchAdded->setChecked(true);launchAdded->setObjectName("protonLaunchAdded");library->addWidget(launchAdded);
-    auto *sizeRow=new QHBoxLayout;sizeRow->addWidget(new QLabel("App icon size"));iconSize=new QSpinBox;iconSize->setRange(32,128);iconSize->setSingleStep(8);sizeRow->addWidget(iconSize);sizeRow->addStretch();library->addLayout(sizeRow);
+    launchAdded=new QCheckBox(FusionI18n::text("Launch apps immediately after adding them"));launchAdded->setChecked(true);launchAdded->setObjectName("protonLaunchAdded");library->addWidget(launchAdded);
+    auto *sizeRow=new QHBoxLayout;sizeRow->addWidget(new QLabel(FusionI18n::text("App icon size")));iconSize=new QSpinBox;iconSize->setRange(32,128);iconSize->setSingleStep(8);sizeRow->addWidget(iconSize);sizeRow->addStretch();library->addLayout(sizeRow);
     connect(iconSize,qOverload<int>(&QSpinBox::valueChanged),this,[this](int size){if(!refreshing){auto next=model.config;next.icon_size=size;model.save(next);}});
-    auto *storage=section("Storage");settingsPaths=hint({},storage);settingsPaths->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto *storage=section(FusionI18n::text("Storage"));settingsPaths=hint({},storage);settingsPaths->setTextInteractionFlags(Qt::TextSelectableByMouse);
     auto *row=new QHBoxLayout;
-    auto *choose=button("Choose folder…","protonPrefixesRoot",row,[this]{const auto path=QFileDialog::getExistingDirectory(this,"New environments folder",text(model.config.prefixes_root));if(!path.isEmpty()){auto next=model.config;next.prefixes_root=QFileInfo(path).absoluteFilePath().toStdString();model.save(next);}});decorate(choose,"folder-open");
-    auto *prefixes=button("Environments","protonOpenPrefixes",row,[this]{openFolder(text(model.config.prefixes_root));});decorate(prefixes,"folder-open","Open the environments folder");
-    auto *store=button("Tools and runtimes","protonOpenStorage",row,[]{openFolder(text(util::data_dir()));});decorate(store,"folder-open","Open downloaded Proton tools and runtimes");row->addStretch();storage->addLayout(row);
-    hint("Apps, environments and downloaded tools are kept separately from desktop updates. The first app launch may download the UMU runtime.",storage);
-    layout->addStretch();tabs->addTab(scroll,"Settings");
+    auto *choose=button(FusionI18n::text("Choose folder…"),"protonPrefixesRoot",row,[this]{const auto path=QFileDialog::getExistingDirectory(this,FusionI18n::text("New environments folder"),text(model.config.prefixes_root));if(!path.isEmpty()){auto next=model.config;next.prefixes_root=QFileInfo(path).absoluteFilePath().toStdString();model.save(next);}});decorate(choose,"folder-open");
+    auto *prefixes=button(FusionI18n::text("Environments"),"protonOpenPrefixes",row,[this]{openFolder(text(model.config.prefixes_root));});decorate(prefixes,"folder-open","Open the environments folder");
+    auto *store=button(FusionI18n::text("Tools and runtimes"),"protonOpenStorage",row,[]{openFolder(text(util::data_dir()));});decorate(store,"folder-open","Open downloaded Proton tools and runtimes");row->addStretch();storage->addLayout(row);
+    hint(FusionI18n::text("Apps, environments and downloaded tools are kept separately from desktop updates. The first app launch may download the UMU runtime."),storage);
+    layout->addStretch();tabs->addTab(scroll,FusionI18n::text("Settings"));
 }
 void Page::dragEnterEvent(QDragEnterEvent *event) {
     if(!event->mimeData()->hasUrls())return;

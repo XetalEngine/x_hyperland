@@ -1,5 +1,6 @@
 // Shared QFileDialog previews for external Qt 5/6 applications in this session.
 #pragma once
+#include "../language/translation.hpp"
 #include <QApplication>
 #include <QStyle>
 #include "file_places.hpp"
@@ -115,8 +116,8 @@ public:
         setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         auto content = new QWidget; auto layout = new QVBoxLayout(content);
         layout->setContentsMargins(12,12,12,12); layout->setSpacing(10); setWidget(content);
-        auto title = new QLabel("PREVIEW"); title->setObjectName("eyebrow"); layout->addWidget(title);
-        preview = new QLabel("Select a file or folder"); preview->setObjectName("xetalPreviewImage");
+        auto title = new QLabel(FusionI18n::text("PREVIEW")); title->setObjectName("eyebrow"); layout->addWidget(title);
+        preview = new QLabel(FusionI18n::text("Select a file or folder")); preview->setObjectName("xetalPreviewImage");
         preview->setAlignment(Qt::AlignCenter); preview->setWordWrap(true);
         preview->setMinimumHeight(160); preview->setMaximumHeight(210);
         preview->setStyleSheet("background:palette(base); border-radius:8px; padding:4px;"); layout->addWidget(preview);

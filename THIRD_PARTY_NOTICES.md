@@ -2,6 +2,8 @@
 
 The Xetal scripts, custom UI components, installer and configuration are supplied under the repository's MIT license unless otherwise stated. The following components and assets retain their own terms:
 
+- Brazilian Portuguese reuses messages and flag artwork from the bundled CachyOsTools Control Panel. Its original notices and GPL license accompany the backend. Additional messages were drafted with Helsinki-NLP’s OPUS-MT English–Portuguese translation model and edited for Hyper Fusion. [Original catalog](config/hypr/control_panel/backend/translations/cachyostools_pt_BR.ts) · [Model and CC BY 4.0 license](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-pt)
+
 - **XetalProton integration:** the supplied application backend is integrated into the GPLv3 Control Panel with a native Qt frontend. [Origin and feature coverage](config/hypr/control_panel/proton/README.md) and [original file hashes](config/hypr/control_panel/proton/ORIGIN.json) are retained. The vendored JSON header is **MIT**, copyright Niels Lohmann; its [license](config/hypr/control_panel/proton/third_party/nlohmann/LICENSE.MIT) is included. `stb_image.h` retains its embedded MIT/public-domain notice. Proton, UMU and other downloaded tools retain their respective upstream terms and are not bundled in the desktop source.
 
 - **Compiz Burn:** the native Burn port, particle sprite, native test and extracted option metadata in [`config/hypr/effects/burn`](config/hypr/effects/burn/README.md) are **GPL-2.0-or-later**, not MIT. Original animation code by Erkin Bahceci; particle system and texture by Dennis Kasprzyk. Their notices and the [GPL](config/hypr/effects/burn/COPYING) are included. Binaries are built locally against the supported Hyprland version.

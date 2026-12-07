@@ -1,6 +1,9 @@
 """Frame Lab and Orbit Atlas layouts using the shared wallpaper controller."""
-from collections import Counter
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+from collections import Counter
 
 from PyQt6.QtCore import Qt, QRectF, QSize
 from PyQt6.QtGui import QImageReader, QPainter
@@ -39,11 +42,11 @@ class Presentation:
         layout = QVBoxLayout(w); layout.setContentsMargins(24, 16, 24, 16); layout.setSpacing(14)
         header = QHBoxLayout(); header.setSpacing(12)
         self.brand = Brand(self.style); header.addWidget(self.brand); header.addWidget(w.media)
-        w.collection = QComboBox(); w.collection.setAccessibleName('Wallpaper collection')
-        w.collection.addItem('All collections', ''); w.collection.setMinimumWidth(140); w.collection.setMaximumWidth(200)
+        w.collection = QComboBox(); w.collection.setAccessibleName(tr_ui('Wallpaper collection'))
+        w.collection.addItem(tr_ui('All collections'), ''); w.collection.setMinimumWidth(140); w.collection.setMaximumWidth(200)
         w.collection.currentIndexChanged.connect(w.filter)
-        w.search = QLineEdit(); w.search.setPlaceholderText('Search wallpapers…'); w.search.setClearButtonEnabled(True)
-        w.search.setAccessibleName('Search wallpapers'); w.search.setMinimumWidth(130); w.search.textChanged.connect(w.filter)
+        w.search = QLineEdit(); w.search.setPlaceholderText(tr_ui('Search wallpapers…')); w.search.setClearButtonEnabled(True)
+        w.search.setAccessibleName(tr_ui('Search wallpapers')); w.search.setMinimumWidth(130); w.search.textChanged.connect(w.filter)
         w.folder_button = control('＋  Add / remove folders', w.folders, tip='Add or remove wallpaper folders')
         if self.film:
             header.addWidget(w.collection); header.addWidget(w.search, 1); header.addWidget(w.folder_button)
@@ -58,14 +61,14 @@ class Presentation:
         side = QVBoxLayout(self.sidebar); side.setContentsMargins(9, 12, 9, 12); side.setSpacing(14)
         if not self.film:
             side.addWidget(w.search); side.addWidget(w.collection)
-        side.addWidget(text('C O L L E C T I O N S', 'studioEyebrow'))
-        self.collections = QListWidget(); self.collections.setAccessibleName('Wallpaper collections')
+        side.addWidget(text(tr_ui('C O L L E C T I O N S'), 'studioEyebrow'))
+        self.collections = QListWidget(); self.collections.setAccessibleName(tr_ui('Wallpaper collections'))
         self.collections.setObjectName('collections'); self.collections.setMouseTracking(True)
         self.collections.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.collections.setItemDelegate(CollectionDelegate(self.style, self.collections))
         self.collections.currentItemChanged.connect(self.select_collection)
         side.addWidget(self.collections, 1)
-        w.count = text('Opening your collection…', 'studioMuted'); side.addWidget(w.count)
+        w.count = text(tr_ui('Opening your collection…'), 'studioMuted'); side.addWidget(w.count)
         if not self.film: side.addWidget(w.folder_button)
         self.body.addWidget(self.sidebar)
 
@@ -77,25 +80,25 @@ class Presentation:
         self.details = QFrame(); self.details.setObjectName('detailsPane'); self.details.setFixedWidth(268)
         details = QVBoxLayout(self.details); details.setContentsMargins(20, 22, 20, 22); details.setSpacing(16)
         facts = QWidget(); facts_layout = QVBoxLayout(facts); facts_layout.setContentsMargins(0, 0, 0, 0); facts_layout.setSpacing(16)
-        facts_layout.addWidget(text('W A L L P A P E R', 'studioEyebrow'))
-        w.title = text('Your next view', 'studioTitle'); w.title.setMaximumHeight(112); facts_layout.addWidget(w.title)
-        w.meta = text('Choose an image to preview', 'studioMuted'); facts_layout.addWidget(w.meta)
+        facts_layout.addWidget(text(tr_ui('W A L L P A P E R'), 'studioEyebrow'))
+        w.title = text(tr_ui('Your next view'), 'studioTitle'); w.title.setMaximumHeight(112); facts_layout.addWidget(w.title)
+        w.meta = text(tr_ui('Choose an image to preview'), 'studioMuted'); facts_layout.addWidget(w.meta)
         line = QFrame(); line.setFrameShape(QFrame.Shape.HLine); facts_layout.addWidget(line)
         self.resolution = text('—'); self.format = text('—'); self.position = text('—')
         for caption, value in (('Resolution', self.resolution), ('Format', self.format), ('In this collection', self.position)):
-            row = QHBoxLayout(); row.addWidget(text(caption, 'studioMuted')); row.addStretch(); row.addWidget(value); facts_layout.addLayout(row)
+            row = QHBoxLayout(); row.addWidget(text(tr_ui(caption), 'studioMuted')); row.addStretch(); row.addWidget(value); facts_layout.addLayout(row)
         self.facts_scroll = DetailsScroll(); self.facts_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.facts_scroll.setWidgetResizable(True); self.facts_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.facts_scroll.setMinimumHeight(90); self.facts_scroll.setWidget(facts)
         details.addWidget(self.facts_scroll, 1)
-        details.addSpacing(4); details.addWidget(text('TRANSITION', 'studioEyebrow'))
-        w.transition = QComboBox(); w.transition.setAccessibleName('Wallpaper transition')
+        details.addSpacing(4); details.addWidget(text(tr_ui('TRANSITION'), 'studioEyebrow'))
+        w.transition = QComboBox(); w.transition.setAccessibleName(tr_ui('Wallpaper transition'))
         for key, title in library.TRANSITIONS.items(): w.transition.addItem(title, key)
         details.addWidget(w.transition); details.addSpacing(6)
         w.apply = control('Use wallpaper  ↗', lambda: w.choose(w.carousel.current()), 'studioApply', 'Apply wallpaper · Enter')
         w.apply.setMinimumHeight(46); details.addWidget(w.apply)
         details.addStretch()
-        self.details_note = text('Choose a frame below to preview.' if self.film else 'Explore the orbit. Choose a view.', 'studioMuted')
+        self.details_note = text(tr_ui('Choose a frame below to preview.') if self.film else tr_ui('Explore the orbit. Choose a view.'), 'studioMuted')
         details.addWidget(self.details_note)
         self.body.addWidget(self.details, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(self.body, 1)
@@ -111,16 +114,16 @@ class Presentation:
         w.play = control('▶', w.toggle_play, 'playButton', 'Preview slideshow · Space')
         w.play.setCheckable(True); w.play.setFixedSize(46, 46)
         for button in (w.previous, w.play, w.next): transport.addWidget(button)
-        self.slideshow_label = text('Slideshow', 'studioMuted'); transport.addWidget(self.slideshow_label)
-        self.seek = QSlider(Qt.Orientation.Horizontal); self.seek.setAccessibleName('Browse wallpaper collection')
+        self.slideshow_label = text(tr_ui('Slideshow'), 'studioMuted'); transport.addWidget(self.slideshow_label)
+        self.seek = QSlider(Qt.Orientation.Horizontal); self.seek.setAccessibleName(tr_ui('Browse wallpaper collection'))
         self.seek.setRange(0, 0); self.seek.valueChanged.connect(lambda value: w.carousel.go(value))
         if self.film: transport.addWidget(self.seek, 1)
         else: self.seek.hide(); transport.addStretch()
-        w.hint = text('← →  Browse    Space  Slideshow    Enter  Use    Esc  Close', 'studioMuted')
+        w.hint = text(tr_ui('← →  Browse    Space  Slideshow    Enter  Use    Esc  Close'), 'studioMuted')
         w.hint.setWordWrap(False); transport.addWidget(w.hint)
         self.extra_controls.extend((self.collections, self.seek))
         layout.addWidget(self.transport)
-        w.status = text('Choose a thumbnail to preview · Use wallpaper to choose its display', 'studioMuted')
+        w.status = text(tr_ui('Choose a thumbnail to preview · Use wallpaper to choose its display'), 'studioMuted')
         layout.addWidget(w.status)
 
     def stylesheet(self):
@@ -191,7 +194,7 @@ class Presentation:
         self.details.setFixedWidth(232 if width < 1400 else 268)
         self.details_note.setVisible(not compact); self.details.layout().setSpacing(10 if compact else 16)
         self.details.layout().setContentsMargins(16, 14 if compact else 22, 16, 14 if compact else 22)
-        w.folder_button.setText('Folders…' if width < 1400 else '＋  Add / remove folders')
+        w.folder_button.setText(tr_ui('Folders…') if width < 1400 else tr_ui('＋  Add / remove folders'))
         w.hint.setVisible(width >= 1340); self.slideshow_label.setVisible(width >= 960)
         self.brand.setFixedWidth(254 if width < 1200 else 294)
         if self.strip: self.strip.setFixedHeight(132 if compact else 174)
@@ -224,8 +227,8 @@ class Presentation:
         if signature != self.collection_signature:
             self.collection_signature = signature; self.collections.blockSignals(True); self.collections.clear()
             for caption, key, count in [('All wallpapers', '', len(w.pictures)), *[(key, key, count) for key, count in signature]]:
-                item = QListWidgetItem(caption); item.setData(Qt.ItemDataRole.UserRole, key)
-                item.setData(Qt.ItemDataRole.UserRole + 1, count); item.setToolTip(f'{caption} · {count} wallpapers')
+                item = QListWidgetItem(tr_ui(caption)); item.setData(Qt.ItemDataRole.UserRole, key)
+                item.setData(Qt.ItemDataRole.UserRole + 1, count); item.setToolTip(tr_ui('{caption} · {count} wallpapers').format(caption=caption, count=count))
                 self.collections.addItem(item)
             self.collections.blockSignals(False)
         self.collections.blockSignals(True)
@@ -263,12 +266,12 @@ class Presentation:
         current = self.window.carousel.current()
         if current is None or current.path != path: return
         width, height, kind = result
-        self.resolution.setText(f'{width} × {height}' if width > 0 and height > 0 else 'Unavailable')
+        self.resolution.setText(f'{width} × {height}' if width > 0 and height > 0 else tr_ui('Unavailable'))
         self.format.setText(kind or 'Image')
 
     def playing(self, playing):
         self.window.play.setChecked(playing); self.window.play.setText('Ⅱ' if playing else '▶')
-        self.slideshow_label.setText('Playing slideshow' if playing else 'Slideshow')
+        self.slideshow_label.setText(tr_ui('Playing slideshow') if playing else tr_ui('Slideshow'))
 
     def set_busy(self, busy):
         for widget in self.extra_controls: widget.setEnabled(not busy)

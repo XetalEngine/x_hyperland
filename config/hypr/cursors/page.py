@@ -1,4 +1,8 @@
 """Cursor gallery with a local, interactive effect preview."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from copy import deepcopy
 import math
 import time
@@ -79,8 +83,8 @@ class CursorsPage(QWidget):
     def __init__(self,async_run):
         super().__init__();self.async_run=async_run;self.busy=self.dirty=self.loading=False
         self.baseline,self.token=model.load();self.draft=deepcopy(self.baseline)
-        root=QVBoxLayout(self);title=QLabel('Cursors');title.setObjectName('brand');root.addWidget(title)
-        description=QLabel('A finishing touch for your desktop. Cursor style, trails and click feedback are independent.');description.setWordWrap(True);root.addWidget(description)
+        root=QVBoxLayout(self);title=QLabel(tr_ui('Cursors'));title.setObjectName('brand');root.addWidget(title)
+        description=QLabel(tr_ui('A finishing touch for your desktop. Cursor style, trails and click feedback are independent.'));description.setWordWrap(True);root.addWidget(description)
         body=QWidget();layout=QVBoxLayout(body)
         self.preview=Preview();layout.addWidget(self.preview)
         self.styles={}
@@ -92,23 +96,23 @@ class CursorsPage(QWidget):
             pixmap=QPixmap(32,32);pixmap.fill(Qt.GlobalColor.transparent);painter=QPainter(pixmap)
             QSvgRenderer(QByteArray(art.svg(key)[0].encode())).render(painter);painter.end()
             button.setIcon(QIcon(pixmap));button.setIconSize(QSize(32,32))
-            button.setMinimumHeight(50);button.setAccessibleName(name+' cursor');button.setToolTip(name);self.styles[key]=button
+            button.setMinimumHeight(50);button.setAccessibleName(name+tr_ui(' cursor'));button.setToolTip(name);self.styles[key]=button
         self.gallery=CursorGallery(list(self.styles.values()));layout.addWidget(self.gallery)
-        group=QGroupBox('Pointer & effects');forms=QHBoxLayout(group);form=QFormLayout();other=QFormLayout();forms.addLayout(form,1);forms.addLayout(other,1);forms.setSpacing(24);self.fields={}
+        group=QGroupBox(tr_ui('Pointer & effects'));forms=QHBoxLayout(group);form=QFormLayout();other=QFormLayout();forms.addLayout(form,1);forms.addLayout(other,1);forms.setSpacing(24);self.fields={}
         for side in (form,other):side.setContentsMargins(0,0,0,0);side.setVerticalSpacing(6)
         for key,title,lo,hi,suffix in [('size','Cursor size',20,64,' px'),('duration','Trail lifetime',100,1000,' ms'),('intensity','Effect opacity',10,100,'%')]:
-            spin=QSpinBox();spin.setRange(lo,hi);spin.setSuffix(suffix);spin.valueChanged.connect(lambda value,k=key:self.edit(k,value));self.fields[key]=spin;(other if key=='intensity' else form).addRow(title,spin)
+            spin=QSpinBox();spin.setRange(lo,hi);spin.setSuffix(suffix);spin.valueChanged.connect(lambda value,k=key:self.edit(k,value));self.fields[key]=spin;(other if key=='intensity' else form).addRow(tr_ui(title),spin)
         trail=QComboBox()
-        for key,title in model.TRAILS.items():trail.addItem(title,key)
+        for key,title in model.TRAILS.items():trail.addItem(tr_ui(title),key)
         trail.currentIndexChanged.connect(lambda:self.edit('trail',trail.currentData()));self.fields['trail']=trail;form.insertRow(1,'Mouse trail',trail)
-        ripple=QCheckBox('Ripple when I click');ripple.toggled.connect(lambda value:self.edit('click_ripple',value));self.fields['click_ripple']=ripple;other.addRow(ripple)
-        self.color=QPushButton('Effect color');self.color.clicked.connect(self.choose_color);other.addRow('Color',self.color);layout.addWidget(group);layout.addStretch()
+        ripple=QCheckBox(tr_ui('Ripple when I click'));ripple.toggled.connect(lambda value:self.edit('click_ripple',value));self.fields['click_ripple']=ripple;other.addRow(ripple)
+        self.color=QPushButton(tr_ui('Effect color'));self.color.clicked.connect(self.choose_color);other.addRow(tr_ui('Color'),self.color);layout.addWidget(group);layout.addStretch()
         root.addWidget(body,1)
-        self.status=QLabel('Effects are optional. Your other desktop sessions keep their own cursors.');self.status.setWordWrap(True);root.addWidget(self.status)
-        row=QHBoxLayout();defaults=QPushButton('Defaults');defaults.clicked.connect(lambda:self.fill(model.DEFAULTS));row.addWidget(defaults);row.addStretch()
-        self.reload=QPushButton('Reload');self.reload.clicked.connect(lambda:self.refresh(True));row.addWidget(self.reload)
-        self.discard=QPushButton('Discard');self.discard.clicked.connect(lambda:self.fill(self.baseline));row.addWidget(self.discard)
-        self.apply=QPushButton('Apply cursors');self.apply.setObjectName('primary');self.apply.clicked.connect(self.save);row.addWidget(self.apply);root.addLayout(row)
+        self.status=QLabel(tr_ui('Effects are optional. Your other desktop sessions keep their own cursors.'));self.status.setWordWrap(True);root.addWidget(self.status)
+        row=QHBoxLayout();defaults=QPushButton(tr_ui('Defaults'));defaults.clicked.connect(lambda:self.fill(model.DEFAULTS));row.addWidget(defaults);row.addStretch()
+        self.reload=QPushButton(tr_ui('Reload'));self.reload.clicked.connect(lambda:self.refresh(True));row.addWidget(self.reload)
+        self.discard=QPushButton(tr_ui('Discard'));self.discard.clicked.connect(lambda:self.fill(self.baseline));row.addWidget(self.discard)
+        self.apply=QPushButton(tr_ui('Apply cursors'));self.apply.setObjectName('primary');self.apply.clicked.connect(self.save);row.addWidget(self.apply);root.addLayout(row)
         self.body=body;self.fill(self.baseline)
     def fill(self,values):
         self.loading=True;self.draft=deepcopy(values)
@@ -128,7 +132,7 @@ class CursorsPage(QWidget):
         self.dirty=self.draft!=self.baseline;self.preview.values=deepcopy(self.draft);self.preview.update()
         for key,button in self.styles.items():button.setChecked(key==self.draft['style'])
         follow=self.draft['trail']=='follow'
-        self.color.setText('From the effect’s palette' if follow else self.draft['color'])
+        self.color.setText(tr_ui('From the effect’s palette') if follow else self.draft['color'])
         self.color.setEnabled(not follow);self.body.setEnabled(not self.busy)
         self.apply.setEnabled(self.dirty and not self.busy);self.discard.setEnabled(self.dirty and not self.busy);self.reload.setEnabled(not self.busy)
     def refresh(self,force=False):
@@ -136,8 +140,8 @@ class CursorsPage(QWidget):
         try:self.baseline,self.token=model.load();self.fill(self.baseline)
         except (OSError,ValueError) as error:self.failed(str(error))
     def save(self):
-        self.busy=True;self.changed();self.status.setText('Applying cursor style and effects…')
+        self.busy=True;self.changed();self.status.setText(tr_ui('Applying cursor style and effects…'))
         self.async_run(lambda:controller.save(self.draft,self.token),self.saved,self.failed)
     def saved(self,result):
-        self.baseline,self.token=result;self.busy=False;self.fill(self.baseline);self.status.setText('Saved. Cursor style and effects are active.')
+        self.baseline,self.token=result;self.busy=False;self.fill(self.baseline);self.status.setText(tr_ui('Saved. Cursor style and effects are active.'))
     def failed(self,error):self.busy=False;self.changed();self.status.setText(str(error))

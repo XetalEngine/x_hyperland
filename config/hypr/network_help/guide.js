@@ -37,8 +37,12 @@ for (const button of document.querySelectorAll(".copy")) {
       try { copied = document.execCommand("copy"); } finally { area.remove(); button.focus(); }
     }
     const original = button.textContent;
-    button.textContent = copied ? "Copied ✓" : "Select text to copy";
-    document.getElementById("announcement").textContent = copied ? "Commands copied." : "Copy unavailable. Select the commands and copy them manually.";
+    button.textContent = document.documentElement.lang === "pt-BR"
+        ? (copied ? "Copiado ✓" : "Selecione o texto para copiar")
+        : (copied ? "Copied ✓" : "Select text to copy");
+    document.getElementById("announcement").textContent = document.documentElement.lang === "pt-BR"
+        ? (copied ? "Comandos copiados." : "Selecione os comandos e copie-os manualmente.")
+        : (copied ? "Commands copied." : "Copy unavailable. Select the commands and copy them manually.");
     setTimeout(() => { button.textContent = original; }, 2200);
   });
 }

@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "runtime_log_guard.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -16,14 +17,14 @@ QLabel *plain(const QString &text, QWidget *parent) {
 }
 
 RuntimeLogGuard::RuntimeLogGuard(const QString &helper, QWidget *parent)
-    : QGroupBox("Hyprland log guard", parent), helper(helper) {
+    : QGroupBox(FusionI18n::text("Hyprland log guard"), parent), helper(helper) {
   setObjectName("runtimeLogGuard");
   auto *layout = new QVBoxLayout(this);
   auto *row = new QHBoxLayout;
-  enabled = new QCheckBox("Protect session runtime space", this);
+  enabled = new QCheckBox(FusionI18n::text("Protect session runtime space"), this);
   enabled->setObjectName("logGuardEnabled"); enabled->setEnabled(false);
   row->addWidget(enabled, 1);
-  check = new QPushButton("Check logs now", this);
+  check = new QPushButton(FusionI18n::text("Check logs now"), this);
   check->setObjectName("logGuardCheck"); check->setEnabled(false);
   check->setIcon(QIcon::fromTheme("view-refresh")); row->addWidget(check);
   layout->addLayout(row);
@@ -33,7 +34,7 @@ RuntimeLogGuard::RuntimeLogGuard(const QString &helper, QWidget *parent)
   summary = plain("Reading protection status…", this);
   summary->setObjectName("logGuardStatus"); layout->addWidget(summary);
   layout->addSpacing(12);
-  disableFiles = new QCheckBox("Disable session logs to file", this);
+  disableFiles = new QCheckBox(FusionI18n::text("Disable session logs to file"), this);
   disableFiles->setObjectName("sessionFileLogsDisabled"); disableFiles->setEnabled(false);
   layout->addWidget(disableFiles);
   layout->addWidget(plain("Applies at your next Hyprland login. Stops normal Hyprland file logging and "
@@ -112,7 +113,7 @@ void RuntimeLogGuard::finish(int code) {
     if (!result["errors"].toArray().isEmpty()) message->setText("Some logs could not be checked. " + result["errors"].toArray()[0].toString());
     message->show();
   } else if (action == "--disable-file-logs" || action == "--enable-file-logs") {
-    message->setText("Saved. The file logging preference applies at the next Hyprland login."); message->show();
+    message->setText(FusionI18n::text("Saved. The file logging preference applies at the next Hyprland login.")); message->show();
   } else if (action != "--status") {
     message->setText(previousEnabled ? "Protection enabled for this session and future Hyprland logins." :
         "Automatic cleanup paused. You can still check logs manually."); message->show();

@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "context_actions.h"
 #include "menu_icons.h"
 #include "transfer_access.h"
@@ -126,13 +127,13 @@ Fusion::MenuEditor::MenuEditor(const Preferences &preferences, const QString &sc
     auto *name = new QLineEdit(data["name"].toString());
     name->setObjectName("actionName");
     auto *icon = new QLineEdit(data["icon"].toString());
-    form->addRow("Name", name);
-    form->addRow("Icon name or image path", icon);
-    auto *choose = new QPushButton("Choose icon…");
+    form->addRow(FusionI18n::text("Name"), name);
+    form->addRow(FusionI18n::text("Icon name or image path"), icon);
+    auto *choose = new QPushButton(FusionI18n::text("Choose icon…"));
     form->addRow("", choose);
     QObject::connect(choose, &QPushButton::clicked, &editor, [&] {
       const auto path = QFileDialog::getOpenFileName(
-          &editor, "Choose icon", {}, "Images (*.svg *.png *.jpg *.webp)");
+          &editor, FusionI18n::text("Choose icon"), {}, "Images (*.svg *.png *.jpg *.webp)");
       if (!path.isEmpty())
         icon->setText(path);
     });
@@ -140,10 +141,10 @@ Fusion::MenuEditor::MenuEditor(const Preferences &preferences, const QString &sc
     command->setObjectName("actionCommand");
     const bool custom = data["id"].toString().startsWith("custom:");
     if (custom) {
-      form->addRow("Command", command);
+      form->addRow(FusionI18n::text("Command"), command);
       auto *hint =
-          new QLabel("%f / %F: local file(s) · %u / %U: URL(s)\nArguments are "
-                     "passed directly, without a shell.");
+          new QLabel(FusionI18n::text("%f / %F: local file(s) · %u / %U: URL(s)\nArguments are "
+                     "passed directly, without a shell."));
       form->addRow(hint);
     }
     auto *box =

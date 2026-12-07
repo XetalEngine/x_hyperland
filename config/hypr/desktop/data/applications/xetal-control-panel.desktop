@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Control Panel
+Name[pt_BR]=Painel de Controle
 Comment=System tools, packages, backups and bootable system ISOs
+Comment[pt_BR]=Ferramentas de sistema, pacotes, backups e ISOs de sistema inicializável
 Exec=@HOME@/.config/hypr/scripts/control-panel.sh
 Icon=preferences-system
 Categories=Settings;System;

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Brief, noninteractive labels on the connected Hyprland displays."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import json
 import os
-from pathlib import Path
 import subprocess
-import sys
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QApplication, QLabel
 import desktop_settings as settings
@@ -16,7 +18,7 @@ def main():
     displays = [m for m in settings.monitors() if not m.get('disabled')]
     labels = []
     for number, monitor in enumerate(displays, 1):
-        w = QLabel(f"<span style='font-size:56px;font-weight:700'>{number}</span><br>{monitor['name']} · {monitor.get('model', '')}")
+        w = QLabel(tr_ui("<span style='font-size:56px;font-weight:700'>{number}</span><br>{value} · {value3}").format(number=number, value=monitor['name'], value3=monitor.get('model', '')))
         w.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus | Qt.WindowType.WindowTransparentForInput)
         w.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         w.setWindowTitle(monitor['name']); w.setAlignment(Qt.AlignmentFlag.AlignCenter); w.resize(360, 150)

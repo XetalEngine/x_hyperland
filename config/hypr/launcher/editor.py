@@ -1,6 +1,9 @@
 """Dark shortcut and icon editors used only by the Hyprland launcher."""
-from functools import lru_cache
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+from functools import lru_cache
 
 from PyQt6.QtCore import Qt, QSize, QTimer
 from PyQt6.QtGui import QIcon
@@ -54,16 +57,16 @@ def _theme_names(theme_name,search_paths):
 class IconPicker(QDialog):
     def __init__(self, current, parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Choose shortcut icon')
+        self.setWindowTitle(tr_ui('Choose shortcut icon'))
         self.setStyleSheet(shortcuts.theme_runtime.stylesheet(DIALOG_STYLE,style=shortcuts.theme_runtime.launcher_design()))
         self.resize(710, 570)
         self.value = current
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 20, 22, 20)
-        title = QLabel('Give it a new look'); title.setObjectName('dialogTitle')
+        title = QLabel(tr_ui('Give it a new look')); title.setObjectName('dialogTitle')
         layout.addWidget(title)
         self.search = QLineEdit()
-        self.search.setPlaceholderText('Search installed icons…')
+        self.search.setPlaceholderText(tr_ui('Search installed icons…'))
         layout.addWidget(self.search)
         self.grid = QListWidget()
         self.grid.setViewMode(QListView.ViewMode.IconMode)
@@ -76,10 +79,10 @@ class IconPicker(QDialog):
         layout.addWidget(self.grid, 1)
         self.count = QLabel(); self.count.setObjectName('muted'); layout.addWidget(self.count)
         bottom = QHBoxLayout()
-        browse = QPushButton('Choose image file…'); browse.clicked.connect(self.browse)
+        browse = QPushButton(tr_ui('Choose image file…')); browse.clicked.connect(self.browse)
         bottom.addWidget(browse); bottom.addStretch()
-        cancel = QPushButton('Cancel'); cancel.clicked.connect(self.reject); bottom.addWidget(cancel)
-        use = QPushButton('Use icon'); use.setObjectName('primary'); use.clicked.connect(self.choose)
+        cancel = QPushButton(tr_ui('Cancel')); cancel.clicked.connect(self.reject); bottom.addWidget(cancel)
+        use = QPushButton(tr_ui('Use icon')); use.setObjectName('primary'); use.clicked.connect(self.choose)
         bottom.addWidget(use); layout.addLayout(bottom)
         self.search.textChanged.connect(self.populate)
         self.populate()
@@ -93,7 +96,7 @@ class IconPicker(QDialog):
             item.setData(Qt.ItemDataRole.UserRole, name)
             item.setToolTip(name)
             self.grid.addItem(item)
-        self.count.setText(f'{len(matches)} matching icons' + (' · Type to narrow the first 180' if len(matches) > 180 else ''))
+        self.count.setText(tr_ui('{value} matching icons').format(value=len(matches)) + (tr_ui(' · Type to narrow the first 180') if len(matches) > 180 else ''))
         if self.grid.count():
             self.grid.setCurrentRow(0)
 
@@ -115,7 +118,7 @@ class ShortcutEditor(QDialog):
     def __init__(self, entry=None, parent=None, duplicate=False):
         super().__init__(parent)
         self.entry, self.duplicate = entry, duplicate
-        self.setWindowTitle('New favorite shortcut' if duplicate or entry is None else 'Properties')
+        self.setWindowTitle(tr_ui('New favorite shortcut') if duplicate or entry is None else tr_ui('Properties'))
         self.setStyleSheet(shortcuts.theme_runtime.stylesheet(DIALOG_STYLE,style=shortcuts.theme_runtime.launcher_design()))
         self.resize(730, 670)
         self.fields = dict(entry.fields) if entry else {
@@ -130,9 +133,9 @@ class ShortcutEditor(QDialog):
         self.preview = QLabel(); self.preview.setFixedSize(64, 64); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         heading.addWidget(self.preview)
         titles = QVBoxLayout()
-        title = QLabel('Make this shortcut yours'); title.setObjectName('dialogTitle')
+        title = QLabel(tr_ui('Make this shortcut yours')); title.setObjectName('dialogTitle')
         titles.addWidget(title)
-        subtitle = QLabel('Changes apply to this Hyprland menu.'); subtitle.setObjectName('muted')
+        subtitle = QLabel(tr_ui('Changes apply to this Hyprland menu.')); subtitle.setObjectName('muted')
         titles.addWidget(subtitle); heading.addLayout(titles, 1); layout.addLayout(heading)
         form = QFormLayout(); form.setVerticalSpacing(13)
         self.inputs = {}
@@ -141,42 +144,42 @@ class ShortcutEditor(QDialog):
                 ('directory', 'Working folder', 'Use the default working folder'),
                 ('icon', 'Icon', 'An installed icon name or image file'),
                 ('description', 'Description', 'Optional description')]:
-            field = QLineEdit(self.fields[key]); field.setPlaceholderText(placeholder)
+            field = QLineEdit(self.fields[key]); field.setPlaceholderText(tr_ui(placeholder))
             field.setClearButtonEnabled(True)
             field.setCursorPosition(0)
             self.inputs[key] = field
             if key in ('command', 'directory', 'icon'):
                 row = QHBoxLayout(); row.addWidget(field, 1)
-                select = QPushButton('Choose…' if key == 'icon' else 'Browse…')
+                select = QPushButton(tr_ui('Choose…') if key == 'icon' else tr_ui('Browse…'))
                 select.clicked.connect(lambda checked=False, k=key: self.browse(k))
-                row.addWidget(select); form.addRow(label, row)
+                row.addWidget(select); form.addRow(tr_ui(label), row)
             else:
-                form.addRow(label, field)
+                form.addRow(tr_ui(label), field)
         layout.addLayout(form)
-        hint = QLabel('Quote program paths or arguments that contain spaces. Existing %U and %F placeholders are supported.')
+        hint = QLabel(tr_ui('Quote program paths or arguments that contain spaces. Existing %U and %F placeholders are supported.'))
         hint.setObjectName('muted'); hint.setWordWrap(True); layout.addWidget(hint)
-        self.terminal = QCheckBox('Always open this shortcut in a terminal')
+        self.terminal = QCheckBox(tr_ui('Always open this shortcut in a terminal'))
         self.terminal.setChecked(self.fields['terminal']); layout.addWidget(self.terminal)
-        self.keep_open = QCheckBox('Keep the terminal open after the command exits')
+        self.keep_open = QCheckBox(tr_ui('Keep the terminal open after the command exits'))
         self.keep_open.setChecked(self.fields['keep_open'])
         self.keep_open.setEnabled(self.terminal.isChecked())
         self.terminal.toggled.connect(self.keep_open.setEnabled); layout.addWidget(self.keep_open)
-        self.floating=QCheckBox('Always start this shortcut floating (or hold control before clicking the app)')
+        self.floating=QCheckBox(tr_ui('Always start this shortcut floating (or hold control before clicking the app)'))
         self.floating.setChecked(self.fields['floating'])
-        self.floating.setToolTip('Open floating from Favorites, Apps, search, bar pins and launch hotkeys, just like Ctrl-click. Other shortcuts keep their own setting.')
+        self.floating.setToolTip(tr_ui('Open floating from Favorites, Apps, search, bar pins and launch hotkeys, just like Ctrl-click. Other shortcuts keep their own setting.'))
         layout.addWidget(self.floating)
-        self.administrator = QCheckBox('Run as administrator')
+        self.administrator = QCheckBox(tr_ui('Run as administrator'))
         self.administrator.setChecked(self.fields.get('administrator', False))
-        self.administrator.setToolTip('Ask for authentication when needed and allow the app to use this display until it exits.')
+        self.administrator.setToolTip(tr_ui('Ask for authentication when needed and allow the app to use this display until it exits.'))
         layout.addWidget(self.administrator)
-        admin_hint = QLabel('Use the program itself in Command; authentication and display access are handled for you.')
+        admin_hint = QLabel(tr_ui('Use the program itself in Command; authentication and display access are handled for you.'))
         admin_hint.setObjectName('muted'); admin_hint.setWordWrap(True)
         layout.addWidget(admin_hint)
         self.error = QLabel(); self.error.setObjectName('error'); self.error.setWordWrap(True)
         layout.addWidget(self.error); layout.addStretch()
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setObjectName('primary')
-        buttons.button(QDialogButtonBox.StandardButton.Save).setText('Save to Favorites' if duplicate or entry is None else 'Save shortcut')
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText(tr_ui('Save to Favorites') if duplicate or entry is None else tr_ui('Save shortcut'))
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
         self.inputs['icon'].textChanged.connect(self.update_icon)
         self.update_icon()
@@ -192,10 +195,10 @@ class ShortcutEditor(QDialog):
                 self.inputs['icon'].setText(picker.value)
             return
         if field == 'directory':
-            path = QFileDialog.getExistingDirectory(self, 'Choose working folder',
+            path = QFileDialog.getExistingDirectory(self, tr_ui('Choose working folder'),
                 self.inputs[field].text() or str(Path.home()), options=QFileDialog.Option.DontUseNativeDialog)
         else:
-            path, _ = QFileDialog.getOpenFileName(self, 'Choose program or script', str(Path.home()),
+            path, _ = QFileDialog.getOpenFileName(self, tr_ui('Choose program or script'), str(Path.home()),
                 'All files (*)', options=QFileDialog.Option.DontUseNativeDialog)
             if path:
                 path = '"' + path.replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%') + '"'

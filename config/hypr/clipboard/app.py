@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Session-owned, themed clipboard history. Selection copies; it never types."""
 from __future__ import annotations
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import fcntl
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
-import sys
 import time
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -66,21 +68,21 @@ class History(QWidget):
         self.ui_ready=True
         # A normal frameless toplevel unmaps through the compositor's Burn
         # effect, just like Power. Qt.Popup would use a different Wayland role.
-        self.setWindowTitle('Clipboard history'); self.setWindowFlags(Qt.WindowType.Tool|Qt.WindowType.FramelessWindowHint)
+        self.setWindowTitle(tr_ui('Clipboard history')); self.setWindowFlags(Qt.WindowType.Tool|Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.resize(440,1080)
         layout=QVBoxLayout(self); layout.setContentsMargins(14,12,14,12); layout.setSpacing(10)
         heading=QHBoxLayout(); heading.setSpacing(10)
         self.mark=QLabel(); self.mark.setFixedSize(30,36); self.mark.setAlignment(Qt.AlignmentFlag.AlignCenter); heading.addWidget(self.mark)
         titles=QVBoxLayout(); titles.setSpacing(2)
-        title=QLabel('Clipboard'); title.setObjectName('clipboardTitle'); titles.addWidget(title)
-        subtitle=QLabel('Your recent copies, ready to use'); subtitle.setObjectName('muted'); titles.addWidget(subtitle)
+        title=QLabel(tr_ui('Clipboard')); title.setObjectName('clipboardTitle'); titles.addWidget(title)
+        subtitle=QLabel(tr_ui('Your recent copies, ready to use')); subtitle.setObjectName('muted'); titles.addWidget(subtitle)
         heading.addLayout(titles,1)
         self.close_button=QPushButton(); self.close_button.setFixedSize(28,28)
-        self.close_button.setToolTip('Close · Esc'); self.close_button.setAccessibleName('Close clipboard history')
+        self.close_button.setToolTip(tr_ui('Close · Esc')); self.close_button.setAccessibleName(tr_ui('Close clipboard history'))
         self.close_button.clicked.connect(lambda:self.dismiss()); heading.addWidget(self.close_button); layout.addLayout(heading)
         layout.addSpacing(4)
-        self.search=QLineEdit(); self.search.setPlaceholderText('Search clipboard…'); self.search.setClearButtonEnabled(True); layout.addWidget(self.search)
+        self.search=QLineEdit(); self.search.setPlaceholderText(tr_ui('Search clipboard…')); self.search.setClearButtonEnabled(True); layout.addWidget(self.search)
         self.list=QListWidget(); self.list.setSpacing(2); self.list.setMouseTracking(True)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
@@ -88,18 +90,18 @@ class History(QWidget):
         self.empty=QLabel(self.list.viewport()); self.empty.setObjectName('empty'); self.empty.setWordWrap(True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter); self.empty.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         empty_layout=QVBoxLayout(self.list.viewport()); empty_layout.addWidget(self.empty)
-        self.list.setAccessibleName('Clipboard history'); self.search.setAccessibleName('Search clipboard history')
+        self.list.setAccessibleName(tr_ui('Clipboard history')); self.search.setAccessibleName(tr_ui('Search clipboard history'))
         self.status=QLabel(); self.status.setObjectName('muted'); self.status.setWordWrap(True); layout.addWidget(self.status)
         actions=QHBoxLayout(); actions.setSpacing(4)
-        self.copy=QPushButton('Copy'); self.copy.setObjectName('copy'); self.copy.setToolTip('Copy selected item · Enter')
-        self.pin=QPushButton('Pin'); self.pin.setToolTip('Keep this item across logins')
-        self.delete=QPushButton('Remove'); self.delete.setToolTip('Remove selected item · Delete')
+        self.copy=QPushButton(tr_ui('Copy')); self.copy.setObjectName('copy'); self.copy.setToolTip(tr_ui('Copy selected item · Enter'))
+        self.pin=QPushButton(tr_ui('Pin')); self.pin.setToolTip(tr_ui('Keep this item across logins'))
+        self.delete=QPushButton(tr_ui('Remove')); self.delete.setToolTip(tr_ui('Remove selected item · Delete'))
         actions.addWidget(self.pin); actions.addWidget(self.delete); actions.addStretch(); actions.addWidget(self.copy)
         layout.addLayout(actions)
-        bottom=QHBoxLayout(); self.pause=QCheckBox('Pause history'); clear=QPushButton('Clear recent'); clear.setObjectName('quiet'); clear.setToolTip('Remove recent items; keep pinned items.')
+        bottom=QHBoxLayout(); self.pause=QCheckBox(tr_ui('Pause history')); clear=QPushButton(tr_ui('Clear recent')); clear.setObjectName('quiet'); clear.setToolTip(tr_ui('Remove recent items; keep pinned items.'))
         bottom.addWidget(self.pause); bottom.addStretch(); bottom.addWidget(clear); layout.addLayout(bottom)
-        hint=QLabel('Enter to copy · Ctrl+V to paste'); hint.setObjectName('muted')
-        hint.setToolTip('Recent copies stay in memory for this login. Only pinned items are saved on this device.'); layout.addWidget(hint)
+        hint=QLabel(tr_ui('Enter to copy · Ctrl+V to paste')); hint.setObjectName('muted')
+        hint.setToolTip(tr_ui('Recent copies stay in memory for this login. Only pinned items are saved on this device.')); layout.addWidget(hint)
         self.search.textChanged.connect(self.populate); self.search.installEventFilter(self); self.list.installEventFilter(self)
         self.list.itemActivated.connect(self.choose); self.list.currentItemChanged.connect(self.selection)
         self.copy.clicked.connect(self.choose); self.pin.clicked.connect(self.toggle_pin); self.delete.clicked.connect(self.remove)
@@ -156,7 +158,7 @@ class History(QWidget):
         self.collector=None; process.deleteLater()
         if self.stopping or self.store.paused:return
         self.failure_count+=1
-        if self.ui_ready: self.status.setText('Clipboard capture is unavailable. Retrying…')
+        if self.ui_ready: self.status.setText(tr_ui('Clipboard capture is unavailable. Retrying…'))
         QTimer.singleShot(min(30000,1000*2**min(self.failure_count,5)),self.start_collector)
 
     def receive(self,process):
@@ -196,11 +198,11 @@ class History(QWidget):
             self.list.addItem(row)
             if current and current.key==item.key:self.list.setCurrentItem(row)
         if not self.list.currentItem() and self.list.count():self.list.setCurrentRow(0)
-        self.selection(); self.status.setText(('Paused · ' if self.store.paused else '')+f'{self.list.count()} shown · {sum(i.pinned for i in self.store.items)} pinned')
-        if not self.list.count():self.status.setText('No matches.' if query else 'Copy some text or an image to get started.' if not self.store.paused else 'History is paused.')
-        self.empty.setText('No matching copies\nTry another search.' if query else 'History is paused\nResume to collect new copies.' if self.store.paused else 'Nothing copied yet\nCopy text or an image and it will appear here.')
+        self.selection(); self.status.setText((tr_ui('Paused · ') if self.store.paused else '')+tr_ui('{value} shown · {value2} pinned').format(value=self.list.count(), value2=sum((i.pinned for i in self.store.items))))
+        if not self.list.count():self.status.setText(tr_ui('No matches.') if query else tr_ui('Copy some text or an image to get started.') if not self.store.paused else tr_ui('History is paused.'))
+        self.empty.setText(tr_ui('No matching copies\nTry another search.') if query else tr_ui('History is paused\nResume to collect new copies.') if self.store.paused else tr_ui('Nothing copied yet\nCopy text or an image and it will appear here.'))
         self.empty.setVisible(not self.list.count())
-        if self.store.pins_unavailable:self.status.setText('Saved pins could not be read and are untouched. Recent history is still available.')
+        if self.store.pins_unavailable:self.status.setText(tr_ui('Saved pins could not be read and are untouched. Recent history is still available.'))
 
     def selected(self):
         row=self.list.currentItem()
@@ -210,7 +212,7 @@ class History(QWidget):
         item=self.selected()
         for button in (self.copy,self.pin,self.delete):button.setEnabled(item is not None)
         self.pin.setEnabled(item is not None and not self.store.pins_unavailable)
-        self.pin.setText('Unpin' if item and item.pinned else 'Pin')
+        self.pin.setText(tr_ui('Unpin') if item and item.pinned else tr_ui('Pin'))
 
     def choose(self,*_):
         item=self.selected()
@@ -223,23 +225,23 @@ class History(QWidget):
         process.finished.connect(lambda *_:(self.owners.discard(process),process.deleteLater()))
         process.start('wl-copy',['--foreground','--type',item.mime])
         if not process.waitForStarted(1000):
-            self.owners.discard(process);process.deleteLater();self.status.setText('Could not copy this item: wl-copy is unavailable.');return
+            self.owners.discard(process);process.deleteLater();self.status.setText(tr_ui('Could not copy this item: wl-copy is unavailable.'));return
         process.write(item.data); process.closeWriteChannel()
         if process.waitForFinished(80) and process.exitCode()!=0:
-            self.status.setText('Could not take ownership of the clipboard. Try again.');return
+            self.status.setText(tr_ui('Could not take ownership of the clipboard. Try again.'));return
         self.dismiss()
 
     def toggle_pin(self):
         item=self.selected()
         if item:
             try:self.store.pin(item.key); self.populate()
-            except (OSError,ValueError):self.status.setText('Could not save the pin. Check free space or unpin an item (25 pins / 16 MiB maximum).')
+            except (OSError,ValueError):self.status.setText(tr_ui('Could not save the pin. Check free space or unpin an item (25 pins / 16 MiB maximum).'))
 
     def remove(self):
         item=self.selected()
         if item:
             try:self.store.delete(item.key); self.populate()
-            except OSError:self.status.setText('Could not remove the saved pin. Check filesystem access.')
+            except OSError:self.status.setText(tr_ui('Could not remove the saved pin. Check filesystem access.'))
 
     def clear(self):self.store.clear(); self.populate()
 
@@ -247,7 +249,7 @@ class History(QWidget):
         try:write_private(STATE/'preferences.json',{'paused':paused})
         except OSError:
             self.pause.blockSignals(True); self.pause.setChecked(self.store.paused); self.pause.blockSignals(False)
-            self.status.setText('Could not save the history preference.'); return
+            self.status.setText(tr_ui('Could not save the history preference.')); return
         self.store.paused=paused
         if paused and self.collector:
             process=self.collector; self.collector=None; process.kill(); process.waitForFinished(500); process.deleteLater(); self.frames=Frames()

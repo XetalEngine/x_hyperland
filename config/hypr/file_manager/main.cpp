@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "window.h"
 #include "picker.h"
 #include "desktop_actions.h"
@@ -51,7 +52,7 @@ public:
     }
     launcher.setProcessEnvironment(environment);
     if (!launcher.startDetached())
-      QMessageBox::warning(window(), "Could not open folder", "The selected file manager could not be started.");
+      QMessageBox::warning(window(), FusionI18n::text("Could not open folder"), FusionI18n::text("The selected file manager could not be started."));
   }
 public slots:
   void ShowFolders(const QStringList &uris, const QString &startupId) {
@@ -67,6 +68,7 @@ public slots:
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  FusionI18n::install(app, Fusion::root());
   app.setApplicationName("Fusion Files");
   app.setApplicationVersion("1.0");
   app.setOrganizationName("Hyper Fusion");

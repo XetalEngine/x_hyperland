@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Fusion Viewer: a read-only, themed viewer with folder navigation."""
-import argparse
-from pathlib import Path
-import subprocess
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import argparse
+import subprocess
 
 from PyQt6 import sip
 from PyQt6.QtCore import Qt, QStandardPaths, QTimer, pyqtSignal
@@ -149,7 +151,7 @@ class Canvas(QGraphicsView):
 class Viewer(QWidget):
     def __init__(self, filename=None, async_run=background, remember=True):
         super().__init__()
-        self.setWindowTitle('Fusion Viewer')
+        self.setWindowTitle(tr_ui('Fusion Viewer'))
         self.setWindowIcon(QIcon.fromTheme('image-x-generic'))
         self.setMinimumSize(580, 400)
         self.setAcceptDrops(True)
@@ -172,8 +174,8 @@ class Viewer(QWidget):
         header.setColumnStretch(0, 1); header.setColumnStretch(2, 1)
         identity = QWidget(); identity.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         title = QHBoxLayout(identity); title.setContentsMargins(0, 0, 0, 0); title.setSpacing(6)
-        self.brand = QLabel('Fusion Viewer'); self.brand.setObjectName('brand'); title.addWidget(self.brand)
-        self.name = QLabel('Open a picture to begin'); self.name.setObjectName('filename')
+        self.brand = QLabel(tr_ui('Fusion Viewer')); self.brand.setObjectName('brand'); title.addWidget(self.brand)
+        self.name = QLabel(tr_ui('Open a picture to begin')); self.name.setObjectName('filename')
         self.name.setTextFormat(Qt.TextFormat.PlainText)
         self.name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         title.addWidget(self.name, 1); header.addWidget(identity, 0, 0)
@@ -183,7 +185,7 @@ class Viewer(QWidget):
         self.canvas = Canvas()
         self.canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.canvas.customContextMenuRequested.connect(self.show_context_menu)
-        self.fit = self.button('Fit', 'Fit to window · F', self.canvas.fit_image)
+        self.fit = self.button(tr_ui('Fit'), 'Fit to window · F', self.canvas.fit_image)
         self.fit.setCheckable(True); self.fit.setChecked(True); controls.addWidget(self.fit)
         self.actual = self.button('100%', 'Actual size · 1', lambda: self.canvas.set_zoom(1))
         controls.addWidget(self.actual)
@@ -194,7 +196,7 @@ class Viewer(QWidget):
         controls.addSpacing(4)
         controls.addWidget(self.button('⛶', 'Full screen · F11', self.fullscreen))
         controls.addSpacing(8)
-        controls.addWidget(self.button('Open…', 'Open image · Ctrl+O', self.choose))
+        controls.addWidget(self.button(tr_ui('Open…'), 'Open image · Ctrl+O', self.choose))
         self.folder = self.button('↗', 'Show image in folder', self.show_folder)
         self.folder.setFixedWidth(36); self.folder.setEnabled(False); controls.addWidget(self.folder)
         header.addWidget(self.toolbar, 0, 1, Qt.AlignmentFlag.AlignCenter)
@@ -203,7 +205,7 @@ class Viewer(QWidget):
 
         self.pages = QStackedWidget()
         self.pages.addWidget(self.canvas)
-        self.message = QLabel('Drop an image here\nor choose Open…')
+        self.message = QLabel(tr_ui('Drop an image here\nor choose Open…'))
         self.message.setObjectName('empty'); self.message.setWordWrap(True)
         self.message.setTextFormat(Qt.TextFormat.PlainText)
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -224,7 +226,7 @@ class Viewer(QWidget):
         for arrow in (self.previous, self.next):
             arrow.setObjectName('arrow'); arrow.setFixedSize(36, 32); navigation.addWidget(arrow)
         self.count = QLabel(''); self.count.setObjectName('muted'); navigation.addWidget(self.count)
-        self.pause = self.button('Pause', 'Play / pause animation · Space', self.pause_movie)
+        self.pause = self.button(tr_ui('Pause'), 'Play / pause animation · Space', self.pause_movie)
         navigation.addWidget(self.pause); self.pause.hide()
         footer.addLayout(navigation, 0, 1)
         self.folder_name = QLabel(''); self.folder_name.setObjectName('muted')
@@ -271,11 +273,11 @@ class Viewer(QWidget):
         menu = QMenu(self)
         ready = not self.loading and self.pages.currentWidget() is self.canvas and not self.canvas.picture.pixmap().isNull()
         for text, degrees in (('Rotate left', -90), ('Rotate right', 90)):
-            action = menu.addAction(text)
+            action = menu.addAction(tr_ui(text))
             action.setEnabled(ready)
             action.triggered.connect(lambda checked=False, angle=degrees: self.canvas.rotate_image(angle))
         menu.addSeparator()
-        wallpaper = menu.addAction('Set as wallpaper')
+        wallpaper = menu.addAction(tr_ui('Set as wallpaper'))
         wallpaper.setEnabled(ready and not (self.wallpaper_action and self.wallpaper_action.busy))
         wallpaper.triggered.connect(self.set_wallpaper)
         return menu
@@ -310,12 +312,12 @@ class Viewer(QWidget):
         self.current = path
         self.loading = True
         self.name.setText(path.name); self.name.setToolTip(str(path))
-        self.setWindowTitle(path.name + ' — Fusion Viewer')
+        self.setWindowTitle(path.name + tr_ui(' — Fusion Viewer'))
         self.folder_name.setText(path.parent.name); self.folder_name.setToolTip(str(path.parent))
         self.details.clear(); self.percent.setText('—')
         self.folder.setEnabled(path.is_file())
         self.image_controls(False); self.navigation()
-        self.message.setText('Loading image…'); self.pages.setCurrentWidget(self.message)
+        self.message.setText(tr_ui('Loading image…')); self.pages.setCurrentWidget(self.message)
         def done(data):
             if not sip.isdeleted(self) and not self.closed and generation == self.generation:
                 self.loaded(path, data)
@@ -336,13 +338,13 @@ class Viewer(QWidget):
             if movie.isValid():
                 self.movie = movie
                 movie.frameChanged.connect(self.movie_frame)
-                movie.start(); self.pause.setText('Pause'); self.pause.show()
+                movie.start(); self.pause.setText(tr_ui('Pause')); self.pause.show()
             else:
                 movie.deleteLater()
 
     def show_error(self, message):
         self.loading = False
-        self.message.setText('Could not open this image\n\n' + message)
+        self.message.setText(tr_ui('Could not open this image\n\n') + message)
         self.pages.setCurrentWidget(self.message); self.image_controls(False)
 
     def navigate(self, direction):
@@ -365,7 +367,7 @@ class Viewer(QWidget):
     def pause_movie(self):
         if self.movie:
             paused = self.movie.state() == QMovie.MovieState.Paused
-            self.movie.setPaused(not paused); self.pause.setText('Pause' if paused else 'Play')
+            self.movie.setPaused(not paused); self.pause.setText(tr_ui('Pause') if paused else tr_ui('Play'))
 
     def choose(self):
         folder = str(self.current.parent) if self.current else QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)

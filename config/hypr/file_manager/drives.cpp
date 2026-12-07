@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "drives.h"
 #include "menu_icons.h"
 #include "../control_panel/backend/volume_commands.h"
@@ -281,7 +282,7 @@ void Drives::operate(const Volume &snapshot, const QString &action,
   }
   if (action == "force" &&
       QMessageBox::question(
-          parent, "Force mount",
+          parent, FusionI18n::text("Force mount"),
           "Try the filesystem's force option for “" + volume.name +
               "”?\n\nUse normal Mount first. Force mounting can bypass "
               "filesystem checks; it does not repair the filesystem.",
@@ -317,11 +318,11 @@ void Drives::menu(const Volume &volume, const QPoint &position,
   QMenu menu(parent);
   menu.setObjectName("volumeContextMenu");
   if (volume.prefix()) {
-    auto *open = menu.addAction(Fusion::menuIcon("document-open"), "Open C: drive");
+    auto *open = menu.addAction(Fusion::menuIcon("document-open"), FusionI18n::text("Open C: drive"));
     emit populateFileMenu(&menu, volume);
     menu.addSeparator();
-    auto *copy = menu.addAction(Fusion::menuIcon("edit-copy-path"), "Copy folder path");
-    auto *properties = menu.addAction(Fusion::menuIcon("document-properties"), "Properties…");
+    auto *copy = menu.addAction(Fusion::menuIcon("edit-copy-path"), FusionI18n::text("Copy folder path"));
+    auto *properties = menu.addAction(Fusion::menuIcon("document-properties"), FusionI18n::text("Properties…"));
     const auto *chosen = menu.exec(position);
     if (chosen == open) operate(volume, "open", parent);
     else if (chosen == copy) QApplication::clipboard()->setText(volume.mount);
@@ -333,25 +334,25 @@ void Drives::menu(const Volume &volume, const QPoint &position,
   open->setEnabled(volume.mounted() || volume.mountable());
   emit populateFileMenu(&menu, volume);
   menu.addSeparator();
-  auto *mount = menu.addAction(Fusion::menuIcon("media-mount"), "Mount");
+  auto *mount = menu.addAction(Fusion::menuIcon("media-mount"), FusionI18n::text("Mount"));
   mount->setEnabled(!volume.mounted() && volume.mountable());
-  auto *unmount = menu.addAction(Fusion::menuIcon("media-eject"), "Unmount");
+  auto *unmount = menu.addAction(Fusion::menuIcon("media-eject"), FusionI18n::text("Unmount"));
   unmount->setEnabled(volume.mounted() && volume.mount != "/" &&
                       volume.mount != "/home" &&
                       !volume.mount.startsWith("/boot"));
-  auto *force = menu.addAction(Fusion::menuIcon("media-mount"), "Force mount…");
+  auto *force = menu.addAction(Fusion::menuIcon("media-mount"), FusionI18n::text("Force mount…"));
   force->setEnabled(mount->isEnabled());
   auto *eject = volume.usb() ? menu.addAction(Fusion::menuIcon("media-eject"),
-                                              "Safely remove drive")
+                                              FusionI18n::text("Safely remove drive"))
                              : nullptr;
   if (eject) {
     eject->setEnabled(!volume.mounted());
-    eject->setToolTip("Unmount this drive's volumes before removing it.");
+    eject->setToolTip(FusionI18n::text("Unmount this drive's volumes before removing it."));
   }
   menu.addSeparator();
-  auto *copy = menu.addAction(Fusion::menuIcon("edit-copy-path"), "Copy device path");
+  auto *copy = menu.addAction(Fusion::menuIcon("edit-copy-path"), FusionI18n::text("Copy device path"));
   auto *properties =
-      menu.addAction(Fusion::menuIcon("document-properties"), "Properties…");
+      menu.addAction(Fusion::menuIcon("document-properties"), FusionI18n::text("Properties…"));
   const auto *chosen = menu.exec(position);
   if (chosen == open)
     operate(volume, "open", parent);

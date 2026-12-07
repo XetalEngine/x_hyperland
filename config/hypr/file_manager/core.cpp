@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "core.h"
 #include <QApplication>
 #include <QPainter>
@@ -20,7 +21,9 @@ bool isNetwork(const QUrl &url) {
 }
 QUrl userUrl(const QString &text, const QUrl &base) {
   if (text.compare("This PC", Qt::CaseInsensitive) == 0 ||
-      text.compare("My Computer", Qt::CaseInsensitive) == 0)
+      text.compare("My Computer", Qt::CaseInsensitive) == 0 ||
+      text.compare(FusionI18n::text("This PC"), Qt::CaseInsensitive) == 0 ||
+      text.compare(FusionI18n::text("My Computer"), Qt::CaseInsensitive) == 0)
     return computerUrl();
   QString input = text;
   if (input == "~")
@@ -51,16 +54,16 @@ QString displayPath(const QUrl &url) {
 }
 QString title(const QUrl &url) {
   if (isComputer(url))
-    return "This PC";
+    return FusionI18n::text("This PC");
   if (url.scheme() == "trash")
-    return "Trash";
+    return FusionI18n::text("Trash");
   if ((url.scheme() == "remote" || url.scheme() == "network") &&
       url.path() == "/")
-    return "Network";
+    return FusionI18n::text("Network");
   if (url.isLocalFile() && url.toLocalFile() == QDir::homePath())
-    return "Home";
+    return FusionI18n::text("Home");
   const QString filename = url.adjusted(QUrl::StripTrailingSlash).fileName();
-  return filename.isEmpty() ? (url.isLocalFile()      ? "File System"
+  return filename.isEmpty() ? (url.isLocalFile()      ? FusionI18n::text("File System")
                                : url.host().isEmpty() ? displayPath(url)
                                                       : url.host())
                             : filename;

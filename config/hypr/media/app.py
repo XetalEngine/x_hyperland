@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Small, session-owned MP3/MP4 downloader with a bounded live log."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import fcntl
 import json
 import os
-from pathlib import Path
 import signal
 import socket
 import subprocess
-import sys
 import time
 
 from PyQt6.QtCore import Qt, QTimer, QProcess, QSocketNotifier
@@ -79,7 +81,7 @@ class Window(QWidget):
         self.kind='mp3'; self.busy=False; self.cancelled=False; self.succeeded=False
         self.close_pending=False; self.shutting_down=False; self.last_file=None; self.pending_url=''
         self.buffer=b''; self.info_buffer=b''; self.action=''
-        self.setWindowTitle('Xetal Media'); self.setMinimumSize(530,490); self.resize(640,620)
+        self.setWindowTitle(tr_ui('Xetal Media')); self.setMinimumSize(530,490); self.resize(640,620)
         try:
             preferences=json.loads((self.state_dir/'window.json').read_text())
             self.kind=preferences['format'] if preferences['format'] in backend.FORMATS else 'mp3'
@@ -87,37 +89,37 @@ class Window(QWidget):
         except (OSError,ValueError,KeyError,TypeError): pass
         layout=QVBoxLayout(self); layout.setContentsMargins(22,18,22,14); layout.setSpacing(8)
         header=QHBoxLayout(); titles=QVBoxLayout(); titles.setSpacing(3)
-        eyebrow=QLabel('XETAL  /  MEDIA'); eyebrow.setObjectName('eyebrow'); titles.addWidget(eyebrow)
-        title=QLabel('Media downloader'); title.setObjectName('title'); titles.addWidget(title)
+        eyebrow=QLabel(tr_ui('XETAL  /  MEDIA')); eyebrow.setObjectName('eyebrow'); titles.addWidget(eyebrow)
+        title=QLabel(tr_ui('Media downloader')); title.setObjectName('title'); titles.addWidget(title)
         header.addLayout(titles,1); header.addWidget(window_controls(self),0,Qt.AlignmentFlag.AlignTop); layout.addLayout(header)
-        hint=QLabel('A YouTube link. Your music or video. Best available quality.'); hint.setObjectName('muted'); layout.addWidget(hint)
+        hint=QLabel(tr_ui('A YouTube link. Your music or video. Best available quality.')); hint.setObjectName('muted'); layout.addWidget(hint)
         url_row=QHBoxLayout(); self.url=QLineEdit(initial); self.url.setMaxLength(8192)
-        self.url.setPlaceholderText('Paste or type a YouTube address…'); self.url.setAccessibleName('YouTube address')
+        self.url.setPlaceholderText(tr_ui('Paste or type a YouTube address…')); self.url.setAccessibleName(tr_ui('YouTube address'))
         self.url.returnPressed.connect(self.download); self.url.textChanged.connect(self.update_buttons)
-        url_row.addWidget(self.url,1); self.paste=button('Paste',self.paste_url); url_row.addWidget(self.paste); layout.addLayout(url_row)
+        url_row.addWidget(self.url,1); self.paste=button(tr_ui('Paste'),self.paste_url); url_row.addWidget(self.paste); layout.addLayout(url_row)
         formats=QHBoxLayout(); self.formats={}
         for kind,caption,icon_name in [('mp3','MP3  ·  Music','audio-x-generic'),('mp4','MP4  ·  Video','video-x-generic')]:
-            control=button(caption,lambda checked=False,k=kind:self.choose(k),'format'); control.setCheckable(True)
+            control=button(tr_ui(caption),lambda checked=False,k=kind:self.choose(k),'format'); control.setCheckable(True)
             control.setIcon(QIcon.fromTheme(icon_name)); formats.addWidget(control,1); self.formats[kind]=control
         layout.addLayout(formats)
         self.quality=QLabel(); self.quality.setObjectName('muted'); layout.addWidget(self.quality)
         destination_row=QHBoxLayout(); self.destination_label=QLabel(); self.destination_label.setObjectName('muted')
         self.destination_label.setWordWrap(True); destination_row.addWidget(self.destination_label,1)
-        self.folder_button=button('Open folder',self.open_folder); destination_row.addWidget(self.folder_button); layout.addLayout(destination_row)
-        self.status=QLabel('Selected text captured.' if initial else 'Ready when you are.'); self.status.setObjectName('status')
+        self.folder_button=button(tr_ui('Open folder'),self.open_folder); destination_row.addWidget(self.folder_button); layout.addLayout(destination_row)
+        self.status=QLabel(tr_ui('Selected text captured.') if initial else tr_ui('Ready when you are.')); self.status.setObjectName('status')
         self.status.setWordWrap(True); layout.addWidget(self.status)
         self.progress=QProgressBar(); self.progress.setTextVisible(False); self.progress.setRange(0,100); self.progress.setValue(0); layout.addWidget(self.progress)
-        log_row=QHBoxLayout(); label=QLabel('DOWNLOAD LOG'); label.setObjectName('eyebrow'); log_row.addWidget(label); log_row.addStretch()
-        copy_button=button('Copy log',self.copy_log); copy_button.setStyleSheet('padding:4px 12px;'); log_row.addWidget(copy_button); layout.addLayout(log_row)
+        log_row=QHBoxLayout(); label=QLabel(tr_ui('DOWNLOAD LOG')); label.setObjectName('eyebrow'); log_row.addWidget(label); log_row.addStretch()
+        copy_button=button(tr_ui('Copy log'),self.copy_log); copy_button.setStyleSheet('padding:4px 12px;'); log_row.addWidget(copy_button); layout.addLayout(log_row)
         self.log=QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumBlockCount(400)
-        self.log.setMinimumHeight(86); self.log.setPlaceholderText('Download progress and messages appear here.'); layout.addWidget(self.log,1)
-        engine_row=QHBoxLayout(); self.engine=QLabel('yt-dlp'); self.engine.setObjectName('muted'); engine_row.addWidget(self.engine,1)
-        self.update_button=button('Update yt-dlp',self.update_engine)
-        self.update_button.setToolTip('Install the latest official yt-dlp for this popup. The system package is managed separately.')
+        self.log.setMinimumHeight(86); self.log.setPlaceholderText(tr_ui('Download progress and messages appear here.')); layout.addWidget(self.log,1)
+        engine_row=QHBoxLayout(); self.engine=QLabel(tr_ui('yt-dlp')); self.engine.setObjectName('muted'); engine_row.addWidget(self.engine,1)
+        self.update_button=button(tr_ui('Update yt-dlp'),self.update_engine)
+        self.update_button.setToolTip(tr_ui('Install the latest official yt-dlp for this popup. The system package is managed separately.'))
         engine_row.addWidget(self.update_button); layout.addLayout(engine_row)
-        bottom=QHBoxLayout(); self.open_button=button('Open file',self.open_file); self.open_button.setEnabled(False); bottom.addWidget(self.open_button)
-        bottom.addStretch(); self.cancel_button=button('Cancel',self.cancel); self.cancel_button.setEnabled(False); bottom.addWidget(self.cancel_button)
-        self.download_button=button('Download MP3',self.download,'primary'); bottom.addWidget(self.download_button); bottom.addWidget(QSizeGrip(self)); layout.addLayout(bottom)
+        bottom=QHBoxLayout(); self.open_button=button(tr_ui('Open file'),self.open_file); self.open_button.setEnabled(False); bottom.addWidget(self.open_button)
+        bottom.addStretch(); self.cancel_button=button(tr_ui('Cancel'),self.cancel); self.cancel_button.setEnabled(False); bottom.addWidget(self.cancel_button)
+        self.download_button=button(tr_ui('Download MP3'),self.download,'primary'); bottom.addWidget(self.download_button); bottom.addWidget(QSizeGrip(self)); layout.addLayout(bottom)
         self.process=QProcess(self); self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         self.process.readyReadStandardOutput.connect(self.read_output); self.process.finished.connect(self.finished)
         self.process.errorOccurred.connect(self.process_error)
@@ -139,8 +141,8 @@ class Window(QWidget):
         if self.busy:return
         self.kind=kind; self.folder=backend.destination(kind)
         for name,widget in self.formats.items(): widget.setChecked(name==kind)
-        self.quality.setText('Best source audio · highest-quality MP3 encoding' if kind=='mp3' else 'Best video + audio · no resolution cap · MP4 without video re-encoding')
-        self.destination_label.setText('Save to '+str(self.folder)); self.download_button.setText('Download '+kind.upper()); self.update_buttons()
+        self.quality.setText(tr_ui('Best source audio · highest-quality MP3 encoding') if kind=='mp3' else tr_ui('Best video + audio · no resolution cap · MP4 without video re-encoding'))
+        self.destination_label.setText(tr_ui('Save to ')+str(self.folder)); self.download_button.setText(tr_ui('Download ')+kind.upper()); self.update_buttons()
 
     def update_buttons(self,*_):
         if not hasattr(self,'download_button'):return
@@ -152,12 +154,12 @@ class Window(QWidget):
     def paste_url(self):
         text=QApplication.clipboard().text()
         self.url.setText(backend.selected_url(text) or text.strip()[:8192]); self.url.setFocus()
-        self.status.setText('Link pasted. Choose MP3 or MP4, then Download.')
+        self.status.setText(tr_ui('Link pasted. Choose MP3 or MP4, then Download.'))
 
     def present(self,url=''):
         if url:
             if self.busy:self.pending_url=url; self.append('Selected link saved for your next download.')
-            else:self.url.setText(url); self.status.setText('Selected text captured.')
+            else:self.url.setText(url); self.status.setText(tr_ui('Selected text captured.'))
         self.show(); self.raise_(); self.activateWindow()
 
     def refresh_version(self):
@@ -170,8 +172,8 @@ class Window(QWidget):
             line,self.info_buffer=self.info_buffer.split(b'\n',1)
             try:
                 event=json.loads(line)
-                if event.get('type')=='version':self.engine.setText('yt-dlp '+event['text']+' · '+event['source'])
-                elif event.get('type')=='error':self.engine.setText('yt-dlp unavailable · use Update')
+                if event.get('type')=='version':self.engine.setText(tr_ui('yt-dlp ')+event['text']+' · '+event['source'])
+                elif event.get('type')=='error':self.engine.setText(tr_ui('yt-dlp unavailable · use Update'))
             except ValueError:pass
 
     def start_job(self,action,args=()):
@@ -185,12 +187,12 @@ class Window(QWidget):
         try:url=backend.youtube_url(self.url.text())
         except ValueError as error:self.status.setText(str(error)); self.url.setFocus(); return
         self.url.setText(url); self.last_file=None; self.open_button.setEnabled(False)
-        self.status.setText('Finding the best available '+self.kind.upper()+' source…')
+        self.status.setText(tr_ui('Finding the best available ')+self.kind.upper()+tr_ui(' source…'))
         self.start_job('download',['--format',self.kind,'--url',url])
 
     def update_engine(self):
         if self.busy:return
-        self.status.setText('Updating this popup’s yt-dlp…'); self.start_job('update')
+        self.status.setText(tr_ui('Updating this popup’s yt-dlp…')); self.start_job('update')
 
     def read_output(self):
         self.buffer+=bytes(self.process.readAllStandardOutput())
@@ -217,7 +219,7 @@ class Window(QWidget):
             self.append(text)
             if kind=='error':self.status.setText(text)
             elif text.startswith(('[Merger]','[ExtractAudio]','[VideoRemuxer]','[Metadata]')):
-                self.status.setText('Finishing '+self.kind.upper()+'…');self.progress.setRange(0,0)
+                self.status.setText(tr_ui('Finishing ')+self.kind.upper()+'…');self.progress.setRange(0,0)
 
     def process_error(self,error):
         if error==QProcess.ProcessError.FailedToStart:
@@ -226,9 +228,9 @@ class Window(QWidget):
     def finished(self,code,*_):
         self.read_output();self.cancel_timer.stop();self.busy=False;self.progress.setRange(0,100)
         if self.cancelled:
-            self.status.setText('Cancelled. You can retry the download to resume partial files.');self.append('Cancelled by you.')
+            self.status.setText(tr_ui('Cancelled. You can retry the download to resume partial files.'));self.append('Cancelled by you.')
         elif not self.succeeded:
-            self.status.setText('Could not finish. Check the log below.');self.append('Worker exited with status '+str(code)+'.')
+            self.status.setText(tr_ui('Could not finish. Check the log below.'));self.append('Worker exited with status '+str(code)+'.')
         if self.action=='update':self.refresh_version()
         if self.pending_url:self.url.setText(self.pending_url);self.pending_url='';self.append('Your next selected link is ready.')
         self.update_buttons()
@@ -236,7 +238,7 @@ class Window(QWidget):
 
     def cancel(self):
         if not self.busy:return
-        self.cancelled=True;self.status.setText('Stopping…');self.update_buttons();stop_process(self.process);self.cancel_timer.start()
+        self.cancelled=True;self.status.setText(tr_ui('Stopping…'));self.update_buttons();stop_process(self.process);self.cancel_timer.start()
 
     def copy_log(self):QApplication.clipboard().setText(self.log.toPlainText())
 
@@ -256,7 +258,7 @@ class Window(QWidget):
 
     def closeEvent(self,event):
         if self.busy and not self.shutting_down:
-            if self.close_pending or QMessageBox.question(self,'Stop and close?', 'Stop the current job and close this window?',
+            if self.close_pending or QMessageBox.question(self,tr_ui('Stop and close?'), tr_ui('Stop the current job and close this window?'),
                     QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)==QMessageBox.StandardButton.Yes:
                 self.close_pending=True;self.cancel()
             event.ignore();return

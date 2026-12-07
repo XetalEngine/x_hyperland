@@ -1,7 +1,10 @@
 """Right-hand previews for QWidget file dialogs, with bounded background reads."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from datetime import datetime
 import os
-from pathlib import Path
 import stat
 from PyQt6 import sip
 from PyQt6.QtCore import (QEvent, QFile, QFileDevice, QIODevice, QObject, QRunnable,
@@ -99,8 +102,8 @@ class PreviewPane(QScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         content = QWidget(); layout = QVBoxLayout(content); layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10); self.setWidget(content)
-        title = QLabel('PREVIEW'); title.setObjectName('eyebrow'); layout.addWidget(title)
-        self.preview = QLabel('Select a file or folder'); self.preview.setObjectName('xetalPreviewImage')
+        title = QLabel(tr_ui('PREVIEW')); title.setObjectName('eyebrow'); layout.addWidget(title)
+        self.preview = QLabel(tr_ui('Select a file or folder')); self.preview.setObjectName('xetalPreviewImage')
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter); self.preview.setWordWrap(True)
         self.preview.setMinimumHeight(160); self.preview.setMaximumHeight(210)
         self.preview.setStyleSheet('background:palette(base); border-radius:8px; padding:4px;')
@@ -113,7 +116,7 @@ class PreviewPane(QScrollArea):
         self.values = {}
         for key, caption in [('format', 'Type'), ('dimensions', 'Dimensions'), ('size', 'Size'),
                              ('modified', 'Modified'), ('created', 'Created')]:
-            label = QLabel(caption); label.setObjectName('muted'); layout.addWidget(label)
+            label = QLabel(tr_ui(caption)); label.setObjectName('muted'); layout.addWidget(label)
             field = QLabel('—'); field.setWordWrap(True); field.setTextFormat(Qt.TextFormat.PlainText)
             field.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             layout.addWidget(field); self.values[key] = field
@@ -132,7 +135,7 @@ class PreviewPane(QScrollArea):
 
     def selected(self, filename):
         self.generation += 1; self.latest = filename; self.image = None
-        self.preview.clear(); self.preview.setText('Loading preview…' if filename else 'Select a file or folder')
+        self.preview.clear(); self.preview.setText(tr_ui('Loading preview…') if filename else tr_ui('Select a file or folder'))
         self.name.setText(Path(filename).name if filename else ''); self.excerpt.hide()
         for field in self.values.values(): field.setText('—')
         self.timer.start()
@@ -214,7 +217,7 @@ def attach(dialog):
         filters.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         filters.setMinimumContentsLength(18)
         filters.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
-        filters.setToolTip('Choose which file types to show.')
+        filters.setToolTip(tr_ui('Choose which file types to show.'))
     pane = PreviewPane(dialog); dialog.xetal_preview = pane
     grid.addWidget(pane, 0, grid.columnCount(), grid.rowCount(), 1)
     screen = dialog.screen()

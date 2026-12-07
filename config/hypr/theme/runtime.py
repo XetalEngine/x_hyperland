@@ -11,6 +11,7 @@ import layouts
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
 from icon_themes import model as icon_library
+from language.fusion_language import apply_session_language, install_qt, saved_language
 sys.path.insert(0, str(ROOT.parent/'runtime'))
 import command_paths
 
@@ -103,6 +104,9 @@ def ui_font(style=None):
 def environment(base=None, value=None):
     env = dict(os.environ if base is None else base)
     if not env.get('HYPRLAND_INSTANCE_SIGNATURE'): return env
+    language = saved_language()
+    if language:
+        apply_session_language(env, language)
     env['PATH'] = command_paths.extended_path(env.get('PATH', os.defpath))
     for key,subdir,fallback in (('XDG_CONFIG_DIRS','config','/etc/xdg'),
                                ('XDG_DATA_DIRS','data','/usr/local/share:/usr/share')):
@@ -197,6 +201,7 @@ def install(app, source='', *, style=None):
     from PyQt6.QtCore import QFileSystemWatcher,QObject,pyqtSignal,QTimer,QSettings
     from PyQt6.QtGui import QIcon
     from PyQt6.QtWidgets import QCalendarWidget
+    install_qt(app)
     import window_chrome
     window_chrome.install(app)
     import file_preview

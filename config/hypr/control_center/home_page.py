@@ -1,10 +1,12 @@
 """Modern's overview, using the same session actions and media tools."""
-import datetime
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import subprocess
 from urllib.parse import unquote, urlparse
 
-from PyQt6.QtCore import Qt, QTimer, QSize
+from PyQt6.QtCore import Qt, QTimer, QSize, QDateTime, QLocale
 from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QFrame, QLabel, QPushButton, QSizePolicy
 import runtime
@@ -37,13 +39,13 @@ class HomePage(QWidget):
         media=QFrame();media.setObjectName('modernCard');layout=QHBoxLayout(media);layout.setContentsMargins(18,18,18,18);layout.setSpacing(18)
         self.art=QLabel();self.art.setFixedSize(102,102);self.art.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.art.setPixmap(QIcon.fromTheme('audio-x-generic').pixmap(70,70));layout.addWidget(self.art)
-        details=QVBoxLayout();details.setSpacing(7);details.addStretch();self.song=label('Nothing playing','section');details.addWidget(self.song)
-        self.artist=label('Open a player to see your music here.','muted');details.addWidget(self.artist)
+        details=QVBoxLayout();details.setSpacing(7);details.addStretch();self.song=label(tr_ui('Nothing playing'),'section');details.addWidget(self.song)
+        self.artist=label(tr_ui('Open a player to see your music here.'),'muted');details.addWidget(self.artist)
         self.playback=label('','muted');details.addWidget(self.playback)
         buttons=QHBoxLayout();buttons.setSpacing(8)
         self.media_buttons=[]
         for command,title,icon_name in [('previous','Previous','media-skip-backward'),('play-pause','Play / pause','media-playback-start'),('next','Next','media-skip-forward')]:
-            control=QPushButton(QIcon.fromTheme(icon_name),'');control.setFixedSize(42,32);control.setToolTip(title);control.setAccessibleName(title)
+            control=QPushButton(QIcon.fromTheme(icon_name),'');control.setFixedSize(42,32);control.setToolTip(tr_ui(title));control.setAccessibleName(tr_ui(title))
             control.setEnabled(False)
             control.clicked.connect(lambda _,c=command:launch(['playerctl',c]));buttons.addWidget(control);self.media_buttons.append(control)
         buttons.addStretch();details.addLayout(buttons);details.addStretch();layout.addLayout(details,1);left.addWidget(media,2)
@@ -55,10 +57,10 @@ class HomePage(QWidget):
         lower.addLayout(left,3)
         quick=QGridLayout();quick.setSpacing(12);self.quick_buttons=[]
         for index,(title,target,symbol) in enumerate([('Audio','audio','audio'),('Bluetooth','bluetooth','bluetooth'),('Network','network','network'),('Displays','displays','displays'),('Theme','theme','theme'),('Session','system','system')]):
-            control=QPushButton();control.setMinimumSize(106,102);control.setAccessibleName(title);control.setCursor(Qt.CursorShape.PointingHandCursor)
+            control=QPushButton();control.setMinimumSize(106,102);control.setAccessibleName(tr_ui(title));control.setCursor(Qt.CursorShape.PointingHandCursor)
             control.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding)
             content=QVBoxLayout(control);content.setContentsMargins(10,13,10,13);content.setSpacing(8)
-            image=QLabel();image.setAlignment(Qt.AlignmentFlag.AlignCenter);caption=label(title);caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            image=QLabel();image.setAlignment(Qt.AlignmentFlag.AlignCenter);caption=label(tr_ui(title));caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
             content.addWidget(image);content.addWidget(caption);control.clicked.connect(lambda _,t=target:navigate(t))
             self.quick_buttons.append((image,symbol));quick.addWidget(control,index//2,index%2)
         lower.addLayout(quick,2);root.addLayout(lower,1)
@@ -70,7 +72,9 @@ class HomePage(QWidget):
         for image,symbol in self.quick_buttons:image.setPixmap(icon(symbol,runtime.colors()['Accent'],24).pixmap(24,24))
 
     def tick(self):
-        now=datetime.datetime.now();self.time.setText(now.strftime('%H:%M'));self.date.setText(now.strftime('%A, %d %B %Y'))
+        now = QDateTime.currentDateTime()
+        self.time.setText(now.toString('HH:mm'))
+        self.date.setText(QLocale().toString(now.date(), 'dddd, dd MMMM yyyy'))
         self.ticks+=1
         if self.isVisible() and self.ticks%4==0:self.refresh()
 
@@ -85,9 +89,9 @@ class HomePage(QWidget):
 
     def loaded(self,result):
         self.busy=False;media,cpu,memory=result
-        self.resources.setText(f'CPU {cpu:.0f}%  ·  Memory {memory:.0f}%')
-        self.song.setText(media['title'] if media else 'Nothing playing')
-        self.artist.setText(media['artist'] if media else 'Open a player to see your music here.')
+        self.resources.setText(tr_ui('CPU {cpu:.0f}%  ·  Memory {memory:.0f}%').format(cpu=cpu, memory=memory))
+        self.song.setText(media['title'] if media else tr_ui('Nothing playing'))
+        self.artist.setText(media['artist'] if media else tr_ui('Open a player to see your music here.'))
         self.playback.setText(media['status'] if media else '')
         for control in self.media_buttons:control.setEnabled(bool(media))
         art=media.get('art','') if media else ''
@@ -96,4 +100,4 @@ class HomePage(QWidget):
             picture=QPixmap(unquote(url.path)) if url.scheme=='file' and url.netloc in ('','localhost') else QPixmap()
             self.art.setPixmap(picture.scaled(102,102,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation) if not picture.isNull() else QIcon.fromTheme('audio-x-generic').pixmap(70,70))
 
-    def failed(self,message):self.busy=False;self.resources.setText('System information unavailable')
+    def failed(self,message):self.busy=False;self.resources.setText(tr_ui('System information unavailable'))

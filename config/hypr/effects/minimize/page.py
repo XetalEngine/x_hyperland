@@ -1,4 +1,8 @@
 """Minimize controls under Theme → Window effects."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from language.fusion_language import tr as tr_ui
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QIcon, QPixmap
 from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel,
@@ -23,72 +27,72 @@ class MinimizePage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 10, 12, 10)
         heading = QHBoxLayout()
-        title = QLabel('Minimize'); title.setObjectName('brand'); heading.addWidget(title)
+        title = QLabel(tr_ui('Minimize')); title.setObjectName('brand'); heading.addWidget(title)
         heading.addStretch()
-        self.enabled = QCheckBox('Enable minimizing'); heading.addWidget(self.enabled)
+        self.enabled = QCheckBox(tr_ui('Enable minimizing')); heading.addWidget(self.enabled)
         root.addLayout(heading)
-        description = QLabel('Super + Z minimizes a window. Click its icon to restore it. '
-                             'Choose a desktop dock, keep apps inside Waybar, or use the classic edge stack.')
+        description = QLabel(tr_ui('Super + Z minimizes a window. Click its icon to restore it. '
+                             'Choose a desktop dock, keep apps inside Waybar, or use the classic edge stack.'))
         description.setWordWrap(True); description.setObjectName('muted'); root.addWidget(description)
         workspace = QHBoxLayout(); workspace.setSpacing(14)
         self.dock_style = DesignList(); workspace.addWidget(self.dock_style)
         self.dock_preview = PreviewPanel()
         self.controls = controls = QTabWidget(); controls.setMinimumWidth(330)
-        general = QGroupBox('Minimizer'); self.general_form = form = QFormLayout(general); form.setSpacing(12)
+        general = QGroupBox(tr_ui('Minimizer')); self.general_form = form = QFormLayout(general); form.setSpacing(12)
         self.presentation = QComboBox()
-        for value,title in model.PRESENTATIONS.items():self.presentation.addItem(title,value)
+        for value,title in model.PRESENTATIONS.items():self.presentation.addItem(tr_ui(title),value)
         presentation_row = QHBoxLayout()
-        presentation_row.addWidget(QLabel('Dock location'))
+        presentation_row.addWidget(QLabel(tr_ui('Dock location')))
         presentation_row.addWidget(self.presentation, 1)
         root.addLayout(presentation_row)
-        self.waybar_text = QCheckBox('Show window titles beside icons')
+        self.waybar_text = QCheckBox(tr_ui('Show window titles beside icons'))
         form.addRow(self.waybar_text)
-        self.waybar_note = QLabel('Open apps stay in Waybar. Click an icon to switch to or restore its window. '
+        self.waybar_note = QLabel(tr_ui('Open apps stay in Waybar. Click an icon to switch to or restore its window. '
                                  'No effect keeps plain icons; Fireball adds flames to minimized apps. '
-                                 'This dock stays visible and follows Waybar’s position and size.')
+                                 'This dock stays visible and follows Waybar’s position and size.'))
         self.waybar_note.setWordWrap(True);self.waybar_note.setObjectName('muted');form.addRow(self.waybar_note)
         self.effect = QComboBox()
-        self.effect.addItem('Fireball', 'fireball')
-        self.effect.addItem('No effect', 'none')
+        self.effect.addItem(tr_ui('Fireball'), 'fireball')
+        self.effect.addItem(tr_ui('No effect'), 'none')
         # self.effect.addItem('Splat', 'splat')  # Parked for a future revision.
-        form.addRow('Minimize effect', self.effect)
+        form.addRow(tr_ui('Minimize effect'), self.effect)
         self.edge = QComboBox()
-        for value, title in model.EDGES.items(): self.edge.addItem(title, value)
-        form.addRow('Screen edge', self.edge)
+        for value, title in model.EDGES.items(): self.edge.addItem(tr_ui(title), value)
+        form.addRow(tr_ui('Screen edge'), self.edge)
         self.order = QComboBox()
-        for value, title in model.ORDERS.items(): self.order.addItem(title, value)
-        form.addRow('Stack direction', self.order)
+        for value, title in model.ORDERS.items(): self.order.addItem(tr_ui(title), value)
+        form.addRow(tr_ui('Stack direction'), self.order)
         self.duration = QSpinBox(); self.duration.setRange(*model.RANGES['duration']); self.duration.setSuffix(' ms')
-        self.duration.setKeyboardTracking(False); form.addRow('Travel time', self.duration)
+        self.duration.setKeyboardTracking(False); form.addRow(tr_ui('Travel time'), self.duration)
         self.size = QSpinBox(); self.size.setRange(*model.RANGES['size']); self.size.setSuffix(' px')
-        self.size.setKeyboardTracking(False); form.addRow('Effect size', self.size)
+        self.size.setKeyboardTracking(False); form.addRow(tr_ui('Effect size'), self.size)
         self.speed = QSpinBox(); self.speed.setRange(*model.RANGES['speed']); self.speed.setSuffix('%')
-        self.speed.setKeyboardTracking(False); form.addRow('Animation speed', self.speed)
-        self.follow_theme = QCheckBox('Follow the active theme accent'); form.addRow(self.follow_theme)
+        self.speed.setKeyboardTracking(False); form.addRow(tr_ui('Animation speed'), self.speed)
+        self.follow_theme = QCheckBox(tr_ui('Follow the active theme accent')); form.addRow(self.follow_theme)
         self.color = self.baseline['color']
         self.color_button = QPushButton(); self.color_button.clicked.connect(self.choose_color)
-        form.addRow('Custom color', self.color_button)
-        controls.addTab(general, 'Minimizer')
-        self.dock_options = QGroupBox('Animated dock'); dock = QFormLayout(self.dock_options);dock.setSpacing(12)
+        form.addRow(tr_ui('Custom color'), self.color_button)
+        controls.addTab(general, tr_ui('Minimizer'))
+        self.dock_options = QGroupBox(tr_ui('Animated dock')); dock = QFormLayout(self.dock_options);dock.setSpacing(12)
         self.dock_edge = QComboBox()
-        for value,title in model.DOCK_EDGES.items():self.dock_edge.addItem(title,value)
-        dock.addRow('Position',self.dock_edge)
-        self.auto_hide = QCheckBox('Automatically hide after use');dock.addRow(self.auto_hide)
+        for value,title in model.DOCK_EDGES.items():self.dock_edge.addItem(tr_ui(title),value)
+        dock.addRow(tr_ui('Position'),self.dock_edge)
+        self.auto_hide = QCheckBox(tr_ui('Automatically hide after use'));dock.addRow(self.auto_hide)
         self.hide_animation=QComboBox()
-        for value,title in model.HIDE_ANIMATIONS.items():self.hide_animation.addItem(title,value)
-        dock.addRow('Hide animation',self.hide_animation)
-        self.fire_indicator=QCheckBox('Fire indicator');dock.addRow(self.fire_indicator)
-        self.fire_indicator.setToolTip('Keep a low flame along the dock edge while windows are minimized. It disappears when the dock is empty.')
+        for value,title in model.HIDE_ANIMATIONS.items():self.hide_animation.addItem(tr_ui(title),value)
+        dock.addRow(tr_ui('Hide animation'),self.hide_animation)
+        self.fire_indicator=QCheckBox(tr_ui('Fire indicator'));dock.addRow(self.fire_indicator)
+        self.fire_indicator.setToolTip(tr_ui('Keep a low flame along the dock edge while windows are minimized. It disappears when the dock is empty.'))
         self.dock_form=dock
         for key,label,suffix in (('hide_delay','Hide after',' ms'),('dock_duration','Transition and resize time',' ms'),
                                  ('proximity','Edge proximity',' px'),('dock_zoom','Hover zoom','%')):
             field=QSpinBox();field.setRange(*model.RANGES[key]);field.setSuffix(suffix);field.setKeyboardTracking(False)
-            setattr(self,key,field);dock.addRow(label,field)
-        self.dock_note = QLabel('Each monitor has its own dock. It grows as windows arrive, then slides away or burns away to hide. '
+            setattr(self,key,field);dock.addRow(tr_ui(label),field)
+        self.dock_note = QLabel(tr_ui('Each monitor has its own dock. It grows as windows arrive, then slides away or burns away to hide. '
                                'Move near that edge to reveal it; scroll over slots when it fills up. '
-                               'Side proximity also works at shared monitor boundaries.')
+                               'Side proximity also works at shared monitor boundaries.'))
         self.dock_note.setWordWrap(True);self.dock_note.setObjectName('muted');dock.addRow(self.dock_note)
-        controls.addTab(self.dock_options, 'Dock behavior')
+        controls.addTab(self.dock_options, tr_ui('Dock behavior'))
         controls.setCurrentWidget(self.dock_options if self.baseline['presentation'] != 'stack' else general)
         for layout in (form, dock):
             layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -96,18 +100,18 @@ class MinimizePage(QWidget):
             layout.setFormAlignment(Qt.AlignmentFlag.AlignTop)
         self.details = PreviewDetails(self.dock_preview, controls); workspace.addWidget(self.details, 1)
         root.addLayout(workspace, 1)
-        note = QLabel('Your apps stay open. Turning this off restores all minimized windows to their workspaces.')
+        note = QLabel(tr_ui('Your apps stay open. Turning this off restores all minimized windows to their workspaces.'))
         note.setWordWrap(True); note.setObjectName('muted'); root.addWidget(note)
-        self.status = QLabel(error or 'Choose a design to preview it. Apply Minimize updates your dock; Try minimizer opens a real test window.')
+        self.status = QLabel(error or tr_ui('Choose a design to preview it. Apply Minimize updates your dock; Try minimizer opens a real test window.'))
         self.status.setWordWrap(True); self.status.setObjectName('muted'); root.addWidget(self.status)
         row = QHBoxLayout()
-        self.defaults = QPushButton('Defaults'); self.defaults.clicked.connect(self.use_defaults); row.addWidget(self.defaults)
-        self.preview = QPushButton('Try minimizer'); self.preview.clicked.connect(self.show_preview); row.addWidget(self.preview)
-        self.restore = QPushButton('Restore all windows'); self.restore.clicked.connect(self.restore_all); row.addWidget(self.restore)
+        self.defaults = QPushButton(tr_ui('Defaults')); self.defaults.clicked.connect(self.use_defaults); row.addWidget(self.defaults)
+        self.preview = QPushButton(tr_ui('Try minimizer')); self.preview.clicked.connect(self.show_preview); row.addWidget(self.preview)
+        self.restore = QPushButton(tr_ui('Restore all windows')); self.restore.clicked.connect(self.restore_all); row.addWidget(self.restore)
         row.addStretch()
-        self.reload = QPushButton('Reload'); self.reload.clicked.connect(lambda: self.refresh(True)); row.addWidget(self.reload)
-        self.discard = QPushButton('Discard'); self.discard.clicked.connect(self.reset); row.addWidget(self.discard)
-        self.apply = QPushButton('Apply Minimize'); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); row.addWidget(self.apply)
+        self.reload = QPushButton(tr_ui('Reload')); self.reload.clicked.connect(lambda: self.refresh(True)); row.addWidget(self.reload)
+        self.discard = QPushButton(tr_ui('Discard')); self.discard.clicked.connect(self.reset); row.addWidget(self.discard)
+        self.apply = QPushButton(tr_ui('Apply Minimize')); self.apply.setObjectName('primary'); self.apply.clicked.connect(self.save); row.addWidget(self.apply)
         root.addLayout(row)
         self.enabled.toggled.connect(self.edited); self.effect.currentIndexChanged.connect(self.edited)
         self.presentation.currentIndexChanged.connect(self.presentation_changed)
@@ -201,7 +205,7 @@ class MinimizePage(QWidget):
         self.dock_form.setRowVisible(self.fire_indicator,not bar and self.hide_animation.currentData()=='burn')
         self.fire_indicator.setEnabled(self.auto_hide.isChecked())
         self.color_button.setEnabled(not self.busy and not plain and not self.follow_theme.isChecked())
-        self.color_button.setText('Choose… ' + self.color)
+        self.color_button.setText(tr_ui('Choose… ') + self.color)
         swatch = QPixmap(18, 18); swatch.fill(QColor(self.color)); self.color_button.setIcon(QIcon(swatch))
         self.apply.setEnabled(self.dirty and not self.busy and self.token is not None)
         self.discard.setEnabled(self.dirty and not self.busy)
@@ -214,7 +218,7 @@ class MinimizePage(QWidget):
     def refresh(self, force=False):
         if self.busy or (self.dirty and not force):
             return
-        if self.dirty and QMessageBox.question(self, 'Discard Minimize edits?', 'Reload saved settings and discard these edits?',
+        if self.dirty and QMessageBox.question(self, tr_ui('Discard Minimize edits?'), tr_ui('Reload saved settings and discard these edits?'),
                 QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Discard:
             return
@@ -226,13 +230,13 @@ class MinimizePage(QWidget):
     def save(self):
         if self.busy or not self.dirty:
             return
-        values = self.values(); self.busy = True; self.edited(); self.status.setText('Applying Minimize…')
+        values = self.values(); self.busy = True; self.edited(); self.status.setText(tr_ui('Applying Minimize…'))
         self.async_run(lambda: controller.save(values, self.token), self.saved, self.failed)
 
     def saved(self, result):
         self.baseline, self.token = result; self.busy = False; self.reset()
-        self.status.setText('Minimize is on and saved for future logins.' if self.baseline['enabled'] else
-                            'Minimize is off. Your windows have been restored.')
+        self.status.setText(tr_ui('Minimize is on and saved for future logins.') if self.baseline['enabled'] else
+                            tr_ui('Minimize is off. Your windows have been restored.'))
 
     def failed(self, message):
         self.busy = False; self.edited(); self.status.setText(str(message))
@@ -242,7 +246,7 @@ class MinimizePage(QWidget):
             return
         self.busy = True; self.edited()
         def done(_):
-            self.busy = False; self.edited(); self.status.setText('All minimized windows returned to their workspaces.')
+            self.busy = False; self.edited(); self.status.setText(tr_ui('All minimized windows returned to their workspaces.'))
         self.async_run(lambda: controller.hypr('dispatch', 'xetalminimize:restoreall'), done, self.failed)
 
     def show_preview(self):
@@ -253,15 +257,15 @@ class MinimizePage(QWidget):
 
     def preview_ready(self, _):
         self.busy = False; self.edited()
-        preview = QDialog(self.window()); preview.setWindowTitle('Minimize preview'); preview.setModal(False)
+        preview = QDialog(self.window()); preview.setWindowTitle(tr_ui('Minimize preview')); preview.setModal(False)
         preview.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose); preview.resize(520, 300)
         layout = QVBoxLayout(preview); layout.setContentsMargins(28, 24, 28, 24)
-        text = QLabel('Minimize this window, then click its icon in Waybar to restore it.' if self.baseline['presentation']=='waybar' else
-                      'Minimize this window to try your dock or edge stack. Move near the dock’s edge to reveal it, then click its Fireball to restore.'); text.setWordWrap(True)
+        text = QLabel(tr_ui('Minimize this window, then click its icon in Waybar to restore it.') if self.baseline['presentation']=='waybar' else
+                      tr_ui('Minimize this window to try your dock or edge stack. Move near the dock’s edge to reveal it, then click its Fireball to restore.')); text.setWordWrap(True)
         layout.addWidget(text); layout.addStretch()
-        minimize = QPushButton('Minimize this window'); minimize.setObjectName('primary'); minimize.clicked.connect(preview.showMinimized)
+        minimize = QPushButton(tr_ui('Minimize this window')); minimize.setObjectName('primary'); minimize.clicked.connect(preview.showMinimized)
         layout.addWidget(minimize)
-        close = QPushButton('Close preview'); close.clicked.connect(preview.close); layout.addWidget(close)
+        close = QPushButton(tr_ui('Close preview')); close.clicked.connect(preview.close); layout.addWidget(close)
         self.previews.append(preview)
         preview.destroyed.connect(lambda: self.previews.remove(preview) if preview in self.previews else None)
         preview.show()

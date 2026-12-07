@@ -1,3 +1,4 @@
+#include "../../language/translation.hpp"
 #include "vnc.h"
 #include <QApplication>
 #include <QFileInfo>
@@ -43,7 +44,7 @@ QProcessEnvironment vncEnvironment(const Profile &p, const QString &password) {
 void openVncSession(const QString &root, const Profile &p, const QString &password, QWidget *parent) {
     const auto program = vncExecutable(root);
     if (program.isEmpty()) {
-        QMessageBox::information(parent, "VNC viewer", "Install TigerVNC to connect to VNC desktops (tigervnc on Arch/Fedora, tigervnc-viewer on Debian/Ubuntu). Your connection is saved.");
+        QMessageBox::information(parent, FusionI18n::text("VNC viewer"), FusionI18n::text("Install TigerVNC to connect to VNC desktops (tigervnc on Arch/Fedora, tigervnc-viewer on Debian/Ubuntu). Your connection is saved."));
         return;
     }
     auto *process = new QProcess(qApp);
@@ -55,7 +56,7 @@ void openVncSession(const QString &root, const Profile &p, const QString &passwo
     process->setStandardOutputFile(QProcess::nullDevice()); process->setStandardErrorFile(QProcess::nullDevice());
     QObject::connect(process, &QProcess::started, process, [process] { process->setProcessEnvironment(QProcessEnvironment()); });
     QObject::connect(process, &QProcess::errorOccurred, parent, [parent](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart) QMessageBox::warning(parent, "VNC viewer", "TigerVNC could not start. Check that the viewer and its libraries are installed.");
+        if (error == QProcess::FailedToStart) QMessageBox::warning(parent, FusionI18n::text("VNC viewer"), FusionI18n::text("TigerVNC could not start. Check that the viewer and its libraries are installed."));
     });
     QObject::connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) process->deleteLater();

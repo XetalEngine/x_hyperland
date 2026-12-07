@@ -1,4 +1,8 @@
 """One persistent window-appearance editor with a local focus preview."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from copy import deepcopy
 from PyQt6.QtCore import Qt, QRectF, QPointF
 from PyQt6.QtGui import QColor, QPainter, QPen, QPalette
@@ -26,7 +30,7 @@ class WindowPreview(QWidget):
     def __init__(self):
         super().__init__();self.values=dict(INITIAL);self.focus=deepcopy(model.FOCUS);self.active=1;self.boxes=[]
         self.setMinimumHeight(190);self.setMaximumHeight(230)
-        self.setAccessibleName('Window appearance preview; click a sample window to change focus')
+        self.setAccessibleName(tr_ui('Window appearance preview; click a sample window to change focus'))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def paintEvent(self,event):
@@ -73,8 +77,8 @@ class AppearancePage(QWidget):
         super().__init__();self.async_run=async_run;self.busy=self.dirty=self.loading=False
         self.baseline={};self.baseline_focus=deepcopy(model.FOCUS);self.config=deepcopy(model.DEFAULTS);self.token=None;self.fields={};self.columns=0
         root=QVBoxLayout(self);root.setContentsMargins(16,12,16,12)
-        title=QLabel('Window appearance');title.setObjectName('brand');root.addWidget(title)
-        root.addWidget(note('Shape, spacing and focus in one place. Your saved choices stay the same when you apply a theme; accent colors follow the theme.'))
+        title=QLabel(tr_ui('Window appearance'));title.setObjectName('brand');root.addWidget(title)
+        root.addWidget(note(tr_ui('Shape, spacing and focus in one place. Your saved choices stay the same when you apply a theme; accent colors follow the theme.')))
         scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.body=QWidget();body=QVBoxLayout(self.body);body.setContentsMargins(0,0,0,0);body.setSpacing(12)
@@ -83,17 +87,17 @@ class AppearancePage(QWidget):
         self.left=QWidget();left=QVBoxLayout(self.left);left.setContentsMargins(0,0,0,0)
         groups={}
         for caption in ('Window shape','Effects'):
-            group=QGroupBox('Shape && spacing' if caption=='Window shape' else 'Effects && opacity')
+            group=QGroupBox(tr_ui('Shape && spacing') if caption=='Window shape' else tr_ui('Effects && opacity'))
             form=QFormLayout(group);form.setSpacing(10);form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
             groups[caption]=form;left.addWidget(group)
-        self.focus_group=QGroupBox('Focus && emphasis');focus_form=QFormLayout(self.focus_group);focus_form.setSpacing(10)
+        self.focus_group=QGroupBox(tr_ui('Focus && emphasis'));focus_form=QFormLayout(self.focus_group);focus_form.setSpacing(10)
         focus_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.coordinate=QCheckBox('Coordinate borders, shadows and headers');focus_form.addRow(self.coordinate)
-        focus_form.addRow(note('Use the theme accent to distinguish the active window. These preferences apply across all themes.'))
-        self.glow=QCheckBox('Glow around the active window');focus_form.addRow(self.glow)
-        self.glow_size=QSpinBox();self.glow_size.setRange(1,30);self.glow_size.setSuffix(' px');focus_form.addRow('Glow size',self.glow_size)
+        self.coordinate=QCheckBox(tr_ui('Coordinate borders, shadows and headers'));focus_form.addRow(self.coordinate)
+        focus_form.addRow(note(tr_ui('Use the theme accent to distinguish the active window. These preferences apply across all themes.')))
+        self.glow=QCheckBox(tr_ui('Glow around the active window'));focus_form.addRow(self.glow)
+        self.glow_size=QSpinBox();self.glow_size.setRange(1,30);self.glow_size.setSuffix(' px');focus_form.addRow(tr_ui('Glow size'),self.glow_size)
         for section,key,label,kind,data in SCHEMA:
-            if kind=='bool':field=QCheckBox('Enabled');field.toggled.connect(self.edited)
+            if kind=='bool':field=QCheckBox(tr_ui('Enabled'));field.toggled.connect(self.edited)
             elif kind in ('int','float'):
                 field=QSpinBox() if kind=='int' else QDoubleSpinBox();field.setRange(data[0],data[1]);field.setKeyboardTracking(False)
                 if kind=='int':field.setSuffix(data[2])
@@ -101,16 +105,16 @@ class AppearancePage(QWidget):
                 field.valueChanged.connect(self.edited)
             else:field=QLineEdit();field.setPlaceholderText(data);field.textChanged.connect(self.edited)
             field.setAccessibleName(label);field.setMinimumWidth(100);self.fields[key]=field
-            (focus_form if section=='Focus' else groups[section]).addRow(label,field)
-        self.exceptions=QPlainTextEdit();self.exceptions.setPlaceholderText('One application class per line, for example: mpv')
-        self.exceptions.setMaximumHeight(82);focus_form.addRow('No glow or shadow for',self.exceptions)
-        focus_form.addRow(note('Use the exact class shown by the window lister. Other windows keep their normal controls.'))
+            (focus_form if section=='Focus' else groups[section]).addRow(tr_ui(label),field)
+        self.exceptions=QPlainTextEdit();self.exceptions.setPlaceholderText(tr_ui('One application class per line, for example: mpv'))
+        self.exceptions.setMaximumHeight(82);focus_form.addRow(tr_ui('No glow or shadow for'),self.exceptions)
+        focus_form.addRow(note(tr_ui('Use the exact class shown by the window lister. Other windows keep their normal controls.')))
         left.addStretch();body.addStretch();scroll.setWidget(self.body);root.addWidget(scroll,1)
-        self.status=note('Reading saved appearance…');root.addWidget(self.status)
+        self.status=note(tr_ui('Reading saved appearance…'));root.addWidget(self.status)
         buttons=QHBoxLayout();buttons.addStretch()
-        self.reload=QPushButton('Reload');self.reload.clicked.connect(lambda:self.refresh(True));buttons.addWidget(self.reload)
-        self.discard=QPushButton('Discard');self.discard.clicked.connect(self.reset);buttons.addWidget(self.discard)
-        self.apply=QPushButton('Apply appearance');self.apply.setObjectName('primary');self.apply.clicked.connect(self.save);buttons.addWidget(self.apply)
+        self.reload=QPushButton(tr_ui('Reload'));self.reload.clicked.connect(lambda:self.refresh(True));buttons.addWidget(self.reload)
+        self.discard=QPushButton(tr_ui('Discard'));self.discard.clicked.connect(self.reset);buttons.addWidget(self.discard)
+        self.apply=QPushButton(tr_ui('Apply appearance'));self.apply.setObjectName('primary');self.apply.clicked.connect(self.save);buttons.addWidget(self.apply)
         root.addLayout(buttons)
         for field in (self.coordinate,self.glow):field.toggled.connect(self.edited)
         self.glow_size.valueChanged.connect(self.edited);self.exceptions.textChanged.connect(self.edited)
@@ -161,13 +165,13 @@ class AppearancePage(QWidget):
 
     def refresh(self,force=False):
         if self.busy or (self.dirty and not force):return
-        self.busy=True;self.edited();self.status.setText('Reading saved appearance…')
+        self.busy=True;self.edited();self.status.setText(tr_ui('Reading saved appearance…'))
         self.async_run(lambda:(settings.read_options(self.fields),model.load()),self.loaded,self.failed)
 
     def loaded(self,result):
         values,(self.config,self.token)=result;self.baseline=values;self.busy=False
         self.fill(values,self.config['focus']);self.baseline=self.values();self.baseline_focus=self.focus_values();self.edited()
-        self.status.setText('Preview updates as you edit. Apply saves your choices across themes and future logins.')
+        self.status.setText(tr_ui('Preview updates as you edit. Apply saves your choices across themes and future logins.'))
 
     def save(self):
         if self.busy or not self.dirty:return
@@ -185,8 +189,8 @@ class AppearancePage(QWidget):
             if any(actual[key]!=self.baseline[key] for key in changes):raise ValueError('Appearance changed elsewhere. Reload before applying.')
             controller.save(config,self.token)
             return settings.read_options(self.fields),model.load()
-        self.busy=True;self.edited();self.status.setText('Saving window appearance…')
+        self.busy=True;self.edited();self.status.setText(tr_ui('Saving window appearance…'))
         self.async_run(work,self.saved,self.failed)
 
-    def saved(self,result):self.loaded(result);self.status.setText('Saved. Your appearance and focus preferences are kept when you apply a theme.')
+    def saved(self,result):self.loaded(result);self.status.setText(tr_ui('Saved. Your appearance and focus preferences are kept when you apply a theme.'))
     def failed(self,message):self.busy=False;self.edited();self.status.setText(str(message))

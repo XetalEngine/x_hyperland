@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The full vmstart_2 editor integrated into the isolated Hyprland desktop."""
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import argparse
 import json
 import os
-import sys
 import subprocess
 import fcntl
 import shlex
@@ -41,7 +43,7 @@ class KVMSettings(VMStart2):
         self._update_modified()
 
     def _set_profile_title(self):
-        self.setWindowTitle('KVM Settings · '+vmstart2.profiles.NAMES[self.profile_id])
+        self.setWindowTitle(tr_ui('KVM Settings · ')+vmstart2.profiles.NAMES[self.profile_id])
 
     def _size_and_centre(self):
         screen=QGuiApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
@@ -55,8 +57,8 @@ class KVMSettings(VMStart2):
         self.interface_preferences = read_preferences(self.interface_path, ('Wizard',))
         self.setMinimumSize(800,560)
         self.theme_bar.hide()
-        brand=self.findChild(QLabel,'appLogo');brand.setPixmap(vmstart2.QPixmap());brand.setText('KVM Settings')
-        brand.setAccessibleName('KVM Settings');brand.setToolTip('Windows and Apple virtual machines')
+        brand=self.findChild(QLabel,'appLogo');brand.setPixmap(vmstart2.QPixmap());brand.setText(tr_ui('KVM Settings'))
+        brand.setAccessibleName(tr_ui('KVM Settings'));brand.setToolTip(tr_ui('Windows and Apple virtual machines'))
         brand.setStyleSheet('font-size:21px; font-weight:700;');brand.setFixedWidth(196)
         bar=self.centralWidget().layout().itemAt(0).layout()
         self.chip=QLabel();self.chip.setPixmap(icon('chip',desktop_theme.colors()['Accent'],30).pixmap(30,30));bar.insertWidget(0,self.chip)
@@ -75,9 +77,9 @@ class KVMSettings(VMStart2):
             else:actions.addItem(item)
         bar.insertWidget(bar.indexOf(self.window_controls),self.account_actions)
         self.account_actions.setSizePolicy(QSizePolicy.Policy.Maximum,QSizePolicy.Policy.Fixed)
-        self.app_settings_button = QPushButton('Settings')
+        self.app_settings_button = QPushButton(tr_ui('Settings'))
         self.app_settings_button.setObjectName('appSettingsButton')
-        self.app_settings_button.setToolTip('Window buttons, shown pages and About KVM Settings')
+        self.app_settings_button.setToolTip(tr_ui('Window buttons, shown pages and About KVM Settings'))
         self.app_settings_button.clicked.connect(self.open_interface_settings)
         bar.insertWidget(bar.indexOf(self.window_controls), self.app_settings_button)
         self.account_row=QHBoxLayout();self.account_row.setContentsMargins(0,0,0,0);self.account_row.addStretch()
@@ -101,9 +103,9 @@ class KVMSettings(VMStart2):
         from navigation import PAGES
         entries = [(key, self.navigation.items[key].text(), self.navigation.items[key].icon(), description)
                    for key, group, title, description, keywords in PAGES if key not in self.navigation.blocked_pages]
-        InterfaceSettingsDialog('KVM Settings', self.interface_path, entries,
+        InterfaceSettingsDialog(tr_ui('KVM Settings'), self.interface_path, entries,
                                 self.apply_interface_preferences, self, ('Wizard',),
-                                about_description='Windows and Apple virtual machines, integrated into Hyper Fusion.',
+                                about_description=tr_ui('Windows and Apple virtual machines, integrated into Hyper Fusion.'),
                                 about_credits='Built on vmstart_2.').exec()
 
     def apply_interface_preferences(self, values=None):
@@ -211,13 +213,13 @@ class KVMSettings(VMStart2):
         self.tab_dual.before_launch=lambda:self._ready(self.tab_dual._launch)
         import launch_permission,launch_wait
         self.tab_virtual.run_operation=lambda work:launch_wait.run(work,self)
-        self.remember_launch=QCheckBox('Do not ask for sudo again for this VM setup')
+        self.remember_launch=QCheckBox(tr_ui('Do not ask for sudo again for this VM setup'))
         self.remember_launch.setChecked(launch_permission.preferred())
         self.remember_launch.setEnabled(self.cfg.profile=='windows')
-        self.remember_launch.setToolTip('Approve this Windows Virtual GPU setup once. Other sudo commands still require authentication. '
-            'Changes to the setup, kernel or launch code need approval again. Physical passthrough and other launch modes use normal authentication.')
+        self.remember_launch.setToolTip(tr_ui('Approve this Windows Virtual GPU setup once. Other sudo commands still require authentication. '
+            'Changes to the setup, kernel or launch code need approval again. Physical passthrough and other launch modes use normal authentication.'))
         self.remember_launch.toggled.connect(self._remember_launch_changed)
-        self.forget_launch=QPushButton('Forget VM launch permission')
+        self.forget_launch=QPushButton(tr_ui('Forget VM launch permission'))
         self.forget_launch.clicked.connect(lambda:self._remember_launch_changed(False))
         permission_layout=self.tab_virtual.log.parentWidget().layout()
         permission_layout.addWidget(self.remember_launch)
@@ -256,7 +258,7 @@ class KVMSettings(VMStart2):
             editions.select(old)
             self._refresh_all();checkpoint.save(self)
             raise
-        self.status.setText(editions.EDITIONS[edition][0]+' selected. Your guest files and settings are retained.')
+        self.status.setText(editions.EDITIONS[edition][0]+tr_ui(' selected. Your guest files and settings are retained.'))
 
     def _health_changed(self):
         if hasattr(self,'issue_delegate') and not getattr(self,'_checking_health',False):
@@ -285,7 +287,7 @@ class KVMSettings(VMStart2):
 
     def _install_compatible_kernel(self):
         if self.package_panel.job or self._busy():
-            self.status.setText('Finish the current operation and shut down the VM before installing a kernel.');return
+            self.status.setText(tr_ui('Finish the current operation and shut down the VM before installing a kernel.'));return
         from kernel_install_ui import KernelInstallDialog
         dialog=KernelInstallDialog(parent=self,busy=self._busy,catalog=self.package_panel.release)
         dialog.exec();self._refresh_module_status()
@@ -308,12 +310,12 @@ class KVMSettings(VMStart2):
         if identity in attempts:return False
         attempts.add(identity);self._module_download_attempts=attempts
         session=panel.account.session;config=self.cfg
-        self.status.setText('Preparing the custom KVM module for this kernel…')
+        self.status.setText(tr_ui('Preparing the custom KVM module for this kernel…'))
         def done(_):
-            self.status.setText('Compatible custom KVM module ready.'+(' Continuing launch…' if retry else ''))
+            self.status.setText(tr_ui('Compatible custom KVM module ready.')+(tr_ui(' Continuing launch…') if retry else ''))
             self._refresh_all()
         def failed(error):
-            panel.info.setText('Optional module download unavailable. Using standard KVM. '+error)
+            panel.info.setText(tr_ui('Optional module download unavailable. Using standard KVM. ')+error)
         def resume():
             # Closing/reopening Settings or changing profiles cancels the old
             # launch intent, even if the optional download finishes afterwards.
@@ -326,42 +328,42 @@ class KVMSettings(VMStart2):
     def _capture_gpu_rom(self,slot,finished):
         panel=self.package_panel
         if panel.job or self._busy():
-            self.status.setText('Finish the component operation or shut down the VM before reading its GPU ROM.')
+            self.status.setText(tr_ui('Finish the component operation or shut down the VM before reading its GPU ROM.'))
             finished(None);return
         import gpu_rom
-        self.status.setText('Reading the selected GPU ROM…')
+        self.status.setText(tr_ui('Reading the selected GPU ROM…'))
         def done(path):
             finished(path)
-            self.status.setText('GPU ROM automatically dumped and assigned: '+path)
+            self.status.setText(tr_ui('GPU ROM automatically dumped and assigned: ')+path)
             if self.isVisible():
-                QMessageBox.information(self,'GPU ROM ready','The GPU ROM was automatically dumped, validated and assigned.\n\n'+path)
+                QMessageBox.information(self,tr_ui('GPU ROM ready'),tr_ui('The GPU ROM was automatically dumped, validated and assigned.\n\n')+path)
             else:
                 import checkpoint
                 checkpoint.save(self)
         def failed(error):
             finished(None)
-            self.status.setText('GPU ROM capture failed. Select a ROM manually or retry.')
+            self.status.setText(tr_ui('GPU ROM capture failed. Select a ROM manually or retry.'))
             panel.info.setText(error)
-            if self.isVisible():QMessageBox.warning(self,'GPU ROM capture failed',error)
+            if self.isVisible():QMessageBox.warning(self,tr_ui('GPU ROM capture failed'),error)
         panel.run(lambda progress:gpu_rom.capture(slot),done,failed)
 
     def _enable_local_ssh(self):
         panel = self.package_panel; tab = self.tab_paths
         if panel.job:
-            self.status.setText('Finish the current operation before enabling local SSH.')
+            self.status.setText(tr_ui('Finish the current operation before enabling local SSH.'))
             return
         import local_ssh
-        tab.guest_ssh_enable.setText('Enabling…')
-        tab.guest_ssh_status.setText('Preparing local SSH. Enter your administrator password when prompted.')
+        tab.guest_ssh_enable.setText(tr_ui('Enabling…'))
+        tab.guest_ssh_status.setText(tr_ui('Preparing local SSH. Enter your administrator password when prompted.'))
         def done(result):
-            tab.guest_ssh_enable.setText('Local SSH enabled')
+            tab.guest_ssh_enable.setText(tr_ui('Local SSH enabled'))
             tab.guest_ssh_status.setText(result['message'])
             tab._refresh_guest_batch()
             self.status.setText(result['message'])
         def failed(error):
-            tab.guest_ssh_enable.setText('Enable local SSH')
+            tab.guest_ssh_enable.setText(tr_ui('Enable local SSH'))
             tab.guest_ssh_status.setText(error)
-            self.status.setText('Local SSH setup needs attention.')
+            self.status.setText(tr_ui('Local SSH setup needs attention.'))
         # SSH setup may be needed after Windows has booted; it does not change
         # the VM, its bridge, devices or kernel module and is safe while it runs.
         panel.run(lambda progress: local_ssh.request(), done, failed)
@@ -369,11 +371,11 @@ class KVMSettings(VMStart2):
     def _create_bridge(self, name):
         panel = self.package_panel
         if panel.job or self._busy():
-            self.status.setText('Finish the current operation and shut down the VM before changing its host network.')
+            self.status.setText(tr_ui('Finish the current operation and shut down the VM before changing its host network.'))
             return
         import network_bridge
         from network_config import configure
-        self.status.setText(f'Creating bridge {name}… The wired connection may briefly reconnect.')
+        self.status.setText(tr_ui('Creating bridge {name}… The wired connection may briefly reconnect.').format(name=name))
         self.tab_machine.net_status.setText(self.status.text())
         def done(result):
             configure(self.cfg, 'tap', result['bridge'])
@@ -388,17 +390,17 @@ class KVMSettings(VMStart2):
             import checkpoint
             checkpoint.save(self)
         def failed(error):
-            self.status.setText('Bridge setup stopped. Use NAT or review the network connection.')
+            self.status.setText(tr_ui('Bridge setup stopped. Use NAT or review the network connection.'))
             self.tab_machine.net_status.setText(error)
             panel.info.setText(error)
             if self.isVisible():
-                QMessageBox.warning(self, 'Bridge setup needs attention', error)
+                QMessageBox.warning(self, tr_ui('Bridge setup needs attention'), error)
         panel.run(lambda progress:network_bridge.request(name), done, failed)
 
     def _repair_tpm(self):
         panel=self.package_panel;tab=self.tab_tpm
         if panel.job or self._busy():
-            self.status.setText('Finish the component operation or shut down the VM before initializing TPM state.');return
+            self.status.setText(tr_ui('Finish the component operation or shut down the VM before initializing TPM state.'));return
         import packages,tpm_setup
         tools=self.cfg.data.setdefault('tools',{})
         binary=tools.get('swtpm_binary','')
@@ -438,15 +440,15 @@ class KVMSettings(VMStart2):
         def failed(error):
             tab.log.setPlainText(error);panel.info.setText(error)
             tab.check_attestation()
-            if self.isVisible():QMessageBox.warning(self,'TPM setup needs attention',error)
-        panel.info.setText('Installing / initializing private TPM state…')
+            if self.isVisible():QMessageBox.warning(self,tr_ui('TPM setup needs attention'),error)
+        panel.info.setText(tr_ui('Installing / initializing private TPM state…'))
         panel.run(work,done,failed)
 
     def _tpm_action(self, action):
         import copy,checkpoint,tpm_actions,packages
         panel=self.package_panel;tab=self.tab_tpm
         if panel.job or self._busy():
-            tab.action_status.setText('Finish the current operation and shut down the VM first.');return
+            tab.action_status.setText(tr_ui('Finish the current operation and shut down the VM first.'));return
         previous=tpm_actions.snapshot(tab)
         input_values={k:w['edit'].text() for k,w in tab.widgets.items()}
         tools=copy.deepcopy(self.cfg.data.get('tools',{}))
@@ -478,9 +480,9 @@ class KVMSettings(VMStart2):
             tab.action_status.setText(message);self.status.setText(message)
             self._refresh_all()
         def failed(error):
-            tab.action_status.setText('Not applied. '+error)
-            tab.log.setPlainText(error);self.status.setText('TPM action stopped; the previous selection is unchanged.')
-        tab.action_status.setText('Preparing your TPM choice…')
+            tab.action_status.setText(tr_ui('Not applied. ')+error)
+            tab.log.setPlainText(error);self.status.setText(tr_ui('TPM action stopped; the previous selection is unchanged.'))
+        tab.action_status.setText(tr_ui('Preparing your TPM choice…'))
         panel.run(work,done,failed)
 
     def _rebuild_tabs(self):
@@ -513,22 +515,22 @@ class KVMSettings(VMStart2):
         import packages
         panel=self.package_panel
         if panel.job:
-            panel.info.setText('Please wait for component installation to finish.');return False
+            panel.info.setText(tr_ui('Please wait for component installation to finish.'));return False
         required=['baseline','qemu','ovmf','opencore' if self.profile_id=='macos' else 'tpm']
         # The custom module is optional. Its preference survives unsupported
         # kernels and a matching build is prepared automatically at launch.
         missing=[name for name in required if not packages.installed(name)]
         if missing:
-            panel.info.setText('Install / download missing components before continuing: '+', '.join(missing));return False
+            panel.info.setText(tr_ui('Install / download missing components before continuing: ')+', '.join(missing));return False
         portable.prepare_firmware();portable.prepare_tpm_workspace()
         return True
 
     def _can_replace_profile(self):
         if getattr(self,'_launch_waiting',False):
-            self.status.setText('Finish or cancel the current launch operation before changing profiles.')
+            self.status.setText(tr_ui('Finish or cancel the current launch operation before changing profiles.'))
             return False
         if hasattr(self,'package_panel') and self.package_panel.job:
-            self.status.setText('Wait for the component operation before changing profiles or loading a preset.')
+            self.status.setText(tr_ui('Wait for the component operation before changing profiles or loading a preset.'))
             return False
         return True
 
@@ -569,10 +571,10 @@ class KVMSettings(VMStart2):
                     if 'not installed' not in str(error) and 'No such file' not in str(error):raise
             launch_permission.preference(enabled)
             self.remember_launch.blockSignals(True);self.remember_launch.setChecked(enabled);self.remember_launch.blockSignals(False)
-            self.status.setText('Your next launch will approve this VM setup.' if enabled else 'Remembered VM launch access is off.')
+            self.status.setText(tr_ui('Your next launch will approve this VM setup.') if enabled else tr_ui('Remembered VM launch access is off.'))
         except Exception as error:
             self.remember_launch.blockSignals(True);self.remember_launch.setChecked(True);self.remember_launch.blockSignals(False)
-            QMessageBox.warning(self,'VM launch permission',str(error))
+            QMessageBox.warning(self,tr_ui('VM launch permission'),str(error))
 
     def _ready(self,retry=None,mode=None):
         if getattr(self,'_launch_waiting',False):return False
@@ -580,12 +582,12 @@ class KVMSettings(VMStart2):
         launch_permission.reset()
         import kernel_install
         if kernel_install.active():
-            QMessageBox.information(self,'Kernel setup is running','Wait for compatible-kernel installation to finish before launching a VM.');return False
+            QMessageBox.information(self,tr_ui('Kernel setup is running'),tr_ui('Wait for compatible-kernel installation to finish before launching a VM.'));return False
         if not self.cfg.data.get('wizard',{}).get('complete'):
             self._select_tab_by_name('Wizard')
-            QMessageBox.information(self,'Complete setup','Finish the setup wizard for this profile before starting a VM.');return False
+            QMessageBox.information(self,tr_ui('Complete setup'),tr_ui('Finish the setup wizard for this profile before starting a VM.'));return False
         if self.package_panel.job:
-            QMessageBox.information(self,'Components are busy','Wait for component installation to finish.');return False
+            QMessageBox.information(self,tr_ui('Components are busy'),tr_ui('Wait for component installation to finish.'));return False
         panel=self.package_panel;config=self.cfg
         def resume():
             # Resume only the launch that requested login, while its editor is
@@ -604,48 +606,48 @@ class KVMSettings(VMStart2):
                     raise RuntimeError('Published modules are prebuilt. To compile locally, select your own build script in Paths & Tools.')
                 else:check(portable.data_root())
             except Exception as error:
-                QMessageBox.warning(self,'Custom module unavailable',str(error));return False
+                QMessageBox.warning(self,tr_ui('Custom module unavailable'),str(error));return False
         if not super()._before_mac_launch():return False
         import editions
         token=''
         if editions.selected()=='xetallic':
             try:
-                self.status.setText('Checking your Echo account…')
+                self.status.setText(tr_ui('Checking your Echo account…'))
                 launch_wait.run(self.package_panel.account.check,self)
                 token=self.package_panel.account.token
             except Exception as error:
-                QMessageBox.warning(self,'Echo sign-in',str(error));return False
+                QMessageBox.warning(self,tr_ui('Echo sign-in'),str(error));return False
             finally:self.package_panel.refresh_account()
         if mode=='virtual' and self.cfg.profile=='windows' and self.remember_launch.isChecked():
             try:
                 launch_permission.authorize(self.cfg,self,token)
-                self.status.setText('This VM setup has remembered launch access. Other sudo commands are unchanged.')
+                self.status.setText(tr_ui('This VM setup has remembered launch access. Other sudo commands are unchanged.'))
                 return True
             except Exception as error:
-                QMessageBox.warning(self,'VM launch permission',str(error));return False
+                QMessageBox.warning(self,tr_ui('VM launch permission'),str(error));return False
         # Existing launch routines use sudo -n after this one explicit prompt.
         # Unchecked/other launch modes retain normal administrator authentication.
         from uiutil import sudo_command
         command,environment,available=sudo_command(['true'],'KVM Settings: launch a virtual machine')
         if not available:
-            QMessageBox.warning(self,'Administrator access','The desktop password prompt is unavailable.');return False
+            QMessageBox.warning(self,tr_ui('Administrator access'),tr_ui('The desktop password prompt is unavailable.'));return False
         try:
             import launch_wait
-            self.status.setText('Waiting for administrator authentication…')
+            self.status.setText(tr_ui('Waiting for administrator authentication…'))
             reply=launch_wait.run(lambda:subprocess.run(command,env=environment,capture_output=True,text=True,timeout=120),self)
         except Exception as error:
-            QMessageBox.warning(self,'Administrator access',str(error));return False
+            QMessageBox.warning(self,tr_ui('Administrator access'),str(error));return False
         if reply.returncode:
-            self.status.setText('Launch cancelled: administrator access was not granted.')
+            self.status.setText(tr_ui('Launch cancelled: administrator access was not granted.'))
             return False
         if editions.selected()=='xetallic':
-            self.status.setText('Checking your Echo account…');QApplication.processEvents()
+            self.status.setText(tr_ui('Checking your Echo account…'));QApplication.processEvents()
             try:
                 reply=launch_wait.run(lambda:subprocess.run(['sudo','-n',sys.executable,str(ROOT/'runtime_access.py'),str(portable.data_root())],
                     input=json.dumps({'token':token}),capture_output=True,text=True,timeout=30),self)
                 if reply.returncode:raise RuntimeError(reply.stderr.strip() or 'Could not prepare the VM launch session.')
             except Exception as error:
-                QMessageBox.warning(self,'Echo sign-in',str(error));return False
+                QMessageBox.warning(self,tr_ui('Echo sign-in'),str(error));return False
             finally:self.package_panel.refresh_account()
         return True
 
@@ -658,7 +660,7 @@ class KVMSettings(VMStart2):
 
     def _wizard_finished(self):
         if self.save_session(quiet=True):
-            self.status.setText('Setup saved. Choose Virtual GPU, Single GPU or Dual GPU to continue.')
+            self.status.setText(tr_ui('Setup saved. Choose Virtual GPU, Single GPU or Dual GPU to continue.'))
             self._select_tab_by_name('Virtual GPU')
 
     def _open_wizard(self):
@@ -667,7 +669,7 @@ class KVMSettings(VMStart2):
 
     def closeEvent(self,event):
         if getattr(self,'_launch_waiting',False):
-            self.status.setText('Finish or cancel the administrator prompt before closing KVM Settings.')
+            self.status.setText(tr_ui('Finish or cancel the administrator prompt before closing KVM Settings.'))
             event.ignore();return
         self.package_panel.end_account_session()
         import checkpoint

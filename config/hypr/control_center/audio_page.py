@@ -1,6 +1,10 @@
 """Device controls and horizontally scrolling application mixer columns."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from collections import OrderedDict
 import copy
 import math
@@ -88,13 +92,13 @@ class VolumeControl(QSlider):
 def fill_devices(combo,devices,current,mixed=False,*,mixed_label='Multiple devices'):
     if combo.view().isVisible():return
     combo.blockSignals(True);combo.clear()
-    if mixed:combo.addItem(mixed_label,None)
+    if mixed:combo.addItem(tr_ui(mixed_label),None)
     for device in devices:
         title=device.get('description',device['name'])
         combo.addItem(title,device['name']);combo.setItemData(combo.count()-1,device.get('tooltip',title),Qt.ItemDataRole.ToolTipRole)
     index=0 if mixed else combo.findData(current)
     if index<0 and not mixed:
-        combo.insertItem(0,'Device unavailable',None);index=0
+        combo.insertItem(0,tr_ui('Device unavailable'),None);index=0
     combo.setCurrentIndex(max(0,index));combo.setToolTip(combo.currentData(Qt.ItemDataRole.ToolTipRole) or combo.currentText());combo.blockSignals(False)
 
 
@@ -112,12 +116,12 @@ class AppColumn(QFrame):
         self.percent=text('0%','audioLevel');self.percent.setAlignment(Qt.AlignmentFlag.AlignCenter);layout.addWidget(self.percent)
         fader=QHBoxLayout();fader.addStretch()
         self.volume=VolumeControl(Qt.Orientation.Vertical);self.volume.setFixedWidth(35);self.volume.setMinimumHeight(75)
-        self.volume.setAccessibleName(group['name']+' volume');self.volume.setToolTip('100% is the original level. Drag the slider or use arrow keys to adjust volume. The mouse wheel scrolls the mixer.')
+        self.volume.setAccessibleName(group['name']+tr_ui(' volume'));self.volume.setToolTip(tr_ui('100% is the original level. Drag the slider or use arrow keys to adjust volume. The mouse wheel scrolls the mixer.'))
         fader.addWidget(self.volume);fader.addStretch();layout.addLayout(fader,1)
-        self.mute=QPushButton('Mute');self.mute.setObjectName('audioMute');self.mute.setCheckable(True)
-        self.mute.setAccessibleName('Mute '+group['name']);layout.addWidget(self.mute)
-        layout.addWidget(text('Output device' if group['kind']=='playback' else 'Input device','muted'))
-        self.route=DeviceCombo();self.route.setAccessibleName(group['name']+' audio device');layout.addWidget(self.route)
+        self.mute=QPushButton(tr_ui('Mute'));self.mute.setObjectName('audioMute');self.mute.setCheckable(True)
+        self.mute.setAccessibleName(tr_ui('Mute ')+group['name']);layout.addWidget(self.mute)
+        layout.addWidget(text(tr_ui('Output device') if group['kind']=='playback' else tr_ui('Input device'),'muted'))
+        self.route=DeviceCombo();self.route.setAccessibleName(group['name']+tr_ui(' audio device'));layout.addWidget(self.route)
         self.volume.valueChanged.connect(lambda value:self.percent.setText(f'{value}%'))
         self.volume.committed.connect(lambda value:self.changed.emit(copy.deepcopy(self.group),'volume',value))
         self.mute.clicked.connect(lambda checked:self.changed.emit(copy.deepcopy(self.group),'mute',checked))
@@ -130,17 +134,17 @@ class AppColumn(QFrame):
         if not group['active']:active='Paused'
         if group['muted']:active='Muted'
         if group['part_muted']:active='Some streams muted'
-        self.activity.setText(active+(f' · {len(streams)} streams' if len(streams)>1 else ''))
+        self.activity.setText(tr_ui(active)+(tr_ui(' · {value} streams').format(value=len(streams)) if len(streams)>1 else ''))
         self.setToolTip('\n'.join(str(s.get('properties',{}).get('media.name',group['name'])) for s in streams))
         self.volume.sync(group['volume']);self.percent.setText(f'{self.volume.value()}%')
         self.volume.setEnabled(all(s.get('has_volume',True) and s.get('volume_writable',True) and s.get('volume') for s in streams))
-        self.mute.setChecked(group['muted']);self.mute.setText('Unmute' if group['muted'] else 'Mute')
+        self.mute.setChecked(group['muted']);self.mute.setText(tr_ui('Unmute') if group['muted'] else tr_ui('Mute'))
         device_kind=backend.KINDS[group['kind']][1]
         selections={audio_routing.selection(s,device_kind,devices,default,routes) for s in streams}
         current=next(iter(selections),None)
-        title=next((d.get('description',d['name']) for d in devices if d['name']==default),'No default device')
-        follow={'name':audio_routing.SYSTEM_DEFAULT,'description':'System Default',
-                'tooltip':'Follow the main '+('Output' if device_kind=='sink' else 'Microphone')+' selection: '+title}
+        title=next((d.get('description',d['name']) for d in devices if d['name']==default),tr_ui('No default device'))
+        tip = tr_ui('Follow the main Output selection: {device}') if device_kind == 'sink' else tr_ui('Follow the main Microphone selection: {device}')
+        follow={'name':audio_routing.SYSTEM_DEFAULT,'description':tr_ui('System Default'), 'tooltip':tip.format(device=title)}
         fill_devices(self.route,[follow,*devices],current,mixed=len(selections)>1,mixed_label='Mixed routing')
 
 
@@ -149,17 +153,17 @@ class MicrophoneGain(QWidget):
     def __init__(self):
         super().__init__();self.device=None;self.controls=[];self.control=None;self.token=None
         layout=QVBoxLayout(self);layout.setContentsMargins(0,8,0,0);layout.setSpacing(6)
-        heading=QHBoxLayout();self.title=text('Mic boost / hardware gain');heading.addWidget(self.title);heading.addStretch()
-        self.minimum=QPushButton('Minimum');self.minimum.setToolTip('Set this hardware gain control to its lowest available level.')
+        heading=QHBoxLayout();self.title=text(tr_ui('Mic boost / hardware gain'));heading.addWidget(self.title);heading.addStretch()
+        self.minimum=QPushButton(tr_ui('Minimum'));self.minimum.setToolTip(tr_ui('Set this hardware gain control to its lowest available level.'))
         self.minimum.clicked.connect(self.set_minimum);heading.addWidget(self.minimum);layout.addLayout(heading)
-        self.combo=DeviceCombo();self.combo.setAccessibleName('Microphone hardware gain control')
+        self.combo=DeviceCombo();self.combo.setAccessibleName(tr_ui('Microphone hardware gain control'))
         self.combo.activated.connect(self.select_control);layout.addWidget(self.combo)
         self.fader=QWidget();row=QHBoxLayout(self.fader);row.setContentsMargins(0,0,0,0)
         self.slider=VolumeControl(Qt.Orientation.Horizontal);self.slider.setPageStep(1)
-        self.slider.setAccessibleName('Microphone hardware gain')
+        self.slider.setAccessibleName(tr_ui('Microphone hardware gain'))
         self.level=text('');self.level.setMinimumWidth(70)
         row.addWidget(self.slider,1);row.addWidget(self.level);layout.addWidget(self.fader)
-        self.help=text('Checking microphone hardware gain…','muted');self.help.setWordWrap(True);layout.addWidget(self.help)
+        self.help=text(tr_ui('Checking microphone hardware gain…'),'muted');self.help.setWordWrap(True);layout.addWidget(self.help)
         self.slider.valueChanged.connect(self.show_level);self.slider.committed.connect(self.commit)
         self.set_state({},None)
 
@@ -176,12 +180,12 @@ class MicrophoneGain(QWidget):
         changed=token!=self.token
         if changed:self.cancel_pending()
         self.token=token;self.device=copy.deepcopy(device);self.controls=copy.deepcopy(controls)
-        self.help.setText(state.get('message',''))
+        self.help.setText(tr_ui(state.get('message','')))
         available=bool(controls)
         self.combo.setVisible(len(controls)>1);self.fader.setVisible(available);self.minimum.setVisible(available)
         self.setEnabled(available)
         if not available:
-            self.control=None;self.title.setText('Mic boost / hardware gain');return
+            self.control=None;self.title.setText(tr_ui('Mic boost / hardware gain'));return
         if not changed and (self.slider.isSliderDown() or self.slider.delay.isActive()):return
         previous=backend.audio_gain.control_key(self.control) if self.control and not changed else None
         self.combo.blockSignals(True);self.combo.clear()
@@ -201,7 +205,7 @@ class MicrophoneGain(QWidget):
         title='Mic boost' if control['kind']=='boost' else 'Hardware capture gain'
         self.title.setText(title);self.title.setToolTip(control['name']);self.slider.setAccessibleName(title+' — '+control['name'])
         low=backend.audio_gain.gain_label(steps[0][1],steps[0][0]);high=backend.audio_gain.gain_label(steps[-1][1],steps[-1][0])
-        self.slider.setToolTip(f'{control["name"]}: {low} to {high}. Lower gain to reduce distortion. Channel offsets are kept where the hardware range permits.')
+        self.slider.setToolTip(tr_ui('{value}: {low} to {high}. Lower gain to reduce distortion. Channel offsets are kept where the hardware range permits.').format(value=control['name'], low=low, high=high))
         self.show_level(selected)
 
     def show_level(self,index):
@@ -224,7 +228,7 @@ class AudioSettingsPage(QWidget):
         self.devices=AudioPage(async_run,listen=listen)
         self.sounds=SoundsPage(async_run)
         layout=QVBoxLayout(self);layout.setContentsMargins(0,8,0,0)
-        self.tabs=QTabWidget();self.tabs.addTab(self.devices,'Devices');self.tabs.addTab(self.sounds,'System Audio')
+        self.tabs=QTabWidget();self.tabs.addTab(self.devices,tr_ui('Devices'));self.tabs.addTab(self.sounds,tr_ui('System Audio'))
         layout.addWidget(self.tabs)
         self.tabs.currentChanged.connect(lambda _:self.refresh())
 
@@ -246,73 +250,73 @@ class AudioPage(QWidget):
         layout=QVBoxLayout(self);layout.setContentsMargins(*(0,0,0,0) if compact else (20,16,20,16));layout.setSpacing(10)
         heading=QHBoxLayout()
         if compact:
-            self.count=text('Loading…','muted');heading.addWidget(self.count);heading.addStretch()
+            self.count=text(tr_ui('Loading…'),'muted');heading.addWidget(self.count);heading.addStretch()
             if open_settings:
-                settings=QPushButton('Settings');settings.setToolTip('Open Audio settings');settings.setAccessibleName('Open Audio settings')
+                settings=QPushButton(tr_ui('Settings'));settings.setToolTip(tr_ui('Open Audio settings'));settings.setAccessibleName(tr_ui('Open Audio settings'))
                 settings.clicked.connect(open_settings);heading.addWidget(settings)
-        else:heading.addWidget(text('Audio mixer','brand'));heading.addStretch()
-        self.refresh_button=QPushButton('↻' if compact else 'Refresh')
-        self.refresh_button.setToolTip('Refresh audio devices and apps');self.refresh_button.setAccessibleName('Refresh audio devices and apps')
+        else:heading.addWidget(text(tr_ui('Audio mixer'),'brand'));heading.addStretch()
+        self.refresh_button=QPushButton('↻' if compact else tr_ui('Refresh'))
+        self.refresh_button.setToolTip(tr_ui('Refresh audio devices and apps'));self.refresh_button.setAccessibleName(tr_ui('Refresh audio devices and apps'))
         if compact:self.refresh_button.setFixedWidth(30)
         self.refresh_button.clicked.connect(self.refresh);heading.addWidget(self.refresh_button)
         layout.addLayout(heading)
-        if not compact:layout.addWidget(text('Set your devices, then mix each application below. Changes take effect immediately.','muted'))
+        if not compact:layout.addWidget(text(tr_ui('Set your devices, then mix each application below. Changes take effect immediately.'),'muted'))
         self.test_output=OutputTest(self.preview_error)
         masters=QHBoxLayout();masters.setSpacing(audio_layout.MASTER_GAP if compact else 14);self.devices={}
         for kind,title in ([('sink','OUTPUT')] if compact else [('sink','OUTPUT'),('source','MICROPHONE')]):
-            group=QFrame() if compact else QGroupBox(title)
+            group=QFrame() if compact else QGroupBox(tr_ui(title))
             inside=QVBoxLayout(group);inside.setSpacing(7);inside.setAlignment(Qt.AlignmentFlag.AlignTop)
-            combo=DeviceCombo();combo.setAccessibleName(title.title()+' device')
+            combo=DeviceCombo();combo.setAccessibleName(title.title()+tr_ui(' device'))
             if compact:
                 self.master=group;group.setObjectName('audioMaster');group.setFixedWidth(audio_layout.MASTER_WIDTH)
                 inside.setContentsMargins(12,12,12,12)
-                inside.addWidget(text('Main volume','audioApp'))
-                subtitle=text('All playback','muted');subtitle.setMinimumHeight(24);inside.addWidget(subtitle)
+                inside.addWidget(text(tr_ui('Main volume'),'audioApp'))
+                subtitle=text(tr_ui('All playback'),'muted');subtitle.setMinimumHeight(24);inside.addWidget(subtitle)
             else:
                 inside.addWidget(combo)
-                inside.addWidget(text('Microphone volume' if kind=='source' else 'Output volume','muted'))
+                inside.addWidget(text(tr_ui('Microphone volume') if kind=='source' else tr_ui('Output volume'),'muted'))
             row=QHBoxLayout();volume=VolumeControl(Qt.Orientation.Vertical if compact else Qt.Orientation.Horizontal)
             percent=text('0%','audioLevel' if compact else '');percent.setMinimumWidth(40)
-            volume.setAccessibleName('Microphone volume' if kind=='source' else 'Output volume')
+            volume.setAccessibleName(tr_ui('Microphone volume') if kind=='source' else tr_ui('Output volume'))
             if compact:
                 percent.setAlignment(Qt.AlignmentFlag.AlignCenter);inside.addWidget(percent)
                 volume.setFixedWidth(35);volume.setMinimumHeight(75)
                 row.addStretch();row.addWidget(volume);row.addStretch();inside.addLayout(row,1)
-                mute=QPushButton('Mute');mute.setCheckable(True);mute.setObjectName('audioMute')
+                mute=QPushButton(tr_ui('Mute'));mute.setCheckable(True);mute.setObjectName('audioMute')
             else:
                 row.addWidget(volume,1);row.addWidget(percent);inside.addLayout(row)
-                mute=QCheckBox('Muted')
+                mute=QCheckBox(tr_ui('Muted'))
             actions=QHBoxLayout();actions.addWidget(mute);actions.addStretch()
             if kind=='sink':actions.addWidget(self.test_output)
             inside.addLayout(actions);masters.addWidget(group,1)
             if compact:
-                inside.addWidget(text('Output device','muted'));inside.addWidget(combo)
+                inside.addWidget(text(tr_ui('Output device'),'muted'));inside.addWidget(combo)
             self.devices[kind]=(combo,volume,percent,mute)
             volume.valueChanged.connect(lambda value,p=percent:p.setText(f'{value}%'))
             volume.committed.connect(lambda value,k=kind:self.device_action(k,'volume',value))
             mute.clicked.connect(lambda checked,k=kind:self.device_action(k,'mute',checked))
             combo.activated.connect(lambda _,k=kind:self.device_action(k,'default',None))
-            combo.setToolTip('System Default for apps without an individual device choice.')
+            combo.setToolTip(tr_ui('System Default for apps without an individual device choice.'))
             if kind=='source':
                 self.mic_gain=MicrophoneGain();self.mic_gain.changed.connect(self.gain_action);inside.addWidget(self.mic_gain)
         if not compact:
             layout.addLayout(masters)
             toolbar=QHBoxLayout();self.modes=QTabBar();self.modes.setExpanding(False)
             self.modes.addTab('Playback');self.modes.addTab('Recording');self.modes.currentChanged.connect(self.switch_mode)
-            toolbar.addWidget(self.modes);toolbar.addSpacing(12);self.count=text('Loading apps…','muted');toolbar.addWidget(self.count);toolbar.addStretch()
-            toolbar.addWidget(text('Scroll sideways for more apps','muted'));layout.addLayout(toolbar)
+            toolbar.addWidget(self.modes);toolbar.addSpacing(12);self.count=text(tr_ui('Loading apps…'),'muted');toolbar.addWidget(self.count);toolbar.addStretch()
+            toolbar.addWidget(text(tr_ui('Scroll sideways for more apps'),'muted'));layout.addLayout(toolbar)
         self.scroll=ColumnsScroll();self.scroll.setObjectName('audioScroll');self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.container=QWidget();self.container.setObjectName('audioColumns');self.row=QHBoxLayout(self.container)
         margin=0 if compact else 8
         self.row.setContentsMargins(margin,margin,margin,margin);self.row.setSpacing(audio_layout.COLUMN_GAP if compact else 12);self.row.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        self.empty=text('Loading audio applications…','muted');self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty=text(tr_ui('Loading audio applications…'),'muted');self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty.setWordWrap(True);self.empty.setMinimumWidth(180 if compact else 420);self.row.addWidget(self.empty,1)
         self.scroll.setWidget(self.container);self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         if compact:
             self.scroll.setMinimumWidth(audio_layout.MIN_COLUMN_WIDTH);masters.addWidget(self.scroll,1);layout.addLayout(masters,1)
         else:layout.addWidget(self.scroll,1)
-        self.status=text('Ready','status');self.status.setWordWrap(True);layout.addWidget(self.status)
+        self.status=text(tr_ui('Ready'),'status');self.status.setWordWrap(True);layout.addWidget(self.status)
         if compact:self.status.hide()
         self.refresh_delay=QTimer(self);self.refresh_delay.setSingleShot(True);self.refresh_delay.setInterval(160)
         self.refresh_delay.timeout.connect(self.refresh)
@@ -361,15 +365,15 @@ class AudioPage(QWidget):
             self.reading=False
             if revision==self.revision and not self.writing:
                 self.data=data;self.render()
-                if not self.error:self.set_status(('No apps playing audio.' if not self.columns else '') if self.compact
-                    else 'Each column controls one app. Apps with several audio streams stay together.')
+                if not self.error:self.set_status((tr_ui('No apps playing audio.') if not self.columns else '') if self.compact
+                    else tr_ui('Each column controls one app. Apps with several audio streams stay together.'))
             else:self.again=True
             if self.again and self.active:self.refresh_delay.start()
         def failed(message):
             if sip.isdeleted(self):return
-            self.reading=False;self.set_status('Audio unavailable: '+message)
+            self.reading=False;self.set_status(tr_ui('Audio unavailable: {message}').format(message=message))
             self.test_output.set_device(None)
-            if not self.data:self.empty.setText('The audio server is unavailable. Reconnect it, then press Refresh.')
+            if not self.data:self.empty.setText(tr_ui('The audio server is unavailable. Reconnect it, then press Refresh.'))
         self.async_run((lambda:backend.snapshot(playback_only=True)) if self.compact else backend.snapshot,done,failed)
 
     def preview_error(self,message):
@@ -392,7 +396,7 @@ class AudioPage(QWidget):
             choice=next((d for d in self.data.get('outputs',self.data['devices']['sink']) if d['name']==value),None)
             if choice and 'monitor_route' in choice:
                 choice=copy.deepcopy(choice)
-                self.set_status('Switching '+group['name']+' to '+choice['description']+'…')
+                self.set_status(tr_ui('Switching {app} to {device}…').format(app=group['name'], device=choice['description']))
                 self.submit((group['kind'],group['key'],action),lambda:backend.apply_app_output(group,choice))
                 return
         self.submit((group['kind'],group['key'],action),lambda:backend.apply_app(group,action,value))
@@ -405,7 +409,7 @@ class AudioPage(QWidget):
                 self.test_output.set_device(None)
                 self.devices[kind][1].delay.stop()
                 for widget in (self.devices[kind][1],self.devices[kind][3]):widget.setEnabled(False)
-                self.set_status('Switching audio output…')
+                self.set_status(tr_ui('Switching audio output…'))
                 choice=copy.deepcopy(choice)
                 self.submit((kind,'default'),lambda:backend.apply_output(choice))
             return
@@ -458,7 +462,7 @@ class AudioPage(QWidget):
                 volume.sync(backend.level([current]));percent.setText(f'{volume.value()}%');mute.setChecked(current.get('mute',False))
             if kind=='sink':
                 self.test_output.set_device(current)
-                if self.compact:mute.setText('Unmute' if current and current.get('mute',False) else 'Mute')
+                if self.compact:mute.setText(tr_ui('Unmute') if current and current.get('mute',False) else tr_ui('Mute'))
             if kind=='source':self.mic_gain.set_state(self.data.get('microphone_gain',{}),current)
         groups=self.data['apps'][self.mode];keys={(self.mode,g['key']) for g in groups}
         for key in list(self.columns):
@@ -473,9 +477,9 @@ class AudioPage(QWidget):
             self.row.insertWidget(index,column)
             column.sync(group,devices,self.app_icon(group),self.data['defaults'][backend.KINDS[self.mode][1]],self.data.get('routes',{}));column.show()
         self.empty.setVisible(not groups)
-        self.empty.setText('No apps are playing audio.\nStart music, a video, or a call to see its mixer column.' if self.mode=='playback'
-                           else 'No apps are recording audio.\nApps using a microphone or recording system audio appear here.')
-        self.count.setText(f'{len(groups)} '+('app' if len(groups)==1 else 'apps'))
+        self.empty.setText(tr_ui('No apps are playing audio.\nStart music, a video, or a call to see its mixer column.') if self.mode=='playback'
+                           else tr_ui('No apps are recording audio.\nApps using a microphone or recording system audio appear here.'))
+        self.count.setText((tr_ui('{count} app') if len(groups)==1 else tr_ui('{count} apps')).format(count=len(groups)))
         if self.compact:
             self.container.setMinimumWidth(max(0,len(groups)*(self.column_width+audio_layout.COLUMN_GAP)-audio_layout.COLUMN_GAP))
             if len(groups)!=self.app_count:

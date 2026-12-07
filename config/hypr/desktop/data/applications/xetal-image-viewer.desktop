@@ -2,6 +2,7 @@
 Type=Application
 Name=Fusion Viewer
 Comment=View pictures, zoom, and browse the images in a folder
+Comment[pt_BR]=Veja fotos, zoom e navegue pelas imagens em uma pasta
 Exec=@HOME@/.config/hypr/scripts/image-viewer.sh -- %F
 Icon=image-x-generic
 Terminal=false

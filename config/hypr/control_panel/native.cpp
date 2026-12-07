@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "native.h"
 #include "tool_tile.h"
 #include "tool_favorites.h"
@@ -82,7 +83,7 @@ PanelController::PanelController(MainWindow *window)
   auto *backend = owner->takeCentralWidget();
   owner->menuBar()->hide();
   owner->statusBar()->hide();
-  owner->setWindowTitle("Control Panel — Hyper Fusion");
+  owner->setWindowTitle(FusionI18n::text("Control Panel — Hyper Fusion"));
   owner->setWindowIcon(QIcon::fromTheme("preferences-system"));
   owner->setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
   owner->setMinimumSize(740, 520);
@@ -99,26 +100,26 @@ PanelController::PanelController(MainWindow *window)
   auto *top = new QHBoxLayout(header);
   top->setContentsMargins(0, 0, 0, 0);
   back = new QPushButton("←", header);
-  back->setToolTip("Back to all tools · Alt+Left");
+  back->setToolTip(FusionI18n::text("Back to all tools · Alt+Left"));
   back->setFixedSize(36, 34);
   top->addWidget(back);
-  auto *homeButton = new QPushButton("Control Panel", header);
+  auto *homeButton = new QPushButton(FusionI18n::text("Control Panel"), header);
   homeButton->setIcon(QIcon::fromTheme("preferences-system"));
   top->addWidget(homeButton);
-  crumb = new QLabel("All tools", header);
+  crumb = new QLabel(FusionI18n::text("All tools"), header);
   crumb->setObjectName("muted");
   crumb->setAttribute(Qt::WA_TransparentForMouseEvents);
   top->addWidget(crumb);
   top->addStretch();
   search = new QLineEdit(header);
-  search->setPlaceholderText("Search settings and tools…");
+  search->setPlaceholderText(FusionI18n::text("Search settings and tools…"));
   search->setClearButtonEnabled(true);
   search->setMaximumWidth(310);
   top->addWidget(search);
-  auto *settingsButton = new QPushButton("Settings", header);
+  auto *settingsButton = new QPushButton(FusionI18n::text("Settings"), header);
   settingsButton->setObjectName("panelSettingsButton");
   settingsButton->setIcon(QIcon::fromTheme("configure"));
-  settingsButton->setToolTip("Control Panel settings · window buttons and shown tools");
+  settingsButton->setToolTip(FusionI18n::text("Control Panel settings · window buttons and shown tools"));
   top->addWidget(settingsButton);
   connect(settingsButton, &QPushButton::clicked, this, [this] { open("preferences"); });
   windowControls = new FusionChrome::Controls(owner);
@@ -133,7 +134,7 @@ PanelController::PanelController(MainWindow *window)
   auto *homeLayout = new QVBoxLayout(home);
   homeLayout->setContentsMargins(0, 0, 8, 0);
   homeLayout->setSpacing(18);
-  auto *intro = new QLabel("Your system. Every tool in one place.", home);
+  auto *intro = new QLabel(FusionI18n::text("Your system. Every tool in one place."), home);
   intro->setObjectName("panelTitle");
   homeLayout->addWidget(intro);
   QFile source(HyperPanel::root() + "/control_panel/tools.json");
@@ -141,13 +142,14 @@ PanelController::PanelController(MainWindow *window)
   for (auto value : QJsonDocument::fromJson(source.readAll()).array()) {
     auto data = value.toObject();
     auto *box =
-        new QGroupBox(data["title"].toString().replace("&", "&&"), home);
+        new QGroupBox(FusionI18n::text(data["title"].toString()).replace("&", "&&"), home);
     auto *grid = new QGridLayout(box);
     grid->setSpacing(10);
     grid->setContentsMargins(10, 22, 10, 10);
     Group group{box, grid, {}};
     for (auto entry : data["tools"].toArray()) {
       auto tool = entry.toObject();
+      for (const auto &key : {"title", "description"}) tool[key] = FusionI18n::text(tool[key].toString());
       auto *button = new ToolButton(tool, box);
       group.tools.append({tool, button});
       connect(button, &QPushButton::clicked, this,
@@ -167,7 +169,7 @@ PanelController::PanelController(MainWindow *window)
       }
   });
   connect(favorites, &ToolFavorites::failed, this, [this](const QString &error) {
-    QMessageBox::warning(owner, "Could not update Favorites", error);
+    QMessageBox::warning(owner, FusionI18n::text("Could not update Favorites"), error);
   });
   homeEmpty = new QLabel(home);
   homeEmpty->setObjectName("panelEmptyTools");
@@ -189,14 +191,14 @@ PanelController::PanelController(MainWindow *window)
   auto *actions =
       owner->findChild<QHBoxLayout *>("horizontalLayout_iso_buttons");
   if (actions) {
-    auto *preview = new QPushButton("Preview installer…", isoActions);
+    auto *preview = new QPushButton(FusionI18n::text("Preview installer…"), isoActions);
     preview->setObjectName("isoPreviewButton");
-    preview->setToolTip("Explore the restore wizard with sample drives. No ISO build or disk changes.");
+    preview->setToolTip(FusionI18n::text("Explore the restore wizard with sample drives. No ISO build or disk changes."));
     actions->insertWidget(1, preview);
     connect(preview, &QPushButton::clicked, owner, [this] {
       const auto script = HyperPanel::root() + "/control_panel/backend/iso/installer-graphical.py";
       if (!QProcess::startDetached("python3", {script, "preview"}))
-        QMessageBox::warning(owner, "Installer preview", "Could not open the graphical preview.");
+        QMessageBox::warning(owner, FusionI18n::text("Installer preview"), FusionI18n::text("Could not open the graphical preview."));
     });
     owner->findChild<QWidget *>("isoCreatorTab")->layout()->removeItem(actions);
     actions->setParent(nullptr);
@@ -316,12 +318,12 @@ void PanelController::prepareTools() {
       if (auto *page = owner->findChild<SystemTweaksPage *>()) page->selectCategory("Performance");
     });
   auto *rootTabs = owner->findChild<QTabWidget *>("tabWidget");
-  rootTabs->addTab(new RamCleaner(HyperPanel::root() + "/control_panel/ram_cleaner.py", rootTabs), "RAM Cleaner");
-  rootTabs->addTab(new DefaultApps(HyperPanel::root() + "/control_panel/default_apps.py", rootTabs), "Default Apps");
-  rootTabs->addTab(new XetalProton::Page(rootTabs), "Proton");
-  rootTabs->addTab(new FusionRdp::Page(HyperPanel::root(), rootTabs), "RDP");
-  rootTabs->addTab(new VentoyPage(HyperPanel::root(), rootTabs), "Ventoy USB");
-  rootTabs->addTab(new GrubEditor(HyperPanel::root() + "/control_panel/grub_editor.py", rootTabs), "GRUB Boot Editor");
+  rootTabs->addTab(new RamCleaner(HyperPanel::root() + "/control_panel/ram_cleaner.py", rootTabs), FusionI18n::text("RAM Cleaner"));
+  rootTabs->addTab(new DefaultApps(HyperPanel::root() + "/control_panel/default_apps.py", rootTabs), FusionI18n::text("Default Apps"));
+  rootTabs->addTab(new XetalProton::Page(rootTabs), FusionI18n::text("Proton"));
+  rootTabs->addTab(new FusionRdp::Page(HyperPanel::root(), rootTabs), FusionI18n::text("RDP"));
+  rootTabs->addTab(new VentoyPage(HyperPanel::root(), rootTabs), FusionI18n::text("Ventoy USB"));
+  rootTabs->addTab(new GrubEditor(HyperPanel::root() + "/control_panel/grub_editor.py", rootTabs), FusionI18n::text("GRUB Boot Editor"));
   if (auto *page = owner->findChild<QWidget *>("networkTab")) {
     page->setProperty("fusionNetworkReplaced", true);
     auto *legacyTabs = owner->findChild<QWidget *>("networkTabWidget");
@@ -389,12 +391,12 @@ void PanelController::prepareTools() {
   }
   auto *aur = new AurPage(HyperPanel::root(), HyperPanel::terminal(), rootTabs);
   connect(aur, &AurPage::clearCacheRequested, owner->findChild<QPushButton *>("pacDocTrim"), &QPushButton::click);
-  rootTabs->addTab(aur, "Yay & Paru");
+  rootTabs->addTab(aur, FusionI18n::text("Yay & Paru"));
   shared->addStretch();
   auto *install = owner->findChild<QPushButton *>("installDebButton");
   shared->removeWidget(install);
   auto *deb = new DebInstallerPage(HyperPanel::root(), install, rootTabs);
-  rootTabs->addTab(deb, "Install .deb");
+  rootTabs->addTab(deb, FusionI18n::text("Install .deb"));
 
   {
     const QSignalBlocker rootGuard(rootTabs), packageGuard(packageTabs);
@@ -403,7 +405,7 @@ void PanelController::prepareTools() {
     packageTabs->removeTab(packageTabs->indexOf(oldPacman)); oldPacman->setParent(retiredHelpers); oldPacman->hide();
     for (const auto &name : {"uninstallTab", "pacmanDoctorTab"}) rootTabs->removeTab(rootTabs->indexOf(owner->findChild<QWidget *>(name)));
     auto *software = new SoftwarePage(owner, HyperPanel::root(), HyperPanel::terminal(), rootTabs);
-    rootTabs->addTab(software, "Software");
+    rootTabs->addTab(software, FusionI18n::text("Software"));
     auto *sections = software->findChild<QTabWidget *>("softwareSections");
     QSettings settings("XetalHyperland", "ControlPanel");
     for (const auto &name : {"uninstallTab", "pacmanDoctorTab"})
@@ -426,19 +428,19 @@ void PanelController::prepareTools() {
     view->viewport()->installEventFilter(this);
   }
   auto *page = owner->findChild<QWidget *>("autostartSubTab");
-  auto *startup = new QGroupBox("Desktop startup", page);
+  auto *startup = new QGroupBox(FusionI18n::text("Desktop startup"), page);
   auto *startupLayout = new QVBoxLayout(startup);
-  numLockStartup = new QCheckBox("Turn on Num Lock when I log in", startup);
+  numLockStartup = new QCheckBox(FusionI18n::text("Turn on Num Lock when I log in"), startup);
   numLockStartup->setObjectName("numLockStartupEnabled");
   startupLayout->addWidget(numLockStartup);
-  numLockStatus = new QLabel("Use the Num Lock key to change it during your session.", startup);
+  numLockStatus = new QLabel(FusionI18n::text("Use the Num Lock key to change it during your session."), startup);
   numLockStatus->setObjectName("muted");
   numLockStatus->setWordWrap(true);
   startupLayout->addWidget(numLockStatus);
-  startupScreen = new QCheckBox("Show the animated dashboard when I log in", startup);
+  startupScreen = new QCheckBox(FusionI18n::text("Show the animated dashboard when I log in"), startup);
   startupScreen->setObjectName("startupScreenEnabled");
   startupLayout->addWidget(startupScreen);
-  startupStatus = new QLabel("Super + D opens or hides the dashboard anytime.", startup);
+  startupStatus = new QLabel(FusionI18n::text("Super + D opens or hides the dashboard anytime."), startup);
   startupStatus->setObjectName("muted");
   startupStatus->setWordWrap(true);
   startupLayout->addWidget(startupStatus);
@@ -452,7 +454,7 @@ void PanelController::prepareTools() {
       numLockStatus->setText("Could not save: " + result["error"].toString());
     } else {
       numLockStartup->setChecked(result["enabled"].toBool());
-      numLockStatus->setText("Saved for future Hyprland logins. The Num Lock key still works normally.");
+      numLockStatus->setText(FusionI18n::text("Saved for future Hyprland logins. The Num Lock key still works normally."));
     }
   });
   connect(startupScreen, &QCheckBox::toggled, this, [this](bool checked) {
@@ -462,7 +464,7 @@ void PanelController::prepareTools() {
       startupScreen->setChecked(!checked);
       startupStatus->setText("Could not save: " + result["error"].toString());
     } else {
-      startupStatus->setText("Saved. Super + D opens or hides the dashboard anytime.");
+      startupStatus->setText(FusionI18n::text("Saved. Super + D opens or hides the dashboard anytime."));
     }
   });
 }
@@ -475,7 +477,7 @@ void PanelController::loadStartupPreference() {
     numLockStatus->setText("Could not read Num Lock preference: " + keyboard["error"].toString());
   else {
     numLockStartup->setChecked(keyboard["enabled"].toBool());
-    numLockStatus->setText("Use the Num Lock key to change it during your session.");
+    numLockStatus->setText(FusionI18n::text("Use the Num Lock key to change it during your session."));
   }
   const auto result = HyperPanel::request("startup-screen");
   const QSignalBlocker guard(startupScreen);
@@ -484,7 +486,7 @@ void PanelController::loadStartupPreference() {
     startupStatus->setText("Could not read startup preference: " + result["error"].toString());
   else {
     startupScreen->setChecked(result["enabled"].toBool(true));
-    startupStatus->setText("Super + D opens or hides the dashboard anytime.");
+    startupStatus->setText(FusionI18n::text("Super + D opens or hides the dashboard anytime."));
   }
 }
 void PanelController::theme() {
@@ -521,8 +523,8 @@ void PanelController::arrange() {
       group.grid->setColumnStretch(column, column < columns ? 1 : 0);
   }
   count->setText(shown == total && query.isEmpty()
-                     ? QString("%1 tools · CachyOsTools engine").arg(total)
-                     : QString("%1 of %2 tools shown").arg(shown).arg(total));
+                     ? FusionI18n::text("%1 tools · CachyOsTools engine").arg(total)
+                     : FusionI18n::text("%1 of %2 tools shown").arg(shown).arg(total));
   homeEmpty->setText(query.isEmpty() ? "Your tools are hidden. Open Settings → Workspace to show them again."
                                    : "No matching tools. Try another search, or show more tools in Settings → Workspace.");
   homeEmpty->setVisible(shown == 0);
@@ -550,7 +552,7 @@ void PanelController::open(const QString &id) {
     isoActions->hide();
     stack->setCurrentIndex(0);
     current.clear();
-    crumb->setText("All tools");
+    crumb->setText(FusionI18n::text("All tools"));
     back->setEnabled(false);
     return;
   }
@@ -571,7 +573,7 @@ void PanelController::open(const QString &id) {
         for (auto name : tool.data["path"].toArray()) {
           auto *page = owner->findChild<QWidget *>(name.toString());
           if (!page) {
-            QMessageBox::warning(owner, "Tool unavailable",
+            QMessageBox::warning(owner, FusionI18n::text("Tool unavailable"),
                                  "Missing panel: " + name.toString());
             return;
           }
@@ -580,8 +582,8 @@ void PanelController::open(const QString &id) {
             parent = parent->parentWidget();
           auto *tabs = qobject_cast<QTabWidget *>(parent);
           if (!tabs) {
-            QMessageBox::warning(owner, "Tool unavailable",
-                                 "This page has no tab container.");
+            QMessageBox::warning(owner, FusionI18n::text("Tool unavailable"),
+                                 FusionI18n::text("This page has no tab container."));
             return;
           }
           if (tabs->indexOf(page) < 0)

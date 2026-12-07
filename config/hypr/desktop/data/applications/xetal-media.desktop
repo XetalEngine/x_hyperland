@@ -2,6 +2,7 @@
 Type=Application
 Name=Xetal Media Downloader
 Comment=Download YouTube audio to Music or video to Videos
+Comment[pt_BR]=Baixar áudio do YouTube para música ou vídeo para vídeos
 Exec=@HOME@/.config/hypr/scripts/media-download.sh
 Icon=folder-download
 Terminal=false

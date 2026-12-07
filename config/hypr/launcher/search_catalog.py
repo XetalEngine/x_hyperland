@@ -1,10 +1,15 @@
 """Search destinations reuse Control Panel's tool IDs and Fusion Settings pages."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import json
 import shlex
 
 PAGES = [
     ('home','Home','Account and desktop overview','xetal-fusion-settings','account dashboard'),
     ('hotkeys','Hotkeys','Keyboard shortcuts and bindings','preferences-desktop-keyboard-shortcuts','keyboard shortcut keys'),
+    ('language','Language','Choose the desktop display language','preferences-desktop-locale','locale translation português idioma inglês brasileiro'),
     ('audio','Audio','Devices, application mixer and system sounds','audio-volume-high','sound speaker microphone output input volume startup shutdown notification chimes sound pack system audio'),
     ('network','Network','Wi-Fi and network connections','network-wireless','wifi wireless ethernet internet'),
     ('bluetooth','Bluetooth','Pair and manage Bluetooth devices','preferences-system-bluetooth','pair headphones wireless'),
@@ -33,9 +38,9 @@ def entries(root, entry_type):
 
     result={}
     def add(ident,title,description,icon,keywords,argv,source):
-        entry=SearchEntry(ident,None,{'name':title+' · '+source,'description':description,
+        entry=SearchEntry(ident,None,{'name':tr_ui(title)+' · '+tr_ui(source),'description':tr_ui(description),
                 'icon':icon,'command':shlex.join([str(a) for a in argv])},custom=True)
-        entry.search_keywords=keywords+' '+source
+        entry.search_keywords=' '.join((keywords, source, title, description, tr_ui(keywords)))
         result[ident]=entry
     for ident,title,description,icon,keywords in PAGES:
         add('fusion-settings:'+ident,title,description,icon,keywords,

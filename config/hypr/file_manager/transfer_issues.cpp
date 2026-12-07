@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "transfer_issues.h"
 #include "native_transfer.h"
 #include "transfer_view.h"
@@ -95,7 +96,7 @@ void Fusion::TransferIssuesModel::update(const QVariantMap &value) {
 
 Fusion::TransferIssues::TransferIssues(NativeTransfer *operation, QWidget *owner, TransferView *progress)
     : job(operation), view(progress), bridgeChecked(!progress) {
-  setObjectName("transferIssues"); setWindowTitle("Transfer queue — Fusion Files");
+  setObjectName("transferIssues"); setWindowTitle(FusionI18n::text("Transfer queue — Fusion Files"));
   setWindowRole("fusion-transfer-queue");
   setWindowModality(Qt::NonModal); setAttribute(Qt::WA_ShowWithoutActivating);
   // A native transient relationship makes this a dialog to the compositor,
@@ -108,12 +109,12 @@ Fusion::TransferIssues::TransferIssues(NativeTransfer *operation, QWidget *owner
   const auto area = (owner ? owner->screen() : screen())->availableGeometry();
   resize(QSize(980, 540).boundedTo(area.size() - QSize(40, 40)));
   auto *layout = new QVBoxLayout(this); layout->setContentsMargins(16, 14, 16, 14); layout->setSpacing(8);
-  heading = new QLabel("Items needing attention", this); heading->setObjectName("transferQueueHeading");
+  heading = new QLabel(FusionI18n::text("Items needing attention"), this); heading->setObjectName("transferQueueHeading");
   auto font = heading->font(); font.setPointSize(font.pointSize()+4); font.setBold(true); heading->setFont(font);
   layout->addWidget(heading);
   summary = new QLabel(this); summary->setObjectName("transferQueueSummary");
   summary->setWordWrap(true); summary->setTextFormat(Qt::PlainText); layout->addWidget(summary);
-  auto *filter = new QLineEdit(this); filter->setPlaceholderText("Filter the queue by file, path, issue or status…");
+  auto *filter = new QLineEdit(this); filter->setPlaceholderText(FusionI18n::text("Filter the queue by file, path, issue or status…"));
   filter->setClearButtonEnabled(true); layout->addWidget(filter);
   model = new TransferIssuesModel(this); proxy = new QSortFilterProxyModel(this);
   proxy->setSourceModel(model); proxy->setFilterKeyColumn(-1); proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
@@ -127,8 +128,8 @@ Fusion::TransferIssues::TransferIssues(NativeTransfer *operation, QWidget *owner
   for (int col = 0; col < 6; ++col) table->setColumnWidth(col, widths[col]);
   layout->addWidget(table, 1);
   detail = new QPlainTextEdit(this); detail->setObjectName("transferIssueDetails"); detail->setReadOnly(true); detail->setMaximumHeight(96);
-  detail->setPlaceholderText("Select a row to see the full error and paths. You can select several rows at once."); layout->addWidget(detail);
-  similar = new QCheckBox("Apply to all queued items with the same issue (Skip also applies to later matches)", this);
+  detail->setPlaceholderText(FusionI18n::text("Select a row to see the full error and paths. You can select several rows at once.")); layout->addWidget(detail);
+  similar = new QCheckBox(FusionI18n::text("Apply to all queued items with the same issue (Skip also applies to later matches)"), this);
   similar->setObjectName("similarTransferIssues"); layout->addWidget(similar);
   actionHint = new QLabel(this); actionHint->setObjectName("transferIssueHint");
   actionHint->setWordWrap(true); actionHint->setTextFormat(Qt::PlainText); layout->addWidget(actionHint);
@@ -142,16 +143,16 @@ Fusion::TransferIssues::TransferIssues(NativeTransfer *operation, QWidget *owner
   retry = action("Retry", "retry"); skip = action("Skip", "skip"); replace = action("Replace…", "replace");
   authorize = action("Use administrator access…", "authorize");
   buttons->addStretch();
-  auto *save = new QPushButton("Save report…", this); save->setObjectName("saveTransferReport"); buttons->addWidget(save);
-  cancel = new QPushButton("Cancel transfer", this); cancel->setObjectName("cancelQueuedTransfer"); buttons->addWidget(cancel);
-  auto *hide = new QPushButton("Hide", this); buttons->addWidget(hide);
+  auto *save = new QPushButton(FusionI18n::text("Save report…"), this); save->setObjectName("saveTransferReport"); buttons->addWidget(save);
+  cancel = new QPushButton(FusionI18n::text("Cancel transfer"), this); cancel->setObjectName("cancelQueuedTransfer"); buttons->addWidget(cancel);
+  auto *hide = new QPushButton(FusionI18n::text("Hide"), this); buttons->addWidget(hide);
   connect(hide, &QPushButton::clicked, this, [this] { if (done) close(); else this->hide(); });
   connect(cancel, &QPushButton::clicked, this, [this] { if (job) job->kill(KJob::EmitResult); });
   connect(filter, &QLineEdit::textChanged, proxy, &QSortFilterProxyModel::setFilterFixedString);
   connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { refresh(); });
   connect(similar, &QCheckBox::toggled, this, [this] { refresh(); });
   connect(save, &QPushButton::clicked, this, [this, save] {
-    const auto path = QFileDialog::getSaveFileName(this, "Save transfer report", "transfer-report.txt", "Text files (*.txt)");
+    const auto path = QFileDialog::getSaveFileName(this, FusionI18n::text("Save transfer report"), "transfer-report.txt", "Text files (*.txt)");
     if (path.isEmpty()) return;
     saveReport(path, save);
   });
@@ -187,7 +188,7 @@ Fusion::TransferIssues::TransferIssues(NativeTransfer *operation, QWidget *owner
         value["resolution"] = "Copied; original kept"; model->update(value); publish(value);
       }
     }
-    done = true; refresh(); hide->setText("Close"); setAttribute(Qt::WA_DeleteOnClose);
+    done = true; refresh(); hide->setText(FusionI18n::text("Close")); setAttribute(Qt::WA_DeleteOnClose);
     if (model->rows.isEmpty() || embedded) deleteLater(); else if (bridgeChecked) show();
   });
   if (view) {
@@ -283,7 +284,7 @@ void Fusion::TransferIssues::decide(const QString &choice) {
     }
   }
   if (ids.isEmpty()) return;
-  if (choice == "replace" && QMessageBox::question(this, "Replace destination files?",
+  if (choice == "replace" && QMessageBox::question(this, FusionI18n::text("Replace destination files?"),
       similar->isChecked() ? "Replace the destination files for all currently queued conflicts of this type?" :
                              "Replace the destination files for the selected conflicts?",
       QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
@@ -291,10 +292,10 @@ void Fusion::TransferIssues::decide(const QString &choice) {
 }
 void Fusion::TransferIssues::saveReport(const QString &path, QPushButton *button) {
   auto file = std::make_shared<QSaveFile>(path);
-  if (!file->open(QIODevice::WriteOnly)) { QMessageBox::warning(this,"Could not save report",file->errorString()); return; }
+  if (!file->open(QIODevice::WriteOnly)) { QMessageBox::warning(this,FusionI18n::text("Could not save report"),file->errorString()); return; }
   auto *process = new QProcess(this);
   const auto control = QPointer<QPushButton>(button);
-  if (control) { control->setEnabled(false); control->setText("Saving…"); }
+  if (control) { control->setEnabled(false); control->setText(FusionI18n::text("Saving…")); }
   auto failed = std::make_shared<bool>(false);
   auto read = [process, file, failed] {
     const auto chunk = process->readAllStandardOutput();
@@ -306,9 +307,9 @@ void Fusion::TransferIssues::saveReport(const QString &path, QPushButton *button
     if (!success || *failed || !file->commit()) {
       file->cancelWriting();
       const auto message = *failed ? file->errorString() : QString::fromUtf8(process->readAllStandardError());
-      QMessageBox::warning(this,"Could not save report",message.isEmpty()?"The report could not be saved.":message);
+      QMessageBox::warning(this,FusionI18n::text("Could not save report"),message.isEmpty()?"The report could not be saved.":message);
     }
-    if (control) { control->setEnabled(true); control->setText("Save report…"); }
+    if (control) { control->setEnabled(true); control->setText(FusionI18n::text("Save report…")); }
     process->deleteLater();
   };
   connect(process, &QProcess::finished, this, [finish](int code,QProcess::ExitStatus status){ finish(code==0 && status==QProcess::NormalExit); });

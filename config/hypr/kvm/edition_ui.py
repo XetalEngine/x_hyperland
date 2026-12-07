@@ -1,5 +1,8 @@
 """Edition cards, also usable while an existing installation awaits rollout."""
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtGui import QIcon
@@ -26,15 +29,15 @@ class EditionCards(QWidget):
             if key in ('xetallic', 'max'):
                 mark = QLabel()
                 mark.setPixmap(echo.pixmap(18, 18))
-                mark.setAccessibleName('Echo')
+                mark.setAccessibleName(tr_ui('Echo'))
                 requirement.addWidget(mark)
             label = QLabel(description)
             label.setWordWrap(True)
             requirement.addWidget(label, 1)
             column.addLayout(requirement)
-            detail = QLabel('Upstream QEMU + OVMF\nSystem KVM' if key == 'stock' else
-                            'Custom QEMU + OVMF\nOptional AMD module' if key == 'xetallic' else
-                            'The next Xetallic VM edition')
+            detail = QLabel(tr_ui('Upstream QEMU + OVMF\nSystem KVM') if key == 'stock' else
+                            tr_ui('Custom QEMU + OVMF\nOptional AMD module') if key == 'xetallic' else
+                            tr_ui('The next Xetallic VM edition'))
             detail.setWordWrap(True)
             detail.setObjectName('muted')
             column.addWidget(detail, 1)
@@ -45,8 +48,8 @@ class EditionCards(QWidget):
             cards.addWidget(card, 1)
         layout.addLayout(cards)
         if rollout_pending:
-            note = QLabel('Edition switching is waiting for the service update. '
-                          'The components below are your current installation.')
+            note = QLabel(tr_ui('Edition switching is waiting for the service update. '
+                          'The components below are your current installation.'))
             note.setObjectName('muted')
             note.setWordWrap(True)
             layout.addWidget(note)
@@ -55,7 +58,7 @@ class EditionCards(QWidget):
     def refresh(self, selected=None, *, busy=False):
         for key, button in self.buttons.items():
             pending = self.rollout_pending and key != 'max'
-            button.setText('Coming soon' if key == 'max' else 'Service update pending' if pending else
-                           'Selected' if key == selected else
-                           'Switch to Basic' if key == 'stock' else 'Switch to Enhanced')
+            button.setText(tr_ui('Coming soon') if key == 'max' else tr_ui('Service update pending') if pending else
+                           tr_ui('Selected') if key == selected else
+                           tr_ui('Switch to Basic') if key == 'stock' else tr_ui('Switch to Enhanced'))
             button.setEnabled(not self.rollout_pending and key != 'max' and key != selected and not busy)

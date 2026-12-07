@@ -1,5 +1,8 @@
 """Mix-and-match layouts, a component chooser, and the saved preset gallery."""
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 from PyQt6.QtCore import Qt, QRectF
 from PyQt6.QtGui import QPainter, QColor, QPen, QFont, QPixmap
 from PyQt6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
@@ -16,10 +19,10 @@ def label(text, name=''):
 
 class ComponentDialog(QDialog):
     def __init__(self, name, target, parent=None, selected=None):
-        super().__init__(parent);self.setWindowTitle('Apply '+name);self.resize(540,610)
+        super().__init__(parent);self.setWindowTitle(tr_ui('Apply ')+name);self.resize(540,610)
         root=QVBoxLayout(self);root.setContentsMargins(22,20,22,20)
-        root.addWidget(label('What would you like to apply?','brand'))
-        root.addWidget(label('Choose the parts of '+name+' to use. Everything left unchecked keeps its current appearance.','muted'))
+        root.addWidget(label(tr_ui('What would you like to apply?'),'brand'))
+        root.addWidget(label(tr_ui('Choose the parts of ')+name+tr_ui(' to use. Everything left unchecked keeps its current appearance.'),'muted'))
         scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setFrameShape(QFrame.Shape.NoFrame)
         options=QWidget();choices=QVBoxLayout(options);choices.setContentsMargins(0,0,8,0)
         scroll.setWidget(options);root.addWidget(scroll,1)
@@ -33,7 +36,7 @@ class ComponentDialog(QDialog):
         choices.addStretch()
         row=QHBoxLayout()
         for title,checked in [('Select all',True),('Clear selection',False)]:
-            button=QPushButton(title);button.clicked.connect(lambda _,v=checked:self.select(v));row.addWidget(button)
+            button=QPushButton(tr_ui(title));button.clicked.connect(lambda _,v=checked:self.select(v));row.addWidget(button)
         row.addStretch();root.addLayout(row)
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Apply|QDialogButtonBox.StandardButton.Cancel)
         self.apply=buttons.button(QDialogButtonBox.StandardButton.Apply);self.apply.clicked.connect(self.accept)
@@ -78,26 +81,26 @@ class LayoutPage(QWidget):
         super().__init__();self.owner=owner;outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0)
         scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setFrameShape(QFrame.Shape.NoFrame)
         body=QWidget();root=QVBoxLayout(body);scroll.setWidget(body);outer.addWidget(scroll)
-        root.addWidget(label('Navigation & controls','section'))
-        root.addWidget(label('Choose the structure independently of your colors. These shapes also carry through dialogs and Control Panel controls.','muted'))
+        root.addWidget(label(tr_ui('Navigation & controls'),'section'))
+        root.addWidget(label(tr_ui('Choose the structure independently of your colors. These shapes also carry through dialogs and Control Panel controls.'),'muted'))
         self.choice=QComboBox()
-        for key,title in layouts.LAYOUTS.items():self.choice.addItem(title,key)
+        for key,title in layouts.LAYOUTS.items():self.choice.addItem(tr_ui(title),key)
         self.choice.setCurrentIndex(self.choice.findData(runtime.layout()));root.addWidget(self.choice)
         grid=QGridLayout();grid.setSpacing(14);self.cards={}
         for i,key in enumerate(layouts.LAYOUTS):
             card=LayoutCard(key);card.clicked.connect(lambda _,k=key:self.choice.setCurrentIndex(self.choice.findData(k)));self.cards[key]=card;grid.addWidget(card,i//2,i%2)
         root.addLayout(grid,1)
-        row=QHBoxLayout();row.addWidget(label('Fusion Files selection marker','section'))
-        self.marker=QComboBox();self.marker.setAccessibleName('Fusion Files selection marker');self.marker.setMaximumWidth(360)
-        for key,title in selection_marker.STYLES.items():self.marker.addItem(title,key)
+        row=QHBoxLayout();row.addWidget(label(tr_ui('Fusion Files selection marker'),'section'))
+        self.marker=QComboBox();self.marker.setAccessibleName(tr_ui('Fusion Files selection marker'));self.marker.setMaximumWidth(360)
+        for key,title in selection_marker.STYLES.items():self.marker.addItem(tr_ui(title),key)
         self.marker.setCurrentIndex(self.marker.findData(runtime.selection_marker()))
         row.addWidget(self.marker,1);root.addLayout(row)
-        root.addWidget(label('An optional accent edge beside the selected folder. Off is the default in every theme. Apply theme to keep your choice.','muted'))
+        root.addWidget(label(tr_ui('An optional accent edge beside the selected folder. Off is the default in every theme. Apply theme to keep your choice.'),'muted'))
         preview=QHBoxLayout();self.marker_preview=selection_marker.preview();preview.addWidget(self.marker_preview)
         explanation=QVBoxLayout()
-        explanation.addWidget(label('Fusion Files sidebar preview','section'))
-        explanation.addWidget(label('Select a sample folder to preview the highlight and accent edge. These rows do not open folders or change your files.','muted'))
-        explanation.addWidget(label('Choose a marker above, then Apply theme to use it in Fusion Files.','muted'))
+        explanation.addWidget(label(tr_ui('Fusion Files sidebar preview'),'section'))
+        explanation.addWidget(label(tr_ui('Select a sample folder to preview the highlight and accent edge. These rows do not open folders or change your files.'),'muted'))
+        explanation.addWidget(label(tr_ui('Choose a marker above, then Apply theme to use it in Fusion Files.'),'muted'))
         explanation.addStretch();preview.addLayout(explanation,1);preview.setSpacing(22)
         root.addLayout(preview);root.addStretch()
         self.marker.currentIndexChanged.connect(lambda:(self.refresh(),owner.changed()))
@@ -111,9 +114,9 @@ class LayoutPage(QWidget):
 class CustomPage(QWidget):
     def __init__(self,owner):
         super().__init__();self.owner=owner;root=QVBoxLayout(self)
-        row=QHBoxLayout();row.addWidget(label('Your custom presets','section'));row.addStretch()
-        save=QPushButton('＋ Save current mix…');save.clicked.connect(self.save_current);row.addWidget(save);root.addLayout(row)
-        root.addWidget(label('Save the appearance currently applied to your desktop, including each screen’s wallpaper. Apply pending edits before saving.','muted'))
+        row=QHBoxLayout();row.addWidget(label(tr_ui('Your custom presets'),'section'));row.addStretch()
+        save=QPushButton(tr_ui('＋ Save current mix…'));save.clicked.connect(self.save_current);row.addWidget(save);root.addLayout(row)
+        root.addWidget(label(tr_ui('Save the appearance currently applied to your desktop, including each screen’s wallpaper. Apply pending edits before saving.'),'muted'))
         self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setFrameShape(QFrame.Shape.NoFrame);root.addWidget(self.scroll,1)
         self.note=label('','muted');root.addWidget(self.note)
     def refresh(self):
@@ -132,15 +135,15 @@ class CustomPage(QWidget):
             box.addWidget(label(runtime.DESIGNS[theme['design']]+' · '+layouts.LAYOUTS[theme['layout']],'muted'))
             row=QHBoxLayout()
             for caption,action in [('Rename',lambda _,p=item:self.rename(p)),('Remove',lambda _,p=item:self.remove(p)),('Apply…',lambda _,p=item:self.owner.apply_custom(p))]:
-                control=QPushButton(caption);control.clicked.connect(action);row.addWidget(control)
+                control=QPushButton(tr_ui(caption));control.clicked.connect(action);row.addWidget(control)
             box.addLayout(row);grid.addWidget(frame,i//2,i%2)
-        if not items:grid.addWidget(label('Your saved combinations will appear here.','muted'),0,0,1,2)
+        if not items:grid.addWidget(label(tr_ui('Your saved combinations will appear here.'),'muted'),0,0,1,2)
         grid.setRowStretch((len(items)+1)//2,1);old=self.scroll.takeWidget();self.scroll.setWidget(body)
         if old:old.deleteLater()
-        self.note.setText(f'{len(items)} saved preset'+('s' if len(items)!=1 else ''))
+        self.note.setText(tr_ui('{value} saved preset').format(value=len(items))+(tr_ui('s') if len(items)!=1 else ''))
     def save_current(self):
-        if self.owner.dirty:self.note.setText('Apply your pending changes first, then save this mix.');return
-        name,ok=QInputDialog.getText(self,'Save custom preset','Preset name:')
+        if self.owner.dirty:self.note.setText(tr_ui('Apply your pending changes first, then save this mix.'));return
+        name,ok=QInputDialog.getText(self,tr_ui('Save custom preset'),tr_ui('Preset name:'))
         if not ok:return
         try:
             import backend
@@ -149,11 +152,11 @@ class CustomPage(QWidget):
             presets.save(name,value);self.refresh()
         except (OSError,ValueError) as error:self.note.setText(str(error))
     def rename(self,item):
-        name,ok=QInputDialog.getText(self,'Rename preset','Preset name:',text=item['name'])
+        name,ok=QInputDialog.getText(self,tr_ui('Rename preset'),tr_ui('Preset name:'),text=item['name'])
         if not ok:return
         try:presets.save(name,item['config'],item['id']);self.refresh()
         except (OSError,ValueError) as error:self.note.setText(str(error))
     def remove(self,item):
-        if QMessageBox.question(self,'Remove preset','Remove “'+item['name']+'” from Custom?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Yes:return
+        if QMessageBox.question(self,tr_ui('Remove preset'),tr_ui('Remove “')+item['name']+tr_ui('” from Custom?'),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Yes:return
         try:presets.remove(item['id']);self.refresh()
         except (OSError,ValueError) as error:self.note.setText(str(error))

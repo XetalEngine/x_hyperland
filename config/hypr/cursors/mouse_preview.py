@@ -1,4 +1,8 @@
 """Interactive previews of the procedural mouse trails."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import math
 import time
 from PyQt6.QtCore import Qt,QPointF,QRectF,QTimer
@@ -109,7 +113,7 @@ def paint_trail(p,values,marks,now,design=None):
 class MousePreview(QWidget):
     def __init__(self):
         super().__init__();self.values=dict(model.DEFAULTS);self.marks=[];self.serial=0;self.hovered=False;self.point=None
-        self.setMinimumHeight(160);self.setMouseTracking(True);self.setAccessibleName('Mouse effect preview')
+        self.setMinimumHeight(160);self.setMouseTracking(True);self.setAccessibleName(tr_ui('Mouse effect preview'))
         self.timer=QTimer(self);self.timer.timeout.connect(self.advance)
     def showEvent(self,event):
         rate=self.screen().refreshRate() if self.screen() else 60

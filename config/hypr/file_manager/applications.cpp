@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "applications.h"
 #include "core.h"
 #include <KJob>
@@ -71,12 +72,12 @@ private:
 
 Fusion::ApplicationDialog::ApplicationDialog(const KFileItemList &items, QWidget *parent) : QDialog(parent) {
   setObjectName("applicationChooser");
-  setWindowTitle("Open with");
+  setWindowTitle(FusionI18n::text("Open with"));
   resize(620, 650);
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(24, 22, 24, 20);
   layout->setSpacing(12);
-  auto *title = new QLabel("Choose an application");
+  auto *title = new QLabel(FusionI18n::text("Choose an application"));
   title->setObjectName("settingsHeading");
   layout->addWidget(title);
   auto *description = new QLabel(items.size() == 1 ? "Open “" + items.first().name() + "” with:" : QString("Open %1 selected files with:").arg(items.size()));
@@ -85,7 +86,7 @@ Fusion::ApplicationDialog::ApplicationDialog(const KFileItemList &items, QWidget
   layout->addWidget(description);
   search = new QLineEdit;
   search->setObjectName("applicationSearch");
-  search->setPlaceholderText("Search installed applications…");
+  search->setPlaceholderText(FusionI18n::text("Search installed applications…"));
   search->setClearButtonEnabled(true);
   layout->addWidget(search);
   apps = new QListWidget;
@@ -93,28 +94,28 @@ Fusion::ApplicationDialog::ApplicationDialog(const KFileItemList &items, QWidget
   apps->setIconSize({32, 32});
   apps->setSpacing(3);
   layout->addWidget(apps, 1);
-  status = new QLabel("Loading installed applications…");
+  status = new QLabel(FusionI18n::text("Loading installed applications…"));
   status->setObjectName("muted");
   status->setWordWrap(true);
   layout->addWidget(status);
-  auto *customLabel = new QLabel("Or choose a program / enter a command");
+  auto *customLabel = new QLabel(FusionI18n::text("Or choose a program / enter a command"));
   layout->addWidget(customLabel);
   auto *customRow = new QHBoxLayout;
   command = new QLineEdit;
   command->setObjectName("applicationCommand");
-  command->setPlaceholderText("Program and arguments…");
+  command->setPlaceholderText(FusionI18n::text("Program and arguments…"));
   customRow->addWidget(command, 1);
-  auto *browse = new QPushButton("Browse…");
+  auto *browse = new QPushButton(FusionI18n::text("Browse…"));
   customRow->addWidget(browse);
   layout->addLayout(customRow);
-  terminal = new QCheckBox("Run custom command in a terminal");
+  terminal = new QCheckBox(FusionI18n::text("Run custom command in a terminal"));
   layout->addWidget(terminal);
   mime = items.isEmpty() ? QString() : items.first().mimetype();
   for (const auto &item : items) if (item.mimetype() != mime) mime.clear();
-  remember = new QCheckBox("Use as the default for this file type");
+  remember = new QCheckBox(FusionI18n::text("Use as the default for this file type"));
   remember->setObjectName("rememberApplication");
   remember->setEnabled(false);
-  if (mime.isEmpty()) remember->setToolTip("Select files of the same type to save a default.");
+  if (mime.isEmpty()) remember->setToolTip(FusionI18n::text("Select files of the same type to save a default."));
   else remember->setText("Use as the default for " + QMimeDatabase().mimeTypeForName(mime).comment() + " files");
   layout->addWidget(remember);
   auto *buttons = new QDialogButtonBox(QDialogButtonBox::Open | QDialogButtonBox::Cancel);
@@ -129,7 +130,7 @@ Fusion::ApplicationDialog::ApplicationDialog(const KFileItemList &items, QWidget
   connect(apps, &QListWidget::currentItemChanged, this, [this] { updateChoice(); });
   connect(apps, &QListWidget::itemDoubleClicked, this, [this] { command->clear(); if (open->isEnabled()) accept(); });
   connect(browse, &QPushButton::clicked, this, [this] {
-    const auto path = QFileDialog::getOpenFileName(this, "Choose a program", "/usr/bin");
+    const auto path = QFileDialog::getOpenFileName(this, FusionI18n::text("Choose a program"), "/usr/bin");
     if (!path.isEmpty()) { auto quoted = path; quoted.replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$"); command->setText('"' + quoted + '"'); }
   });
   connect(&loader, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {

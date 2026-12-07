@@ -53,7 +53,7 @@ void MainWindow::refreshDashboard() {
         echo "CPU: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //')"
         echo "GPU: $(lspci 2>/dev/null | grep -E ' (VGA compatible controller|3D controller|Display controller): ' | head -1 | sed -E 's/^[^ ]+ [^:]+: //; s/ \(rev.*//')"
         echo "KERNEL: $(uname -r)"
-        echo "UPTIME: $(uptime -p | sed 's/^up //')"
+        awk '{printf "UPTIME: %dh %02dmin\n", int($1/3600), int($1/60)%60}' /proc/uptime
         free -b | awk '/^Mem:/{printf "RAMPCT: %d\n", $3*100/$2}'
         free -h | awk '/^Mem:/{printf "RAM: %s %s\n", $3, $2}'
     )SH"}, [this](const QString &out, int code, bool normal) { overviewPage->systemResult(out, normal && code == 0); });

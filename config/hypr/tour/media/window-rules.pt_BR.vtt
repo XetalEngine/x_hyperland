@@ -1,0 +1,17 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+Hotkeys → Botões de janela: controles globais
+
+00:00:02.000 --> 00:00:04.000
+Regras da janela: comportamento salvo para aplicativos correspondentes
+
+00:00:04.000 --> 00:00:07.000
+Combine uma classe de aplicação; deixe o título em branco para todas as suas janelas
+
+00:00:07.000 --> 00:00:09.000
+Tamanho e posição flutuantes seguem a regra · Forçar o espaço de trabalho tem prioridade
+
+00:00:09.000 --> 00:00:10.000
+Comportamento se aplica no próximo aberto; configurações de botão se aplicam imediatamente
+

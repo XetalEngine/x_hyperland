@@ -1,8 +1,11 @@
 """Shared application appearance and navigation preferences, kept in private state."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import copy
 import json
 import os
-from pathlib import Path
 import tempfile
 
 from PyQt6.QtCore import Qt, QSize, QSignalBlocker
@@ -48,7 +51,7 @@ class InterfaceSettingsDialog(QDialog):
     def __init__(self, title, path, entries, apply, parent=None, default_hidden=(), *, about_description='', about_credits=''):
         super().__init__(parent)
         self.setObjectName('interfaceSettingsDialog')
-        self.setWindowTitle(title + ' · Settings')
+        self.setWindowTitle(title + tr_ui(' · Settings'))
         self.setMinimumSize(680, 480)
         available = self.screen().availableGeometry()
         self.resize(min(960, available.width() - 40), min(700, available.height() - 60))
@@ -56,26 +59,26 @@ class InterfaceSettingsDialog(QDialog):
         self.default_hidden = tuple(default_hidden)
         self.saved = read_preferences(self.path, self.default_hidden)
         root = QVBoxLayout(self); root.setContentsMargins(22, 20, 22, 16); root.setSpacing(16)
-        heading = QLabel(title + ' · Settings'); heading.setObjectName('brand'); root.addWidget(heading)
+        heading = QLabel(title + tr_ui(' · Settings')); heading.setObjectName('brand'); root.addWidget(heading)
         body = QHBoxLayout(); body.setSpacing(20)
         self.navigation = QListWidget(); self.navigation.setObjectName('interfaceCategories')
         self.navigation.setFixedWidth(160)
         for label in ('Appearance', 'Workspace'):
-            item = QListWidgetItem(label, self.navigation); item.setSizeHint(QSize(140, 42))
+            item = QListWidgetItem(tr_ui(label), self.navigation); item.setSizeHint(QSize(140, 42))
         body.addWidget(self.navigation)
         self.pages = QStackedWidget(); body.addWidget(self.pages, 1); root.addLayout(body, 1)
         appearance = QWidget(); form = QVBoxLayout(appearance); form.setSpacing(14)
-        self.buttons = QCheckBox('Show window buttons (minimize, maximize/restore, close)')
+        self.buttons = QCheckBox(tr_ui('Show window buttons (minimize, maximize/restore, close)'))
         self.buttons.setObjectName('showWindowControls'); form.addWidget(self.buttons)
         for text in ('The header makes room automatically. Settings stays available when the buttons are hidden.',
                      "In KDE mode, use the window's gear menu to add a title bar above the app. Hold Super to reach the gear when the title bar and overlay controls are off."):
-            hint = QLabel(text); hint.setWordWrap(True); hint.setObjectName('muted'); form.addWidget(hint)
+            hint = QLabel(tr_ui(text)); hint.setWordWrap(True); hint.setObjectName('muted'); form.addWidget(hint)
         form.addStretch(); self.pages.addWidget(appearance)
         workspace = QWidget(); layout = QVBoxLayout(workspace); layout.setSpacing(12)
-        hint = QLabel('Select pages, then use the arrows to move them between Shown and Hidden. The header Settings button is always available.')
+        hint = QLabel(tr_ui('Select pages, then use the arrows to move them between Shown and Hidden. The header Settings button is always available.'))
         hint.setWordWrap(True); layout.addWidget(hint)
         actions = QHBoxLayout(); self.count = QLabel(); actions.addWidget(self.count, 1)
-        show_all = QPushButton('Show all'); show_all.setObjectName('showAllPages'); actions.addWidget(show_all); layout.addLayout(actions)
+        show_all = QPushButton(tr_ui('Show all')); show_all.setObjectName('showAllPages'); actions.addWidget(show_all); layout.addLayout(actions)
         lists = QHBoxLayout()
         def pane(title, name):
             column = QVBoxLayout(); caption = QLabel(title); column.addWidget(caption)
@@ -91,17 +94,17 @@ class InterfaceSettingsDialog(QDialog):
         self.hide_button = QPushButton('→'); self.show_button = QPushButton('←')
         for control, name, hint in ((self.hide_button, 'hidePages', 'Hide selected pages'), (self.show_button, 'showPages', 'Show selected pages')):
             control.setObjectName(name); control.setFixedSize(40, 36); control.setAutoDefault(False)
-            control.setToolTip(hint); control.setAccessibleName(hint); arrows.addWidget(control)
+            control.setToolTip(tr_ui(hint)); control.setAccessibleName(tr_ui(hint)); arrows.addWidget(control)
         arrows.addStretch(); lists.addLayout(arrows)
         self.hidden_count, self.hidden = pane('Hidden', 'hiddenPages'); layout.addLayout(lists, 1)
         self.pages.addWidget(workspace)
-        footer = QHBoxLayout(); reset = QPushButton('Reset page'); reset.setObjectName('resetInterfacePage')
-        footer.addWidget(reset); self.status = QLabel('Changes save automatically.'); self.status.setWordWrap(True); footer.addWidget(self.status, 1)
+        footer = QHBoxLayout(); reset = QPushButton(tr_ui('Reset page')); reset.setObjectName('resetInterfacePage')
+        footer.addWidget(reset); self.status = QLabel(tr_ui('Changes save automatically.')); self.status.setWordWrap(True); footer.addWidget(self.status, 1)
         from fusion_about import show_about
-        about = QPushButton('About…'); about.setObjectName('aboutApplicationButton'); about.setAutoDefault(False)
+        about = QPushButton(tr_ui('About…')); about.setObjectName('aboutApplicationButton'); about.setAutoDefault(False)
         about.clicked.connect(lambda: show_about(self, title, about_description, about_credits))
         footer.addWidget(about)
-        done = QPushButton('Done'); done.clicked.connect(self.accept); footer.addWidget(done); root.addLayout(footer)
+        done = QPushButton(tr_ui('Done')); done.clicked.connect(self.accept); footer.addWidget(done); root.addLayout(footer)
         self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex); self.navigation.setCurrentRow(0)
         self.buttons.toggled.connect(lambda checked: self.change(show_window_controls=checked))
         self.shown.itemSelectionChanged.connect(lambda: self.hide_button.setEnabled(bool(self.shown.selectedItems())))
@@ -118,8 +121,8 @@ class InterfaceSettingsDialog(QDialog):
             item = QListWidgetItem(icon, title, self.hidden if key in hidden else self.shown)
             item.setData(Qt.ItemDataRole.UserRole, key); item.setToolTip(description or title)
             item.setSizeHint(QSize(0, 36))
-        self.shown_count.setText(f'Shown · {self.shown.count()}'); self.hidden_count.setText(f'Hidden · {self.hidden.count()}')
-        self.count.setText(f'{self.shown.count()} of {len(self.entries)} pages shown')
+        self.shown_count.setText(tr_ui('Shown · {value}').format(value=self.shown.count())); self.hidden_count.setText(tr_ui('Hidden · {value}').format(value=self.hidden.count()))
+        self.count.setText(tr_ui('{value} of {value2} pages shown').format(value=self.shown.count(), value2=len(self.entries)))
         self.hide_button.setEnabled(False); self.show_button.setEnabled(False)
 
     def change(self, **changes):
@@ -128,9 +131,9 @@ class InterfaceSettingsDialog(QDialog):
         try:
             write_preferences(self.path, updated)
         except (OSError, ValueError) as error:
-            self.status.setText('Could not save: ' + str(error)); self.load_widgets(); return
+            self.status.setText(tr_ui('Could not save: ') + str(error)); self.load_widgets(); return
         self.saved = updated; self.apply(copy.deepcopy(updated)); self.load_widgets()
-        self.status.setText('Changes saved.')
+        self.status.setText(tr_ui('Changes saved.'))
 
     def move(self, show):
         source = self.hidden if show else self.shown

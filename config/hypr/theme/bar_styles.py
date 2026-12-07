@@ -438,14 +438,23 @@ window#waybar {{{frame}}}
 
 def reload_session(root):
     """Signal only this user's bar using this profile and compositor instance."""
-    config=str(root/'waybar/config.json').encode();instance=os.environ.get('HYPRLAND_INSTANCE_SIGNATURE','').encode()
+    from language.fusion_language import DEFAULT, LANGUAGES
+    from language.waybar import session_config
+    source = root / 'waybar/config.json'
+    instance=os.environ.get('HYPRLAND_INSTANCE_SIGNATURE','').encode()
     if not instance:return
+    directory = Path(os.environ.get('XDG_RUNTIME_DIR', '/run/user/' + str(os.getuid()))) / 'hypr' / os.fsdecode(instance)
+    configs = {os.fsencode(directory / ('waybar-' + code + '.json')): code for code in LANGUAGES if code != DEFAULT}
+    configs[os.fsencode(source)] = DEFAULT
     for proc in Path('/proc').iterdir():
         if not proc.name.isdigit():continue
         try:
             if proc.stat().st_uid!=os.getuid():continue
             command=(proc/'cmdline').read_bytes().split(b'\0')
-            if not command or Path(os.fsdecode(command[0])).name!='waybar' or config not in command:continue
+            if not command or Path(os.fsdecode(command[0])).name!='waybar':continue
+            config = next((arg for arg in command if arg in configs), None)
+            if config is None:continue
             if b'HYPRLAND_INSTANCE_SIGNATURE='+instance not in (proc/'environ').read_bytes().split(b'\0'):continue
+            session_config(source, directory, configs[config])
             os.kill(int(proc.name),signal.SIGUSR2)
         except (OSError,ValueError):continue

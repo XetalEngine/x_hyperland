@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Small desktop adapters for the native Control Panel."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
 import json
 import os
-from pathlib import Path
 import shlex
-import sys
 ROOT=Path(__file__).resolve().parents[1]
 
 
@@ -234,7 +236,7 @@ def shortcut(value):
             'icon':'utilities-terminal','directory':'','description':'Shell shortcut from Control Panel',
             'terminal':True,'keep_open':True,'floating':False}
     entry=shortcuts.Entry('',None,fields,custom=True)
-    dialog=ShortcutEditor(entry);dialog.setWindowTitle('Add shortcut to Apps')
+    dialog=ShortcutEditor(entry);dialog.setWindowTitle(tr_ui('Add shortcut to Apps'))
     while dialog.exec()==QDialog.DialogCode.Accepted:
         try:
             ident=shortcuts.duplicate(None,dialog.fields);catalog.pin(ident,True)

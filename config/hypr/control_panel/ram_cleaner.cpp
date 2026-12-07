@@ -1,3 +1,4 @@
+#include "../language/translation.hpp"
 #include "ram_cleaner.h"
 #include <QJsonDocument>
 #include <QProcess>
@@ -13,7 +14,7 @@ QString changeText(double bytes) {
   return (bytes < 0 ? QStringLiteral("−") : QStringLiteral("+")) + sizeText(qAbs(bytes));
 }
 QLabel *textLabel(const QString &text, QWidget *parent) {
-  auto *label = new QLabel(text, parent);
+  auto *label = new QLabel(FusionI18n::text(text), parent);
   label->setWordWrap(true);
   label->setTextFormat(Qt::PlainText);
   return label;
@@ -30,7 +31,7 @@ RamCleaner::RamCleaner(const QString &helper, QWidget *parent)
   layout->addWidget(title);
   layout->addWidget(textLabel("Release unused system caches while your apps and virtual machines keep running.", this));
 
-  auto *overview = new QGroupBox("Memory right now", this);
+  auto *overview = new QGroupBox(FusionI18n::text("Memory right now"), this);
   auto *overviewLayout = new QVBoxLayout(overview);
   auto *cards = new QHBoxLayout;
   auto card = [&](const QString &heading, const QString &name) {
@@ -63,13 +64,13 @@ RamCleaner::RamCleaner(const QString &helper, QWidget *parent)
   overviewLayout->addWidget(capacity);
   layout->addWidget(overview);
 
-  auto *modes = new QGroupBox("Cleanup mode", this);
+  auto *modes = new QGroupBox(FusionI18n::text("Cleanup mode"), this);
   auto *modeLayout = new QHBoxLayout(modes);
   auto mode = [&](const QString &heading, const QString &detail, const QString &name) {
     auto *box = new QFrame(modes);
     box->setObjectName("ramMode");
     auto *column = new QVBoxLayout(box);
-    auto *choice = new QRadioButton(heading, box);
+    auto *choice = new QRadioButton(FusionI18n::text(heading), box);
     choice->setObjectName(name);
     connect(choice, &QRadioButton::toggled, box, [box](bool selected) {
       box->setProperty("selected", selected);
@@ -98,7 +99,7 @@ RamCleaner::RamCleaner(const QString &helper, QWidget *parent)
   layout->addWidget(note);
 
   auto *actions = new QHBoxLayout;
-  clean = new QPushButton("Clean RAM", this);
+  clean = new QPushButton(FusionI18n::text("Clean RAM"), this);
   clean->setObjectName("ramCleanButton");
   clean->setProperty("primary", true);
   clean->setIcon(QIcon::fromTheme("edit-clear"));
@@ -115,7 +116,7 @@ RamCleaner::RamCleaner(const QString &helper, QWidget *parent)
   status = textLabel("Manual cleanup only. No apps are closed, no files are deleted, and swap settings stay unchanged.", this);
   status->setObjectName("ramStatus");
   layout->addWidget(status);
-  resultBox = new QGroupBox("Last cleanup", this);
+  resultBox = new QGroupBox(FusionI18n::text("Last cleanup"), this);
   auto *results = new QVBoxLayout(resultBox);
   result = textLabel("", resultBox);
   result->setObjectName("ramResult");
@@ -140,14 +141,14 @@ RamCleaner::RamCleaner(const QString &helper, QWidget *parent)
     auto data = QJsonDocument::fromJson(statsProcess->readAllStandardOutput()).object();
     if (!busy) {
       if (!code && data.contains("total")) display(data);
-      else capacity->setText("Memory readings are unavailable. They will refresh automatically.");
+      else capacity->setText(FusionI18n::text("Memory readings are unavailable. They will refresh automatically."));
     }
     statsProcess->readAllStandardError();
   });
   connect(statsProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
     if (error == QProcess::FailedToStart) {
       statsTimeout->stop();
-      capacity->setText("Could not start the memory reader.");
+      capacity->setText(FusionI18n::text("Could not start the memory reader."));
     }
   });
   connect(clean, &QPushButton::clicked, this, &RamCleaner::startCleanup);
@@ -191,9 +192,9 @@ void RamCleaner::display(const QJsonObject &data) {
   available->setText(sizeText(avail));
   fileCache->setText(sizeText(data["file_cache"].toDouble()));
   metadataCache->setText(sizeText(data["metadata_cache"].toDouble()));
-  swap->setText(data["swap_total"].toDouble() ? sizeText(data["swap_used"].toDouble()) : "Not configured");
+  swap->setText(data["swap_total"].toDouble() ? sizeText(data["swap_used"].toDouble()) : FusionI18n::text("Not configured"));
   memoryBar->setValue(total > 0 ? qRound(100. * avail / total) : 0);
-  capacity->setText(QString("%1 of %2 available · Updates every few seconds")
+  capacity->setText(FusionI18n::text("%1 of %2 available · Updates every few seconds")
                        .arg(sizeText(avail), sizeText(total)));
 }
 void RamCleaner::startCleanup() {
@@ -203,7 +204,7 @@ void RamCleaner::startCleanup() {
   normal->setEnabled(false);
   aggressive->setEnabled(false);
   progress->show();
-  status->setText("Waiting for administrator authentication…");
+  status->setText(FusionI18n::text("Waiting for administrator authentication…"));
   completion = {};
   cleanOutput.clear();
   cleanProcess->start("python3", {helper, "clean", aggressive->isChecked() ? "aggressive" : "normal"});
@@ -215,8 +216,8 @@ void RamCleaner::readCleanup() {
   while ((newline = cleanOutput.indexOf('\n')) >= 0) {
     const auto message = QJsonDocument::fromJson(cleanOutput.left(newline)).object();
     cleanOutput.remove(0, newline + 1);
-    if (message["stage"] == "sync") status->setText("Finishing pending disk writes… Your apps can keep running.");
-    else if (message["stage"] == "reclaim") status->setText("Releasing unused caches…");
+    if (message["stage"] == "sync") status->setText(FusionI18n::text("Finishing pending disk writes… Your apps can keep running."));
+    else if (message["stage"] == "reclaim") status->setText(FusionI18n::text("Releasing unused caches…"));
     else if (message.contains("ok") || message.contains("error")) completion = message;
   }
 }
@@ -236,22 +237,22 @@ void RamCleaner::finishCleanup(int code) {
     display(after);
     const auto cacheBefore = before["file_cache"].toDouble() + before["metadata_cache"].toDouble();
     const auto cacheAfter = after["file_cache"].toDouble() + after["metadata_cache"].toDouble();
-    result->setText(QString("%1 · %2\nAvailable RAM: %3 → %4 (%5)\n"
+    result->setText(FusionI18n::text("%1 · %2\nAvailable RAM: %3 → %4 (%5)\n"
                            "File + metadata cache: %6 → %7 (%8)\n"
                            "These are observed changes; running apps can allocate memory and rebuild caches during cleanup.")
-        .arg(completion["mode"] == "aggressive" ? "Aggressive" : "Normal", QTime::currentTime().toString("HH:mm:ss"),
+        .arg(FusionI18n::text(completion["mode"] == "aggressive" ? "Aggressive" : "Normal"), QTime::currentTime().toString("HH:mm:ss"),
              sizeText(before["available"].toDouble()), sizeText(after["available"].toDouble()),
              changeText(after["available"].toDouble() - before["available"].toDouble()),
              sizeText(cacheBefore), sizeText(cacheAfter), changeText(cacheAfter - cacheBefore)));
     resultBox->show();
-    status->setText("Cleanup complete. Your apps are still running.");
+    status->setText(FusionI18n::text("Cleanup complete. Your apps are still running."));
   } else if (code == 126) {
-    status->setText("Authentication cancelled. No cleanup was performed.");
+    status->setText(FusionI18n::text("Authentication cancelled. No cleanup was performed."));
   } else {
     auto reason = completion["error"].toString();
     if (reason.isEmpty()) reason = errorOutput;
     if (reason.isEmpty()) reason = "Administrator authentication was unavailable or the helper stopped.";
-    status->setText("Cleanup could not complete: " + reason);
+    status->setText(FusionI18n::text("Cleanup could not complete: %1").arg(FusionI18n::text(reason)));
   }
   if (isVisible()) refresh();
 }

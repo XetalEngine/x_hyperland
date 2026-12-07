@@ -1,5 +1,6 @@
 #pragma once
 #include <QCoreApplication>
+#include "../language/translation.hpp"
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
@@ -10,7 +11,7 @@
 
 namespace FusionNetworkHelp {
 inline QUrl url(const QString &profile, const QString &section = QStringLiteral("windows")) {
-    auto result = QUrl::fromLocalFile(QDir(profile).absoluteFilePath("network_help/index.html"));
+    auto result = QUrl::fromLocalFile(QDir(profile).absoluteFilePath(FusionI18n::messages().isEmpty() ? "network_help/index.html" : "network_help/index.pt_BR.html"));
     result.setFragment(section);
     return result;
 }

@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=KVM Settings
+Name[pt_BR]=Configurações KVM
 Comment=Windows and Apple virtual machines for Xetal Hyprland
+Comment[pt_BR]=Windows e Apple máquinas virtuais para Xetal Hyprland
 Exec=@HYPR@/scripts/kvm-settings.sh
 Icon=cpu
 Terminal=false

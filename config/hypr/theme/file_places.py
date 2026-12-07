@@ -1,6 +1,9 @@
 """Dolphin Places sidebar for our Python Qt applications."""
-import json
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import tr as tr_ui
+import json
 from PyQt6.QtCore import QProcess, QTimer, Qt, QUrl
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QListView, QSplitter, QTreeWidget, QTreeWidgetItem, QStyle, QMessageBox
@@ -70,7 +73,7 @@ class Sidebar(QTreeWidget):
         try: result = json.loads(raw)
         except (ValueError, UnicodeError): result = {}
         if code or not result or 'error' in result:
-            QMessageBox.warning(self.dialog, 'Could not open location', result.get('error', 'The location helper could not complete. Try again.'))
+            QMessageBox.warning(self.dialog, tr_ui('Could not open location'), result.get('error', 'The location helper could not complete. Try again.'))
         elif 'dolphin' in result:
             QProcess.startDetached(str(HELPER.parent.parent/'scripts/dolphin.sh'), [result['dolphin']])
         elif result.get('path'): self.dialog.setDirectory(result['path'])
@@ -80,7 +83,7 @@ class Sidebar(QTreeWidget):
     def failed(self, error):
         self.setEnabled(True)
         if error == QProcess.ProcessError.FailedToStart:
-            QMessageBox.warning(self.dialog, 'Could not open location', self.opening.errorString())
+            QMessageBox.warning(self.dialog, tr_ui('Could not open location'), self.opening.errorString())
 
 
 def attach(dialog):
