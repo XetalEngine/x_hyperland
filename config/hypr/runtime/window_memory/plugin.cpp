@@ -254,16 +254,22 @@ InitialMemory::Rect memoryRectangle(PHLWINDOW w, const InitialMemory::Record& sa
     }
     const auto minimum = target->minSize().value_or(Vector2D{}), maximum = target->maxSize().value_or(Vector2D{});
     const auto ext = w->getWindowExtentsUnified(Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS);
+    const auto monitor = w->m_monitor.lock();
     return InitialMemory::fit(saved, {work.x, work.y, work.w, work.h},
         {current.x, current.y, current.w, current.h}, {minimum.x, minimum.y}, {maximum.x, maximum.y},
-        memoryFacts(w).fixed, {ext.topLeft.x, ext.topLeft.y, ext.bottomRight.x, ext.bottomRight.y});
+        memoryFacts(w).fixed, {ext.topLeft.x, ext.topLeft.y, ext.bottomRight.x, ext.bottomRight.y},
+        monitor ? monitor->m_name : "");
 }
 void prepareInitialMemory(PHLWINDOW w) {
     if (!WindowTypes::geometryManaged(w) || !w->m_workspace || !w->m_workspace->m_space ||
         !w->layoutTarget() || workspacePolicy(w).layout == "tile") return;
     const auto facts = memoryFacts(w);
     const auto key = InitialMemory::identity(facts.app, facts.role, facts.dialog, facts.picker, facts.transfer);
-    const auto saved = InitialMemory::read(memorySource, key);
+    auto saved = InitialMemory::read(memorySource, key);
+    const auto& rules = w->m_ruleApplicator->static_;
+    if (!saved)
+        saved = InitialMemory::firstBrowser(facts.app, workspacePolicy(w).layout, facts.dialog || facts.fixed || facts.transfer,
+                                            rules.size || rules.position);
     if (!saved) return;
     const auto plan = InitialMemory::plan(*saved, explicitMemoryMode(w, facts), w->m_isFloating);
     initialPlans[w->m_stableID] = plan;

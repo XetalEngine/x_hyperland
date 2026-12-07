@@ -4,6 +4,8 @@ from pathlib import Path
 
 from . import archive, catalog
 from effects.window_close.rules import KDE_APP_DEFAULTS
+from file_jobs.preferences import FACTORY_CHOICES as TRANSFER_DEFAULTS
+from icon_themes.model import DEFAULTS as ICON_DEFAULTS
 
 LAUNCHER_DEFAULTS = {
     'favorites.json': {'add': ['xetal-files-computer.desktop', 'kitty.desktop', 'xetal-calculator.desktop', 'xmusic.desktop'], 'hide': []},
@@ -12,10 +14,19 @@ LAUNCHER_DEFAULTS = {
     'bar-apps.json': {'version': 1, 'icons': {}, 'classes': {}},
     'window.json': {'width': 980, 'height': 720},
 }
-THEME_DEFAULTS = dict(design='hp4', mode='dark', layout='sidebar', wallpaper_theme='hp4',
-                      bar_style='follow', bar_variant='full', launcher_style='follow',
-                      launcher_wallpaper=True, launcher_background='')
-WALLPAPER_DEFAULTS = dict(image='hp4/midnight-pit.png', fit='cover')
+THEME_DEFAULTS = dict(design='midnighttransit', mode='dark', layout='sidebar', wallpaper_theme='midnighttransit',
+                      bar_style='hp4', bar_variant='full', launcher_style='follow', selection_marker='none',
+                      avatar='assets/account.gif', launcher_wallpaper=True, launcher_background='',
+                      launcher_background_visibility=18, launcher_labels={'names': True, 'hotkeys': False},
+                      launcher_surfaces={
+                          'integra': {'tile_opacity': 38, 'sidebar_opacity': 40},
+                          'kiprimal': {'tile_opacity': 75, 'sidebar_opacity': 54},
+                          'infernalencore': {'tile_opacity': 93, 'sidebar_opacity': 53},
+                          'blackwood': {'tile_opacity': 57, 'sidebar_opacity': 57},
+                          'midnighttransit': {'tile_opacity': 53, 'sidebar_opacity': 29},
+                          'modern': {'tile_opacity': 51, 'sidebar_opacity': 51},
+                      })
+WALLPAPER_DEFAULTS = dict(image='midnighttransit/midnight-concourse.png', fit='cover')
 
 # Existing profiles keep their familiar header; fresh installs and reset agree.
 APP_INTERFACE_DEFAULTS = {
@@ -61,7 +72,8 @@ def build(source, destination, home, *, rendered=False):
         table[name] = dict(scope='profile', path=name, category=catalog.profile_category(name),
                            kind='file', sha256=sha, size=len(data), mode=0o600)
     for name, data in LAUNCHER_DEFAULTS.items(): put('launcher/' + name, data)
-    put('theme/icons.json', {'version': 1, 'system': 'other', 'other': 'theme:Papirus-Dark', 'overrides': {}})
+    put('theme/icons.json', ICON_DEFAULTS)
+    put('file_jobs/preferences.json', TRANSFER_DEFAULTS)
     put('workspaces/rules.json', {'version': 1, 'default_layout': 'kde', 'workspaces': {}})
     put('effects/window_close/rules.json', {'version': 1, 'apps': {}})
     put('effects/window_close/kde-rules.json', {'version': 1, 'apps': KDE_APP_DEFAULTS})

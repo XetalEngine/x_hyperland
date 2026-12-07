@@ -1060,7 +1060,6 @@ class Window(QMainWindow):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         wheel_guard.install(QApplication.instance())
         self.setWindowTitle(tr_ui('Fusion Settings — Hyper Fusion'))
-        self.resize(1460, 960)
         self.setMinimumSize(1040, 650)
         self.initial_size_pending = True
         self.navigation_width = 0
@@ -1144,7 +1143,7 @@ class Window(QMainWindow):
             self.changed()
             if self.initial_size_pending:
                 self.initial_size_pending = False
-                self.size_for_first_open(name)
+                self.size_for_first_open()
         self.show()
         self.raise_()
         self.activateWindow()
@@ -1152,7 +1151,7 @@ class Window(QMainWindow):
     def open_interface_settings(self):
         entries = [(name, page_title(name),
                     navigation_icon(name, theme_runtime.colors()['Accent']), '') for name in self.pages]
-        InterfaceSettingsDialog(tr_ui('Fusion Settings'), self.interface_path, entries,
+        InterfaceSettingsDialog('Fusion Settings', self.interface_path, entries,
                                 self.apply_interface_preferences, self,
                                 about_description=tr_ui('Make Hyper Fusion your own: themes, shortcuts, audio and more.')).exec()
 
@@ -1175,15 +1174,15 @@ class Window(QMainWindow):
         self.update_navigation()
         if current is not self.tabs.currentWidget(): self.changed()
 
-    def size_for_first_open(self, page):
+    def size_for_first_open(self):
         # A preloaded window has no chosen page yet. Size the first real
         # request before mapping; later navigation retains the user's resize.
-        width, height = (1300, 970) if page == 'theme' else (1460, 960)
+        width, height = 1626, 974
         screen = self.screen() or QApplication.primaryScreen()
         if screen:
             available = screen.availableGeometry()
             width = min(width, max(320, available.width() - 24))
-            height = min(height, max(320, available.height() - 24))
+            height = min(height, max(320, available.height() - 48))
             self.setMinimumHeight(min(650, height))
         self.resize(width, height)
 

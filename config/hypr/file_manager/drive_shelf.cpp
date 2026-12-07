@@ -230,7 +230,8 @@ DriveShelf::DriveShelf(Fusion::Preferences *settings, Drives *service, QWidget *
     if (!symbol.isEmpty()) button->setIcon(Fusion::symbolicIcon(symbol));
     else button->setText(QStringList{"ME", "7", "10", "11"}[(mode - 3) % 4] + (mode >= 7 ? "D" : ""));
     button->setIconSize({18, 18}); button->setFixedSize(mode >= 7 ? 42 : mode >= 3 ? 38 : 34, 32);
-    button->setAccessibleName(label); button->setToolTip(label); viewChoices->addButton(button, mode);
+    const auto description = FusionI18n::text(label);
+    button->setAccessibleName(description); button->setToolTip(description); viewChoices->addButton(button, mode);
     (mode >= 7 ? themeButtons : buttons)->addWidget(button);
     return button;
   };

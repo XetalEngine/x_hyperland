@@ -27,11 +27,17 @@ def _identity():
     return defaults
 
 
+def _about_title(app_name):
+    source = 'About ' + app_name
+    title = tr_ui(source)
+    return title if title != source else tr_ui('About {app}').format(app=tr_ui(app_name))
+
+
 class AboutDialog(QDialog):
     def __init__(self, parent, app_name, description, credits=''):
         super().__init__(parent)
         self.setObjectName('fusionAboutDialog')
-        self.setWindowTitle(tr_ui('About ') + app_name)
+        self.setWindowTitle(_about_title(app_name))
         self.setWindowIcon(parent.windowIcon())
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setWindowModality(Qt.WindowModality.WindowModal)
@@ -70,7 +76,7 @@ class AboutDialog(QDialog):
         body.addWidget(logo)
         titles = QVBoxLayout()
         titles.setSpacing(6)
-        app_label = self._label(app_name, 'aboutAppName')
+        app_label = self._label(tr_ui(app_name), 'aboutAppName')
         app_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         titles.addWidget(app_label)
         description_label = self._label(description, 'aboutDescription')
@@ -194,7 +200,7 @@ def about_menu(parent, app_name, description, credits=''):
     button.setToolTip(app_name + tr_ui(' menu'))
     button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
     menu = QMenu(button)
-    action = menu.addAction(tr_ui('About ') + app_name + '…')
+    action = menu.addAction(_about_title(app_name) + '…')
     action.setObjectName('aboutApplicationAction')
     action.triggered.connect(lambda checked=False: show_about(parent, app_name, description, credits))
     button.setMenu(menu)

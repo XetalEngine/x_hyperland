@@ -43,6 +43,7 @@ DEFAULTS = dict(version=1, style='follow', profiles=PROFILES,
     animation=dict(enabled=True, speed=100, density=3, trails=True, smooth=True),
     information=dict(paths='names', percentage=True, amount=True, speed=True, remaining=False),
     behavior=dict(show_delay=500, auto_close=True, close_delay=1600))
+FACTORY_CHOICES = {'version': 1, 'style': 'raw', 'profiles': {'raw': {'accent': '#9D803B'}}}
 RANGES = dict(width=(360, 760), height=(156, 280), radius=(0, 28), opacity=(40, 100),
               glow=(0, 100), border=(0, 3), track_height=(3, 12), speed=(25, 250),
               density=(1, 7), show_delay=(0, 3000), close_delay=(500, 15000))
@@ -92,14 +93,14 @@ def digest(data):
 def load(path=None):
     path = path or PATH
     data = path.read_bytes() if path.exists() else b''
-    return normalize(json.loads(data) if data else {}), digest(data)
+    return normalize(json.loads(data) if data else FACTORY_CHOICES), digest(data)
 
 
 def current():
     try:
         return load()[0]
     except (OSError, ValueError):
-        return normalize({})
+        return normalize(FACTORY_CHOICES)
 
 
 def selected(values, desktop):

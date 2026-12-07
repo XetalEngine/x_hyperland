@@ -313,7 +313,7 @@ class SettingsTests(unittest.TestCase):
         target = self.base/'factory.hfsettings'; factory.build(self.profile, target, self.home)
         doc, blobs = archive.read(target); names = {r['path']:r for r in doc['files']}
         self.assertNotIn('runtime/window_memory/state/windows.json', names); self.assertNotIn('theme/custom-presets.json', names)
-        self.assertEqual(json.loads(blobs[names['theme/state.json']['sha256']])['design'], 'hp4')
+        self.assertEqual(json.loads(blobs[names['theme/state.json']['sha256']])['design'], 'midnighttransit')
         self.assertEqual(json.loads(blobs[names['launcher/bar-pins.json']['sha256']])['pins'], [])
         self.assertEqual(json.loads(blobs[names['launcher/bar-apps.json']['sha256']]),{'version':1,'icons':{},'classes':{}})
         self.assertEqual(set(doc['categories']), catalog.USER_IDS)
@@ -381,6 +381,49 @@ class SettingsTests(unittest.TestCase):
         saved = windows.geometry(maximized,saved)
         self.assertEqual(saved['normal_size'], [800,600]); self.assertEqual(saved['normal_at'],[100,200])
         self.assertEqual(saved['fullscreen'],2)
+
+    def test_cached_files_does_not_move_to_an_older_folder_position_after_login(self):
+        from unittest.mock import Mock
+        instance = self.base/'instance'; instance.mkdir()
+        client = dict(address='0x1', stableId='1', mapped=True, floating=True, size=[840,490],
+                      at=[1986,145], monitor=1, initialTitle='Meu Computador — Fusion Files', **{'class':'xetal-files'})
+        meta = {'0x1': dict(stableId='1', role='main', dialog=False, geometry_managed=True,
+                            initial_memory=True, workspace_layout='kde')}
+        monitor = dict(id=1,name='Middle',x=1920,y=0,width=1920,height=1080,reserved=[0,38,0,0])
+        match = next(windows.identities([client],meta))[1]
+        self.put('profile', windows.FILE, dict(version=1,windows=[
+            dict(match=match, rules={}, geometry=windows.geometry(client, monitor=monitor))]))
+        client.update(stableId='2', at=[2235,200]); meta['0x1']['stableId']='2'
+        hypr = Mock()
+        restore = windows.Restore(self.profile,instance,hypr)
+        for _ in range(3): restore.update([client],meta,{1:monitor})
+        hypr.dispatch.assert_not_called()
+        self.assertEqual(restore.value['windows'][0]['geometry']['positions_by_monitor']['Middle'],[315,162])
+
+    def test_legacy_dialog_on_right_does_not_slide_to_edge_of_middle_output(self):
+        from unittest.mock import Mock
+        instance = self.base/'instance'; instance.mkdir()
+        client = dict(address='0x1', stableId='1', mapped=True, floating=True, size=[640,480],
+                      at=[2140,160], monitor=2, initialTitle='Preferences', **{'class':'editor'})
+        metadata = {'0x1':dict(stableId='1', role='dialog', geometry_managed=True, initial_memory=True, workspace_layout='kde')}
+        middle = dict(id=1,name='Middle',x=0,y=0,width=1920,height=1080,reserved=[0,38,0,0])
+        right = dict(middle,id=2,name='Right',x=1920)
+        displays = {1:middle, 2:right}
+        match = next(windows.identities([client],metadata))[1]
+        self.put('profile',windows.FILE,dict(version=1,windows=[dict(match=match,rules={},geometry=windows.geometry(client))]))
+        hypr = Mock()
+        restore = windows.Restore(self.profile,instance,hypr)
+        client.update(monitor=1,at=[640,320])
+        for _ in range(3): restore.update([client],metadata,displays)
+        hypr.dispatch.assert_not_called()
+        self.assertEqual(restore.value['windows'][0]['geometry']['positions_by_monitor'],
+                         {'Right':[220,122], 'Middle':[640,282]})
+        # Restore a saved position after the monitor has moved to the left of the desktop.
+        restore.update([],{},displays)
+        client.update(stableId='2',monitor=2,at=[-1200,200])
+        metadata['0x1']['stableId']='2';right['x']=-1920
+        for _ in range(2):restore.update([client],metadata,displays)
+        hypr.dispatch.assert_called_once_with('movewindowpixel','exact -1700 160,address:0x1')
 
     def test_power_loss_journal_recovers_before_retry(self):
         path = self.put('profile','sounds/settings.json',{'enabled':True})

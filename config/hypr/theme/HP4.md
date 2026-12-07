@@ -4,15 +4,7 @@ Black carbon, cobalt blue and machined silver, inspired by the supplied 2012
 HP4 concept. Every background stays dark. The global **Light** mode provides a
 slightly brighter graphite palette; it does not turn this theme white.
 
-HP4 in dark mode is the default for fresh installations and Reset Defaults.
-The default wallpaper is **Midnight Pit**; additional monitors use the other
-wallpapers in screen order. Existing installations keep their selected theme
-when updating.
-
-Fresh installs and Reset Defaults initialize closing flames and desktop-cube
-colors from the HP4 palette, including cobalt blue accents. Animation timing,
-physics and cube artwork keep their configured defaults; updates preserve
-existing effect preferences and personal theme-color history.
+Fresh installations use the HP4 Waybar with the Midnight Transit desktop. Choosing the full HP4 preset also makes its palette and Midnight Pit wallpaper available.
 
 ![HP4 controls, wallpaper collection, icons, transfer card and dock preview](assets/hp4-preview.png)
 

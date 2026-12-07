@@ -252,6 +252,25 @@ class GeometryTests(unittest.TestCase):
         self.store.put(self.key,dict(self.saved,floating_position=[float('nan'),0]));self.store.save()
         with self.assertRaisesRegex(ValueError,'position'):Store(self.path)
 
+    def test_dialog_keeps_both_outputs_after_a_quick_move_close_and_restart(self):
+        self.monitor['name'] = 'Right'
+        self.meta.update(dialog=True, initial_memory=True, workspace_layout='kde')
+        key = identity(self.client, self.meta)
+        self.tracker.update(0)
+        self.monitor.update(name='Middle', x=0, y=-200)
+        self.client.update(at=[350,20])
+        self.tracker.update(.1)
+        self.clients=[]; self.tracker.update(.2)
+        store = Store(self.path)
+        self.assertEqual(store.positions[key], {'Right':[120,100], 'Middle':[350,180]})
+        # The older adapter's compatibility path must make the same choice as first-map placement.
+        saved = dict(store.data[key], positions_by_monitor=store.positions[key])
+        for name, x, expected in [('Middle',1920,[2270,220]), ('Right',-1920,[-1800,140]), ('New',0,[560,260])]:
+            monitor = dict(self.monitor,name=name,x=x,y=0)
+            self.tracker.restore(self.client,dict(self.meta,initial_memory=False),saved,monitor,1)
+            self.assertEqual(self.hypr.dispatch.call_args.args,
+                             ('movewindowpixel', f'exact {expected[0]} {expected[1]},address:0x123'))
+
 
 class PopupTests(unittest.TestCase):
     setUp = GeometryTests.setUp

@@ -31,7 +31,7 @@ inline QDialog *show(QWidget *parent, const QString &root,
 
   auto *dialog = new QDialog(parent);
   dialog->setObjectName("fusionAboutDialog");
-  dialog->setWindowTitle("About " + appName);
+  dialog->setWindowTitle(FusionI18n::text("About " + appName));
   dialog->setWindowIcon(parent->windowIcon());
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowModality(Qt::WindowModal);
@@ -72,7 +72,7 @@ inline QDialog *show(QWidget *parent, const QString &root,
   body->addWidget(logo);
   auto *titles = new QVBoxLayout;
   titles->setSpacing(6);
-  auto *appLabel = label(appName, content, "aboutAppName");
+  auto *appLabel = label(FusionI18n::text(appName), content, "aboutAppName");
   appLabel->setAlignment(Qt::AlignCenter);
   titles->addWidget(appLabel);
   auto *descriptionLabel = label(description, content, "aboutDescription");

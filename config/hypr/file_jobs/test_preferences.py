@@ -30,6 +30,8 @@ class PreferenceTests(unittest.TestCase):
 
     def test_defaults_and_independent_profiles_survive_reopening(self):
         values, token = preferences.load(self.path)
+        self.assertEqual((values['style'], values['profiles']['raw']['accent']), ('raw', '#9D803B'))
+        self.assertEqual(preferences.normalize({'style':'follow'})['profiles']['raw']['accent'], '')
         values['style'] = 'modern'; values['profiles']['modern'].update(width=600, accent='#77aacc')
         values['information']['remaining'] = True
         saved, token = preferences.save(values, token, self.path)
@@ -188,6 +190,7 @@ class PageTests(unittest.TestCase):
         self.assertEqual(saved['profiles']['raw']['width'], 512)
         self.assertEqual(saved['profiles']['modern']['width'], 600)
         self.page.reset_defaults(); self.assertTrue(self.page.dirty)
+        self.assertEqual((self.page.draft['style'], self.page.draft['profiles']['raw']['accent']), ('raw','#9D803B'))
         self.page.reset(); self.assertFalse(self.page.dirty)
         self.assertEqual(self.page.draft['profiles']['modern']['width'], 600)
 

@@ -376,7 +376,7 @@ keep their existing drag behavior.
 
 Hyper Fusion brings the whole desktop together: a launcher you can arrange yourself, coordinated visual styles, a configurable taskbar, native settings, themed file tools, virtual-machine management and original Compiz effects adapted to Hyprland. The graphical installer builds the included desktop components for your system, and the updater keeps your personal choices between releases.
 
-Fresh installations use **Use Other Icons → Papirus-Dark**. Desktop updates preserve your saved icon choices.
+Fresh installations use **Prison Break** for system icons and **Papirus-Dark** for other applications. Desktop updates preserve your saved icon choices.
 
 **Control Panel → Software & maintenance → Proton** includes our custom Windows application manager, with isolated prefixes, Proton downloads, dependencies and launch controls. [See it in action below.](#windows-apps-with-our-custom-proton-manager)
 
@@ -465,7 +465,7 @@ Explore Xetal Raw, Xetal Modern, BreakPoint, Binary Knife and more in the [theme
 
 Colors follow you through Apps, the taskbar, Fusion Settings, Control Panel, KVM, file pickers, notifications, lock screen and session tools. Choose **Dark**, **Light** or **High contrast**, with a separate wallpaper for each monitor.
 
-Fresh installations start with **Hollow Grove · Dark**. The cube includes Gilded Hollow's **Lantern Crossing** ceiling and **The Gilded Hollow** floor, a moving image sky, 65% wall opacity and raised windows. Cube, 3D-window and Wobbly defaults use the tuned desktop settings; upgrades retain existing preferences.
+Fresh installations start with **Midnight Transit · Dark**, the BMW S1000RR HP4 Waybar, and Xetal Raw file transfers with a gold accent (`#9D803B`). The cube includes Gilded Hollow's **Lantern Crossing** ceiling and **The Gilded Hollow** floor, a moving image sky, 65% wall opacity and raised windows. Cube, 3D-window and Wobbly defaults use the tuned desktop settings; upgrades retain existing preferences.
 
 **Fusion Settings → Theme** lets you mix the pieces: any Start menu with any palette, Classic/Modern/Gallery/Studio navigation, an account picture or animated GIF, menu backgrounds and transparency, custom cursors, task switchers and transfer animations. **Apply theme** lets you choose which components change. Save your combination as a named **Custom** preset and restore it selectively later.
 
@@ -491,7 +491,7 @@ The **Presets** gallery shows every theme in a full-width banner. Search by name
 
 **[Amazon](config/hypr/theme/AMAZON.md)** brings emerald enamel, leaf-gold edges, ivory text and coral selections to a moonlit rainforest desktop. Golden Leaf cursors, matching icons, river-leaf transfers, the Riverbank dock and eight original River chimes accompany three wallpapers. Dark, light and high-contrast palettes are included. [Preview](config/hypr/theme/assets/amazon-preview.png).
 
-**[BMW S1000RR HP4](config/hypr/theme/HP4.md)** is the default desktop theme for fresh installations, in dark mode with Midnight Pit as its default wallpaper. It brings black carbon, cobalt controls and silver seams to the desktop. Six dark motorcycle wallpapers include a barefoot blue-haired anime rider performing a wheelie. Carbon Apex cursors, matching icons, pit-lane transfers, the Pit rail dock and eight original sound cues complete the theme. Every palette stays dark, including the graphite alternative under Light mode. [Preview](config/hypr/theme/assets/hp4-preview.png).
+**[BMW S1000RR HP4](config/hypr/theme/HP4.md)** provides the default Waybar. Its complete theme includes the Midnight Pit wallpaper. It brings black carbon, cobalt controls and silver seams to the desktop. Six dark motorcycle wallpapers include a barefoot blue-haired anime rider performing a wheelie. Carbon Apex cursors, matching icons, pit-lane transfers, the Pit rail dock and eight original sound cues complete the theme. Every palette stays dark, including the graphite alternative under Light mode. [Preview](config/hypr/theme/assets/hp4-preview.png).
 
 **[Leviathan](config/hypr/theme/LEVIATHAN.md)** brings obsidian surfaces, amethyst selections and engraved brass details to the desktop. Brass icons, the Gilded cursor, animated puzzle-cube transfers, the Puzzle Reliquary minimize dock and Brass echoes sounds accompany three labyrinth wallpapers. Dark, light and high-contrast palettes are included. [Preview](config/hypr/theme/assets/leviathan-preview.png).
 

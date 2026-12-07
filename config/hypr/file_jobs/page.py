@@ -28,7 +28,7 @@ class StyleCard(QPushButton):
         self.design = design; self.setCheckable(True); self.setFixedHeight(105)
         self.setMinimumWidth(180); self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(preferences.STYLES[design])
-        self.thumbnail = ProgressWindow(sample(), options={**preferences.normalize({}), 'style': design}, preview=True, embedded=True)
+        self.thumbnail = ProgressWindow(sample(), options={**preferences.normalize(preferences.FACTORY_CHOICES), 'style': design}, preview=True, embedded=True)
         self.thumbnail.setParent(self); self.thumbnail.hide(); self.picture = QPixmap()
 
     def refresh(self, options, selected):
@@ -141,7 +141,7 @@ class FileTransferPage(QWidget):
         error = ''
         try: self.baseline, self.token = preferences.load()
         except (OSError, ValueError) as problem:
-            self.baseline, self.token = preferences.normalize({}), None
+            self.baseline, self.token = preferences.normalize(preferences.FACTORY_CHOICES), None
             self.invalid = True; error = str(problem)
         self.draft = copy.deepcopy(self.baseline)
         root = QVBoxLayout(self); root.setContentsMargins(12, 10, 12, 10); root.setSpacing(8)
@@ -324,7 +324,7 @@ class FileTransferPage(QWidget):
         self.draft = copy.deepcopy(self.baseline); self.load_controls(); self.changed()
 
     def reset_defaults(self):
-        self.draft = preferences.normalize({}); self.load_controls(); self.changed()
+        self.draft = preferences.normalize(preferences.FACTORY_CHOICES); self.load_controls(); self.changed()
 
     def refresh(self, force=False):
         if self.busy or (self.dirty and not force): return

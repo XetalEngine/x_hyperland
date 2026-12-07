@@ -36,7 +36,8 @@ def build(root=ROOT):
     versions = output(['pkg-config', '--modversion', 'hyprland', 'aquamarine', 'hyprutils', 'hyprgraphics', 'hyprcursor', 'hyprlang'])
     signature = hashlib.sha256((versions+str(flags)+headers.read_text()+output([compiler(), '-dumpfullversion'])).encode())
     for source in (root/'plugin.cpp', root/'stacking.hpp', root/'inspector.hpp', root/'initial_memory.hpp', root/'build.py', root.parent/'window_types.hpp', root.parent/'window_types_native.hpp', root.parents[1]/'workspaces/native.hpp',
-                   root.parents[1]/'effects/window_close/native/policies.hpp', root.parents[1]/'effects/window_close/native/geometry.hpp'):
+                   root.parents[1]/'effects/window_close/native/policies.hpp', root.parents[1]/'effects/window_close/native/geometry.hpp',
+                   root.parents[1]/'file_manager/window_size.h'):
         signature.update(source.read_bytes())
     for source in [*root.glob('*_057.*'), *adapter_headers(root.parents[1]), ROOT.parents[1]/'effects/native_toolchain.py']:
         signature.update(source.name.encode()); signature.update(source.read_bytes())

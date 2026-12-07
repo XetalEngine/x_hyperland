@@ -48,7 +48,7 @@ class KVMSettings(VMStart2):
     def _size_and_centre(self):
         screen=QGuiApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
         rect=screen.availableGeometry()
-        self.resize(min(1820,max(800,rect.width()-80)),min(920,max(560,rect.height()-80)))
+        self.resize(QSize(1780, 967).boundedTo(rect.size() - QSize(24, 48)))
 
     def __init__(self):
         super().__init__()
@@ -103,7 +103,7 @@ class KVMSettings(VMStart2):
         from navigation import PAGES
         entries = [(key, self.navigation.items[key].text(), self.navigation.items[key].icon(), description)
                    for key, group, title, description, keywords in PAGES if key not in self.navigation.blocked_pages]
-        InterfaceSettingsDialog(tr_ui('KVM Settings'), self.interface_path, entries,
+        InterfaceSettingsDialog('KVM Settings', self.interface_path, entries,
                                 self.apply_interface_preferences, self, ('Wizard',),
                                 about_description=tr_ui('Windows and Apple virtual machines, integrated into Hyper Fusion.'),
                                 about_credits='Built on vmstart_2.').exec()

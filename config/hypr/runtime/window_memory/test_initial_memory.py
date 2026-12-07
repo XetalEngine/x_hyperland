@@ -27,7 +27,8 @@ class InitialMemoryTests(unittest.TestCase):
         path = self.root/'windows.json'
         path.write_text(json.dumps({'version':1, 'windows':{
             'a'*32:saved, 'b'*32:{**saved, 'floating_position':['bad',0]},
-            'c'*32:{k:v for k,v in saved.items() if k!='floating_size'}}}))
+            'c'*32:{k:v for k,v in saved.items() if k!='floating_size'}},
+            'positions_by_monitor':{'a'*32:{'Middle':[200,180], 'Right':[35,60]}}}))
         subprocess.run([str(self.binary),str(path)],check=True,capture_output=True,text=True,timeout=5)
 
     def test_invalid_state_is_ignored_without_aborting_a_window_map(self):
@@ -39,6 +40,8 @@ class InitialMemoryTests(unittest.TestCase):
         documents=['{', json.dumps({'version':2,'windows':{'a'*32:saved}}),
                    json.dumps({'version':1,'windows':[]}), ' '*(4*1024*1024+1)]
         documents += [json.dumps({'version':1,'windows':{'a'*32:record}}) for record in bad_records]
+        documents.append(json.dumps({'version':1, 'windows':{'a'*32:saved},
+                                     'positions_by_monitor':{'a'*32:{'Right':['invalid',0]}}}))
         for text in documents:
             path.write_text(text)
             result=subprocess.run([str(self.binary),'read',str(path),'a'*32],capture_output=True,timeout=5)

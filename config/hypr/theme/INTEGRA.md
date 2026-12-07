@@ -8,8 +8,7 @@ contrast each have a complete palette. Light uses pale pearl surfaces.
 
 Choose **Fusion Settings → Theme → Presets → Integra · Ivory Midnight**, then
 choose the components to apply. Include **Icons** for the matching lilac folders
-and instrument-style icons. The existing BMW HP4 fresh-install default stays in
-place; adding this preset preserves your current theme and personal settings.
+and instrument-style icons.
 
 The preset includes app controls, Fusion Files, Control Panel, launcher and
 taskbar layouts, window borders and controls, notifications, task switching,

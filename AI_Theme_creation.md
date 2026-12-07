@@ -199,7 +199,7 @@ verify every thumbnail is visible and existing selections survive switching.
   identical Qt stylesheet: that repolishes every widget, including hidden
   Settings pages. Keep `theme/test_live_refresh.py` and the live menu palette
   tests passing when extending the watched theme inputs.
-- Fresh installs keep **Use Other Icons → Papirus-Dark**. The **Icons** checkbox
+- Fresh installs use **Prison Break** for system icons and **Papirus-Dark** for other apps. The **Icons** checkbox
   in Apply preset stays **unchecked by default**. A user can opt into the new
   original icon pack without changing that policy.
 - `theme/icons.json` can acquire a generated `resolved` cache during tests.

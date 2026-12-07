@@ -19,3 +19,11 @@ def geometry_managed(client, metadata):
     return (not owned and isinstance(metadata, dict) and metadata.get('geometry_managed') is True
             and isinstance(stable_id, str) and bool(stable_id)
             and metadata.get('stableId') == stable_id)
+
+
+def native_files_placement(client, metadata):
+    """The ordinary browser keeps one first-map rectangle per output across folders."""
+    return (client.get('class') in ('xetal-files', 'xetal-files-external')
+            and metadata.get('initial_memory') is True and metadata.get('dialog') is False
+            and metadata.get('workspace_layout') in ('kde', 'floating')
+            and not metadata.get('fixed'))

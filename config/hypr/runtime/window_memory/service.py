@@ -22,7 +22,8 @@ from effects.session import initialize
 from window_rules.window_types import geometry_managed, window_metadata
 from settings_profiles.windows import Restore as SettingsWindowRestore
 sys.path.insert(0, str(ROOT/'launcher'))
-from floating import Hypr, valid_size, valid_position, window_key, workarea
+from floating import (Hypr, position_for_monitor, relative_position, valid_monitor_positions,
+                      valid_size, valid_position, window_key, workarea)
 
 
 def identity(client, metadata):
@@ -74,6 +75,7 @@ class Store:
     def __init__(self, path):
         self.path = Path(path)
         self.data = {}
+        self.positions = {}
         if self.path.exists():
             document = json.loads(self.path.read_text())
             if document.get('version') != 1 or not isinstance(document.get('windows'), dict):
@@ -93,11 +95,21 @@ class Store:
                         or value.get('client_fullscreen') not in (0, 1, 2)):
                     raise ValueError('Invalid saved window mode')
             self.data = document['windows']
+            self.positions = document.get('positions_by_monitor', {})
+            if not isinstance(self.positions, dict) or any(not re.fullmatch('[a-f0-9]{32}', key)
+                    or not valid_monitor_positions(places) for key, places in self.positions.items()):
+                raise ValueError('Invalid saved per-monitor positions')
         self.dirty = False
 
     def put(self, key, value):
         if self.data.get(key) != value:
             self.data[key] = value
+            self.dirty = True
+
+    def put_position(self, key, name, offset):
+        positions = self.positions.setdefault(key, {})
+        if positions.get(name) != offset:
+            positions[name] = offset
             self.dirty = True
 
     def save(self):
@@ -106,7 +118,7 @@ class Store:
         fd, temporary = tempfile.mkstemp(prefix='.windows-', dir=self.path.parent)
         try:
             with os.fdopen(fd, 'w') as stream:
-                json.dump({'version': 1, 'windows': self.data}, stream, indent=2)
+                json.dump({'version': 1, 'windows': self.data, 'positions_by_monitor': self.positions}, stream, indent=2)
                 stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
             os.replace(temporary, self.path)
             self.dirty = False
@@ -119,6 +131,7 @@ class Tracker:
         self.hypr, self.store = hypr, store
         self.known, self.samples, self.pending = set(), {}, {}
         self.keys, self.owners = {}, set()
+        self.last_positions = {}
         self.initialized = False
 
     def restore(self, client, meta, saved, monitor, phase=0):
@@ -158,9 +171,13 @@ class Tracker:
             if not meta.get('fixed'):
                 self.hypr.dispatch('resizewindowpixel', f'exact {w} {h},address:{address}')
             else: w, h = size
+            positions = saved.get('positions_by_monitor', {})
+            offset = position_for_monitor(positions, monitor, saved.get('floating_position'))
             left, top = client.get('at', [x, y])
-            if 'floating_position' in saved:
-                left, top = x+saved['floating_position'][0], y+saved['floating_position'][1]
+            if offset is not None:
+                left, top = x + offset[0], y + offset[1]
+            elif positions:
+                left, top = x + (width - w) // 2, y + (height - h) // 2
             left, top = max(x, min(left, x+width-w)), max(y, min(top, y+height-h))
             self.hypr.dispatch('movewindowpixel', f'exact {left} {top},address:{address}')
         if phase == 2 and restore_mode and (fullscreen or client_fs):
@@ -170,8 +187,8 @@ class Tracker:
     def update(self, now):
         clients = self.hypr.query('clients')
         metadata = window_metadata(self.hypr)
-        if getattr(self, 'settings_restore', None): self.settings_restore.update(clients, metadata)
         monitors = {m['id']: m for m in self.hypr.query('monitors')}
+        if getattr(self, 'settings_restore', None): self.settings_restore.update(clients, metadata, monitors)
         current = {(c['address'], c.get('pid'), c.get('stableId')) for c in clients if c.get('mapped')}
         for client in clients:
             token = client['address'], client.get('pid'), client.get('stableId')
@@ -180,6 +197,7 @@ class Tracker:
                 # Drop a role that changed or cannot be verified; never flush
                 # its sample on close/shutdown or finish a pending restore.
                 self.samples.pop(token, None); self.pending.pop(token, None)
+                self.last_positions.pop(token, None)
                 self.keys.pop(token, None); self.owners.discard(token)
                 continue
             if not eligible(client, meta): continue
@@ -188,11 +206,14 @@ class Tracker:
                 previous, _ = self.samples.pop(token, (None, 0))
                 if previous: self.store.put(self.keys[token], previous)
                 self.pending.pop(token, None); self.owners.discard(token)
+                last = self.last_positions.pop(token, None)
+                if last: self.store.put_position(self.keys[token], last[0], last[1])
                 continue
             key = identity(client, meta)
             if key is None: continue
             if token in self.keys and self.keys[token] != key:
                 self.samples.pop(token, None); self.pending.pop(token, None)
+                self.last_positions.pop(token, None)
                 self.owners.discard(token)
             self.keys[token] = key
             monitor = monitors.get(client.get('monitor'))
@@ -202,7 +223,9 @@ class Tracker:
             if token in self.pending:
                 pending = self.pending[token]
                 if now < pending['at']: continue
-                if pending['phase'] == 0: pending['saved'] = self.store.data.get(key)
+                if pending['phase'] == 0:
+                    saved = self.store.data.get(key)
+                    pending['saved'] = dict(saved, positions_by_monitor=self.store.positions.get(key, {})) if saved else None
                 try:
                     restoring = self.restore(client, meta, pending['saved'], monitor, pending['phase'])
                 except ValueError:
@@ -229,21 +252,35 @@ class Tracker:
             fullscreen = min(2, client.get('fullscreen', 0))
             client_fs = min(2, client.get('fullscreenClient', 0))
             floating = bool(client.get('floating'))
-            x, y, width, height = workarea(monitor)
+            _, _, width, height = workarea(monitor)
             if 'floating' not in value or meta.get('workspace_layout', 'off') == 'off':
                 value.update(floating=floating, fullscreen=fullscreen, client_fullscreen=client_fs,
                              size=list(client['size']), area=[width,height],
                              mode_saved=meta.get('workspace_layout', 'off') == 'off')
+            position = None
+            output = monitor.get('name')
             if not fullscreen and not client_fs:
                 value['floating_size' if floating else 'tiled_size'] = list(client['size'])
-                if floating and valid_position(client.get('at')):
-                    position = [client['at'][0]-x, client['at'][1]-y]
-                    if valid_position(position): value['floating_position'] = position
+                if floating:
+                    position = relative_position(client, monitor)
+                    if position is not None:
+                        value['floating_position'] = position
+                        if output:
+                            last = self.last_positions.get(token)
+                            if last and last[0] != output:
+                                self.store.put_position(key, last[0], last[1])
+                            self.last_positions[token] = output, position, client.get('focusHistoryID', 999)
             if value != previous:
                 self.samples[token] = value, now
             # The most recently focused sibling is the app's next-window default.
             siblings = [c for c in clients if eligible(c, metadata.get(c['address'], {}))
                         and identity(c, metadata.get(c['address'], {})) == key]
+            # A sibling on another output may own the shared size, but each output owns its position.
+            if output and position is not None and value == previous and now-changed >= .45:
+                local = (c for c in siblings if c.get('monitor') == client.get('monitor') and c.get('floating')
+                         and not c.get('fullscreen') and not c.get('fullscreenClient'))
+                if min(local, key=lambda c: c.get('focusHistoryID', 999))['address'] == client['address']:
+                    self.store.put_position(key, output, position)
             if min(siblings, key=lambda c: c.get('focusHistoryID', 999))['address'] == client['address']:
                 self.owners.add(token)
                 if value == previous and now-changed >= .45:
@@ -252,11 +289,13 @@ class Tracker:
         closed = self.known-current
         # If an app exits several siblings in one batch, prefer the last focused
         # one deterministically. Separate closes still use the last close.
-        for token in sorted(closed, key=lambda token: (token in self.owners, str(token))):
+        for token in sorted(closed, key=lambda token: (token in self.owners, -self.last_positions.get(token, ('', (), 999))[2], str(token))):
             previous, _ = self.samples.get(token, (None, 0))
             # Closing a sibling is an explicit final choice, even if it was
             # unfocused. The last closed window supplies the next default.
             if previous: self.store.put(self.keys[token], previous)
+            last = self.last_positions.pop(token, None)
+            if last: self.store.put_position(self.keys[token], last[0], last[1])
             self.keys.pop(token, None)
             self.owners.discard(token)
             self.pending.pop(token, None)
@@ -268,6 +307,8 @@ class Tracker:
         if closed: self.store.save()
 
     def flush(self):
+        for token, (output, offset, rank) in sorted(self.last_positions.items(), key=lambda item: -item[1][2]):
+            self.store.put_position(self.keys[token], output, offset)
         for token in self.owners:
             previous, _ = self.samples.get(token, (None, 0))
             if previous: self.store.put(self.keys[token], previous)

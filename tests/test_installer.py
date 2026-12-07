@@ -206,8 +206,8 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(set(state),{'HDMI-A-1','eDP-1'})
         self.assertTrue(state['eDP-1']['path'].startswith(str(self.target)))
         self.assertEqual(state['eDP-1']['path'],state['eDP-1']['original'])
-        self.assertTrue(state['HDMI-A-1']['path'].endswith('/hp4/midnight-pit.png'))
-        self.assertTrue(state['eDP-1']['path'].endswith('/hp4/blue-hour-circuit.png'))
+        self.assertTrue(state['HDMI-A-1']['path'].endswith('/midnighttransit/midnight-concourse.png'))
+        self.assertTrue(state['eDP-1']['path'].endswith('/midnighttransit/last-train-home.png'))
         for p in self.stage.rglob('*'):
             if not p.is_file():continue
             try:text=p.read_text()
@@ -219,18 +219,21 @@ class InstallerTests(unittest.TestCase):
         self.render(monitors=[])
         self.assertIn('monitor=,preferred,auto,auto',(self.stage/'hyprland.conf').read_text())
         self.assertRegex((self.stage/'wallpaper/hyprpaper.conf').read_text(),r'monitor =\s*\n')
-        self.assertIn('/hp4/midnight-pit.png',(self.stage/'wallpaper/hyprpaper.conf').read_text())
+        self.assertIn('/midnighttransit/midnight-concourse.png',(self.stage/'wallpaper/hyprpaper.conf').read_text())
         self.assertEqual(json.loads((self.stage/'wallpaper/selection.json').read_text()),{})
 
-    def test_fresh_hp4_and_effect_defaults_are_portable_and_ready(self):
+    def test_fresh_midnight_transit_and_effect_defaults_are_portable_and_ready(self):
         self.render()
         icons=json.loads((self.stage/'theme/icons.json').read_text())
-        self.assertEqual((icons['system'], icons['other']), ('other', 'theme:Papirus-Dark'))
+        self.assertEqual((icons['system'], icons['other']), ('builtin:prisonbreak', 'theme:Papirus-Dark'))
         state=json.loads((self.stage/'theme/state.json').read_text())
         self.assertEqual((state['design'],state['mode'],state['layout'],state['bar_variant']),
-                         ('hp4','dark','sidebar','full'))
-        self.assertEqual(state['wallpaper_theme'],'hp4')
-        self.assertEqual(json.loads((self.stage/'cursors/settings.json').read_text())['style'],'hp4')
+                         ('midnighttransit','dark','sidebar','full'))
+        self.assertEqual(state['wallpaper_theme'],'midnighttransit')
+        self.assertEqual(state['bar_style'],'hp4')
+        transfer=json.loads((self.stage/'file_jobs/preferences.json').read_text())
+        self.assertEqual((transfer['style'],transfer['profiles']['raw']['accent']),('raw','#9D803B'))
+        self.assertEqual(json.loads((self.stage/'cursors/settings.json').read_text())['style'],'enamel')
         self.assertFalse(json.loads((self.stage/'effects/window_close/kde-rules.json').read_text())['apps']['xmusic']['titlebar'])
         self.assertIs(state['launcher_wallpaper'],True)
         self.assertEqual(state['launcher_background'],'')
@@ -242,7 +245,7 @@ class InstallerTests(unittest.TestCase):
             'general:extend_border_grab_area':'15','general:hover_icon_on_border':'true',
             'animations:enabled':'true','decoration:blur:enabled':'true','decoration:shadow:enabled':'true',
             'decoration:active_opacity':'1.00','decoration:inactive_opacity':'1.00'})
-        self.assertIn('XetalHp4Dark',(self.stage/'theme/current.colors').read_text())
+        self.assertIn('XetalMidnighttransitDark',(self.stage/'theme/current.colors').read_text())
         self.assertIn('hp4',(self.stage/'waybar/style.css').read_text())
         self.assertNotIn(str(self.stage),(self.stage/'waybar/style.css').read_text())
         values=json.loads((self.stage/'effects/cube/settings.json').read_text())
@@ -261,7 +264,7 @@ assert all(values[key]==value for key,value in model.DEFAULTS.items() if key not
 model.prepare_images(values)
 w,_=wobbly.load();assert w==wobbly.DEFAULTS
 assert w['enabled'] and w['friction']==3 and w['spring_k']==3
-m,_=minimize.load();assert m==minimize.DEFAULTS
+m,_=minimize.load();assert m==dict(minimize.DEFAULTS,dock_style='midnighttransit')
 assert m['auto_hide'] and m['hide_delay']==1200 and m['dock_duration']==320
 assert m['dock_zoom']==125 and m['proximity']==12 and m['hide_animation']=='burn'
 assert m['fire_indicator']
@@ -270,20 +273,20 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
 '''
         subprocess.run([sys.executable,'-c',probe],env=dict(os.environ,PYTHONPATH=str(self.stage)),check=True,capture_output=True)
 
-    def test_fresh_hp4_effect_colors_and_factory_archive_match_the_desktop(self):
+    def test_fresh_midnight_transit_effect_colors_and_factory_archive_match_the_desktop(self):
         from effects.burn import model as burn
         from effects.cube import model as cube
         from settings_profiles import archive
         self.render()
         fire,_=burn.load(self.stage/'effects/burn/settings.conf')
-        self.assertEqual(fire['fire_color'],[10023,35980,65535,65535])
+        self.assertEqual(fire['fire_color'],[65535,48316,20817,65535])
         self.assertFalse(fire['fire_mystical'])
         original_fire=burn.load(install.PAYLOAD/'effects/burn/settings.conf')[0]
         self.assertEqual({k:v for k,v in fire.items() if k not in ('fire_color','fire_mystical')},
                          {k:v for k,v in original_fire.items() if k not in ('fire_color','fire_mystical')})
         values,_=cube.load(self.stage/'effects/cube/settings.json')
-        expected={'edge_color':[39,140,255],'cap_color':[13,16,21],
-                  'sky_top':[7,9,13],'sky_bottom':[7,85,184],'window_color':[75,90,112]}
+        expected={'edge_color':[255,188,81],'cap_color':[14,41,45],
+                  'sky_top':[6,25,29],'sky_bottom':[239,174,68],'window_color':[102,131,124]}
         for key,channels in expected.items():
             self.assertEqual(values[key],[c/255 for c in channels]+[1.0],key)
         document,blobs=archive.read(self.stage/'settings_profiles/factory.hfsettings')
@@ -326,7 +329,7 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         private = ('launcher/favorite-layout.json', 'launcher/floating-sizes.json',
                    'launcher/icons/private.png', 'calculator/state/preferences.ini',
                    *install.APP_INTERFACE_DEFAULTS, 'runtime/window_memory/state/windows.json',
-                   'control_panel/state/startup-screen.json', 'theme/effect-colors.json')
+                   'control_panel/state/startup-screen.json', 'theme/effect-colors.json', 'theme/custom-presets.json')
         theme=source/'theme/state.json'
         theme.write_text(json.dumps(dict(json.loads(theme.read_text()),design='hollowgrove',mode='light',
                                         layout='sidebar',wallpaper_theme='hollowgrove',
@@ -353,9 +356,9 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         defaults=json.loads((self.stage/'theme/state.json').read_text())
         self.assertIs(defaults['launcher_wallpaper'],True)
         self.assertEqual(defaults['launcher_background'],'')
-        self.assertEqual((defaults['design'],defaults['mode'],defaults['layout']),('hp4','dark','sidebar'))
+        self.assertEqual((defaults['design'],defaults['mode'],defaults['layout']),('midnighttransit','dark','sidebar'))
         self.assertEqual(json.loads((self.stage/'wallpaper/default.json').read_text()),
-                         {'image':'hp4/midnight-pit.png','fit':'cover'})
+                         {'image':'midnighttransit/midnight-concourse.png','fit':'cover'})
         self.assertEqual(kde.read_bytes(), before)
 
     def test_update_renders_existing_theme_even_when_it_is_the_previous_stock_default(self):
@@ -372,6 +375,8 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         fire=self.target/'effects/burn/settings.conf';fire.parent.mkdir(parents=True)
         custom_fire=burn.encode({**burn.DEFAULTS,'fire_color':[12000,40000,18000,65535],'duration':475})
         fire.write_text(custom_fire)
+        transfer=self.target/'file_jobs/preferences.json';transfer.parent.mkdir(parents=True)
+        transfer.write_text('{"version":1,"style":"follow"}')
         self.render(preserve_theme=True)
         result=json.loads((self.stage/'theme/state.json').read_text())
         self.assertEqual({key:result[key] for key in saved},saved)
@@ -383,15 +388,17 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         self.assertIn('/hollowgrove/hollow-grove.png',(self.stage/'wallpaper/hyprpaper.conf').read_text())
         self.assertEqual(json.loads(theme.read_text()),saved)
         self.assertEqual(fire.read_text(),custom_fire)
+        self.assertEqual(json.loads((self.stage/'file_jobs/preferences.json').read_text()), json.loads(transfer.read_text()))
         self.assertEqual((self.stage/'effects/burn/settings.conf').read_bytes(),
                          (install.PAYLOAD/'effects/burn/settings.conf').read_bytes())
-        # Updates carry pristine HP4 reset colors, independently of the saved
+        # Updates carry pristine Midnight Transit reset colors, independently of the saved
         # theme and effect choices that the recipient's preference merge keeps.
         document,blobs=archive.read(self.stage/'settings_profiles/factory.hfsettings')
         files={item['path']:blobs[item['sha256']] for item in document['files']}
+        self.assertEqual(json.loads(files['file_jobs/preferences.json'])['profiles']['raw']['accent'], '#9D803B')
         self.assertEqual(burn.decode(files['effects/burn/settings.conf'].decode())['fire_color'],
-                         [10023,35980,65535,65535])
-        self.assertEqual(json.loads(files['effects/cube/settings.json'])['edge_color'],[39/255,140/255,1.0,1.0])
+                         [65535,48316,20817,65535])
+        self.assertEqual(json.loads(files['effects/cube/settings.json'])['edge_color'],[1.0,188/255,81/255,1.0])
 
     def test_recording_defaults_use_the_recipient_videos_folder(self):
         self.render()

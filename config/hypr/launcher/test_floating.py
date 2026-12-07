@@ -42,6 +42,13 @@ class FloatingTests(unittest.TestCase):
         self.assertNotIn('size ', ticket['rules'])
         self.assertFalse(self.path.exists())
 
+    def test_reused_files_browser_keeps_native_kde_placement(self):
+        browser = client(**{'class': 'xetal-files'})
+        self.metadata[browser['address']].update(dialog=False, workspace_layout='kde', initial_memory=True)
+        request = dict(self.request, tag='xetal-float-' + KEY + '-abcdef123456', size=[820,610])
+        self.assertTrue(self.tracker.place_reused(browser,request))
+        self.assertEqual({call.args[0] for call in self.hypr.dispatch.call_args_list}, {'tagwindow'})
+
     def test_tiled_launch_ignores_old_mode_and_keeps_float_memory(self):
         self.store.save({KEY:[830,610]}, {KEY:[120,140]})
         ticket=self.tracker.prepare(dict(self.request,floating=False),0)
@@ -77,6 +84,25 @@ class FloatingTests(unittest.TestCase):
         self.tracker.update([resized], 1.6)
         reopened = floating.Tracker(self.hypr, floating.Store(self.path))
         self.assertIn('size 990 720', reopened.prepare(self.request, 2)['rules'])
+
+    def test_shortcut_uses_destination_even_when_another_copy_is_open_on_the_right(self):
+        middle = dict(id=1,name='Middle',x=0,y=0,width=1280,height=800,focused=True)
+        right = dict(middle,id=2,name='Right',x=1280,focused=False)
+        displays = [middle, right]
+        live = [dict(client(),at=[1640,150],monitor=2)]
+        self.query.side_effect = lambda cmd: displays if cmd=='monitors' else live
+        for now in (0,.6): self.tracker.update(live,now)
+        self.assertIn('center on',self.tracker.prepare(self.request,1)['rules'])
+        second = dict(client('0x456'),at=[80,95],monitor=1,focusHistoryID=1)
+        live.append(second)
+        for now in (2,2.6): self.tracker.update(live,now)
+        live.remove(second)
+        self.assertIn('move 80 95',self.tracker.prepare(self.request,3)['rules'])
+        # A single-instance app can reuse a different output after launch preparation.
+        ticket = self.tracker.prepare(self.request,4)
+        self.tracker.place_reused(live[0],self.tracker.pending[ticket['token']])
+        self.assertIn(('movewindowpixel','exact 1640 150,address:0x123'),
+                      [call.args for call in self.hypr.dispatch.call_args_list])
 
     def test_tiling_maximize_and_fullscreen_do_not_replace_floating_size(self):
         self.store.save({KEY: [640, 420]})

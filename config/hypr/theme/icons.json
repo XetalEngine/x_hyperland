@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "system": "other",
+  "system": "builtin:prisonbreak",
   "other": "theme:Papirus-Dark",
   "overrides": {}
 }

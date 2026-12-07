@@ -2,9 +2,11 @@
 #pragma once
 #include "../../effects/window_close/native/geometry.hpp"
 #include "../../effects/window_close/native/policies.hpp"
+#include "../../file_manager/window_size.h"
 #include <glib.h>
 #include <array>
 #include <cstdint>
+#include <map>
 
 namespace InitialMemory {
 using WindowButtons::Rect;
@@ -14,7 +16,22 @@ struct Record {
     int fullscreen = 0, clientFullscreen = 0;
     std::optional<Size> normalSize;
     std::optional<std::array<int, 2>> position;
+    std::map<std::string, std::array<int, 2>> positionsByMonitor;
+    bool center = false;
 };
+
+// An ordinary Files launch initially receives a tiled configure. In KDE or
+// Force floating that configure can cover the whole output before Qt can
+// publish its browser size. External folder windows already configure floating.
+inline std::optional<Record> firstBrowser(const std::string& app, const std::string& layout,
+                                          bool dialog, bool hasPlacement) {
+    if (app != "xetal-files" || dialog || hasPlacement || (layout != "kde" && layout != "floating")) return {};
+    Record record;
+    record.modeSaved = false;
+    record.normalSize = Size{Fusion::BrowserSize::width, Fusion::BrowserSize::height};
+    record.center = true;
+    return record;
+}
 
 // Match service.py's existing private SHA-256 identities; no migration or
 // plaintext app names/titles in persistent state is needed.
@@ -75,6 +92,16 @@ inline std::optional<Record> read(const std::filesystem::path& path, const std::
             result.normalSize = Size{double(oldSize[0]), double(oldSize[1])};
         if (json_object_object_get_ex(value, "floating_position", &field))
             result.position = pair(value, "floating_position", -32768);
+        if (json_object_object_get_ex(doc.get(), "positions_by_monitor", &field)) {
+            auto outputs = WindowButtons::field(doc.get(), "positions_by_monitor", json_type_object);
+            if (json_object_object_get_ex(outputs, key.c_str(), &field)) {
+                auto positions = WindowButtons::field(outputs, key.c_str(), json_type_object);
+                json_object_object_foreach(positions, name, offset) {
+                    if (!*name || std::string_view(name).size() > 256 || !json_object_is_type(offset, json_type_array)) return {};
+                    result.positionsByMonitor.emplace(name, pair(positions, name, -32768));
+                }
+            }
+        }
         return result;
     } catch (...) {
         // A corrupt/stale private record must never abort a compositor map.
@@ -95,25 +122,31 @@ inline Plan plan(const Record& saved, bool explicitMode, bool floating) {
 // Work is logical monitor space (already scaled/rotated). Saved positions are
 // relative to that work area; extents reserve room for a KDE titlebar/borders.
 inline Rect fit(const Record& record, Rect work, Rect current, Size minimum = {}, Size maximum = {},
-                bool fixed = false, Rect extents = {}) {
+                bool fixed = false, Rect extents = {}, const std::string& output = {}) {
     const double x = work.x, y = work.y;
     work.x += extents.x; work.y += extents.y;
     work.w = std::max(1., work.w - extents.x - extents.w);
     work.h = std::max(1., work.h - extents.y - extents.h);
     auto size = fixed ? Size{current.w, current.h} : record.normalSize.value_or(Size{current.w, current.h});
-    if (record.position) {
-        current.x = x + (*record.position)[0]; current.y = y + (*record.position)[1];
+    auto offset = record.position;
+    bool center = record.center;
+    if (!record.positionsByMonitor.empty() && !output.empty()) {
+        const auto found = record.positionsByMonitor.find(output);
+        center = found == record.positionsByMonitor.end();
+        if (!center) offset = found->second;
     }
-    if (fixed) {
-        // Position only: a fixed-size app owns its dimensions, even if oversized.
-        return {std::clamp(current.x, work.x, work.x + std::max(0., work.w - size.w)),
-                std::clamp(current.y, work.y, work.y + std::max(0., work.h - size.h)), size.w, size.h};
+    if (offset) {
+        current.x = x + (*offset)[0]; current.y = y + (*offset)[1];
     }
-    const double maxW = std::max(1., std::min(work.w - 16, maximum.w > 0 ? maximum.w : work.w));
-    const double maxH = std::max(1., std::min(work.h - 16, maximum.h > 0 ? maximum.h : work.h));
-    const double w = std::floor(std::clamp(size.w, std::min(maxW, std::max(1., minimum.w)), maxW));
-    const double h = std::floor(std::clamp(size.h, std::min(maxH, std::max(1., minimum.h)), maxH));
-    return {std::round(std::clamp(current.x, work.x, work.x + work.w - w)),
-            std::round(std::clamp(current.y, work.y, work.y + work.h - h)), w, h};
+    if (!fixed) {
+        const double maxW = std::max(1., std::min(work.w - 16, maximum.w > 0 ? maximum.w : work.w));
+        const double maxH = std::max(1., std::min(work.h - 16, maximum.h > 0 ? maximum.h : work.h));
+        size.w = std::floor(std::clamp(size.w, std::min(maxW, std::max(1., minimum.w)), maxW));
+        size.h = std::floor(std::clamp(size.h, std::min(maxH, std::max(1., minimum.h)), maxH));
+    }
+    const auto dx = std::max(0., work.w - size.w), dy = std::max(0., work.h - size.h);
+    if (center) return {std::round(work.x + dx / 2), std::round(work.y + dy / 2), size.w, size.h};
+    return {std::round(std::clamp(current.x, work.x, work.x + dx)),
+            std::round(std::clamp(current.y, work.y, work.y + dy)), size.w, size.h};
 }
 }

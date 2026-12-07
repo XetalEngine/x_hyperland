@@ -748,7 +748,7 @@ print(json.dumps(rows))
     {
       FilesWindow normal(Fusion::computerUrl(), false, path);
       QCOMPARE(normal.windowState(), Qt::WindowNoState);
-      QCOMPARE(normal.size(), QSize(1180, 760));
+      QCOMPARE(normal.size(), QSize(1168, 779));
     }
     qApp->setDesktopFileName("xetal-files-external");
     {
@@ -765,7 +765,7 @@ print(json.dumps(rows))
     }
     qApp->setDesktopFileName("xetal-files");
     FilesWindow normal(Fusion::computerUrl(), false, path);
-    QCOMPARE(normal.size(), QSize(1180, 760));
+    QCOMPARE(normal.size(), QSize(1168, 779));
     QCOMPARE(normal.windowState(), Qt::WindowNoState);
   }
   void transferAccessUsesOnlyNecessaryPrivileges() {

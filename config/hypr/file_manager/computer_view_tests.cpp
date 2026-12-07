@@ -1,5 +1,6 @@
 #include "window.h"
 #include "computer_views.h"
+#include "../language/translation.hpp"
 #include <KDirLister>
 #include <QtTest>
 
@@ -34,6 +35,40 @@ class ComputerViewTests : public QObject {
   }
 private slots:
   void initTestCase() { QVERIFY(temporary.isValid()); qApp->setQuitOnLastWindowClosed(false); }
+  void portugueseMeInformationPane_data() {
+    QTest::addColumn<QString>("mode");
+    QTest::newRow("ME") << QString("winme");
+    QTest::newRow("MED") << QString("winme-themed");
+  }
+  void portugueseMeInformationPane() {
+    QFETCH(QString, mode);
+    QFile catalog(QFINDTESTDATA("../language/pt_BR.json"));
+    QVERIFY(catalog.open(QIODevice::ReadOnly));
+    QScopedValueRollback messages(FusionI18n::messages(), QJsonDocument::fromJson(catalog.readAll()).object());
+    Fusion::Preferences prefs(temporary.path() + '/' + mode + "-pt.ini");
+    prefs.settings.setValue("computer/viewMode", mode);
+    Drives drives(nullptr, false); drives.volumes = inventory();
+    DriveShelf shelf(&prefs, &drives); shelf.resize(1150, 800); shelf.show();
+    auto *view = shelf.findChild<WindowsComputerView *>();
+    auto *title = view->findChild<QLabel *>("explorerInfoName");
+    auto *details = view->findChild<QLabel *>("explorerInfoDetails");
+    QCOMPARE(title->text(), "Meu Computador");
+    QCOMPARE(details->text(), "Selecione um item para ver sua descrição.\n\nMostra os arquivos e as pastas do seu computador.");
+    QSignalSpy links(view, &WindowsComputerView::locationRequested);
+    for (auto *link : view->findChildren<QToolButton *>())
+      if (link->text() == "Início" || link->text() == "Rede") link->click();
+    QCOMPARE(links.size(), 2);
+    QCOMPARE(links[0][0].toUrl(), QUrl::fromLocalFile(QDir::homePath()));
+    QCOMPARE(links[1][0].toUrl(), QUrl("remote:/"));
+    shelf.selectDevice("/dev/main1");
+    QCOMPARE(title->text(), "HyperFusion");
+    QVERIFY(details->text().contains(" livres de "));
+    shelf.selectDevice("/home/player/prefixes/X_Default/pfx/drive_c");
+    QVERIFY(details->text().startsWith("Prefixo do Wine / Proton"));
+    for (auto *item : view->findChildren<QAbstractButton *>("windowsComputerItem"))
+      if (item->accessibleName() == "Painel de Controle") item->click();
+    QCOMPARE(details->text(), "Clique duas vezes para abrir.");
+  }
   void everyViewKeepsSelectionActionsAndFiltering_data() {
     QTest::addColumn<QString>("mode");
     for (const auto &mode : modes) QTest::newRow(qPrintable(mode)) << mode;

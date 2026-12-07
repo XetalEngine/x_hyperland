@@ -338,7 +338,7 @@ void MainWindow::setupCleanerTab() {
     QPushButton *browseBtn = new QPushButton(tr("📁"), rightBox);
     browseBtn->setFixedWidth(34);
     browseBtn->setToolTip(tr("Pick a folder to measure"));
-    QPushButton *treeScanBtn = new QPushButton(tr("Scan folder"), rightBox);
+    QPushButton *treeScanBtn = new QPushButton(QStringLiteral("🔍 ") + tr("Scan folder"), rightBox);
     folderBar->addWidget(rightTitle);
     folderBar->addWidget(cleanFolderEdit, 1);
     folderBar->addWidget(browseBtn);

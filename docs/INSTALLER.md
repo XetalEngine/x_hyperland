@@ -6,10 +6,7 @@ Run `./x_hyperinstall.sh` from a complete checkout or extracted GitHub ZIP as yo
 
 For an existing desktop, **Keep my existing desktop and startup preferences** starts checked. Uncheck it to install the current desktop and startup defaults instead. The Review page shows the selected behavior, and the existing profile is backed up before replacement in either case.
 
-Fresh installs and resets use **BMW S1000RR HP4** in dark mode, with Carbon Apex
-cursors and its six matching wallpapers. **Midnight Pit** is the default when
-installing without a connected desktop; connected monitors receive the HP4
-wallpapers in screen order. Updates keep existing theme and wallpaper choices.
+Fresh installs and resets use **Midnight Transit** in dark mode, the **BMW S1000RR HP4** Waybar, **Prison Break** system icons, Enamel cursors and the Stack task switcher. File transfers use **Xetal Raw** with the gold accent `#9D803B`. **Midnight Concourse** is the default wallpaper. Connected monitors receive the Midnight Transit artwork in screen order. Updates keep existing appearance choices.
 XMusic uses its own window controls: the extra KDE-mode title bar starts disabled.
 It can be enabled for XMusic in **Window controls → Add a title bar above the app**.
 Fresh installs always open Welcome at login, including its live `fusion-check`

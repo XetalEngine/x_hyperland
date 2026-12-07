@@ -29,7 +29,7 @@ sys.path.insert(0, str(PAYLOAD/'compat'))
 import hypr_compat
 sys.path.insert(0, str(PAYLOAD))
 from dolphin import profile as dolphin_profile
-from settings_profiles.factory import LAUNCHER_DEFAULTS, THEME_DEFAULTS, WALLPAPER_DEFAULTS, KDE_APP_DEFAULTS, APP_INTERFACE_DEFAULTS
+from settings_profiles.factory import LAUNCHER_DEFAULTS, THEME_DEFAULTS, WALLPAPER_DEFAULTS, ICON_DEFAULTS, TRANSFER_DEFAULTS, KDE_APP_DEFAULTS, APP_INTERFACE_DEFAULTS
 
 DOLPHIN_DEFAULTS = {'dolphin/config/dolphinrc', 'dolphin/config/kdeglobals',
                     'dolphin/config/kservicemenurc',
@@ -60,7 +60,7 @@ def payload_ignored(directory, names):
     if relative == 'settings_profiles':
         ignored.update(('factory.hfsettings', 'audio.json', 'imported-assets'))
     if relative == 'theme':
-        ignored.add('effect-colors.json')
+        ignored.update(('effect-colors.json', 'custom-presets.json'))
     if relative.startswith('wallpaper/'):
         # Artwork creation notes remain in the repository, not in recipients'
         # desktop profiles (they can refer to the artist's local source files).
@@ -108,14 +108,45 @@ def check_kvm_payload(root):
             raise RuntimeError('KVM binaries must be downloaded in KVM Settings: '+str(path.relative_to(root)))
 
 
+def preserve_mix_choices(stage, target):
+    """Retain the recipient's style choices when updating the factory mix."""
+    for name, keys in {
+        'cursors/settings.json': ('style', 'color'),
+        'file_jobs/preferences.json': ('style', 'profiles'),
+        'sounds/settings.json': ('pack',),
+        'switcher/preferences.json': ('style',),
+    }.items():
+        if not (target/name).is_file(): continue
+        try:
+            saved = json.loads((target/name).read_text())
+        except (UnicodeError, ValueError):
+            continue  # Let the updater's ordinary conflict handling keep the local file.
+        if not isinstance(saved, dict): continue
+        incoming = json.loads((stage/name).read_text())
+        for key in keys:
+            if key in saved: incoming[key] = saved[key]
+            else: incoming.pop(key, None)
+        (stage/name).write_text(json.dumps(incoming, indent=2)+'\n')
+    from effects.minimize import model as minimize
+    path = Path('effects/minimize/settings.conf')
+    if (target/path).is_file():
+        incoming = minimize.load(stage/path)[0]
+        try:
+            incoming['dock_style'] = minimize.load(target/path)[0]['dock_style']
+        except (UnicodeError, ValueError):
+            return
+        (stage/path).write_text(minimize.encode(incoming))
+
+
 def render(stage, home, monitors, profile='auto', *, preserve_theme=False):
     safe_home(home)
     check_kvm_payload(PAYLOAD)
     target=home/'.config/hypr'
     shutil.copytree(PAYLOAD,stage,dirs_exist_ok=True,ignore=payload_ignored)
-    # Fresh installs use Papirus-Dark for both system and application icons.
-    # Do not copy the author's imports, overrides or generated paths.
-    (stage/'theme/icons.json').write_text(json.dumps({'version':1,'system':'other','other':'theme:Papirus-Dark','overrides':{}},indent=2)+'\n')
+    (stage/'theme/icons.json').write_text(json.dumps(ICON_DEFAULTS,indent=2)+'\n')
+    (stage/'file_jobs/preferences.json').write_text(json.dumps(TRANSFER_DEFAULTS,indent=2)+'\n')
+    if preserve_theme:
+        preserve_mix_choices(stage, target)
     (stage/'effects/window_close/kde-rules.json').write_text(json.dumps(
         {'version':1,'apps':KDE_APP_DEFAULTS},indent=2)+'\n')
     for name, defaults in APP_INTERFACE_DEFAULTS.items():
@@ -131,12 +162,13 @@ def render(stage, home, monitors, profile='auto', *, preserve_theme=False):
     theme_defaults = json.loads(theme.read_text())
     theme_defaults.update(THEME_DEFAULTS)
     # Updates render colors for the recipient's chosen theme, including when
-    # it still matches an old release default. Fresh/reset installs use BMW HP4.
+    # it still matches an old release default. Optional fields absent from
+    # an older profile continue to use the theme's own runtime defaults.
     saved_theme=target/'theme/state.json'
     if preserve_theme and saved_theme.is_file():
         saved=json.loads(saved_theme.read_text())
         theme_defaults.update(saved)
-        for key in ('layout','wallpaper_theme','bar_style','launcher_style'):
+        for key in ('layout','wallpaper_theme','bar_style','launcher_style','launcher_surfaces','launcher_labels'):
             if key not in saved:theme_defaults.pop(key,None)
     theme.write_text(json.dumps(theme_defaults, indent=2)+'\n')
     for p in stage.rglob('*'):

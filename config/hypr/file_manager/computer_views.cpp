@@ -103,11 +103,11 @@ public:
     update();
   }
   QString detail() const {
-    if (volume.prefix()) return volume.type == "steam-prefix" ? "Steam prefix" : "Wine / Proton prefix";
+    if (volume.prefix()) return FusionI18n::text(volume.type == "steam-prefix" ? "Steam prefix" : "Wine / Proton prefix");
     if (volume.mounted() && volume.spaceKnown && volume.total)
-      return bytes(volume.available) + " free of " + bytes(volume.total);
-    if (volume.optical() && !volume.size) return "No disc inserted";
-    return (volume.filesystem.isEmpty() ? QString() : volume.filesystem.toUpper() + " · ") + (volume.size ? bytes(volume.size) : QString("Capacity unavailable"));
+      return FusionI18n::text("%1 free of %2").arg(bytes(volume.available), bytes(volume.total));
+    if (volume.optical() && !volume.size) return FusionI18n::text("No disc inserted");
+    return (volume.filesystem.isEmpty() ? QString() : volume.filesystem.toUpper() + " · ") + (volume.size ? bytes(volume.size) : FusionI18n::text("Capacity unavailable"));
   }
 protected:
   void paintEvent(QPaintEvent *) override {
@@ -146,7 +146,7 @@ protected:
     if (!known && !volume.prefix() && !(volume.optical() && !volume.size)) {
       p.setPen(themed ? detailColor : QColor("#777777"));
       p.drawText(QRect(x, 50, available, 19), Qt::AlignVCenter,
-                 volume.locked() ? "Encrypted" : volume.filesystem == "swap" ? "Swap" : volume.mounted() ? "Mounted" : "Not mounted");
+                 FusionI18n::text(volume.locked() ? "Encrypted" : volume.filesystem == "swap" ? "Swap" : volume.mounted() ? "Mounted" : "Not mounted"));
     }
     if (hasFocus()) { p.setPen(QPen(themed ? ExplorerStyle::accent() : QColor("#7c9bba"), 1, Qt::DotLine)); p.setBrush(Qt::NoBrush); p.drawRect(rect().adjusted(2, 2, -3, -3)); }
   }
@@ -186,7 +186,7 @@ WindowsComputerView::WindowsComputerView(Fusion::Preferences *settings, QWidget 
   infoDetails = new QLabel; infoDetails->setObjectName("explorerInfoDetails"); infoDetails->setTextFormat(Qt::PlainText); infoDetails->setWordWrap(true); info->addWidget(infoDetails);
   info->addWidget(new QLabel(FusionI18n::text("See also:")));
   auto link = [&](const QString &title, const QUrl &url) {
-    auto *button = new QToolButton; button->setText(title); button->setCursor(Qt::PointingHandCursor); info->addWidget(button, 0, Qt::AlignLeft);
+    auto *button = new QToolButton; button->setText(FusionI18n::text(title)); button->setCursor(Qt::PointingHandCursor); info->addWidget(button, 0, Qt::AlignLeft);
     connect(button, &QToolButton::clicked, this, [this, url] { emit locationRequested(url); });
   };
   link("Home", QUrl::fromLocalFile(QDir::homePath())); link("Network", QUrl("remote:/"));
@@ -270,14 +270,14 @@ void WindowsComputerView::refresh(const QString &nextMode, const QList<Volume> &
     nextOrder << key; sections[category].keys << key;
   };
   if (mode == "win10") for (const auto &place : Fusion::defaultPlaces())
-    add("folder:" + place["url"].toString(), place["name"].toString(), place["name"].toString(), 0, {}, QUrl(place["url"].toString()));
+    add("folder:" + place["url"].toString(), FusionI18n::text(place["name"].toString()), place["name"].toString(), 0, {}, QUrl(place["url"].toString()));
   for (const auto &volume : volumes) {
     if (volume.compactCard() && dataDisks.contains(volume.driveKey())) continue;
     const int source = categories.value(volume.driveKey(), 5);
     const int category = source <= 1 ? 1 : source == 2 ? (mode == "win7" ? 2 : 1) : source <= 4 ? 3 : 5;
     add(volume.device, volume.name, "drive", category, volume, {});
   }
-  if (mode == "winme") add("control-panel", "Control Panel", "folder", 1, {}, {});
+  if (mode == "winme") add("control-panel", FusionI18n::text("Control Panel"), "folder", 1, {}, {});
   if (mode == "win10") for (const auto &place : preferences->places()) {
     const QUrl url(place["url"].toString());
     if (QStringList{"smb", "sftp", "ftp", "ftps", "nfs", "afp", "dav", "davs"}.contains(url.scheme()))
@@ -318,8 +318,13 @@ void WindowsComputerView::choose(const QString &key, bool notify) {
   for (auto *item : items) item->setChecked(item->key == selected);
   auto *item = items.value(selected);
   infoName->setText(item ? item->title : FusionI18n::text("My Computer"));
-  infoDetails->setText(item ? (item->volume.device.isEmpty() ? "Double-click to open." : item->detail() + "\n\n" + item->volume.driveModel)
-                           : "Select an item to view its description.\n\nDisplays the files and folders on your computer.");
+  if (!item)
+    infoDetails->setText(FusionI18n::text("Select an item to view its description.") + "\n\n" +
+                         FusionI18n::text("Displays the files and folders on your computer."));
+  else if (item->volume.device.isEmpty())
+    infoDetails->setText(FusionI18n::text("Double-click to open."));
+  else
+    infoDetails->setText(item->detail() + "\n\n" + item->volume.driveModel);
   if (notify) emit volumeSelected(item ? item->volume.device : QString());
 }
 void WindowsComputerView::activate(const QString &key) {

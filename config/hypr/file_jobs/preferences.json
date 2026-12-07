@@ -1,4 +1,9 @@
 {
   "version": 1,
-  "style": "follow"
+  "style": "raw",
+  "profiles": {
+    "raw": {
+      "accent": "#9D803B"
+    }
+  }
 }

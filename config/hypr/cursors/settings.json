@@ -1,9 +1,9 @@
 {
-  "style": "hp4",
+  "style": "enamel",
   "size": 32,
   "trail": "glow",
   "click_ripple": false,
-  "color": "#278cff",
+  "color": "#ffb239",
   "duration": 560,
   "intensity": 65
 }

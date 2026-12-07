@@ -128,6 +128,10 @@ maximized windows are retained; restored positions are clamped to the available
 work area. Apps changing their initial window identity may not match an older
 per-window record. Application-wide rules still apply.
 
+In KDE and Force floating modes, an ordinary Fusion Files browser remembers its
+position on each monitor across folders. Each window can still have its own
+titlebar settings.
+
 ## Reset Defaults
 
 **Reset to defaults** is one action covering every category, with an automatic

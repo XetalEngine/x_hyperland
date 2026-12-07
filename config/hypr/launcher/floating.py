@@ -17,7 +17,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from window_rules.model import launch_managed
-from window_rules.window_types import geometry_managed, window_metadata
+from window_rules.window_types import geometry_managed, native_files_placement, window_metadata
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'compat'))
 from hypr_compat import ipc as compatible_ipc
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
@@ -42,6 +42,19 @@ def valid_position(value):
             and all(type(n) is int and -32768 <= n <= 32768 for n in value))
 
 
+def valid_monitor_positions(positions):
+    return isinstance(positions, dict) and all(
+        isinstance(name, str) and 0 < len(name) <= 256 and '\0' not in name and valid_position(offset)
+        for name, offset in positions.items())
+
+
+def position_for_monitor(positions, monitor, legacy=None):
+    """Old records have a single work-area offset. New records belong to their output."""
+    if positions and monitor and monitor.get('name'):
+        return positions.get(monitor['name'])
+    return legacy
+
+
 class Store:
     def __init__(self, path=None):
         self.path = Path(path or STATE)
@@ -57,27 +70,42 @@ class Store:
                 or any(not re.fullmatch(r'[0-9a-f]{24}',key) or not valid_position(value)
                        for key,value in data.get('positions',{}).items())):
             raise ValueError('Invalid floating window positions; existing settings were left untouched.')
+        outputs = data.get('positions_by_monitor', {})
+        if not isinstance(outputs, dict) or any(not re.fullmatch(r'[0-9a-f]{24}', key)
+                or not valid_monitor_positions(places) for key, places in outputs.items()):
+            raise ValueError('Invalid per-monitor floating window positions.')
         return data
 
     def read(self):return self.document()['sizes']
 
     def positions(self):return self.document().get('positions',{})
 
-    def save(self, changes, positions=None):
+    def position(self, key, monitor):
+        data = self.document()
+        return position_for_monitor(data.get('positions_by_monitor', {}).get(key), monitor,
+                                    data.get('positions', {}).get(key))
+
+    def save(self, changes, positions=None, monitor_positions=None):
         positions=positions or {}
-        if not changes and not positions:return
+        monitor_positions = monitor_positions or {}
+        if not changes and not positions and not monitor_positions:return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.with_suffix('.lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             data=self.document();sizes=data['sizes'];places=data.get('positions',{})
+            outputs = data.get('positions_by_monitor', {})
             if (all(sizes.get(key) == value for key, value in changes.items())
-                    and all(places.get(key)==value for key,value in positions.items())):return
+                    and all(places.get(key)==value for key,value in positions.items())
+                    and all(outputs.get(key, {}).get(name) == offset
+                            for (key, name), offset in monitor_positions.items())):return
             sizes.update(changes)
             places.update(positions)
+            for (key, name), offset in monitor_positions.items():
+                outputs.setdefault(key, {})[name] = offset
             fd, name = tempfile.mkstemp(prefix='.floating-sizes-', dir=self.path.parent)
             try:
                 with os.fdopen(fd, 'w') as out:
-                    json.dump({'version': 1, 'sizes': sizes, 'positions':places}, out, indent=2)
+                    json.dump({'version': 1, 'sizes': sizes, 'positions':places, 'positions_by_monitor':outputs}, out, indent=2)
                     out.write('\n'); out.flush(); os.fsync(out.fileno())
                 os.replace(name, self.path)
             finally:
@@ -144,6 +172,18 @@ def workarea(monitor):
             max(1, round(height / scale) - top - bottom))
 
 
+def relative_position(client, monitor):
+    if not monitor or not valid_position(client.get('at')) or not valid_size(client.get('size')):
+        return None
+    x, y, width, height = workarea(monitor)
+    dx, dy = client['at'][0] - x, client['at'][1] - y
+    w, h = client['size']
+    # During a cross-output drag the workspace and client can change on different frames.
+    if valid_position([dx, dy]) and -w < dx < width and -h < dy < height:
+        return [dx, dy]
+    return None
+
+
 class Hypr:
     def __init__(self, root):self.root = root
 
@@ -183,22 +223,25 @@ class Tracker:
             self.store.save({request['key']: saved})
         token = uuid.uuid4().hex[:12]
         floating = request.get('floating', True)
-        position = self.store.positions().get(request['key'])
         monitor = None
         if floating or current and valid_position(current[0].get('at')):
             monitors = [m for m in self.hypr.query('monitors') if 'width' in m and 'height' in m]
             monitor = next((m for m in monitors if m.get('focused')), monitors[0] if monitors else None)
-            if current and valid_position(current[0].get('at')):
-                old_monitor=next((m for m in monitors if m['id']==current[0].get('monitor')),None)
-                if old_monitor:
-                    x,y,_,_=workarea(old_monitor)
-                    position=[current[0]['at'][0]-x,current[0]['at'][1]-y]
-                    self.store.save({}, {request['key']:position})
+            outputs = {}; legacy = {}
+            for c in current:
+                old_monitor = next((m for m in monitors if m['id'] == c.get('monitor')), None)
+                offset = relative_position(c, old_monitor)
+                if offset is not None:
+                    legacy.setdefault(request['key'], offset)
+                    if old_monitor.get('name'):
+                        outputs.setdefault((request['key'], old_monitor['name']), offset)
+            self.store.save({}, legacy, outputs)
             if monitor and saved:
                 _,_,width,height=workarea(monitor)
                 saved=[min(saved[0],max(1,width-32)),min(saved[1],max(1,height-32))]
         tag = ('xetal-float-' if floating else 'xetal-tile-') + request['key'] + '-' + token
-        self.pending[token] = dict(request, tag=tag, size=saved, position=position, created=now, committed=None,
+        position = self.store.position(request['key'], monitor)
+        self.pending[token] = dict(request, tag=tag, size=saved, created=now, committed=None,
                                    existing={(c['address'], c.get('stableId')) for c in clients
                                              if geometry_managed(c, metadata.get(c['address'])) and matches(c, request)},
                                    before={(c['address'], c.get('stableId')) for c in clients})
@@ -233,8 +276,9 @@ class Tracker:
             return current
 
     def place_reused(self, client, request):
-        if not geometry_managed(client, window_metadata(self.hypr).get(client['address'])): return False
-        if any(tag.removesuffix('*') == 'fusion-managed-rule' for tag in client.get('tags', [])):
+        meta = window_metadata(self.hypr).get(client['address'])
+        if not geometry_managed(client, meta): return False
+        if native_files_placement(client, meta) or any(tag.removesuffix('*') == 'fusion-managed-rule' for tag in client.get('tags', [])):
             self.tag(client, request); return True
         address = 'address:' + client['address']
         if client.get('fullscreen') or client.get('fullscreenClient'):
@@ -265,7 +309,7 @@ class Tracker:
             w, h = current['size']
             w,h=min(w,max(1,width-32)),min(h,max(1,height-32))
             if [w,h]!=current['size']:self.hypr.dispatch('resizewindowpixel',f'exact {w} {h},'+address)
-            dx,dy=request.get('position') or [round((width-w)/2),round((height-h)/2)]
+            dx,dy=self.store.position(request['key'], monitor) or [round((width-w)/2),round((height-h)/2)]
             self.hypr.dispatch('movewindowpixel', f'exact {x+max(16,min(dx,width-w-16))} {y+max(16,min(dy,height-h-16))},' + address)
         self.tag(current, request)
         return True
@@ -319,7 +363,7 @@ class Tracker:
             if active:
                 if self.place_reused(active, request): del self.pending[token]
 
-        changes, positions, present, settled = {}, {}, set(), []
+        changes, positions, monitor_positions, present, settled = {}, {}, {}, set(), []
         monitors = None
         # If several windows settle together, the most recently focused wins.
         for client in sorted(clients, key=lambda c: c.get('focusHistoryID', 999), reverse=True):
@@ -331,24 +375,33 @@ class Tracker:
             place=None
             if valid_position(client.get('at')):
                 if monitors is None:monitors={m['id']:m for m in self.hypr.query('monitors')}
-                if monitor:=monitors.get(client.get('monitor')):
-                    x,y,_,_=workarea(monitor)
-                    place=[client['at'][0]-x,client['at'][1]-y]
+                monitor = monitors.get(client.get('monitor'))
+                offset = relative_position(client, monitor)
+                if offset is not None:
+                    place = (monitor.get('name'), offset)
             previous = self.samples.get(address)
+            old = self.positions.get(address)
+            if previous and old and old[0] and (place is None or place[0] != old[0]) and not previous[2]:
+                monitor_positions[previous[3], old[0]] = old[1]
             if previous is None or previous[0] != size or self.positions.get(address)!=place:
                 self.samples[address] = (size, now, False, key)
                 self.positions[address]=place
             elif not previous[2] and now - previous[1] >= .5:
                 changes[key] = size
-                if place is not None:positions[key]=place
+                if place is not None:
+                    positions[key] = place[1]
+                    if place[0]: monitor_positions[key, place[0]] = place[1]
                 settled.append(address)
         for address, sample in self.samples.items():
             # A quick tile/maximize is just as final as closing the normal
             # rectangle. Save its last floating sample before dropping it.
             if address not in present and not sample[2]:
                 changes.setdefault(sample[3], sample[0])
-                if self.positions.get(address) is not None:positions.setdefault(sample[3],self.positions[address])
-        self.store.save(changes,positions)
+                place = self.positions.get(address)
+                if place is not None:
+                    positions.setdefault(sample[3], place[1])
+                    if place[0]: monitor_positions.setdefault((sample[3], place[0]), place[1])
+        self.store.save(changes, positions, monitor_positions)
         for address in settled:
             size, since, _, key = self.samples[address]
             self.samples[address] = (size, since, True, key)

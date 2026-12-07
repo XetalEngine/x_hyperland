@@ -995,10 +995,10 @@ void Browser::updateStatus() {
                       [](const Volume &v) { return v.mounted() && !v.prefix(); });
     const int prefixes = std::count_if(drives->volumes.cbegin(), drives->volumes.cend(),
                       [](const Volume &v) { return v.prefix(); });
-    emit statusChanged(QString("%1 mounted · %2 unmounted")
-                           .arg(mounted)
-                           .arg(drives->volumes.size() - mounted - prefixes)
-                       + (prefixes ? QString(" · %1 prefixes").arg(prefixes) : QString()));
+    QString status = FusionI18n::text("%1 mounted · %2 unmounted").arg(mounted).arg(drives->volumes.size() - mounted - prefixes);
+    if (prefixes)
+      status += " · " + FusionI18n::text(prefixes == 1 ? "%1 prefix" : "%1 prefixes").arg(prefixes);
+    emit statusChanged(status);
     return;
   }
   updateFolderMessage();

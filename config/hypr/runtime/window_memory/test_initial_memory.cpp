@@ -28,8 +28,23 @@ int main(int argc, char** argv) {
     }
     auto modeOnly = *record; modeOnly.modeSaved = false;
     assert(!plan(modeOnly, false, false).restoreMode && !plan(modeOnly, false, false).floating);
+    const auto browser = firstBrowser("xetal-files", "kde", false, false);
+    assert(browser && !browser->modeSaved);
+    assert(!firstBrowser("xetal-files", "tile", false, false));
+    assert(!firstBrowser("xetal-files", "off", false, false));
+    assert(!firstBrowser("xetal-files", "kde", true, false));
+    assert(!firstBrowser("xetal-files", "kde", false, true));
+    assert(!firstBrowser("xetal-files-external", "kde", false, false));
+    const auto first = fit(*browser, {-1920, 38, 1920, 1042}, {}, {}, {}, false, {1, 31, 1, 1});
+    assert(first.w == 1168 && first.h == 779 && first.x == -1544 && first.y == 185);
     auto rect = fit(*record, {-1920, 240, 1920, 1040}, {-1800, 340, 800, 600});
     assert(rect.x == -1800 && rect.y == 340 && rect.w == 850 && rect.h == 600);
+    rect = fit(*record, {1920, 40, 1920, 1040}, {}, {}, {}, false, {}, "Right");
+    assert(rect.x == 1955 && rect.y == 100);
+    rect = fit(*record, {-1920, 40, 1920, 1040}, {}, {}, {}, false, {}, "Middle");
+    assert(rect.x == -1720 && rect.y == 220);
+    rect = fit(*record, {-1920, 40, 1920, 1040}, {4000, 300, 440, 280}, {}, {}, true, {1, 31, 1, 1}, "New");
+    assert(rect.x == -1180 && rect.y == 435 && rect.w == 440 && rect.h == 280);
     rect = fit(*record, {0, -460, 960, 500}, {0, 0, 800, 600});
     assert(rect.x == 110 && rect.y == -444 && rect.w == 850 && rect.h == 484);
     rect = fit(*record, {0, 40, 1920, 1040}, {0, 40, 800, 600}, {900, 650}, {1000, 700});

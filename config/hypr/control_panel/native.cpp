@@ -88,7 +88,6 @@ PanelController::PanelController(MainWindow *window)
   owner->setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
   owner->setMinimumSize(740, 520);
   qApp->installEventFilter(new HyperPanel::WindowSizing(owner));
-  owner->resize(1650, 910);
   auto *rootWidget = new QWidget(owner);
   rootWidget->setObjectName("hyperControlPanel");
   auto *layout = new QVBoxLayout(rootWidget);
@@ -295,14 +294,9 @@ PanelController::PanelController(MainWindow *window)
   theme();
   open("");
   QSettings settings("XetalHyperland", "ControlPanel");
-  if (settings.value("preferences/windowSizeEnabled", true).toBool() &&
-      settings.contains("window/geometry"))
-    owner->restoreGeometry(settings.value("window/geometry").toByteArray());
-  // Apply the roomier default once, then continue remembering user resizes.
-  if (settings.value("window/layoutVersion", 1).toInt() < 3) {
-    owner->resize(1650, 910);
-    settings.setValue("window/layoutVersion", 3);
-  }
+  if (!settings.value("preferences/windowSizeEnabled", true).toBool() ||
+      !owner->restoreGeometry(settings.value("window/geometry").toByteArray()))
+    owner->resize(1478, 885);
   if (auto *screen = owner->screen())
     owner->resize(owner->size().boundedTo(screen->availableGeometry().size() -
                                           QSize(24, 48)));

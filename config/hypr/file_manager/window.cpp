@@ -1,5 +1,6 @@
 #include "../language/translation.hpp"
 #include "window.h"
+#include "window_size.h"
 #include "icon_labels.h"
 #include "appearance.h"
 #include "properties.h"
@@ -418,7 +419,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   setAttribute(Qt::WA_DeleteOnClose);
   setWindowTitle(FusionI18n::text("Fusion Files"));
   setWindowIcon(Fusion::icon("fusion-computer"));
-  resize(1180, 760);
+  resize(Fusion::BrowserSize::width, Fusion::BrowserSize::height);
   setMinimumSize(760, 450);
   // Ordinary launches follow tiling or the launcher's explicit Ctrl-click
   // rules. Restoring a Qt geometry blob here can request maximization before

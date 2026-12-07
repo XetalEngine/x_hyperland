@@ -149,9 +149,12 @@ including Files, pickers, transient dialogs and windows with explicit launch
 tags or matched rules. Fixed-size windows keep their application's size limits
 and remember position. Layers/popups are not independent managed windows, and
 minimized windows are not sampled. App and dialog identities remain separate.
-Saved positions are relative to the destination monitor's usable desktop, so
-negative origins, scaling, rotation and disconnected monitors cannot restore a
-window onto a missing output. Geometry is fitted to that usable area.
+Each display output remembers its own position for a window or dialog. Positions
+are offsets from that output's usable area and follow its connector when the
+desktop layout changes. Once per-output positions exist, a first visit to a new
+output centers the window. The saved floating size is shared and fitted to the
+current output. Older relative positions are readable, and individual settings
+profiles can recover a legacy desktop coordinate when its source output is identifiable.
 
 The last normal rectangle survives maximizing, fullscreen, tiling, minimization
 and service restarts. A sampled resize is retained even if maximizing or closing

@@ -11,13 +11,39 @@ from . import archive
 FILE = 'effects/window_close/saved-windows.json'
 
 
-def geometry(client, previous=None):
+def geometry(client, previous=None, monitor=None):
     value = dict(previous or {})
     value.update({k:client[k] for k in ('at', 'size', 'floating')})
     value.update(fullscreen=client.get('fullscreen', 0), client_fullscreen=client.get('fullscreenClient', 0))
-    if client['floating'] and not value['fullscreen'] and not value['client_fullscreen']:
+    minimized = client.get('workspace', {}).get('name', '').startswith('special:xetal-minimized')
+    if client['floating'] and not value['fullscreen'] and not value['client_fullscreen'] and not client.get('hidden') and not minimized:
         value.update(normal_at=client['at'], normal_size=client['size'])
+        if monitor and monitor.get('name'):
+            from launcher.floating import relative_position
+            offset = relative_position(client, monitor)
+            if offset is not None:
+                value['positions_by_monitor'] = {**value.get('positions_by_monitor', {}), monitor['name']: offset}
     return value
+
+
+def migrate_positions(value, monitors):
+    """Recover an old absolute normal rectangle only when one output contains its center."""
+    if value.get('positions_by_monitor'): return
+    at, size = value.get('normal_at'), value.get('normal_size')
+    if not at or not size:
+        if not value.get('floating') or value.get('fullscreen') or value.get('client_fullscreen'): return
+        at, size = value['at'], value['size']
+    from launcher.floating import relative_position, workarea
+    cx, cy = at[0] + size[0] / 2, at[1] + size[1] / 2
+    matches = {}
+    for monitor in monitors.values():
+        x, y, width, height = workarea(monitor)
+        if monitor.get('name') and x <= cx < x + width and y <= cy < y + height:
+            offset = relative_position({'at':at, 'size':size}, monitor)
+            if offset is not None: matches[monitor['name']] = offset
+    if len(matches) == 1:
+        value['positions_by_monitor'] = matches
+        return True
 
 
 def key(client, metadata):
@@ -56,6 +82,7 @@ def capture(hypr, instance, previous=None):
         path = Path(instance)/name
         documents[profile] = json.loads(path.read_text()).get('windows', {}) if path.exists() else {}
     records = []
+    monitors = None
     assignments = dict((previous or {}).get('live_matches', {})) if (previous or {}).get('session') == Path(instance).name else {}
     for client, match in identities(clients, metadata, assignments):
         ident = controls_id(client)
@@ -64,7 +91,10 @@ def capture(hypr, instance, previous=None):
         from window_rules.window_types import geometry_managed
         if geometry_managed(client, metadata.get(client['address'], {})):
             old = next((r for r in (previous or {}).get('windows', []) if r['match'] == match), {})
-            row['geometry'] = geometry(client, old.get('geometry'))
+            if monitors is None: monitors = {m['id']: m for m in hypr.query('monitors')}
+            saved = dict(old.get('geometry', {}))
+            migrate_positions(saved, monitors)
+            row['geometry'] = geometry(client, saved, monitors.get(client.get('monitor')))
         if rules or 'geometry' in row: records.append(row)
     return {'version': 1, 'windows': records, 'session':Path(instance).name, 'live_matches':assignments}
 
@@ -98,6 +128,9 @@ def validate(value):
                 if name.endswith('size') and min(vector) < 1: raise ValueError('Invalid saved window size.')
             if type(geometry.get('floating')) is not bool or any(type(geometry.get(k)) is not int or geometry[k] not in (0, 1, 2) for k in ('fullscreen', 'client_fullscreen')):
                 raise ValueError('Invalid saved window mode.')
+            from launcher.floating import valid_monitor_positions
+            if not valid_monitor_positions(geometry.get('positions_by_monitor', {})):
+                raise ValueError('Invalid saved per-monitor positions.')
     return value
 
 
@@ -124,8 +157,12 @@ class Restore:
         self.value = validate(json.loads(path.read_text())) if path.exists() else {'windows': []}
         self.value['version'] = 1
 
-    def update(self, clients, metadata):
+    def update(self, clients, metadata, monitors=None):
         from effects.window_close import rules
+        from window_rules.window_types import geometry_managed, native_files_placement
+        if monitors is None:
+            monitors = ({m['id']: m for m in self.hypr.query('monitors')}
+                        if any(geometry_managed(c, metadata.get(c['address'], {})) for c in clients) else {})
         changed = False
         for client, match in identities(clients, metadata, self.assignments):
             stable = client['stableId']
@@ -145,11 +182,14 @@ class Restore:
                         document['windows'][ident] = value
                         archive.atomic(path, rules.encode(document, 'windows').encode()); changed = True
             self.applied.add(stable)
-            if row.get('geometry'):
+            meta = metadata.get(client['address'], {})
+            # A folder name is a browser title, not a separate launch position.
+            # Its individual titlebar rules above still belong to this window.
+            if row.get('geometry') and geometry_managed(client, meta) and not native_files_placement(client, meta):
                 # Apply over compositor frames, just like the existing geometry
                 # tracker; never resize the previous tiled target in the same IPC.
                 from launcher.floating import window_key
-                meta = metadata.get(client['address'], {})
+                if migrate_positions(row['geometry'], monitors): self.dirty = True
                 mode_allowed = (meta.get('workspace_layout', 'off') == 'off' and not window_key(client)
                                 and not any(t.removesuffix('*') == 'fusion-managed-rule' for t in client.get('tags', [])))
                 if mode_allowed or (client.get('floating') and not client.get('fullscreen') and not client.get('fullscreenClient')):
@@ -157,16 +197,14 @@ class Restore:
         if changed: self.hypr.dispatch('xetalwindowclose:reload', '')
         if self.geometry_pending:
             from launcher.floating import workarea
-            monitors = {m['id']:m for m in self.hypr.query('monitors')}
-            from window_rules.window_types import geometry_managed
             alive = {c.get('stableId') for c in clients}
             for stable in set(self.geometry_pending) - alive: self.geometry_pending.pop(stable, None)
             for client in clients:
                 stable = client.get('stableId')
                 if stable not in self.geometry_pending: continue
-                if not geometry_managed(client, metadata.get(client['address'], {})): continue
                 value, phase, mode_allowed = self.geometry_pending[stable]; address = client['address']
-                if metadata.get(client['address'], {}).get('workspace_layout', 'off') == 'tile':
+                meta = metadata.get(address, {})
+                if not geometry_managed(client, meta) or meta.get('workspace_layout') == 'tile':
                     self.geometry_pending.pop(stable); continue
                 if phase == 0 and mode_allowed:
                     self.hypr.command(f'xetal-window-state {address} 0 0')
@@ -175,19 +213,25 @@ class Restore:
                     monitor = monitors.get(client.get('monitor'))
                     if monitor:
                         x, y, width, height = workarea(monitor)
-                        size = value.get('normal_size', value['size']); position = value.get('normal_at', value['at'])
+                        size = value.get('normal_size', value['size'])
+                        offset = value.get('positions_by_monitor', {}).get(monitor.get('name'))
                         w, h = min(size[0], max(1, width-16)), min(size[1], max(1, height-16))
-                        left = max(x, min(position[0], x + width-w))
-                        top = max(y, min(position[1], y + height-h))
-                        self.hypr.dispatch('resizewindowpixel', f'exact {w} {h},address:{address}')
-                        self.hypr.dispatch('movewindowpixel', f'exact {left} {top},address:{address}')
+                        if meta.get('fixed'):
+                            w, h = client['size']
+                        elif [w, h] != client['size']:
+                            self.hypr.dispatch('resizewindowpixel', f'exact {w} {h},address:{address}')
+                        # A new output has no individual override. Keep native first-map placement.
+                        if offset is not None or not meta.get('initial_memory'):
+                            dx, dy = offset if offset is not None else ((width-w)//2, (height-h)//2)
+                            left = x + max(0, min(dx, width-w)); top = y + max(0, min(dy, height-h))
+                            if [left, top] != client['at']:
+                                self.hypr.dispatch('movewindowpixel', f'exact {left} {top},address:{address}')
                 elif phase == 2:
                     if mode_allowed: self.hypr.command(f"xetal-window-state {address} {value['fullscreen']} {value['client_fullscreen']}")
                     self.geometry_pending.pop(stable); continue
                 self.geometry_pending[stable] = value, phase + 1, mode_allowed
         # Preserve each sibling separately, including the normal rectangle
         # beneath maximization. Capture before close; the owner flushes on exit.
-        from window_rules.window_types import geometry_managed
         live_rules = {}
         for profile, name in (('standard','xetal-windowbuttons-rules.json'), ('kde','xetal-windowbuttons-kde-rules.json')):
             live_rules[profile] = rules.load(self.instance/name, 'windows')[0]['windows']
@@ -197,7 +241,8 @@ class Restore:
             ident = controls_id(client)
             current = dict(match=match, rules={p:values[ident] for p,values in live_rules.items() if ident in values})
             if geometry_managed(client, metadata.get(client['address'], {})):
-                current['geometry'] = geometry(client, row.get('geometry') if row else None)
+                current['geometry'] = geometry(client, row.get('geometry') if row else None,
+                                               monitors.get(client.get('monitor')))
             if not current['rules'] and 'geometry' not in current: continue
             if current != row:
                 if row is not None: self.value['windows'].remove(row)

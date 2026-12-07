@@ -51,7 +51,7 @@ class InterfaceSettingsDialog(QDialog):
     def __init__(self, title, path, entries, apply, parent=None, default_hidden=(), *, about_description='', about_credits=''):
         super().__init__(parent)
         self.setObjectName('interfaceSettingsDialog')
-        self.setWindowTitle(title + tr_ui(' · Settings'))
+        self.setWindowTitle(tr_ui(title) + tr_ui(' · Settings'))
         self.setMinimumSize(680, 480)
         available = self.screen().availableGeometry()
         self.resize(min(960, available.width() - 40), min(700, available.height() - 60))
@@ -59,7 +59,7 @@ class InterfaceSettingsDialog(QDialog):
         self.default_hidden = tuple(default_hidden)
         self.saved = read_preferences(self.path, self.default_hidden)
         root = QVBoxLayout(self); root.setContentsMargins(22, 20, 22, 16); root.setSpacing(16)
-        heading = QLabel(title + tr_ui(' · Settings')); heading.setObjectName('brand'); root.addWidget(heading)
+        heading = QLabel(tr_ui(title) + tr_ui(' · Settings')); heading.setObjectName('brand'); root.addWidget(heading)
         body = QHBoxLayout(); body.setSpacing(20)
         self.navigation = QListWidget(); self.navigation.setObjectName('interfaceCategories')
         self.navigation.setFixedWidth(160)
