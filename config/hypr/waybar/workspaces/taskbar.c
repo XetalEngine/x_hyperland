@@ -14,6 +14,7 @@
 #include "minimize.h"
 #include "../options/popup.h"
 #include "../app_icon.h"
+#include "../button_strip_motion.h"
 
 const size_t wbcffi_version = 2;
 
@@ -30,10 +31,10 @@ typedef struct {
     GdkDragContext *drag_context;
     GtkWidget *drop_button, *drag_button;
     GPtrArray *drag_original;
-    gboolean drop_after, drag_committed, motion_allocating, motion_pending;
+    gboolean drop_after, drag_committed;
     int order_monitor, drag_x;
-    guint drag_scroll_timer, motion_tick;
-    gint64 motion_started;
+    guint drag_scroll_timer;
+    StripMotion motion;
     gint64 published;
     int monitor;
     GdkRGBA style_accent;
@@ -47,9 +48,7 @@ typedef struct {
     char *address, *app_class, *initial_class;
     gint64 pid;
     gboolean seen, minimized, dragged;
-    GtkAllocation motion_target;
-    double motion_x, motion_from, press_x, press_y;
-    gboolean motion_ready;
+    double press_x, press_y;
 } TaskWindow;
 
 typedef struct { char *clients, *monitors, *active; } Snapshot;
@@ -74,7 +73,7 @@ static gboolean valid_address(const char *address) {
     return g_ascii_strtoull(address, NULL, 16) != 0;
 }
 
-#include "taskbar_motion.h"
+static void motion_settled(gpointer data) { publish_targets(data); }
 #include "taskbar_order.h"
 
 static void release(Taskbar *bar) {
@@ -547,7 +546,7 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
     gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(bar->root), TRUE);
     gtk_scrolled_window_set_max_content_width(GTK_SCROLLED_WINDOW(bar->root), 640);
     bar->box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-    g_signal_connect_after(bar->box,"size-allocate",G_CALLBACK(task_motion_allocated),bar);
+    strip_motion_init(&bar->motion, bar->box, motion_settled, bar);
     gtk_container_add(GTK_CONTAINER(bar->root), bar->box); gtk_widget_show(bar->box);
     gtk_container_add(info->get_root_widget(info->obj), bar->root);
     g_signal_connect(bar->root, "scroll-event", G_CALLBACK(scroll), bar);
@@ -566,8 +565,7 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
 void wbcffi_deinit(void *instance) {
     Taskbar *bar = instance; bar->alive = FALSE;
     if(bar->drag_context)gtk_drag_cancel(bar->drag_context);
-    if(bar->motion_tick)gtk_widget_remove_tick_callback(bar->box,bar->motion_tick);
-    bar->motion_tick=0;
+    strip_motion_stop(&bar->motion);
     g_clear_pointer(&bar->drag_original,g_ptr_array_unref);
     task_drop_clear(bar);
     if(bar->drag_scroll_timer)g_source_remove(bar->drag_scroll_timer);

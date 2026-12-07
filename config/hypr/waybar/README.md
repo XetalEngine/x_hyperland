@@ -62,7 +62,10 @@ apps in every theme. Closing an app leaves its pin available; every click on a
 pin launches the application again, so Kitty opens a new terminal each time.
 Applications that enforce a single instance handle that launch themselves.
 The separate open-app buttons still focus or restore their specific windows.
-Drag pins to reorder them; a solid theme-colored line marks the insertion point.
+Drag a pin to lift its icon and slide neighboring pins aside, just like an open
+window. The accent line marks the new slot. Dropping saves the order across
+displays and logins. Escape or dropping outside the strip returns the pin to
+its original position. With GTK animations disabled, pins move immediately.
 Pins and running apps share their application icon, custom artwork and GTK icon
 theme, including live theme changes. App and pin menus contain only Pin/Unpin
 and Change icon. The bar's background offers Options, Show/Hide Update Ready,

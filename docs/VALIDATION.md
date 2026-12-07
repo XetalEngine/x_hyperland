@@ -1,5 +1,46 @@
 # Validation
 
+## Restart and power-off stalls — 6 December 2026
+
+One previous boot spent 90 seconds stopping its login scope before systemd
+killed four Python processes. The journal did not record their script names.
+Another boot lost the tray before Echo received its stop request. Its user
+service still had a pending stop job 53 seconds later when the forced restart
+was recorded. The keyboard compiler warnings visible on the console came from
+compositor startup. To investigate a recurrence, compare the timestamps for the
+power request, the last pending stop job and any timeout in the previous boot.
+
+```sh
+journalctl -b -1 -o short-monotonic -g 'reboot|poweroff|Stopping|timed out|Killing|Ctrl-Alt-Del'
+```
+
+Fusion now listens for logind's confirmed shutdown notification. It gives
+desktop-entry services belonging to that compositor up to 3.5 seconds to exit
+with their display and audio available. Apps saving under their own shutdown
+inhibitor keep control of that interval. On compositor exit, the session launcher
+signals its own helpers in parallel and gives them a shared eight seconds. It
+uses kernel process handles for any escalation and logs the helper name and PID.
+Effect controllers unwind the signal handler before taking their thread-event
+lock.
+[logind shutdown notifications](https://systemd.io/INHIBITOR_LOCKS/)
+
+Disposable guests booted from the online and offline 0.0.0.368 ISOs with
+the revised scripts loaded into RAM. A fixture app saved through its display
+socket before teardown. With a helper ignoring termination, QEMU recorded a
+guest reboot in 8.57 seconds and a guest power-off in 8.76 seconds. A cooperative
+helper allowed power-off in 0.60 seconds. Canceling a scheduled restart kept the
+app running. The installed Echo binary exited cleanly in 0.16 seconds with a
+private Waybar tray, Wayland display, PipeWire and an empty offline profile.
+It also exited in the display-first control run. The precise cause of Echo's
+53-second wait in the original session remains unknown.
+Fresh installer staging, update activation and rollback also passed in a
+temporary home.
+
+```sh
+python3 tests/test_session_shutdown.py
+python3 tests/test_plugin_startup.py
+```
+
 ## VPN setup and packaged support — 6 December 2026
 
 The Network page passes 10 fixture tests, including native WireGuard routing,

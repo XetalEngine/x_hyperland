@@ -34,7 +34,7 @@ window#waybar.bottom { border-bottom: none; border-top: 1px solid alpha(currentC
 }
 #xetal-pins .pin:hover { background: #4b5a70; border-bottom-color: #278cff; }
 #xetal-pins .pin:focus { background: #1c2430; }
-#xetal-pins .pin.dragging { opacity: 0.4; }
+#xetal-pins .pin.dragging > image { opacity: 0.4; }
 #xetal-pins .pin.drop-before { border-left-color: #278cff; background: #1c2430; }
 #xetal-pins .pin.drop-after { border-right-color: #278cff; background: #1c2430; }
 #custom-launcher:hover, #custom-keys:hover, #clock:hover, #custom-power:hover,

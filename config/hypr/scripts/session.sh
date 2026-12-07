@@ -51,11 +51,10 @@ fi
 children=()
 
 cleanup() {
+    # logind, the compositor and a repeated power action may signal us together.
+    trap '' HUP INT TERM
     trap - EXIT
-    for child in "${children[@]}"; do
-        kill "$child" 2>/dev/null || true
-    done
-    wait || true
+    "$session_python" "$config_dir/scripts/stop_session_helpers.py" "${children[@]}"
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
@@ -63,6 +62,12 @@ trap 'exit 0' INT TERM HUP
 export XDG_CURRENT_DESKTOP=Hyprland
 export XDG_SESSION_DESKTOP=Hyprland
 export XDG_SESSION_TYPE=wayland
+
+# Register for confirmed power actions before startup apps can open. The same
+# connection closes on logout or a compositor crash, even with stale socket files.
+"$session_python" "$config_dir/scripts/session_shutdown.py" "$instance_dir/.socket2.sock" 9>&- &
+watcher=$!
+children+=("$watcher")
 
 # Complete an existing KDE wallet's PAM handoff after Wayland is ready and
 # before desktop clients can activate a different credential store.
@@ -231,17 +236,4 @@ if ! pgrep -u "$UID" -f '^/usr/(lib|libexec)/(polkit-gnome/polkit-gnome-authenti
     done
 fi
 
-# A live IPC connection also closes if Hyprland crashes and leaves stale socket files.
-# This prevents our helpers from surviving into a later KDE session.
-"$session_python" - "$instance_dir/.socket2.sock" 9>&- <<'PY' &
-import socket
-import sys
-
-with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stream:
-    stream.connect(sys.argv[1])
-    while stream.recv(65536):
-        pass
-PY
-watcher=$!
-children+=("$watcher")
 wait "$watcher"

@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import sys
@@ -76,6 +77,28 @@ class StartupTests(unittest.TestCase):
     def test_delayed_event_socket_and_logout_own_the_loader_lifetime(self):
         self.exercise_loader()
 
+    def test_shutdown_signal_during_event_lock_exits_cleanly(self):
+        # Python can deliver TERM between any two bytecodes in Event.wait().
+        # Deliver it while that same non-reentrant lock belongs to the main thread.
+        instance = self.root/'hypr'/'fixture'
+        instance.mkdir(parents=True)
+        program = '''import signal
+from effects import session
+def interrupt(name, start, instance, stopped):
+    with stopped._cond:
+        signal.raise_signal(signal.SIGTERM)
+session.initialize = interrupt
+session.run("fixture", lambda: None)
+'''
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(instance/'.socket2.sock'))
+            server.listen()
+            result = subprocess.run([sys.executable, '-c', program], timeout=3,
+                                    env=dict(os.environ, XDG_RUNTIME_DIR=str(self.root),
+                                             HYPRLAND_INSTANCE_SIGNATURE='fixture',
+                                             PYTHONPATH=str(ROOT/'config/hypr')))
+        self.assertEqual(result.returncode, 0)
+
     def test_empty_login_interpreter_still_loads_minimize_and_dock_icons(self):
         self.exercise_loader('normal')
 
@@ -85,12 +108,18 @@ class StartupTests(unittest.TestCase):
     def test_icon_helper_crash_is_reported_without_stopping_minimize(self):
         self.exercise_loader('crash')
 
+    def test_second_shutdown_signal_allows_icon_worker_to_finish(self):
+        self.exercise_loader('repeat-stop')
+
     def exercise_loader(self, helper='none'):
         runtime = self.root/'runtime'; instance = runtime/'hypr'/'fixture'; instance.mkdir(parents=True)
         helper_file = instance/'icons.py'
-        helper_file.write_text('import os, time\nfrom pathlib import Path\n'
+        on_stop = ('def finish(*_):\n'
+                   ' (folder/"stopping").touch(); time.sleep(.2); (folder/"saved").touch(); raise SystemExit\n'
+                   'signal.signal(signal.SIGTERM, finish)\n') if helper == 'repeat-stop' else ''
+        helper_file.write_text('import os, signal, time\nfrom pathlib import Path\n'
                               'folder=Path(__file__).parent\n'
-                              'assert (folder/"loaded").exists(), "icons ran before native load"\n'
+                              'assert (folder/"loaded").exists(), "icons ran before native load"\n'+ on_stop +
                               '(folder/"icons-started").write_text(str(os.getpid()))\n'+
                               ('raise SystemExit(7)\n' if helper == 'crash' else 'time.sleep(60)\n'))
         program = '''from pathlib import Path
@@ -137,6 +166,15 @@ def start():
                             self.assertEqual(state.get('state'), expected, (self.root/'loader.log').read_text())
                             if helper == 'crash': self.assertIn('status 7', state['error'])
                             self.assertIsNone(child.poll())
+                        if helper == 'repeat-stop':
+                            child.terminate()
+                            deadline = time.monotonic() + 2
+                            while not (instance/'stopping').exists() and time.monotonic() < deadline:
+                                time.sleep(.01)
+                            self.assertTrue((instance/'stopping').exists())
+                            child.send_signal(signal.SIGHUP)
+                            self.assertEqual(child.wait(timeout=3), 0)
+                            self.assertTrue((instance/'saved').exists())
                     self.assertEqual(child.wait(timeout=4), 0)
             finally:
                 if child.poll() is None: child.terminate(); child.wait(timeout=4)

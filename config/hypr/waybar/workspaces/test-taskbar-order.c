@@ -42,9 +42,9 @@ static gboolean report(gpointer unused) {
     command();reconcile(bar,clients,0);update_visibility(bar);
     JsonBuilder *builder=json_builder_new();json_builder_begin_object(builder);
     json_builder_set_member_name(builder,"dragging");json_builder_add_boolean_value(builder,bar->drag_context!=NULL);
-    json_builder_set_member_name(builder,"animating");json_builder_add_boolean_value(builder,bar->motion_tick!=0);
+    json_builder_set_member_name(builder,"animating");json_builder_add_boolean_value(builder,bar->motion.tick!=0);
     json_builder_set_member_name(builder,"committed");json_builder_add_boolean_value(builder,bar->drag_committed);
-    json_builder_set_member_name(builder,"pending");json_builder_add_boolean_value(builder,bar->motion_pending);
+    json_builder_set_member_name(builder,"pending");json_builder_add_boolean_value(builder,bar->motion.pending);
     json_builder_set_member_name(builder,"width");json_builder_add_int_value(builder,gtk_widget_get_allocated_width(bar->root));
     json_builder_set_member_name(builder,"drag_x");json_builder_add_int_value(builder,bar->drag_x);
     json_builder_set_member_name(builder,"upper");json_builder_add_double_value(builder,gtk_adjustment_get_upper(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(bar->root))));

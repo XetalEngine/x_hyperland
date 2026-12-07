@@ -111,8 +111,13 @@ def run(name, start, *, auxiliary=None):
     stopped = threading.Event()
     connection = child = watcher = child_watcher = None
     previous_handlers = {}
+    shutting_down = False
     def stop(*_):
-        stopped.set()
+        # A signal can interrupt the main thread inside the Event's own lock.
+        # Unwind it before setting the event, and allow cleanup to run just once.
+        nonlocal shutting_down
+        if shutting_down: return
+        shutting_down = True
         # Native builders catch SystemExit and stop only their own compiler.
         raise SystemExit(0)
     for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
@@ -158,6 +163,7 @@ def run(name, start, *, auxiliary=None):
         record(instance, name, 'failed', 0, error)
         raise
     finally:
+        shutting_down = True
         stopped.set()
         if child and child.poll() is None:
             child.terminate()

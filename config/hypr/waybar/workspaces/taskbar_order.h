@@ -79,7 +79,7 @@ static gboolean task_move(TaskWindow *source,TaskWindow *target,gboolean after) 
     gtk_container_child_get(GTK_CONTAINER(bar->box),source->button,"position",&from,NULL);
     gtk_container_child_get(GTK_CONTAINER(bar->box),target->button,"position",&to,NULL);
     to+=after;if(from<to)--to;if(from==to)return FALSE;
-    gtk_box_reorder_child(GTK_BOX(bar->box),source->button,to);bar->motion_pending=TRUE;
+    gtk_box_reorder_child(GTK_BOX(bar->box),source->button,to);bar->motion.pending=TRUE;
     if(!bar->drag_context)task_order_save(bar);
     /* Allocation will publish the new exact minimize targets. */
     gtk_widget_queue_resize(bar->box);return TRUE;
@@ -89,15 +89,15 @@ static void task_drop_clear(Taskbar *bar) {
     bar->drop_button=NULL;
 }
 static void task_drop_at(Taskbar *bar,int x) {
-    if(bar->motion_pending)return;
+    if(bar->motion.pending)return;
     task_drop_clear(bar);
     GList *children=gtk_container_get_children(GTK_CONTAINER(bar->box));
     for(GList *it=children;it;it=it->next) {
         GtkWidget *button=it->data;int left=0,top=0;
         TaskWindow *window=g_object_get_data(G_OBJECT(button),"fusion-task-window");
         gtk_widget_translate_coordinates(bar->box,bar->root,0,0,&left,&top);
-        left+=window->motion_target.x;
-        int width=window->motion_target.width;
+        left+=strip_slot(button)->target.x;
+        int width=strip_slot(button)->target.width;
         if(x>=left-1 && x<left+width+1) {
             bar->drop_button=button;bar->drop_after=x>=left+width/2;
             if(bar->drag_button && button!=bar->drag_button) {
@@ -148,7 +148,7 @@ static void task_drag_begin(GtkWidget *widget,GdkDragContext *context,gpointer d
     }
     g_list_free(children);
     xetal_popup_close(&bar->menu);fusion_preview_destroy(widget,NULL);
-    task_drag_tile(window,context);
+    strip_drag_tile(widget, context, window->press_x, window->press_y, bar->settings.accent);
     gtk_style_context_add_class(gtk_widget_get_style_context(widget),"dragging");
     bar->drag_scroll_timer=g_timeout_add(70,task_drag_scroll,bar);
 }
@@ -157,7 +157,7 @@ static void task_drag_end(GtkWidget *widget,GdkDragContext *context,gpointer dat
     if(bar->alive && !bar->drag_committed && bar->drag_original) {
         for(guint i=0;i<bar->drag_original->len;++i)
             gtk_box_reorder_child(GTK_BOX(bar->box),g_ptr_array_index(bar->drag_original,i),i);
-        bar->motion_pending=TRUE;gtk_widget_queue_resize(bar->box);
+        bar->motion.pending=TRUE;gtk_widget_queue_resize(bar->box);
     }
     gtk_style_context_remove_class(gtk_widget_get_style_context(widget),"dragging");
     g_clear_pointer(&bar->drag_original,g_ptr_array_unref);bar->drag_button=NULL;
