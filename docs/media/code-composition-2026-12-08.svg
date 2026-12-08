@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="452" viewBox="0 0 960 452" role="img" aria-labelledby="chart-title chart-desc">
+<title id="chart-title">The code behind Hyper Fusion 0.0.0.375-alpha, December 8, 2026</title>
+<desc id="chart-desc">428,869 nonblank source lines across 2,753 files. Hyper Fusion desktop and integrations accounts for 240,004 lines (56.0%). Hyprland compositor accounts for 160,985 lines (37.5%). Compiz-related effects and switchers accounts for 27,880 lines (6.5%). The total grew by 25,824 lines since November 25. Comments and tests are included.</desc>
+<defs><linearGradient id="panel" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#0b1220"/><stop offset=".64" stop-color="#101e2e"/><stop offset="1" stop-color="#162f40"/></linearGradient></defs>
+<rect x="1" y="1" width="958" height="450" rx="18" fill="url(#panel)" stroke="#354b63" stroke-width="2"/>
+<g font-family="Inter, DejaVu Sans, sans-serif" fill="#f1f6fc">
+<text x="32" y="47" font-size="32" font-weight="700">The code behind Hyper Fusion</text>
+<text x="33" y="75" font-size="17" fill="#b3c4d6">Release 0.0.0.375-alpha  ·  December 8, 2026</text>
+<text x="927" y="44" font-size="24" font-weight="650" text-anchor="end">+25,824 lines</text>
+<text x="927" y="71" font-size="16" fill="#b3c4d6" text-anchor="end">since November 25</text>
+<path d="M32 96H928 M32 344H928" stroke="#324459"/>
+<circle cx="153" cy="219" r="89" fill="none" stroke="#37d7e4" stroke-width="25" stroke-dasharray="310.44189 248.76160" stroke-dashoffset="0.00000" transform="rotate(-90 153 219)"/>
+<circle cx="153" cy="219" r="89" fill="none" stroke="#81a5ff" stroke-width="25" stroke-dasharray="207.40879 351.79470" stroke-dashoffset="-312.94189" transform="rotate(-90 153 219)"/>
+<circle cx="153" cy="219" r="89" fill="none" stroke="#c39aff" stroke-width="25" stroke-dasharray="33.85281 525.35068" stroke-dashoffset="-522.85068" transform="rotate(-90 153 219)"/>
+<text x="153" y="214" font-size="33" font-weight="700" text-anchor="middle">428,869</text>
+<text x="153" y="237" font-size="15" fill="#b3c4d6" text-anchor="middle">nonblank lines</text>
+<text x="153" y="259" font-size="14" fill="#b3c4d6" text-anchor="middle">2,753 files</text>
+<circle cx="307" cy="133" r="5" fill="#37d7e4"/>
+<text x="326" y="139" font-size="20" font-weight="600">Hyper Fusion desktop and integrations</text>
+<text x="326" y="164" font-size="16" fill="#b3c4d6">240,004 lines  ·  1,425 files</text>
+<text x="927" y="152" font-size="33" fill="#37d7e4" font-weight="650" text-anchor="end">56.0%</text>
+<path d="M326 182H928" stroke="#293c50"/>
+<circle cx="307" cy="208" r="5" fill="#81a5ff"/>
+<text x="326" y="214" font-size="20" font-weight="600">Hyprland compositor</text>
+<text x="326" y="239" font-size="16" fill="#b3c4d6">160,985 lines  ·  1,228 files</text>
+<text x="927" y="227" font-size="33" fill="#81a5ff" font-weight="650" text-anchor="end">37.5%</text>
+<path d="M326 257H928" stroke="#293c50"/>
+<circle cx="307" cy="283" r="5" fill="#c39aff"/>
+<text x="326" y="289" font-size="20" font-weight="600">Compiz-related effects and switchers</text>
+<text x="326" y="314" font-size="16" fill="#b3c4d6">27,880 lines  ·  100 files</text>
+<text x="927" y="302" font-size="33" fill="#c39aff" font-weight="650" text-anchor="end">6.5%</text>
+<text x="32" y="375" font-size="16" fill="#b3c4d6" font-weight="600">Largest components in the Hyper Fusion desktop layer</text>
+<text x="32" y="404" font-size="16">Control Panel and tools</text>
+<text x="32" y="431" font-size="22" fill="#37d7e4" font-weight="650">61,338 lines</text>
+<text x="347" y="404" font-size="16">KVM management</text>
+<text x="347" y="431" font-size="22" fill="#37d7e4" font-weight="650">36,996 lines</text>
+<text x="626" y="404" font-size="16">Fusion Files, transfers and archives</text>
+<text x="626" y="431" font-size="22" fill="#37d7e4" font-weight="650">32,166 lines</text>
+</g>
+</svg>

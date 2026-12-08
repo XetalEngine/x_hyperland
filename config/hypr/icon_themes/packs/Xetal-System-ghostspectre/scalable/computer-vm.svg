@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><title>KVM Settings · Ghost Spectre</title><defs>
+    <linearGradient id="violet" x2=".25" y2="1"><stop stop-color="#c9a4ff"/>
+    <stop offset=".45" stop-color="#9666ed"/><stop offset="1" stop-color="#513192"/></linearGradient>
+    <linearGradient id="paper" x2=".4" y2="1"><stop stop-color="#faf2ff"/><stop offset="1" stop-color="#cbb1ed"/></linearGradient>
+    </defs><g transform="translate(-8 -8) scale(1.25)" fill="none" stroke="#30184e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 22H42V42H22ZM28 28H36V36H28ZM26 16V22M38 16V22M26 42V48M38 42V48M16 26H22M16 38H22M42 26H48M42 38H48"/></g><g transform="translate(-8 -8) scale(1.25)" fill="none" stroke="url(#violet)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 22H42V42H22ZM28 28H36V36H28ZM26 16V22M38 16V22M26 42V48M38 42V48M16 26H22M16 38H22M42 26H48M42 38H48"/></g><path d="M46 52h7" fill="none" stroke="#88e5f0" stroke-width="2" stroke-linecap="round"/></svg>

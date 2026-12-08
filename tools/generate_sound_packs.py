@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Author legacy synthesized miniatures. Build-only: Python + NumPy + FFmpeg.
+"""Author original synthesized miniatures. Build-only: Python + NumPy + FFmpeg.
 
 No samples, recordings, pretrained audio or third-party melodies are used.
 The compositions, synthesis and resulting audio are covered by the repo's MIT
@@ -24,6 +24,7 @@ from sounds.model import PACKS, EVENTS
 RATE = 48000
 # tonic, voice, unique opening melody (semitones), beat spacing
 SCORES = {
+    'ghostspectre': (68, 'wisp', [0, 7, 10, 14, 12, 7], .32),
     'integra': (62, 'pearlkeys', [0, 7, 9, 16, 14, 12], .37),
     'killerinstinct': (52, 'arcade94', [0,7,3,10,7,12,19], .29),
     'kitemple': (62, 'jadebell', [0,7,14,12,7,3], .40),
@@ -79,6 +80,11 @@ def voice(midi, duration, kind, seed=0):
         out = np.sin(phase+depth*np.sin(phase*ratio)*np.exp(-9*t))*np.exp(-decay*t)
         out += gain*np.sin(phase*upper)*np.exp(-8*t)
         out += bass*np.sin(phase*.5)*np.exp(-3*t)*(1-np.exp(-18*t))
+    elif kind == 'wisp':
+        out = np.sin(phase + .28*np.sin(phase*2.01)*np.exp(-7*t))*np.exp(-3.6*t)
+        out += .16*np.sin(phase*2.997 + .12*np.sin(5*t))*np.exp(-4.8*t)
+        out += .07*np.sin(phase*4.01)*np.exp(-8*t)
+        attack = .045
     elif kind == 'pearlkeys':
         out = np.sin(phase+.24*np.sin(phase*2.002)*np.exp(-7*t))*np.exp(-3.1*t)
         out += .12*np.sin(phase*3.002)*np.exp(-7*t)
@@ -218,7 +224,7 @@ def voice(midi, duration, kind, seed=0):
 
 def score(pack, event):
     tonic, kind, motif, beat = SCORES[pack]
-    minor = pack in ('killerinstinct','kitemple','kiprimal','kifireice','starcraft', 'mortalkombat2', 'facadasexu', 'leviathan', 'infernalencore', 'midnightrun', 'mycelium', 'blackwood', 'breakpoint', 'binaryknife', 'obsidianforge', 'shadowedge')
+    minor = pack in ('ghostspectre', 'killerinstinct','kitemple','kiprimal','kifireice','starcraft', 'mortalkombat2', 'facadasexu', 'leviathan', 'infernalencore', 'midnightrun', 'mycelium', 'blackwood', 'breakpoint', 'binaryknife', 'obsidianforge', 'shadowedge')
     third = 3 if minor else 4
     # time, midi note, length, gain, stereo pan
     if event == 'startup':
@@ -270,7 +276,8 @@ def main(selected=None, output=None, replace=False):
     for pack,(_,title,description,_) in PACKS.items():
         if selected and pack not in selected:continue
         target=output/pack;target.mkdir(parents=True,exist_ok=True)
-        info={'title':title,'description':description,'events':{}}
+        output_rate = manifest['sample_rate']
+        info={'title':title,'description':description,'source':'tools/generate_sound_packs.py','license':'MIT','events':{}}
         for event in EVENTS:
             audio=score(pack,event);destination=target/(event+'.mp3')
             with tempfile.TemporaryDirectory(prefix='fusion-audio-') as tmp:
@@ -279,12 +286,12 @@ def main(selected=None, output=None, replace=False):
                     stream.setnchannels(2);stream.setsampwidth(2);stream.setframerate(RATE)
                     stream.writeframes((audio*32767).round().astype('<i2').tobytes())
                 subprocess.run(['ffmpeg','-v','error','-nostdin','-y','-i',str(wav),'-map_metadata','-1',
-                    '-c:a','libmp3lame','-q:a','4','-metadata','artist=Xetal Fusion',
+                    '-ar',str(output_rate),'-c:a','libmp3lame','-q:a','4','-metadata','artist=Xetal Fusion',
                     '-metadata','title='+title+' · '+event,'-metadata','copyright=MIT · XetalEngine',str(destination)],check=True)
             decoded=subprocess.check_output(['ffmpeg','-v','error','-nostdin','-i',str(destination),'-f','f32le','-'])
             samples=np.frombuffer(decoded,dtype='<f4').reshape(-1,2)
             envelope=[round(float(np.max(np.abs(chunk))),4) for chunk in np.array_split(samples,96)]
-            info['events'][event]={'seconds':len(samples)/RATE,'sample_rate':RATE,'channels':2,'peak_dbfs':round(float(20*np.log10(np.max(np.abs(samples)))),2),'waveform':envelope,
+            info['events'][event]={'seconds':len(samples)/output_rate,'sample_rate':output_rate,'channels':2,'peak_dbfs':round(float(20*np.log10(np.max(np.abs(samples)))),2),'waveform':envelope,
                 'sha256':hashlib.sha256(destination.read_bytes()).hexdigest()}
         manifest['packs'][pack]=info
         print(pack+': 8 original sounds',flush=True)

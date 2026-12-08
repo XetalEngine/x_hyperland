@@ -27,7 +27,7 @@
 
 ## Languages:
 
-Choose your display language in **Fusion Settings → Language**. The next online and offline ISO installers offer the same 18 languages before you select a drive. [Display languages and contributor guide](docs/LANGUAGES.md)
+Choose your display language in **Fusion Settings → Language**. Both 0.0.0.375 ISO installers show all 18 languages on the first screen, before you select a drive. [Display languages and contributor guide](docs/LANGUAGES.md)
 
 ### AI Translations:
 
@@ -57,28 +57,30 @@ Choose your display language in **Fusion Settings → Language**. The next onlin
 
 ## What makes up Hyper Fusion?
 
-**As of November 25, 2026 · Hyper Fusion 0.0.0.324-alpha**
+**December 8, 2026 · Hyper Fusion 0.0.0.375-alpha**
 
-Hyper Fusion combines the Hyprland compositor, adapted Compiz effects, and a desktop layer containing applications, settings, file operations, virtualization tools and installation services. Counting the source in this repository **together with the exact Hyprland revision we ship**, the approximate split is **53% HyperFusion · 40% Hyprland · 7% Compiz-related components**.
+The Hyper Fusion desktop accounts for **56.0%** of the measured source, from Fusion Files and the Control Panel to setup and updates. The Hyprland compositor handles rendering, input and window management. The Compiz-related code brings effects and task switchers to the desktop.
 
-[![HyperFusion source composition as of November 25, 2026: HyperFusion desktop and integrations 53.3%, Hyprland 39.9%, Compiz-related effects and switchers 6.8%; 403,045 nonblank source lines in total.](docs/media/code-composition-2026-11-25.svg)](docs/media/code-composition-2026-11-25.svg)
+[![Source composition for Hyper Fusion 0.0.0.375-alpha. Of 428,869 nonblank lines across 2,753 files, the Hyper Fusion desktop accounts for 56.0%, Hyprland for 37.5% and Compiz-related components for 6.5%.](docs/media/code-composition-2026-12-08.svg)](docs/media/code-composition-2026-12-08.svg)
 
-| Component | Nonblank source lines | Share | What this includes |
-| --- | ---: | ---: | --- |
-| **HyperFusion desktop & integrations** | **214,638** | **53.3%** | Fusion Files, the transfer engine and job UI, KVM management, Control Panel, Fusion Settings, themes, launcher, desktop services, installer, updater and their tests. |
-| **Hyprland** | **160,985** | **39.9%** | The pinned upstream compositor: window management, rendering, input, output/workspace handling and Wayland integration. Its source is counted alongside this repository; Hyprland is installed as a runtime package. |
-| **Compiz-related effects & switchers** | **27,422** | **6.8%** | The Burn, Cube, Wobbly and Minimize component directories and the task-switcher directory, including their HyperFusion adapters, controls, tests and preserved Compiz reference sources. |
-| **Total measured source** | **403,045** | **100.0%** | A dated component-size snapshot, including comments and tests. |
+| Component | Nonblank lines | Files | Share | What this includes |
+| --- | ---: | ---: | ---: | --- |
+| **Hyper Fusion desktop and integrations** | 240,004 | 1,425 | **56.0%** | Apps, settings, file transfers, KVM management, themes, launcher, desktop services, the desktop installer and updater. |
+| **Hyprland compositor** | 160,985 | 1,228 | **37.5%** | The source of the pinned 0.57.2 compositor shipped as a runtime package, including window management and Wayland integration. |
+| **Compiz-related effects and switchers** | 27,880 | 100 | **6.5%** | Burn, Cube, Wobbly, Minimize and the task switchers, including Hyper Fusion adapters, controls and preserved Compiz reference sources. |
+| **Total** | **428,869** | **2,753** | **100.0%** | Includes comments and tests. |
 
-**These percentages describe source size, not original authorship, performance or the whole Linux operating system.** The HyperFusion group includes integrated projects such as CachyOsTools and vmstart_2; the Compiz group includes our adaptation work. Separately supplied engines and libraries—including Linux KVM, QEMU, Qt, GTK, KIO, Kitty and the bundled 7-Zip engine—are not counted in full. Images, sounds, binary packages and vendored library directories are excluded. [Measurement snapshot and counting rules](docs/metrics/code-composition-2026-11-25.json) · [Component credits and licenses](THIRD_PARTY_NOTICES.md).
+Since November 25, the measured total grew by **25,824 lines (+6.4%)**. The desktop layer added 25,366 lines and the Compiz-related components added 458. Fusion Files, transfers and archives saw the largest desktop increase at **5,249 lines**. [Previous snapshot](docs/metrics/code-composition-2026-11-25.json) · [Current snapshot and counting rules](docs/metrics/code-composition-2026-12-08.json)
+
+These shares measure source size. The desktop layer includes integrated projects such as CachyOsTools and vmstart_2. Separate engines and libraries, including Linux KVM, QEMU, Qt, GTK, KIO, Kitty and 7-Zip, fall outside the count. [Component credits and licenses](THIRD_PARTY_NOTICES.md)
 
 ### Inside the HyperFusion layer
 
-The **214,638-line desktop layer** includes the applications people interact with, the services behind them and the code that connects them to the compositor and operating system. The two areas below illustrate how much sits beyond window effects.
+The Control Panel, KVM management and Fusion Files together account for **130,500 lines**, just over half of the desktop layer.
 
 #### KVM: virtual-machine setup, devices and the launch lifecycle
 
-The KVM application integrates the vmstart_2 backend into a native, themed editor. Its **36,533 measured lines** cover management and integration, including tests; they do not represent the separately supplied QEMU or Linux KVM engine source.
+The KVM application integrates the vmstart_2 backend into a native, themed editor. Its **36,996 measured lines** cover VM management, launch services and their tests.
 
 | Area | What HyperFusion provides |
 | --- | --- |
@@ -96,7 +98,7 @@ The application orchestrates QEMU/KVM, firmware and viewer components; it does n
 
 #### Fusion Files: browsing, Copy / Cut / Paste and file transfers
 
-Fusion Files is a native Qt/C++ file manager with KIO integration, a local streaming transfer worker and a shared animated job interface. **Fusion Files, its transfer UI and the archive integration account for 26,917 measured lines**, including their tests.
+Fusion Files is a native Qt/C++ file manager with KIO integration, a local streaming transfer worker and a shared animated job interface. **Fusion Files, its transfer UI and the archive integration account for 32,166 measured lines**, including their tests.
 
 | Area | What happens behind the interface |
 | --- | --- |
@@ -137,7 +139,7 @@ Fusion Files is a native Qt/C++ file manager with KIO integration, a local strea
 
 - **Apps, Waybar & workspaces:** a searchable launcher covering installed applications, Control Panel tools and Fusion Settings pages; favorites, desktop shortcuts, taskbar controls, tray integration and per-monitor workspace management. Tray activation can reveal an existing app on its current workspace/monitor. Four to ten workspaces can become the sides of each monitor's cube.
 - **Window management additions:** per-workspace Individual, Force tiling, Force floating and KDE-style modes; title-bar/button preferences per application or window; remembered size/position; snapping layouts, top-edge maximize and default-on title-bar protection. These controls and their persistence live in the HyperFusion layer; rendering/input foundations remain Hyprland's. “KDE mode” describes the window-control style, not a separate Plasma session. [Window modes](#four-window-modes).
-- **Compiz integration:** Burn, Wobbly, Cube/3D windows, Minimize and the switcher family form the separate **6.8%** group. Native adapters and Wayland previews bring those behaviors into Hyprland; the desktop does not load the original X11 Compiz plugins. Switcher choices include Fusion Cards, Application, Static Application, Ring, Shift Cover, Shift Flip, Stack and Scale. [Switcher implementation and credits](config/hypr/switcher/README.md).
+- **Compiz integration** brings Burn, Wobbly, Cube/3D windows, Minimize and the switcher family to Hyprland through native adapters and Wayland previews. These components account for **6.5%** of measured source. Switcher choices include Fusion Cards, Application, Static Application, Ring, Shift Cover, Shift Flip, Stack and Scale. [Switcher implementation and credits](config/hypr/switcher/README.md)
 
 #### Themes, media, sound and small applications
 
@@ -156,26 +158,26 @@ Fusion Files is a native Qt/C++ file manager with KIO integration, a local strea
 </details>
 
 <details>
-<summary><strong>Measurement details and the breakdown within the 53.3% HyperFusion layer</strong></summary>
+<summary><strong>Desktop source by component and changes since November 25</strong></summary>
 
-These rows partition the **214,638 lines** in the HyperFusion group; they do not add another layer to the chart. Component-local tests remain with their component, while the repository-wide `tests/` directory has its own row. The group names follow directory boundaries, so shared helpers may support several features.
+The rows below divide the **240,004-line desktop layer** by directory. Tests inside a component stay with it. The repository-wide `tests/` directory has its own row.
 
-| Source group | Nonblank lines |
-| --- | ---: |
-| Control Panel and integrated tools | 59,202 |
-| KVM manager and launch services | 36,533 |
-| Fusion Files, transfer UI and archive integration | 26,917 |
-| Themes, wallpapers, icons, cursors and sound | 18,492 |
-| Launcher, taskbar, desktop menus and other window controls | 17,409 |
-| Repository-wide regression tests | 16,191 |
-| Setup, updates and runtime coordination | 11,454 |
-| Fusion Settings and settings archives | 7,937 |
-| Other applications, helpers and integration code | 20,503 |
-| **HyperFusion group total** | **214,638** |
+| Source group | Nonblank lines | Files | Change in lines |
+| --- | ---: | ---: | ---: |
+| Control Panel and integrated tools | 61,338 | 284 | +2,136 |
+| KVM manager and launch services | 36,996 | 146 | +463 |
+| Fusion Files, transfer UI and archive integration | 32,166 | 146 | +5,249 |
+| Themes, wallpapers, icons, cursors and sound | 21,138 | 168 | +2,646 |
+| Launcher, taskbar, desktop menus and other window controls | 21,158 | 150 | +3,749 |
+| Repository-wide regression tests | 20,010 | 142 | +3,819 |
+| Setup, updates and runtime coordination | 12,084 | 79 | +630 |
+| Fusion Settings and settings archives | 10,595 | 62 | +2,658 |
+| Other applications, helpers and integration code | 24,519 | 248 | +4,016 |
+| **Desktop total** | **240,004** | **1,425** | **+25,366** |
 
-The measurement uses repository revision `937da04874473b3a01c2d2fb873e8f9b8a923f7e` and the [Hyprland source at `11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947`](https://github.com/hyprwm/Hyprland/tree/11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947), pinned by our runtime manifest. It counts nonblank lines in the selected programming/script/shader extensions, including comments, tests and build helpers. It excludes assets, documents, configuration/data formats, compiled packages, XML translation catalogs and the listed vendor/library directories. It is a reproducible size estimate, not a language-parser count of executable statements.
+The count uses the desktop revision bundled in the December 8 ISOs and the exact Hyprland commit in its runtime manifest. It includes regular source files, scripts, shaders and build helpers with the listed extensions. It excludes symlinks, vendored library directories, artwork, binaries, documentation, configuration and translation catalogs (including Qt XML files with a `.ts` extension). The separate ISO builder is outside this repository. [Hyper Fusion release source](https://github.com/XetalEngine/x_hyperland/tree/3c5e331d5ac8be6989c8895a3a1cf6a052d2a2fe) · [Runtime manifest](config/hypr/runtime/arch.json) · [Pinned Hyprland source](https://github.com/hyprwm/Hyprland/tree/11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947)
 
-The Compiz grouping includes the entire Burn, Cube, Wobbly, Minimize and switcher directories. Of its 27,422 lines, **10,527 are preserved original switcher reference-source lines**; including them measures maintained/reference source rather than only code executed at runtime. The [dated JSON snapshot](docs/metrics/code-composition-2026-11-25.json) records extensions, exclusions, revisions, the Hyprland archive checksum and group membership. Percentages are rounded to one decimal place; this section is a dated snapshot, not a live counter.
+Of the 27,880 lines in the Compiz-related directories, **10,527** are preserved original switcher reference sources. The snapshot records directory membership, eligible extensions, exclusions, revisions and the SHA-256 checksum of the upstream archive. It computes each share from the full line count and rounds the display to one decimal place. [Measurement data](docs/metrics/code-composition-2026-12-08.json)
 
 </details>
 
@@ -502,6 +504,8 @@ Fresh installations start with **Midnight Transit · Dark**, the BMW S1000RR HP4
 The **Presets** gallery shows every theme in a full-width banner. Search by name, color or mood; hover or keyboard-focus the right side to reveal its wallpapers. Expanded collections use a grid of previews that widens on hover or focus when needed. The previews disappear when you move away. Choose the banner to select which parts of the theme to apply. **File Transfer** has an independently scrolling style column, with a responsive live preview and settings beside it. Each theme includes its own three-screen default wallpaper set, with extra artwork available individually where included. The [gallery](docs/GALLERY.md) shows the original Xetal World designs, their tools and artwork.
 
 **[Midnight Transit](config/hypr/theme/MIDNIGHT_TRANSIT.md)** brings teal enamel, cream pinstripes and amber station lights to the whole desktop, with its own Platform Twelve minimize container, icons, cursor, transfer animation, sound pack and three rainy railway wallpapers.
+
+**Ghost Spectre** pairs obsidian panels and lavender folders with cyan highlights. A ghost in crescent headphones appears in three moonlit wallpapers, and ghost couriers carry files between portals during transfers. [Preview Ghost Spectre](config/hypr/theme/GHOST_SPECTRE.md)
 
 **[Blackwood](config/hypr/theme/BLACKWOOD.md)** pairs walnut headers and aged-brass fittings with sage controls and serif text. Its Harbour Cabinet minimize dock, brass icons and cursor, document-boat transfers and Harbour bells accompany three original coastal wallpapers.
 

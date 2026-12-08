@@ -5,6 +5,7 @@ else:
     import ki
 
 STYLES = {
+    'ghostspectre': ('Ghost Spectre · Wisp', '#e7d2ff', '#211333', '#a980fb'),
     'integra': ('Integra Pearl Apex', '#fff6ef', '#30253e', '#d9b6ea'),
     'killerinstinct': ('Arcade 94', '#ecdfff', '#24132e', '#c38aff'), 'kitemple': ('Jade Temple', '#fff0c7', '#092c20', '#55d792'), 'kiprimal': ('Primal Storm', '#eee5cc', '#242920', '#b5a0f3'), 'kifireice': ('Fire & Ice', '#eaf8ff', '#10212c', '#ffad45'), 'starcraft': ('Terran Command', '#e4f2ff', '#102233', '#27c7ff'), 'mortalkombat2': ('Outworld Jade', '#f5e8c9', '#10291b', '#3dd489'),
     'facadasexu': ('777 Ivory Flame', '#f2e6cc', '#311008', '#c24835'),
@@ -80,6 +81,9 @@ def svg(style, shape='left_ptr', frame=0):
         body = f'<path d="M5 3L7 28L13 21L19 32L23 29L17 19L28 18Z"/><path d="M8 9L13 19L22 18M13 19L20 29" fill="none" stroke="{accent}" stroke-width="1.6"/><path d="M8 10L9 22" stroke="#c99569" stroke-width="1"/>'
     if style == 'ghostbusters':
         body += '<path d="M8 9V18M10 10L20 17" fill="none" stroke="#eeffc7" stroke-width="1.3"/><circle cx="10" cy="21" r="1" fill="#e1ff88" stroke="none"/>'
+    if style == 'ghostspectre':
+        body = (f'<path d="M5 3Q10 5 16 11L28 19Q22 22 17 21L21 29Q22 34 18 32L12 22Q9 28 5 27Z"/>'
+                f'<path d="M9 10Q9 18 17 17Q12 21 9 17Z" fill="{accent}" stroke="none"/>')
     if style in ('hp4','integra'):
         body += f'<path d="M8 8L10 23L14 18L23 18M14 18L20 29" fill="none" stroke="{accent}" stroke-width="2"/>'
     if style == 'amazon':
@@ -142,6 +146,9 @@ def svg(style, shape='left_ptr', frame=0):
                     f'<ellipse cx="14" cy="14" rx="2" ry="3" fill="{edge}"/><ellipse cx="22" cy="14" rx="2" ry="3" fill="{edge}"/>'
                     f'<path d="M13 20Q19 29 25 19Q19 21 13 20Z" fill="{edge}"/>'
                     f'<g transform="rotate({frame*30} 18 18)"><circle cx="18" cy="2.5" r="2" fill="{accent}" stroke="{edge}" stroke-width=".8"/></g>')
+        if style == 'ghostspectre':
+            ring = (f'<path d="M22 4A14 14 0 1 0 30 26A14 14 0 0 1 22 4Z" fill="{fill}" stroke="{edge}"/>'
+                    f'<g transform="rotate({frame*30} 18 18)"><circle cx="18" cy="4" r="3" fill="{accent}" stroke="{edge}" stroke-width="1.2"/></g>')
         if style in ('hp4','integra'):
             ring = (f'<circle cx="18" cy="18" r="14" fill="{edge}" stroke="{fill}" stroke-width="1"/><circle cx="18" cy="18" r="10" fill="none" stroke="{accent}" stroke-width="2.5"/>' + f'<g transform="rotate({frame*30} 18 18)">' + ''.join(f'<path d="M18 18L18 8L21 10" transform="rotate({angle} 18 18)" fill="none" stroke="{accent}" stroke-width="1.4"/>' for angle in range(0,360,72)) + f'</g><circle cx="18" cy="18" r="2" fill="{fill}"/>')
         if style == 'amazon':

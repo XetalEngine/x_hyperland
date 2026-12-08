@@ -1,0 +1,202 @@
+{
+  "as_of": "2026-12-08",
+  "release": "0.0.0.375-alpha",
+  "hyperfusion_revision": "3c5e331d5ac8be6989c8895a3a1cf6a052d2a2fe",
+  "hyprland_version": "0.57.2",
+  "hyprland_revision": "11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947",
+  "hyprland_source_url": "https://codeload.github.com/hyprwm/Hyprland/tar.gz/11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947",
+  "hyprland_archive_sha256": "645d6def782975b8d99c3400e3b72576e084dcc33d0458a4a17f3fe536340d9e",
+  "metric": "Nonblank source lines, including comments, tests and the preserved Compiz switcher reference sources.",
+  "total_lines": 428869,
+  "total_files": 2753,
+  "display_percent_precision": 1,
+  "groups": {
+    "Everything else in HyperFusion": {
+      "lines": 240004,
+      "files": 1425,
+      "percent": 55.96
+    },
+    "Hyprland": {
+      "lines": 160985,
+      "files": 1228,
+      "percent": 37.54
+    },
+    "Compiz-related components": {
+      "lines": 27880,
+      "files": 100,
+      "percent": 6.5
+    }
+  },
+  "comparison": {
+    "previous_snapshot": "code-composition-2026-11-25.json",
+    "release": "0.0.0.324-alpha",
+    "as_of": "2026-11-25",
+    "total_line_change": 25824,
+    "total_file_change": 178,
+    "total_line_change_percent": 6.41,
+    "line_change_by_group": {
+      "Everything else in HyperFusion": 25366,
+      "Hyprland": 0,
+      "Compiz-related components": 458
+    }
+  },
+  "hyperfusion_breakdown": [
+    {
+      "name": "Control Panel and integrated tools",
+      "lines": 61338,
+      "files": 284,
+      "line_change": 2136,
+      "paths": [
+        "config/hypr/control_panel/"
+      ]
+    },
+    {
+      "name": "KVM manager and launch services",
+      "lines": 36996,
+      "files": 146,
+      "line_change": 463,
+      "paths": [
+        "config/hypr/kvm/"
+      ]
+    },
+    {
+      "name": "Fusion Files, transfer UI and archive integration",
+      "lines": 32166,
+      "files": 146,
+      "line_change": 5249,
+      "paths": [
+        "config/hypr/file_manager/",
+        "config/hypr/file_jobs/",
+        "config/hypr/archive_manager/"
+      ]
+    },
+    {
+      "name": "Themes, wallpapers, icons, cursors and sound",
+      "lines": 21138,
+      "files": 168,
+      "line_change": 2646,
+      "paths": [
+        "config/hypr/theme/",
+        "config/hypr/wallpaper/",
+        "config/hypr/icon_themes/",
+        "config/hypr/cursors/",
+        "config/hypr/sounds/"
+      ]
+    },
+    {
+      "name": "Launcher, taskbar, desktop menus and other window controls",
+      "lines": 21158,
+      "files": 150,
+      "line_change": 3749,
+      "paths": [
+        "config/hypr/launcher/",
+        "config/hypr/waybar/",
+        "config/hypr/desktop_menu/",
+        "config/hypr/effects/ (excluding the four Compiz component directories)",
+        "config/hypr/window_rules/",
+        "config/hypr/workspaces/"
+      ]
+    },
+    {
+      "name": "Repository-wide regression tests",
+      "lines": 20010,
+      "files": 142,
+      "line_change": 3819,
+      "paths": [
+        "tests/"
+      ]
+    },
+    {
+      "name": "Setup, updates and runtime coordination",
+      "lines": 12084,
+      "files": 79,
+      "line_change": 630,
+      "paths": [
+        "installer/",
+        "config/hypr/updates/",
+        "config/hypr/runtime/",
+        "x_hyperinstall.sh"
+      ]
+    },
+    {
+      "name": "Fusion Settings and settings archives",
+      "lines": 10595,
+      "files": 62,
+      "line_change": 2658,
+      "paths": [
+        "config/hypr/control_center/",
+        "config/hypr/settings_profiles/"
+      ]
+    },
+    {
+      "name": "Other applications, helpers and integration code",
+      "lines": 24519,
+      "files": 248,
+      "line_change": 4016,
+      "paths": [
+        "Remaining eligible files in the HyperFusion group"
+      ]
+    }
+  ],
+  "original_compiz_switcher_reference_lines": 10527,
+  "compiz_directory_prefixes": [
+    "config/hypr/effects/burn/",
+    "config/hypr/effects/cube/",
+    "config/hypr/effects/wobbly/",
+    "config/hypr/effects/minimize/",
+    "config/hypr/switcher/"
+  ],
+  "repository_selection": "Read regular tracked files from the specified Git commit, skipping symlinks. Count each decoded nonblank line in an eligible file. Detect Qt Linguist translation catalogs among .ts files and exclude them.",
+  "hyprland_selection": "Regular files in the official source archive at hyprland_revision, using the same extensions and excluded directory names.",
+  "hyperfusion_selection": "All eligible repository files outside the five Compiz-related directory prefixes. Component-local tests stay with their component. The top-level tests directory forms its own group.",
+  "source_extensions": [
+    ".py",
+    ".cpp",
+    ".hpp",
+    ".h",
+    ".c",
+    ".cc",
+    ".cxx",
+    ".hxx",
+    ".sh",
+    ".bash",
+    ".fish",
+    ".zsh",
+    ".js",
+    ".ts",
+    ".qml",
+    ".rs",
+    ".vert",
+    ".frag",
+    ".glsl",
+    ".lua",
+    ".go",
+    ".awk",
+    ".pl",
+    ".pm",
+    ".m",
+    ".mm",
+    ".asm",
+    ".S",
+    ".dsl"
+  ],
+  "excluded_directory_names": [
+    ".git",
+    "external",
+    "subprojects",
+    "third-party",
+    "third_party",
+    "vendor"
+  ],
+  "excluded_xml_translation_files": [
+    "config/hypr/control_panel/backend/translations/cachyostools_de.ts",
+    "config/hypr/control_panel/backend/translations/cachyostools_pt_BR.ts",
+    "config/hypr/language/qtbase_bn.ts",
+    "config/hypr/language/qtbase_hi.ts",
+    "config/hypr/language/qtbase_id.ts",
+    "config/hypr/language/qtbase_th.ts",
+    "config/hypr/language/qtbase_ur.ts"
+  ],
+  "excluded": "Binary packages, media, documents, configuration and translation data, vendored library directories and separate projects such as the ISO builder.",
+  "scope": "The counts measure source volume. The desktop layer includes integrated projects such as CachyOsTools and vmstart_2. The Compiz-related layer includes Hyper Fusion adapters and controls."
+}

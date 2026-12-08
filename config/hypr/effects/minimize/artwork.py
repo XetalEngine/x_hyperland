@@ -384,6 +384,15 @@ def riverbank(p,width,colors,phase):
     p.drawPath(wave);p.restore()
 
 
+def crescent(painter, center, radius, color, direction=1):
+    moon = QPainterPath()
+    moon.addEllipse(center, radius, radius)
+    cutout = QPainterPath()
+    offset = QPointF(direction * radius * .4, -radius * .3)
+    cutout.addEllipse(center + offset, radius * .86, radius * .86)
+    painter.fillPath(moon.subtracted(cutout), QColor(color))
+
+
 def tray(painter, width, style, colors, phase):
     """Draw a horizontal tray in a width × 96 coordinate space."""
     if style in ('killerinstinct','kitemple','kiprimal','kifireice'):
@@ -396,6 +405,12 @@ def tray(painter, width, style, colors, phase):
         candlelight_rail(painter,width,colors,phase);return
     if style == 'ghostbusters':
         ghost_trap(painter,width,colors,phase);return
+    if style == 'ghostspectre':
+        from ghostspectre import paint_surface
+        paint_surface(painter, QRectF(8, 8, width-16, 80), colors, 9, 100, focused=True)
+        crescent(painter, QPointF(21, 48), 7, colors['Accent'])
+        crescent(painter, QPointF(width-21, 48), 7, colors['Accent'], -1)
+        return
     if style == 'integra':
         from integra import paint_surface
         paint_surface(painter,QRectF(8,8,width-16,80),colors,8,100);return
@@ -651,6 +666,10 @@ def dock(p, area, style, colors, *, phase=0., weights=(1., 1., 1.), zoom=(), ver
             p.setPen(QPen(alpha(colors['Accent'], .12+(z-1)), .8)); p.setBrush(alpha(colors['Accent'], .035+(z-1)*.1))
             radius = 3 if style in ('starcraft','mortalkombat2') else 6 if style == 'facadasexu' else 8 if style == 'ghostbusters' else 4 if style == 'leviathan' else 11 if style == 'polaris' else 4 if style in ('infernalencore','prisonbreak') else 1 if style in ('platform95','mystery98') else 2 if style == 'raw' else 3 if style == 'atomicafterglow' else 4 if style == 'blackwood' else 6 if style in ('midnighttransit','midnightrun') else 10 if style in ('gildedhollow','hyperfusionblue') else 8 if style in ('breakpoint', 'binaryknife', 'obsidianforge', 'shadowedge') else 16
             p.drawRoundedRect(rect, radius, radius)
+        if style == 'ghostspectre' and not stack:
+            from ghostspectre import paint_tile
+            paint_tile(p, rect, colors, hovered=z>1.01)
+            crescent(p, rect.bottomRight() - QPointF(9, 9), 4, colors['Accent'])
         if style in ('killerinstinct','kitemple','kiprimal','kifireice') and not stack:
             from ki_materials import paint_tile
             paint_tile(p,rect,colors,selected=False,hovered=z>1.01,style=style)

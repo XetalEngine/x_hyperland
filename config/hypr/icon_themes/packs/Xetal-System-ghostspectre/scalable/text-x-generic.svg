@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><title>Document · Ghost Spectre</title><defs>
+    <linearGradient id="violet" x2=".25" y2="1"><stop stop-color="#c9a4ff"/>
+    <stop offset=".45" stop-color="#9666ed"/><stop offset="1" stop-color="#513192"/></linearGradient>
+    <linearGradient id="paper" x2=".4" y2="1"><stop stop-color="#faf2ff"/><stop offset="1" stop-color="#cbb1ed"/></linearGradient>
+    </defs><path d="M14 5H37L51 19V56Q51 59 48 59H16Q13 59 13 55Z" fill="url(#paper)" stroke="#77519f" stroke-width="1.5"/><path d="M37 6V19H50" fill="#a581d2"/><g transform="translate(8 12) scale(.73)" fill="none" stroke="#54347e" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M24 25H38M24 32H40M24 39H37M24 46H33"/></g></svg>

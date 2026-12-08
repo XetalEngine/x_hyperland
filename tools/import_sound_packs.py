@@ -51,7 +51,12 @@ def entries(source):
         directories[pack] = path.parent
         result.append(dict(item, pack=pack, key=event, path=path))
         seen.add((pack, event))
-    expected = {(pack, event) for pack in PACKS for event in EVENTS}
+    shipped = json.loads((ROOT / 'sounds/packs/catalog.json').read_text())['packs']
+    # Imported cues carry the original WAV metadata. Other packs were scored
+    # separately, including older scores without a pack-level source field.
+    collection_packs = {pack for pack, entry in shipped.items()
+                        if any('source' in cue for cue in entry['events'].values())}
+    expected = {(pack, event) for pack in collection_packs | directories.keys() for event in EVENTS}
     if seen != expected:
         raise ValueError('The collection must contain all eight events for every theme.')
     for pack, directory in directories.items():
@@ -139,14 +144,16 @@ def main():
                 path = staging / item['pack'] / (item['key'] + '.mp3')
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(output / Path(item['file']).with_suffix('.mp3'), path)
-            for pack in PACKS:
+            for pack in catalog['packs']:
                 target = packs / pack; target.mkdir(exist_ok=True)
                 for path in (staging / pack).glob('*.mp3'): path.replace(target / path.name)
-            (staging / 'catalog.json').write_text(json.dumps(catalog, indent=2, ensure_ascii=False) + '\n')
+            installed = json.loads((packs / 'catalog.json').read_text())
+            installed['packs'].update(catalog['packs'])
+            (staging / 'catalog.json').write_text(json.dumps(installed, indent=2, ensure_ascii=False) + '\n')
             (staging / 'catalog.json').replace(packs / 'catalog.json')
             (staging / 'SOURCE.txt').write_bytes((source / 'README.txt').read_bytes())
             (staging / 'SOURCE.txt').replace(packs / 'SOURCE.txt')
-            for pack in PACKS:
+            for pack in catalog['packs']:
                 for event in EVENTS:
                     (packs / pack / (event + '.ogg')).unlink(missing_ok=True)
     before = sum(item['source']['bytes'] for item in converted)

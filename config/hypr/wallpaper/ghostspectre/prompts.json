@@ -1,0 +1,37 @@
+{
+  "theme": "Ghost Spectre",
+  "tool": "built-in imagegen",
+  "reference": "Phantom Violet Hyper Fusion Linux Desktop.png",
+  "images": [
+    {
+      "file": "midnight-listener.png",
+      "title": "Midnight Listener",
+      "prompt": "Create a finished, widescreen 16:9 Linux desktop wallpaper. The supplied image is a visual reference: recreate only the illustrated wallpaper behind its interface, edge to edge. Keep the friendly white sheet ghost with large expressive violet eyes, smiling mouth, dark flowing pointed hood with the tiny penguin pin, and black headphones with a glowing violet crescent earpiece. It hovers a little right of center above quiet obsidian water. Two restrained violet and ice-cyan wisps curl about it, a few luminous square motes and delicate purple reflections in the water. Rich black-violet twilight, soft lilac highlights and clean cel-shaded illustration, carefully inked shapes. Compose for a desktop with restful dark negative space on the left and generous space above the hood. No words, letters, interface, windows, panels, menus, icons, clock, frames or watermarks. Landscape 16:9, high detail.",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sha256": "b83b41c2963c5ee19fd6aaef64c6ee2d3436c4f3ba5c550792fac94352fd6a3e"
+    },
+    {
+      "file": "crescent-crossing.png",
+      "title": "Crescent Crossing",
+      "prompt": "Create a second distinct, finished widescreen 16:9 wallpaper for Ghost Spectre. Use the supplied desktop image only as a character and palette reference. A wide, moonlit night landscape, with a slender arched stone bridge crossing a still canal in an old hillside town. Deep obsidian rooftops and bare, curling branches are layered in the distance, a lavender crescent low in the sky. On the bridge toward the right, a small white ghost in a black violet-lined pointed hood and crescent headphones pauses with a cyan wisp; keep the friendly illustrated charm of the reference. The environment is the main subject, with sweeping shapes, restrained reflected violet light and generous uninterrupted dark sky on the left for desktop icons. Beautiful hand-painted 2D game-background illustration with clean silhouettes and delicate atmosphere. No text, GUI, signs, clock, windows of operating systems, borders, watermarks or collage. One full-bleed landscape.",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sha256": "aa2d20e2773f487b2fa3e832d7ff096ecab926128b10a9ebf1ed1315c9d963a4"
+    },
+    {
+      "file": "wisp-observatory.png",
+      "title": "Wisp Observatory",
+      "prompt": "Create a third, distinct, polished 16:9 illustrated desktop wallpaper coordinated with the supplied Ghost Spectre image. Inside a quiet hilltop observatory at night, a large open circular aperture and silhouetted brass telescope arc across the far right. A tiny friendly white ghost in a violet-lined dark hood and crescent headphones floats beside the telescope in profile and reaches for one small ice-cyan wisp. A swirling violet star nebula and a few fine constellations are visible beyond the aperture. Obsidian-violet interior, thin lavender rim light, layered painterly shadows and carefully composed hand-inked 2D illustration. Keep dark open space to the left where the real desktop will sit, gentle gradients without overwhelming highlights. Use a new perspective and scene, full-bleed wide landscape. No text, menus, panels, UI, icons, borders, watermarks or contact sheet.",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sha256": "9abb835255c17145f7c6fba92075b3c52b6fa01518a3ca88b2cd168405f580b3"
+    }
+  ]
+}

@@ -428,7 +428,7 @@ class Menu(QWidget):
             self.bar_activation=BarActivation(self);self.bar_activation.start()
 
     def apply_design(self):
-        modern=theme_runtime.launcher_design() in ('modern','tidalglass','porcelainink','obsidianforge','candycloud','shadowedge','hollowgrove', 'gildedhollow','hyperfusionblue','midnighttransit','blackwood','atomicafterglow','mycelium','platform95','mystery98','midnightrun','infernalencore','prisonbreak','polaris','leviathan','hp4','integra','amazon','ghostbusters', 'killerinstinct', 'kitemple', 'kiprimal', 'kifireice', 'starcraft', 'mortalkombat2', 'facadasexu')
+        modern=theme_runtime.launcher_design() in ('modern','tidalglass','porcelainink','obsidianforge','candycloud','shadowedge','hollowgrove', 'gildedhollow','hyperfusionblue','midnighttransit','blackwood','atomicafterglow','mycelium','platform95','mystery98','midnightrun','infernalencore','prisonbreak','polaris','leviathan','hp4','integra','ghostspectre','amazon','ghostbusters', 'killerinstinct', 'kitemple', 'kiprimal', 'kifireice', 'starcraft', 'mortalkombat2', 'facadasexu')
         accent=theme_runtime.colors(style=theme_runtime.launcher_design())['Accent']
         self.fusion_settings_button.setIcon(desktop_icon('fusion-settings',accent,20))
         self.kvm_button.setIcon(desktop_icon('chip',accent,20))
@@ -509,6 +509,10 @@ class Menu(QWidget):
             if style=='ghostbusters':
                 from ghostbusters import paint_surface
                 paint_surface(painter,QRectF(self.rect()).adjusted(.5,.5,-.5,-.5),colors,12,100,self.isActiveWindow())
+                return
+            elif style=='ghostspectre':
+                from ghostspectre import paint_surface
+                paint_surface(painter,QRectF(self.rect()).adjusted(.5,.5,-.5,-.5),colors,8,100,self.isActiveWindow())
                 return
             elif style=='integra':
                 from integra import paint_surface

@@ -186,5 +186,10 @@
     "integra/first-light.png",
     "integra/midnight-revival.png",
     "integra/moonlit-barn-find.png"
+  ],
+  "ghostspectre": [
+    "ghostspectre/midnight-listener.png",
+    "ghostspectre/crescent-crossing.png",
+    "ghostspectre/wisp-observatory.png"
   ]
 }

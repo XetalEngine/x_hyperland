@@ -5,6 +5,7 @@ from xml.sax.saxutils import escape
 VERSION = 4
 # Name, metal/light, midtone, shadow, face, decorative language.
 STYLES = {
+    'ghostspectre': ('Ghost Spectre', '#e9d7ff', '#b386ff', '#7547d2', '#201630', 'ghostspectre'),
     'integra': ('Integra · Ivory Midnight', '#f4e8fa', '#cdb3dd', '#9c7cb8', '#191a2d', 'integra'),
     'hp4': ('BMW S1000RR HP4', '#eaf2ff', '#278cff', '#a7bdd8', '#0b111b', 'hp4'),
     'amazon': ('Amazon', '#fff3d5', '#edcd76', '#df7256', '#073522', 'amazon'),
@@ -33,6 +34,7 @@ STYLES = {
     'gildedhollow': ('The Gilded Hollow', '#fff0b7', '#dfb469', '#836137', '#303c32', 'brass'),
 }
 DESCRIPTIONS = {
+    'ghostspectre': 'Violet glass folders and lavender symbols with crescent highlights.',
     'integra': 'Pearl-lilac folders, ivory instruments and soft sakura details.',
     'hp4': 'Cobalt folders, silver instruments and black carbon details.',
     'amazon': 'Emerald enamel folders, leaf-gold symbols and coral details.',
@@ -198,7 +200,10 @@ def svg(style, name):
     if style == 'ghostbusters':
         from .ghostbusters import svg as ghostbusters_svg
         return ghostbusters_svg(ALIASES.get(name,name),CATALOG,symbol)
-    if style == 'integra':
+    if style == 'ghostspectre':
+        from .ghostspectre import svg as themed_svg
+        return themed_svg(ALIASES.get(name,name),CATALOG,symbol)
+    elif style == 'integra':
         from .integra import svg as themed_svg
         return themed_svg(ALIASES.get(name,name),CATALOG,symbol)
     if style == 'hp4':

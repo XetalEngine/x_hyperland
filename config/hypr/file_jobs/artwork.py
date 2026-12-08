@@ -8,6 +8,71 @@ def alpha(color, opacity):
     value = QColor(color); value.setAlpha(round(max(0, min(255, opacity)))); return value
 
 
+def ghostspectre(p, box, accent, surface, phase, count, trails, glow, archive, extracting, result):
+    """Little couriers carry pages or zipped parcels through crescent gates."""
+    left = box.left() + 24
+    right = box.right() - 24
+    middle = box.center().y()
+    moonlight = accent.lighter(152) if surface.lightness() < 128 else accent.darker(145)
+    p.save()
+    p.setClipRect(box, Qt.ClipOperation.IntersectClip)
+    for x in (left, right):
+        p.setBrush(surface)
+        p.setPen(QPen(alpha(accent, 210), 2))
+        p.drawEllipse(QPointF(x, middle), 8, 17)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(alpha(moonlight, 100 + 30*math.cos(math.tau*phase)), 1))
+        p.drawArc(QRectF(x-12, middle-20, 24, 40), 84*16, 166*16)
+    for index in range(count):
+        travel = (phase + index/count) % 1
+        direction = -1 if extracting else 1
+        x = right - travel*(right-left) if extracting else left + travel*(right-left)
+        y = middle - 8*math.sin(math.pi*travel) + 3*math.sin(math.tau*travel)
+        opacity = min(1., travel*9, (1-travel)*9)
+        p.save()
+        p.setOpacity(p.opacity()*opacity)
+        p.translate(x, y)
+        p.scale(direction, 1)
+        if glow:
+            mist = QRadialGradient(QPointF(0, 0), 19)
+            mist.setColorAt(0, alpha(accent, glow))
+            mist.setColorAt(1, alpha(accent, 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(mist)
+            p.drawEllipse(QPointF(0, 0), 19, 19)
+        if trails:
+            p.setPen(QPen(alpha(accent, 120), 1.3))
+            tail = QPainterPath(QPointF(-9, 2))
+            tail.cubicTo(-15, -4, -19, 7, -25, 1)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(tail)
+        ghost = QPainterPath(QPointF(-9, 5))
+        ghost.cubicTo(-10, -12, 6, -13, 8, -4)
+        ghost.cubicTo(8, 0, 9, 4, 12, 5)
+        ghost.cubicTo(8, 9, 6, 6, 4, 7)
+        ghost.cubicTo(0, 11, -2, 6, -4, 7)
+        ghost.quadTo(-8, 10, -9, 5)
+        ghost.closeSubpath()
+        p.setBrush(moonlight)
+        p.setPen(QPen(accent, 1))
+        p.drawPath(ghost)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(surface)
+        for eye in (0, 5):
+            p.drawEllipse(QPointF(eye, -3), 1, 1.6)
+        p.translate(7, 6)
+        p.scale(.42, .42)
+        if archive or extracting:
+            p.setBrush(accent)
+            p.setPen(QPen(surface, 1.8))
+            p.drawRoundedRect(QRectF(-8, -9, 16, 18), 2, 2)
+            p.drawLine(QPointF(0, -8), QPointF(0, 7))
+        else:
+            paper(p, accent)
+        p.restore()
+    p.restore()
+
+
 def paper(p, accent, *, technical=False):
     page = QPainterPath(); page.moveTo(-7, -10); page.lineTo(2, -10)
     page.lineTo(8, -4); page.lineTo(8, 10); page.lineTo(-7, 10); page.closeSubpath()

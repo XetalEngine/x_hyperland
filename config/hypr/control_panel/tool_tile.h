@@ -91,7 +91,8 @@ protected:
     auto fill = palette().color(QPalette::AlternateBase);
     auto border = palette().color(QPalette::Midlight);
     const bool onStar = favorite->geometry().contains(mapFromGlobal(QCursor::pos()));
-    if ((underMouse() && !onStar) || hasFocus() || isDown()) {
+    const bool highlighted = (underMouse() && !onStar) || hasFocus() || isDown();
+    if (highlighted) {
       fill = palette().color(QPalette::Highlight);
       border = palette().color(QPalette::Link);
     }
@@ -104,14 +105,14 @@ protected:
     auto f = font();
     f.setBold(true);
     p.setFont(f);
-    p.setPen(palette().color(QPalette::Text));
+    p.setPen(palette().color(highlighted ? QPalette::HighlightedText : QPalette::Text));
     const int textWidth = qMax(0, favorite->x() - 12 - 69);
     p.drawText(QRect(69, 12, textWidth, 25), Qt::AlignVCenter,
                p.fontMetrics().elidedText(title, Qt::ElideRight, textWidth));
     f.setBold(false);
     f.setPointSizeF(qMax(8., f.pointSizeF() - 1));
     p.setFont(f);
-    p.setPen(palette().color(QPalette::PlaceholderText));
+    p.setPen(palette().color(highlighted ? QPalette::HighlightedText : QPalette::PlaceholderText));
     p.drawText(QRect(69, 38, textWidth, 22), Qt::AlignVCenter,
                p.fontMetrics().elidedText(detail, Qt::ElideRight, textWidth));
   }

@@ -1,6 +1,6 @@
 # Hyper Fusion display languages
 
-Choose the display language for your account in **Fusion Settings → Language**. The first screen of the installer for the next online and offline ISOs offers the same choices.
+Choose the display language for your account in **Fusion Settings → Language**. The online and offline 0.0.0.375 installers offer the same 18 choices on the first screen.
 
 | Language | Name in the picker | Locale |
 | --- | --- | --- |

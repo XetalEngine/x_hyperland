@@ -1,0 +1,10 @@
+[Icon Theme]
+Name=Ghost Spectre
+Comment=Violet glass folders and lavender symbols with crescent highlights.
+Directories=scalable
+
+[scalable]
+Size=64
+Type=Scalable
+MinSize=16
+MaxSize=512
