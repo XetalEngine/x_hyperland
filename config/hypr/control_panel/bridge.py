@@ -68,6 +68,8 @@ def theme():
       QTableView::item {{padding:4px 6px;}}
       QPushButton[panelCellAction="true"] {{padding:4px 8px; min-height:22px;}}
       QTreeWidget#cleanCategoryTree, QTreeWidget#cleanSizeTree {{font-size:14px;}}
+      QCheckBox#cleanSelectAll::indicator:indeterminate {{width:10px; height:4px; background:{p['HighlightedText']};
+          border:solid {p['Highlight']}; border-width:7px 4px; border-radius:4px;}}
       QTreeWidget#cleanCategoryTree::item, QTreeWidget#cleanSizeTree::item {{padding:3px 6px; min-height:18px;}}
       QTreeWidget#cleanCategoryTree::indicator {{width:18px; height:18px;}}
       QTreeWidget#diskTree, QTreeWidget#diskFolderPicker {{font-size:13px;}}

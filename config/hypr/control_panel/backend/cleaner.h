@@ -20,6 +20,7 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QCoreApplication>
+#include <QStandardPaths>
 #include <algorithm>
 #include "../disk_visualizer.h"
 
@@ -232,6 +233,8 @@ QList<CleanTarget> MainWindow::buildCleanTargets() const {
         "  [ $keep -eq 1 ] && p+=(\"$f\")\n"
         "done\n";
     for (CleanTarget &c : t) {
+        if (!c.needsBinary.isEmpty())
+            c.available = !QStandardPaths::findExecutable(c.needsBinary).isEmpty();
         if (c.id != "cacherest") continue;
         c.sizeCmd = selectRest +
             "if [ ${#p[@]} -eq 0 ]; then echo 0; "
@@ -241,6 +244,10 @@ QList<CleanTarget> MainWindow::buildCleanTargets() const {
     }
 
     return t;
+}
+
+bool MainWindow::cleanerCategoryEnabled(const CleanTarget &target) const {
+    return target.available && (!target.system || cleanSystemCheck->isChecked());
 }
 
 // ---------------------------------------------------------------------------
@@ -309,14 +316,23 @@ void MainWindow::setupCleanerTab() {
     QWidget *leftBox = new QWidget(split);
     QVBoxLayout *leftLay = new QVBoxLayout(leftBox);
     leftLay->setContentsMargins(0, 0, 0, 0);
-    QLabel *leftTitle = new QLabel(tr("<b>What can go</b> — checked items are removed"), leftBox);
-    leftLay->addWidget(leftTitle);
+    auto *leftHeader = new QWidget(leftBox);
+    auto *categoryBar = new QHBoxLayout(leftHeader);
+    categoryBar->setContentsMargins(0, 0, 0, 0);
+    QLabel *leftTitle = new QLabel(tr("<b>What can go</b> — checked items are removed"), leftHeader);
+    leftTitle->setWordWrap(true);
+    cleanSelectAll = new QCheckBox(tr("Select all"), leftHeader);
+    cleanSelectAll->setObjectName("cleanSelectAll");
+    categoryBar->addWidget(cleanSelectAll);
+    categoryBar->addSpacing(6);
+    categoryBar->addWidget(leftTitle, 1);
+    leftLay->addWidget(leftHeader);
     cleanCatTree = new QTreeWidget(leftBox);
     cleanCatTree->setObjectName("cleanCategoryTree");
     cleanCatTree->setIconSize(QSize(22, 22));
     cleanCatTree->setIndentation(24);
     cleanCatTree->setColumnCount(2);
-    cleanCatTree->setHeaderLabels(QStringList() << tr("Item") << tr("Size"));
+    cleanCatTree->setHeaderLabels(QStringList() << tr("Files") << tr("Size"));
     cleanCatTree->header()->setStretchLastSection(false);
     cleanCatTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     cleanCatTree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
@@ -343,17 +359,14 @@ void MainWindow::setupCleanerTab() {
     folderBar->addWidget(cleanFolderEdit, 1);
     folderBar->addWidget(browseBtn);
     folderBar->addWidget(treeScanBtn);
-    // The folder bar lives in its own widget so its height can be pinned to
-    // exactly the same value as the left title: both trees then start on the
-    // same line whatever the theme does to the line edit and buttons.
+    // Give both headers the same height so the trees align with any theme.
     QWidget *rightHeader = new QWidget(rightBox);
     folderBar->setContentsMargins(0, 0, 0, 0);   // a layout on a widget gets margins otherwise
     rightHeader->setLayout(folderBar);
     rightLay->addWidget(rightHeader);
 
-    const int headerRowHeight = qMax(folderBar->sizeHint().height(),
-                                     leftTitle->sizeHint().height());
-    leftTitle->setMinimumHeight(qMax(42, headerRowHeight));
+    const int headerRowHeight = qMax(folderBar->sizeHint().height(), leftHeader->sizeHint().height());
+    leftHeader->setMinimumHeight(qMax(42, headerRowHeight));
     rightHeader->setMinimumHeight(qMax(42, headerRowHeight));
     leftTitle->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 
@@ -408,6 +421,14 @@ void MainWindow::setupCleanerTab() {
     rebuildCleanerCategoryTree();
 
     connect(scanBtn, &QPushButton::clicked, this, &MainWindow::startCleanerScan);
+    connect(cleanSystemCheck, &QCheckBox::toggled, this, &MainWindow::rebuildCleanerCategoryTree);
+    connect(cleanSelectAll, &QCheckBox::clicked, this, [this](bool checked) {
+        for (int i = 0; i < cleanCatTree->topLevelItemCount(); ++i) {
+            auto *tier = cleanCatTree->topLevelItem(i);
+            for (int row = 0; row < tier->childCount(); ++row)
+                tier->child(row)->setCheckState(0, checked ? Qt::Checked : Qt::Unchecked);
+        }
+    });
     connect(treeScanBtn, &QPushButton::clicked, this, [this]() {
         startCleanerTreeScan(cleanFolderEdit->text().trimmed());
     });
@@ -462,10 +483,13 @@ void MainWindow::rebuildCleanerCategoryTree() {
 
     qint64 safeTotal = 0, costTotal = 0;
     for (const CleanTarget &c : cleanTargets) {
-        if (!c.available) continue;
+        if (!cleanerCategoryEnabled(c)) {
+            cleanSelectedIds.remove(c.id);
+            continue;
+        }
         QTreeWidgetItem *item = new QTreeWidgetItem(c.tier == 0 ? safeGroup : costGroup);
         item->setText(0, c.label + (c.system ? tr("  (system)") : QString()));
-        item->setText(1, cleanScanDone ? formatSize(c.bytes) : QString("—"));
+        item->setText(1, cleanScanDone && c.bytes >= 0 ? formatSize(c.bytes) : QString("—"));
         item->setData(0, Qt::UserRole, c.id);
         item->setData(1, Qt::UserRole, c.bytes);
         item->setToolTip(0, c.detail);
@@ -477,7 +501,9 @@ void MainWindow::rebuildCleanerCategoryTree() {
         note->setFlags(Qt::ItemIsEnabled);
         note->setForeground(0, QBrush(QColor("#888888")));
 
-        if (c.tier == 0) safeTotal += c.bytes; else costTotal += c.bytes;
+        if (c.bytes > 0) {
+            if (c.tier == 0) safeTotal += c.bytes; else costTotal += c.bytes;
+        }
     }
 
     safeGroup->setText(1, cleanScanDone ? formatSize(safeTotal) : QString());
@@ -553,8 +579,7 @@ void MainWindow::startCleanerScan() {
                 qint64 total = 0;
                 for (CleanTarget &c : cleanTargets) {
                     if (!raw.contains(c.id)) {          // system row while sudo was off
-                        c.available = !c.system || cleanSystemCheck->isChecked();
-                        c.bytes = 0;
+                        c.bytes = -1;
                         continue;
                     }
                     const QString v = raw.value(c.id);
@@ -566,7 +591,7 @@ void MainWindow::startCleanerScan() {
                     }
                     c.available = true;
                     c.bytes = v.toLongLong();
-                    total += c.bytes;
+                    if (cleanerCategoryEnabled(c)) total += c.bytes;
                 }
 
                 cleanScanDone = true;
@@ -685,14 +710,23 @@ void MainWindow::rebuildCleanerSizeTree() {
 void MainWindow::updateCleanerSummary() {
     qint64 total = 0;
     int items = 0;
+    int categories = 0;
     bool needsSudo = false;
 
     for (const CleanTarget &c : cleanTargets) {
-        if (!cleanSelectedIds.contains(c.id) || !c.available) continue;
-        total += c.bytes;
+        if (!cleanerCategoryEnabled(c)) continue;
+        ++categories;
+        if (!cleanSelectedIds.contains(c.id)) continue;
+        total += qMax<qint64>(0, c.bytes);
         items++;
         if (c.system) needsSudo = true;
     }
+    const bool partial = items > 0 && items < categories;
+    cleanSelectAll->setEnabled(categories > 0);
+    cleanSelectAll->setTristate(partial);
+    const auto selection = items > 0 ? Qt::Checked : Qt::Unchecked;
+    cleanSelectAll->setCheckState(partial ? Qt::PartiallyChecked : selection);
+
     for (const QString &p : cleanSelectedPaths) {
         QString parent = p.section('/', 0, -2);
         bool covered = false;
@@ -728,9 +762,9 @@ void MainWindow::runCleanerClean() {
     bool needsSudo = false;
 
     for (const CleanTarget &c : cleanTargets) {
-        if (!cleanSelectedIds.contains(c.id) || !c.available) continue;
+        if (!cleanSelectedIds.contains(c.id) || !cleanerCategoryEnabled(c)) continue;
         chosen.append(&c);
-        summary << QString("• %1  (%2)").arg(c.label, formatSize(c.bytes));
+        summary << QString("• %1  (%2)").arg(c.label, cleanScanDone && c.bytes >= 0 ? formatSize(c.bytes) : QString("—"));
         if (c.system) needsSudo = true;
     }
 

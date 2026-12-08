@@ -738,6 +738,7 @@ private:
     // Cleaner tab: curated cache categories + a du size tree for manual hunting
     void setupCleanerTab();
     QList<CleanTarget> buildCleanTargets() const;
+    bool cleanerCategoryEnabled(const CleanTarget &target) const;
     bool isCleanablePath(const QString &path) const;
     void startCleanerScan();
     void rebuildCleanerCategoryTree();
@@ -751,6 +752,7 @@ private:
     QLabel *cleanStatusLabel = nullptr;
     QLabel *cleanSummaryLabel = nullptr;
     QCheckBox *cleanSystemCheck = nullptr;
+    QCheckBox *cleanSelectAll = nullptr;
     QLineEdit *cleanFolderEdit = nullptr;
     QPushButton *cleanRunButton = nullptr;
     QList<CleanTarget> cleanTargets;

@@ -1,10 +1,12 @@
 #include "disk_visualizer.h"
 #include "disk_layout.h"
 #include "native.h"
+#include "../../../language/translation.hpp"
 #include <QtTest>
 #include <QtWidgets>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QScopedValueRollback>
 
 class DiskVisualizerTests final : public QObject {
   Q_OBJECT
@@ -87,6 +89,30 @@ private slots:
         QVERIFY2(position.x() + button->width() <= panel.width() + 1,qPrintable(button->text()));
       }
     }
+  }
+  void translatesTheFilesGroupAndPreservesFolderNames() {
+    const auto profile = QDir(QFileInfo(QStringLiteral(__FILE__)).absolutePath()).absoluteFilePath("../../..");
+    qputenv("XETAL_HYPR_ROOT",profile.toUtf8());
+    QScopedValueRollback<QJsonObject> catalog(FusionI18n::messages(), QJsonObject{{"Files", "Arquivos"}});
+    QTemporaryDir fixture;
+    QVERIFY(fixture.isValid());
+    QVERIFY(QDir(fixture.path()).mkdir("Files"));
+    QFile file(fixture.filePath("readme.txt"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write("test"), 4);
+    file.close();
+
+    DiskVisualizer panel([]{ return false; });
+    QSignalSpy ready(&panel,&DiskVisualizer::viewReady);
+    panel.scanFixture(fixture.path());
+    QTRY_VERIFY_WITH_TIMEOUT(!ready.isEmpty(),10000);
+    auto *tree = panel.findChild<QTreeWidget *>("diskTree");
+    QVERIFY(tree);
+    auto *root = tree->topLevelItem(0);
+    QVERIFY(root);
+    QTRY_COMPARE(root->childCount(),2);
+    QCOMPARE(root->child(0)->text(0),QString("Files"));
+    QCOMPARE(root->child(1)->text(0),QString("Arquivos"));
   }
   void deletionUpdatesCachedMapAndKeepsCurrentFolder() {
     const auto profile = QDir(QFileInfo(QStringLiteral(__FILE__)).absolutePath()).absoluteFilePath("../../..");

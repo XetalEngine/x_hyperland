@@ -16,7 +16,15 @@ QString bytes(double value) {
   const QStringList units{"B", "KiB", "MiB", "GiB", "TiB", "PiB"};
   int unit = 0;
   while (value >= 1024 && unit < units.size() - 1) { value /= 1024; ++unit; }
-  return QString::number(value, 'f', unit ? 1 : 0) + " " + units[unit];
+  return QLocale().toString(value, 'f', unit ? 1 : 0) + " " + units[unit];
+}
+QString nodeName(const QJsonObject &node) {
+  if (node["kind"] == "files") return FusionI18n::text("Files");
+  if (node["kind"] == "remainder") return FusionI18n::text("More / folder metadata");
+  return node["name"].toString();
+}
+QString fileCount(const QJsonObject &node) {
+  return FusionI18n::text("Files: %1").arg(QLocale().toString(qint64(node["files"].toDouble())));
 }
 qint64 id(const QJsonObject &node) { return qint64(node["id"].toDouble()); }
 bool container(const QJsonObject &node) {
@@ -108,11 +116,12 @@ protected:
       p.setPen(palette().color(QPalette::Text));
       auto f = font(); f.setPointSizeF(14); f.setBold(true); p.setFont(f);
       p.drawText(QRect(12, center.y()+63, width()-24, 28), Qt::AlignCenter,
-                 root.isEmpty() ? "Your storage, at a glance" : "No space used in this view");
+                 root.isEmpty() ? FusionI18n::text("Your storage, at a glance") : FusionI18n::text("No space used in this view"));
       f.setPointSizeF(10); f.setBold(false); p.setFont(f);
       p.setPen(palette().color(QPalette::PlaceholderText));
       p.drawText(QRect(18, center.y()+98, width()-36, 60), Qt::AlignHCenter | Qt::TextWordWrap,
-                 root.isEmpty() ? "Choose a partition and folder, then Scan with sudo." : "Zero-size items are still available in the tree.");
+                 root.isEmpty() ? FusionI18n::text("Choose a partition and folder, then Scan with sudo.")
+                                : FusionI18n::text("Zero-size items are still available in the tree."));
       return;
     }
     if (reveal.state() == QAbstractAnimation::Running) p.setOpacity(reveal.currentValue().toDouble());
@@ -128,7 +137,7 @@ protected:
       p.setPen(QColor("#f2f5fc"));
       auto labelRect = tile.rect.adjusted(7, tile.branch ? 0 : 5, -7, -2);
       labelRect.setHeight(tile.branch ? 23 : qMin(22., labelRect.height()));
-      const auto name = p.fontMetrics().elidedText(tile.node["name"].toString(), Qt::ElideMiddle, int(labelRect.width()));
+      const auto name = p.fontMetrics().elidedText(nodeName(tile.node), Qt::ElideMiddle, int(labelRect.width()));
       p.drawText(labelRect, Qt::AlignLeft | Qt::AlignVCenter, name);
       if (!tile.branch && tile.rect.height() > 50 && tile.rect.width() > 66) {
         font.setPointSizeF(9); font.setBold(false); p.setFont(font); p.setPen(QColor(235,243,255,210));
@@ -148,7 +157,8 @@ protected:
       if (next >= 0) {
         const auto n = tiles[next].node;
         QToolTip::showText(event->globalPosition().toPoint(), n["path"].toString().toHtmlEscaped() +
-            "<br><b>" + bytes(n[metric].toDouble()) + "</b> · " + (container(n) ? "Double-click to explore" : "Right-click for actions"), this);
+            "<br><b>" + bytes(n[metric].toDouble()) + "</b> · " +
+            (container(n) ? FusionI18n::text("Double-click to explore") : FusionI18n::text("Right-click for actions")), this);
       } else QToolTip::hideText();
     }
   }
@@ -292,9 +302,10 @@ struct DiskVisualizer::Impl {
       buffer += helper.readAllStandardOutput();
       int newline;
       while ((newline = buffer.indexOf('\n')) >= 0) {
-        const auto reply = QJsonDocument::fromJson(buffer.left(newline)).object(); buffer.remove(0,newline+1);
+        auto reply = QJsonDocument::fromJson(buffer.left(newline)).object(); buffer.remove(0,newline+1);
+        if (reply.contains("error")) reply["error"] = FusionI18n::text(reply["error"].toString());
         if (reply["event"] == "progress") {
-          status->setText(QString("Scanning · %1 entries · %2").arg(QLocale().toString(qint64(reply["entries"].toDouble())),reply["path"].toString().right(110)));
+          status->setText(FusionI18n::text("Scanning · %1 entries · %2").arg(QLocale().toString(qint64(reply["entries"].toDouble())),reply["path"].toString().right(110)));
         } else {
           const auto callback = pending.take(reply["request"].toInt()); if (callback) callback(reply);
         }
@@ -304,8 +315,8 @@ struct DiskVisualizer::Impl {
       complete = false; setBusy(false); updateActions();
       const auto error = QString::fromUtf8(helper.readAllStandardError()).trimmed();
       const auto callbacks = std::exchange(pending,{});
-      for (const auto &callback : callbacks) if (callback) callback({{"ok",false},{"error",error.isEmpty() ? "Disk helper stopped. Start a new scan." : error}});
-      if (code) status->setText("Disk helper stopped: " + error.left(350));
+      for (const auto &callback : callbacks) if (callback) callback({{"ok",false},{"error",error.isEmpty() ? FusionI18n::text("Disk helper stopped. Start a new scan.") : error}});
+      if (code) status->setText(FusionI18n::text("Disk helper stopped: %1").arg(error.left(350)));
     });
   }
   ~Impl() {
@@ -326,7 +337,7 @@ struct DiskVisualizer::Impl {
       const auto path = volume.rootPath();
       if (path == "/proc" || path.startsWith("/proc/") || path == "/sys" || path.startsWith("/sys/") || path == "/dev" || path.startsWith("/dev/") || path.startsWith("/run/user/")) continue;
       mounts->addItem(QIcon::fromTheme("drive-harddisk"),path + " · " + bytes(volume.bytesTotal()),path);
-      mounts->setItemData(mounts->count()-1,QString::fromUtf8(volume.device()) + " · " + QString::fromUtf8(volume.fileSystemType()) + "\n" + bytes(volume.bytesAvailable()) + " available",Qt::ToolTipRole);
+      mounts->setItemData(mounts->count()-1,QString::fromUtf8(volume.device()) + " · " + QString::fromUtf8(volume.fileSystemType()) + "\n" + FusionI18n::text("%1 available").arg(bytes(volume.bytesAvailable())),Qt::ToolTipRole);
     }
     auto chosen = mounts->findData(previous.isEmpty() ? QStorageInfo(QDir::homePath()).rootPath() : previous);
     if (chosen >= 0) mounts->setCurrentIndex(chosen);
@@ -340,7 +351,7 @@ struct DiskVisualizer::Impl {
     QString program = "/usr/bin/python3";
     if (!fixture) { args.prepend(program); args.prepend("-n"); program = "sudo"; }
     buffer.clear(); helper.start(program,args);
-    if (!helper.waitForStarted(2500)) { status->setText("Could not start the disk scanner: " + helper.errorString()); return false; }
+    if (!helper.waitForStarted(2500)) { status->setText(FusionI18n::text("Could not start the disk scanner: %1").arg(helper.errorString())); return false; }
     return true;
   }
   void send(QJsonObject request, std::function<void(QJsonObject)> callback) {
@@ -370,19 +381,19 @@ struct DiskVisualizer::Impl {
       if (!reply["ok"].toBool()) { status->setText(reply["error"].toString()); details->setText(FusionI18n::text("No completed scan. Choose Scan to try again.")); summary->setText(FusionI18n::text("Scan not completed")); return; }
       root = reply["root"].toObject(); complete = true;
       const auto errors = reply["errors"].toInt();
-      status->setText(QString("%1 entries · %2 s · %3").arg(QLocale().toString(qint64(reply["entries"].toDouble()))).arg(reply["seconds"].toDouble(),0,'f',1)
-                       .arg(errors ? QString("%1 unreadable or changed items (hover for details)").arg(errors) : "Scan complete · symlinks are not followed"));
+      status->setText(FusionI18n::text("%1 entries · %2 s · %3").arg(QLocale().toString(qint64(reply["entries"].toDouble())),
+          QLocale().toString(reply["seconds"].toDouble(), 'f', 1), errors ? FusionI18n::text("%1 unreadable or changed items (hover for details)").arg(errors)
+                                                                        : FusionI18n::text("Scan complete · symlinks are not followed")));
       QStringList samples; for (auto sample : reply["samples"].toArray()) samples << sample.toString(); status->setToolTip(samples.join('\n'));
-      summary->setText(bytes(root[metric()].toDouble()) + " · " + QLocale().toString(qint64(root["files"].toDouble())) + " files");
       resetTree(); showView(1);
     });
   }
   void updateItem(QTreeWidgetItem *item,const QJsonObject &node) {
-    item->setText(0,node["name"].toString()); item->setIcon(0,nodeIcon(node)); item->setData(0,Qt::UserRole,node);
+    item->setText(0,nodeName(node)); item->setIcon(0,nodeIcon(node)); item->setData(0,Qt::UserRole,node);
     item->setText(1,bytes(node[metric()].toDouble())); item->setTextAlignment(1,Qt::AlignRight | Qt::AlignVCenter);
     const auto total = root[metric()].toDouble();
     item->setText(2,total ? QString::number(node[metric()].toDouble()*100./total,'f',1) + "%" : "—"); item->setTextAlignment(2,Qt::AlignRight | Qt::AlignVCenter);
-    item->setToolTip(0,node["path"].toString() + (node["status"].toString().isEmpty() ? "" : "\n" + node["status"].toString()));
+    item->setToolTip(0,node["path"].toString() + (node["status"].toString().isEmpty() ? "" : "\n" + FusionI18n::text(node["status"].toString())));
     if (node["kind"] == "files") { auto f = item->font(0); f.setItalic(true); item->setFont(0,f); }
     item->setForeground(0,node["status"].toString().isEmpty() ? QBrush() : QBrush(q->palette().color(QPalette::PlaceholderText)));
     if (id(node) == 1) item->setText(0,scannedPath);
@@ -392,12 +403,12 @@ struct DiskVisualizer::Impl {
     auto *item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(tree);
     updateItem(item,node);
     items[id(node)] = item;
-    if (node["children"].toBool()) { item->setData(0,Qt::UserRole+1,"unloaded"); auto *dummy = new QTreeWidgetItem(item); dummy->setText(0,"Loading…"); }
+    if (node["children"].toBool()) { item->setData(0,Qt::UserRole+1,"unloaded"); auto *dummy = new QTreeWidgetItem(item); dummy->setText(0,FusionI18n::text("Loading…")); }
     return item;
   }
   void resetTree() {
     ++scanSequence; ++selectionSequence; ++viewSequence; tree->clear(); items.clear();
-    summary->setText(bytes(root[metric()].toDouble()) + " · " + QLocale().toString(qint64(root["files"].toDouble())) + " files");
+    summary->setText(bytes(root[metric()].toDouble()) + " · " + fileCount(root));
     auto *top = append(nullptr,root); top->setText(0,scannedPath); top->setExpanded(true);
   }
   void loadChildren(QTreeWidgetItem *item,int offset,std::function<void()> done = {}) {
@@ -419,7 +430,7 @@ struct DiskVisualizer::Impl {
       if (!reply["ok"].toBool()) { status->setText(reply["error"].toString()); return; }
       for (auto node : reply["nodes"].toArray()) append(parent,node.toObject());
       if (reply["more"].toBool()) {
-        auto *more = new QTreeWidgetItem(parent); more->setText(0,"Load more… (double-click)"); more->setData(0,Qt::UserRole+1,"more"); more->setData(1,Qt::UserRole,reply["offset"].toInt());
+        auto *more = new QTreeWidgetItem(parent); more->setText(0,FusionI18n::text("Load more… (double-click)")); more->setData(0,Qt::UserRole+1,"more"); more->setData(1,Qt::UserRole,reply["offset"].toInt());
       }
       if (done) done();
     });
@@ -434,11 +445,11 @@ struct DiskVisualizer::Impl {
       if (generation != viewSequence) return;
       if (!reply["ok"].toBool()) { status->setText(reply["error"].toString()); return; }
       focus = reply["map"].toObject(); if (selectFocus) select(focus); map->setMap(focus,metric());
-      mapTitle->setText("DISK MAP   /   " + bytes(focus[metric()].toDouble()) + "   /   double-click to explore");
+      mapTitle->setText(FusionI18n::text("DISK MAP   /   %1   /   double-click to explore").arg(bytes(focus[metric()].toDouble())));
       clearCrumbs();
       for (auto value : reply["crumbs"].toArray()) {
         const auto node = value.toObject();
-        auto *button = new QPushButton(node["parent"].isNull() ? scannedPath : node["name"].toString(),q); button->setToolTip(node["path"].toString()); button->setMaximumWidth(260);
+        auto *button = new QPushButton(node["parent"].isNull() ? scannedPath : nodeName(node),q); button->setToolTip(node["path"].toString()); button->setMaximumWidth(260);
         button->setCheckable(true); button->setChecked(id(node) == id(focus)); crumbs->addWidget(button);
         QObject::connect(button,&QPushButton::clicked,q,[this,node]{ showView(id(node)); });
         auto *separator = new QLabel("›",q); separator->setObjectName("muted"); crumbs->addWidget(separator);
@@ -450,13 +461,13 @@ struct DiskVisualizer::Impl {
   void updateSelection() {
     map->selected = QSet<qint64>(selections.keyBegin(),selections.keyEnd()); map->update();
     if (selections.isEmpty()) details->setText(FusionI18n::text("Select a tile or tree item to see its path and size."));
-    else if (selections.size() > 1) details->setText(QString("%1 items selected\nCtrl-click to add or remove items · Shift-click to select a range").arg(selections.size()));
+    else if (selections.size() > 1) details->setText(FusionI18n::text("%1 items selected\nCtrl-click to add or remove items · Shift-click to select a range").arg(selections.size()));
     else {
       const auto node = selections.first();
-      details->setText(node["path"].toString() + (node["kind"] == "files" ? " / Files" : "") + "\n" +
-          bytes(node["allocated"].toDouble()) + " on disk  ·  " + bytes(node["size"].toDouble()) + " apparent" +
-          (node["files"].toDouble() > 1 ? "  ·  " + QLocale().toString(qint64(node["files"].toDouble())) + " files" : "") +
-          (node["status"].toString().isEmpty() ? "" : "  ·  " + node["status"].toString()));
+      details->setText(node["path"].toString() + (node["kind"] == "files" ? " / " + nodeName(node) : "") + "\n" +
+          FusionI18n::text("%1 on disk").arg(bytes(node["allocated"].toDouble())) + "  ·  " + FusionI18n::text("%1 apparent").arg(bytes(node["size"].toDouble())) +
+          (node["files"].toDouble() > 1 ? "  ·  " + fileCount(node) : "") +
+          (node["status"].toString().isEmpty() ? "" : "  ·  " + FusionI18n::text(node["status"].toString())));
     }
     updateActions();
   }
@@ -517,7 +528,7 @@ struct DiskVisualizer::Impl {
   void updateActions() {
     const bool available = complete && !busy && !selections.isEmpty();
     openButton->setEnabled(available && selections.size() == 1); copyButton->setEnabled(available);
-    copyButton->setText(selections.size() > 1 ? "Copy paths" : "Copy path");
+    copyButton->setText(selections.size() > 1 ? FusionI18n::text("Copy paths") : FusionI18n::text("Copy path"));
     bool removable = available, utf8 = true;
     for (const auto &node : selections) {
       removable &= id(node) > 1 && node["kind"] != "remainder";
@@ -587,10 +598,10 @@ struct DiskVisualizer::Impl {
       if (auto *item=items.value(anchor)) tree->verticalScrollBar()->setValue(tree->verticalScrollBar()->value()+tree->visualItemRect(item).top()-topOffset);
       else tree->verticalScrollBar()->setValue(scroll);
       tree->horizontalScrollBar()->setValue(horizontal);
-      summary->setText(bytes(root[metric()].toDouble()) + " · " + QLocale().toString(qint64(root["files"].toDouble())) + " files");
+      summary->setText(bytes(root[metric()].toDouble()) + " · " + fileCount(root));
       setBusy(false); updateSelection();
       if (restoreFocus) restoreFocus->setFocus(Qt::OtherFocusReason);
-      status->setText(QString("%1 entries · %2 item(s) deleted · Map updated without rescanning")
+      status->setText(FusionI18n::text("%1 entries · %2 item(s) deleted · Map updated without rescanning")
           .arg(QLocale().toString(qint64(result["entries"].toDouble()))).arg(result["removed_count"].toInt()));
       showView(qint64(result["view"].toDouble()),false);
     });
@@ -608,19 +619,23 @@ struct DiskVisualizer::Impl {
       for (auto value : reply["nodes"].toArray()) {
         const auto node=value.toObject(); targets.append(double(id(node))); paths << node["path"].toString(); allocated += node["allocated"].toDouble();
       }
-      QMessageBox question(QMessageBox::Warning,permanent ? "Delete permanently" : "Send to Trash",
-          (permanent ? QString("Permanently delete %1 selected item(s) and their contents?\n\n").arg(paths.size()) : QString("Move %1 selected item(s) and their contents to your Trash?\n\n").arg(paths.size())) + paths.mid(0,8).join('\n') +
-          (paths.size()>8 ? "\n… See Details for all selected paths." : "") +
-          "\n\n" + bytes(allocated) + " on disk" + (permanent ? "\nThis cannot be undone." : "\nIf Trash is unavailable, affected items will be left in place."),QMessageBox::Cancel,q);
+      const auto action = permanent ? FusionI18n::text("Delete permanently") : FusionI18n::text("Send to Trash");
+      const auto prompt = permanent ? FusionI18n::text("Permanently delete %1 selected item(s) and their contents?")
+                                    : FusionI18n::text("Move %1 selected item(s) and their contents to your Trash?");
+      const auto consequence = permanent ? FusionI18n::text("This cannot be undone.")
+          : FusionI18n::text("If Trash is unavailable, affected items will be left in place.");
+      QMessageBox question(QMessageBox::Warning, action, prompt.arg(paths.size()) + "\n\n" + paths.mid(0,8).join('\n') +
+          (paths.size()>8 ? "\n" + FusionI18n::text("… See Details for all selected paths.") : "") +
+          "\n\n" + FusionI18n::text("%1 on disk").arg(bytes(allocated)) + "\n" + consequence,QMessageBox::Cancel,q);
       question.setTextFormat(Qt::PlainText);
       if (paths.size()>8) question.setDetailedText(paths.join('\n'));
-      auto *accept = question.addButton(permanent ? "Delete permanently" : "Send to Trash",QMessageBox::DestructiveRole); question.setDefaultButton(QMessageBox::Cancel);
+      auto *accept = question.addButton(action,QMessageBox::DestructiveRole); question.setDefaultButton(QMessageBox::Cancel);
       question.exec(); if (question.clickedButton() != accept) { setBusy(false); if (restoreFocus) restoreFocus->setFocus(); return; }
       ++selectionSequence; ++viewSequence;
-      setBusy(true); cancelButton->setEnabled(false); status->setText(permanent ? "Deleting selected item…" : "Moving selected item to Trash…");
+      setBusy(true); cancelButton->setEnabled(false); status->setText(permanent ? FusionI18n::text("Deleting selected item…") : FusionI18n::text("Moving selected item to Trash…"));
       auto rescan = [this](QString error) {
         setBusy(false);
-        if (!error.isEmpty()) QMessageBox::warning(q,FusionI18n::text("File operation"),error + "\n\nThe map will be rescanned to show the current contents.");
+        if (!error.isEmpty()) QMessageBox::warning(q,FusionI18n::text("File operation"),error + "\n\n" + FusionI18n::text("The map will be rescanned to show the current contents."));
         folder->setText(scannedPath); startScan();
       };
       if (permanent) {
@@ -632,12 +647,12 @@ struct DiskVisualizer::Impl {
         // Trash may move the bytes into another folder inside the scanned
         // tree. Subtracting them would incorrectly report reclaimed space.
         const auto gio = QStandardPaths::findExecutable("gio");
-        if (gio.isEmpty()) { rescan("The gio Trash helper is unavailable. Install glib2; nothing was deleted."); return; }
+        if (gio.isEmpty()) { rescan(FusionI18n::text("The gio Trash helper is unavailable. Install glib2; nothing was deleted.")); return; }
         QObject::disconnect(&trash,nullptr,q,nullptr);
         QObject::connect(&trash,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),q,[this,rescan](int code,QProcess::ExitStatus state){
-          rescan(code == 0 && state == QProcess::NormalExit ? QString() : "Could not move this item to your Trash. No permanent-delete fallback was used.\n" + QString::fromUtf8(trash.readAllStandardError()));
+          rescan(code == 0 && state == QProcess::NormalExit ? QString() : FusionI18n::text("Could not move this item to your Trash. No permanent-delete fallback was used.") + "\n" + QString::fromUtf8(trash.readAllStandardError()));
         });
-        QObject::connect(&trash,&QProcess::errorOccurred,q,[rescan](QProcess::ProcessError error){ if (error == QProcess::FailedToStart) rescan("Could not start the Trash helper. Nothing was deleted."); });
+        QObject::connect(&trash,&QProcess::errorOccurred,q,[rescan](QProcess::ProcessError error){ if (error == QProcess::FailedToStart) rescan(FusionI18n::text("Could not start the Trash helper. Nothing was deleted.")); });
         trash.start(gio,QStringList{"trash","--"}+paths); // Always the desktop user, never root's Trash.
       }
     });
@@ -679,7 +694,7 @@ struct DiskVisualizer::Impl {
     auto *top = new QTreeWidgetItem(folders); top->setText(0,partition); top->setIcon(0,QIcon::fromTheme("drive-harddisk")); top->setData(0,Qt::UserRole,partition); top->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator); top->setExpanded(true);
     QObject::connect(buttons,&QDialogButtonBox::accepted,&dialog,[this,alive,path,error,&dialog,partition]{
       const auto target = QDir::cleanPath(path->text());
-      if (!QDir::isAbsolutePath(target) || (partition != "/" && target != partition && !target.startsWith(partition + "/"))) { error->setText("Choose a folder inside " + partition); return; }
+      if (!QDir::isAbsolutePath(target) || (partition != "/" && target != partition && !target.startsWith(partition + "/"))) { error->setText(FusionI18n::text("Choose a folder inside %1").arg(partition)); return; }
       send({{"op","browse"},{"path",target}},[alive,this,error,target,&dialog](QJsonObject result){
         if (!alive) return;
         if (!result["ok"].toBool()) { error->setText(result["error"].toString()); return; }
