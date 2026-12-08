@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ur-PK" data-language-name="اردو (پاکستان)" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Hyper Fusion ڈیسک ٹاپ ٹورنامنٹ۔ ونڈوز، ورکشاپز، موضوعات، فائلوں، ریکارڈنگ، بحالی اور مجازی مشینوں کو سیکھیں.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Discover Hyper Fusion · ڈیسک ٹاپ ٹور</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.ur_PK.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">کاپی رائٹ Content</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="Open Navigation کے بارے میں" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="Hyper Fusion گھر کا دورہ"><img src="mark.svg" width="34" height="34" alt=""><span>Hyper Fusion کے بارے میں<small>آپ کے ڈیسک ٹاپ، قدم پر قدم</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">کل ٹورنامنٹ تلاش کریں</label>
+      <input id="search" type="search" placeholder="آپ کیا کرنا چاہتے ہیں؟" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint" dir="ltr">/</kbd>
+    </form>
+    <span class="offline"><i></i> Offline دستیاب</span>
+    <button id="mode-toggle" class="icon-button" aria-label="روشنی یا سیاہ پڑھنے کا طریقہ Toggle light or dark reading mode" title="پڑھنے کا طریقہ">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="ٹورنامنٹ Navigation">
+    <div class="rail-top"><span class="overline">ایک وقت میں ایک چھوٹا قدم</span><a class="home-link" href="#home">اپنے Desktop کو تلاش کریں <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="فصلیں"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>مختصر حوالہ</span></a><a href="#tools">▦ <span>کنٹرول پینل ڈائریکٹری</span></a><a href="#feedback">↗ <span>Feedback بھیجیں</span></a></div>
+    <div class="journey"><div><span>آپ کے کشفات</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="درس ختم ہو گئی"></progress><small>صرف اس براؤزر میں محفوظ کیا گیا.</small><button id="reset-progress" class="text-button">ترقی کو دوبارہ شروع کریں</button></div>
+    <p class="rail-foot">Xetal کی طرف سے تیار کیا گیا<br>چلو، یہ آپ کا بنائیں.</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="screenshot پیش نظارہ"><button class="icon-button" id="close-lightbox" aria-label="قریبی اسکرین">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">اس آلات، تلاش، اور فصل کے نائیجیریا کو استعمال کرنے کے لئے جاوا سکرپٹ کو فعال کریں. کوئی نیٹ ورک رسائی کی ضرورت نہیں ہے.</p></noscript>
+</body>
+</html>

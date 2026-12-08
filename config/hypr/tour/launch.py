@@ -15,7 +15,9 @@ def guide_url(section='home', root=ROOT):
     sys.path.insert(0, str(ROOT))
     from language.fusion_language import current_language
     code = current_language()
-    path = root / ('tour/index.html' if code == 'en_US' else f'tour/index.{code}.html')
+    path = root / f'tour/index.{code}.html'
+    if code == 'en_US' or not path.is_file():
+        path = root / 'tour/index.html'
     if not path.is_file():
         raise FileNotFoundError('The desktop tour is missing. Reinstall the desktop guide files.')
     # The bundled guide uses the fresh-install palette. Reading mode and

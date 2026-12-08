@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+Tasti di scelta rapida → Pulsanti finestra: controlli globali
+
+00:00:02.000 --> 00:00:04.000
+Regole della finestra: comportamento salvato per le app corrispondenti
+
+00:00:04.000 --> 00:00:07.000
+Corrisponde a una classe di applicazione; lascia il titolo vuoto per tutte le finestre
+
+00:00:07.000 --> 00:00:09.000
+Le dimensioni e la posizione fluttuanti seguono la regola · la forzatura dello spazio di lavoro ha priorità
+
+00:00:09.000 --> 00:00:10.000
+Il comportamento si applica alla successiva apertura; le impostazioni del pulsante si applicano immediatamente

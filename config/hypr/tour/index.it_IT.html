@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="it-IT" data-language-name="Italiano (Italia)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Il tour desktop di Hyper Fusion offline e ricercabile. Scopri finestre, spazi di lavoro, temi, file, registrazione, ripristino e macchine virtuali.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Scopri Hyper Fusion · Tour del desktop</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.it_IT.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Salta al contenuto</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="Apri la navigazione" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="Hyper Fusion tour casa"><img src="mark.svg" width="34" height="34" alt=""><span>HYPERFUSIONE<small>IL TUO DESKTOP, PASSO PER PASSO</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">Cerca l'intero tour</label>
+      <input id="search" type="search" placeholder="Cosa ti piacerebbe fare?" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint">/</kbd>
+    </form>
+    <span class="offline"><i></i> Disponibile offline</span>
+    <button id="mode-toggle" class="icon-button" aria-label="Attivare o disattivare la modalità di lettura chiara o scura" title="Modalità di lettura">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="Navigazione del tour">
+    <div class="rail-top"><span class="overline">UN PICCOLO PASSO ALLA VOLTA</span><a class="home-link" href="#home">Scopri il tuo desktop <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="Capitoli"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>Riferimento della scorciatoia</span></a><a href="#tools">▦ <span>Pannello di controllo</span></a><a href="#feedback">↗ <span>Invia un feedback</span></a></div>
+    <div class="journey"><div><span>Le tue scoperte</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="Le lezioni completate"></progress><small>Salvato solo in questo browser.</small><button id="reset-progress" class="text-button">Reimposta il progresso</button></div>
+    <p class="rail-foot">Realizzato da Xetal.<br>Esplora. Rendilo tuo.</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="Screenshot di anteprima"><button class="icon-button" id="close-lightbox" aria-label="Chiudere screenshot">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">Abilita JavaScript per utilizzare le lezioni, la ricerca e la navigazione dei capitoli di questa guida offline. Nessun accesso di rete è richiesto.</p></noscript>
+</body>
+</html>

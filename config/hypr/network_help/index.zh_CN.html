@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>网络共享 · Hyper Fusion</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="guide.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#content">直接跳到指南部分</a>
+  <header class="masthead">
+    <a class="brand" href="#windows"><span class="brand-icon" aria-hidden="true">↔</span><span>HYPER FUSION<small>网络共享指南</small></span></a>
+    <span class="offline"><span aria-hidden="true">●</span> 可离线使用</span>
+  </header>
+  <main id="content">
+    <section class="hero" aria-labelledby="guide-title">
+      <div>
+        <p class="eyebrow">Windows · Linux · 结束</p>
+        <h1 id="guide-title">您的文件。<br><span>在你的网络范围内。</span></h1>
+        <p class="intro">让你的电脑变得可见，选择一个要共享的文件夹，然后在Fusion Files中找到它。从存放你文件的电脑开始操作。</p>
+      </div>
+      <aside class="journey" aria-label="共享的运作方式">
+        <div><span class="node" aria-hidden="true">▣</span><p><b>让它变得可见吧。</b><small>这一发现将计算机的地位提升到了一个新的高度。</small></p></div>
+        <div><span class="node" aria-hidden="true">▤</span><p><b>共享文件夹</b><small>选择需要共享的文件，以及有权限访问这些文件的人。</small></p></div>
+        <div><span class="node" aria-hidden="true">↗</span><p><b>在 Fusion Files 中打开它。</b><small>网络 → 您的电脑 → 共享文件夹。</small></p></div>
+      </aside>
+    </section>
+
+    <nav class="guide-nav" aria-label="选择您的设置。">
+      <a href="#windows"><span aria-hidden="true">▦</span> 从Windows分享</a>
+      <a href="#linux"><span aria-hidden="true">⌘</span> 从Linux分享</a>
+      <a href="#troubleshooting"><span aria-hidden="true">?</span> 故障排除</a>
+    </nav>
+
+    <section id="windows" class="guide-section" aria-labelledby="windows-title">
+      <div class="section-intro"><p class="eyebrow">在Windows计算机上</p><h2 id="windows-title">只需调整几个设置，然后就可以连接了。</h2><p>这些截图展示了Windows 10。在Windows 11中，可以在“设置”→“网络”中找到相同的选项。 &amp; internet → 高级网络设置 → 高级共享设置。</p></div>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">01</span><h3>选择私有网络</h3><p>打开 <b>设置 → 网络 &amp; 互联网 → 以太网或Wi-Fi</b>请选择您已连接的网络，然后进行操作。 <b>私密/个人</b>.</p><p>使用此配置文件适用于您信任其他设备的家庭或工作网络。</p></div>
+        <figure><button class="zoom" data-image="images/windows-private.png" aria-label="放大 Windows 私有网络截图"><img src="images/windows-private.png" alt="选择“私有配置文件”时，网络设置如下：Windows" width="1503" height="1168"></button><figcaption><span>Windows 设置</span> “Private”应该是当前使用的连接配置文件。 <em>点击任何图片即可放大查看。</em></figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">02</span><h3>开启发现与共享功能。</h3><p>打开 <b>高级共享设置</b>. 展开 <b>私密/个人</b> 并启用 <b>网络发现</b> 和 <b>文件和打印机共享</b>如果可以的话，请保存这些更改。</p><p>“自动设置”复选框可以保持启用状态。</p><div class="note">图片显示了“私人设置”界面，而“公共”仍然是当前使用的配置文件。启用“私人选项”并不会切换配置文件：请完成步骤1。</div></div>
+        <figure><button class="zoom" data-image="images/windows-discovery.png" aria-label="放大 Windows 发现设置"><img src="images/windows-discovery.png" alt="支持网络发现、文件和打印机共享的私有共享设置" loading="lazy" width="1509" height="955"></button><figcaption><span>高级共享设置</span> 这两种选项都应该在“私密”模式下被禁用。</figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">03</span><h3>选择要分享的内容。</h3><p>右键点击该文件夹→ <b>属性 → 共享 → 高级共享</b>. 启用 <b>分享此文件夹</b>请选择一个共享名称，并进行设置。 <b>权限/许可</b>.</p><p>从特定文件夹开始。共享文件夹的权限以及该文件夹的Windows权限都会影响访问权限。</p><div class="note">这个示例共享了一个驱动器。 <b>C</b>您可以共享某个文件夹，例如： <b>文档</b> 或 <b>媒体</b> 相反。</div></div>
+        <figure><button class="zoom" data-image="images/windows-share-permissions.png" aria-label="放大 Windows 共享和权限对话框的内容"><img src="images/windows-share-permissions.png" alt="Windows文件夹属性、高级共享以及xetal账户的共享权限" loading="lazy" width="1454" height="846"></button><figcaption><span>文件夹属性 → 共享设置 → 权限</span> 选择账户，并允许“读取”或“更改”以进行编辑。示例中显示的是“完全控制”；选择您实际想要授予的访问权限。</figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">04</span><h3>请确认应该使用哪个账户。</h3><p>对于需要密码保护的共享，请使用一个具有该文件夹权限的Windows账户。 <b>计算机管理 → 本地用户和组 → 用户</b>， <b>名称</b> 该列显示了本地用户名称。此示例使用了 <code>xetal</code>.</p><p>该管理页面在Windows专业版和其他包含“本地用户和组”功能的版本中可用。如果无法使用该页面，请运行 <code>whoami</code> 在命令提示符中查看当前账户的信息。</p><p>在连接时，使用账户密码，而不是其WindowsHelloPIN。如果需要，可以将本地账户进行限定。 <code>PC-NAME\username</code>.</p></div>
+        <figure><button class="zoom" data-image="images/windows-accounts.png" aria-label="放大 Windows 本地用户账户"><img src="images/windows-accounts.png" alt="Windows 计算机管理显示本地用户和组，选中了xetal账户" loading="lazy" width="1244" height="896"></button><figcaption><span>计算机管理 · 用户</span> 选择您在共享权限中允许使用的账户。</figcaption></figure>
+      </article>
+      <article class="compact-card"><span class="step-number">05</span><div><h3>从Fusion Files连接</h3><p>打开 <b>网络</b>请等待扫描完成后，双击Windows计算机。打开您的共享文件夹，如果提示，请输入Windows凭据。</p><p>发现的计算机信息会保存在“网络”页面及其侧边栏树中。 <b>离线</b> 该指示器表示文件共享在最新的连接检查中未能通过；该保存的计算机仍然列在列表中。右键点击它并选择 <b>忘记电脑吧</b> 将其移除。</p><p>如需直接访问，请选择此处。 <b>连接到电脑……</b> 然后输入 <code>smb://YOUR-PC/ShareName</code>.</p></div></article>
+      <div class="reference-grid connect-pictures"><figure><button class="zoom" data-image="images/fusion-found.png" aria-label="将发现的这台Windows计算机放大到Fusion Files的大小。"><img src="images/fusion-found.png" alt="已完成对直接列在“计算机和共享文件夹”下的 Windows PC 的 Fusion Files 扫描。" loading="lazy" width="1403" height="887"></button><figcaption><span>Fusion Files · 网络</span> 双击您的电脑，然后双击您要共享的文件夹。</figcaption></figure><figure><button class="zoom" data-image="images/windows-sign-in.png" aria-label="放大网络共享登录对话框"><img src="images/windows-sign-in.png" alt="身份验证对话框要求输入用于共享C盘的Windows用户名和密码" loading="lazy" width="446" height="249"></button><figcaption><span>登录 Windows 共享平台</span> 使用步骤4中指定的Windows账户。当您的桌面凭证服务可用时，“记住密码”功能会将其存储起来。</figcaption></figure></div>
+      <details class="reference"><summary>另一个例子：以“C”盘的形式共享驱动器。</summary><div class="reference-body"><figure><button class="zoom" data-image="images/windows-share.png" aria-label="放大原始的Windows高级共享示例。"><img src="images/windows-share.png" alt="Windows 高级共享对话框，共享的驱动器名称为C" loading="lazy" width="1448" height="1056"></button><figcaption>共享名C将作为smb://YOUR-PC/C.打开。整个驱动器也会暴露其下的文件，这些文件可以被登录账户访问。</figcaption></figure></div></details>
+      <details class="reference"><summary>无需密码即可访问，以及其他Windows选项</summary><div class="reference-body"><p>发现和登录是分开进行的。您的电脑可以被发现，而其文件则需要密码才能访问。Windows之间的文件共享也使用SMB；保存的凭据可以使登录过程看起来像是自动完成的。</p><p>这个例子展示了…… <b>受密码保护的共享功能</b> 关闭。这不会启用发现功能或保证访客的访问权限：账户策略和文件夹权限仍然适用。当您希望访问权限仅限于指定用户时，请继续使用认证共享功能。 <b>公共文件夹共享</b> 仅控制 Windows 公共文件夹；对于您自己的命名共享来说并非必需。</p><div class="reference-grid"><figure><button class="zoom" data-image="images/windows-all-networks.png" aria-label="“扩展所有网络”选项"><img src="images/windows-all-networks.png" alt="所有网络选项中显示公共文件夹共享和受密码保护的共享设置" loading="lazy" width="1500" height="955"></button><figcaption>示例中的宾客共享设置；这些设置与“发现”功能是分开的。</figcaption></figure><figure><button class="zoom" data-image="images/windows-public.png" aria-label="放大参考信息中的公共资料设置"><img src="images/windows-public.png" alt="在访客或公共模式下启用发现功能的参考截图。" loading="lazy" width="1514" height="958"></button><figcaption>参考：公共资料设置。在您信任的LAN上使用私密模式。</figcaption></figure></div></div></details>
+      <div class="source-line">更多细节： <a href="https://support.microsoft.com/en-us/windows/experience/connectivity-networking/essential-network-settings-and-tasks-in-windows" target="_blank" rel="noopener">Windows 网络配置文件 ↗</a><a href="https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/file-sharing-over-a-network-in-windows" target="_blank" rel="noopener">微软正在分享相关帮助信息。</a><a href="https://learn.microsoft.com/en-us/windows-server/storage/file-server/file-server-smb-overview" target="_blank" rel="noopener">SMB 已进行解释。</a></div>
+    </section>
+
+    <section id="linux" class="guide-section" aria-labelledby="linux-title">
+      <div class="section-intro"><p class="eyebrow">在Hyper Fusion计算机上</p><h2 id="linux-title">共享一个文件夹。让Linux可见。</h2><p>打开 <b>控制面板 → 网络共享</b>，或 <b>网络 → 共享文件夹</b>. Samba 提供文件访问功能；发现功能会将计算机通告给网络。</p></div>
+      <figure class="wide-figure"><button class="zoom" data-image="images/linux-shares.png" aria-label="放大 Hyper Fusion 网络共享页面"><img src="images/linux-shares.png" alt="控制面板共享文件夹页面，显示已挂载的共享资源、发现功能以及Samba共享控制选项" loading="lazy" width="1488" height="1127"></button><figcaption><span>控制面板 · 共享文件夹</span> 使用底部区域“您正在共享的文件夹 (Samba)”，来共享此计算机的文件。</figcaption></figure>
+      <div class="two-up">
+        <article class="instruction"><span class="step-number">01</span><h3>启用文件服务器</h3><p>点击 <b>启用服务器</b>. 按照终端提示，如果需要的话，请安装Samba，并启动其服务。</p><p>然后点击 <b>设置 Samba 密码…</b>, 选择你的Linux用户名, 并设置其他计算机使用的密码。</p></article>
+        <article class="instruction"><span class="step-number">02</span><h3>分享您的文件夹或个人文件夹。</h3><p>点击 <b>共享文件夹…</b>浏览到某个文件夹，然后点击。 <b>我的家</b>或者输入 <code>~</code>为这个共享文件起一个简单的名称，比如 <code>Home</code>.</p><p>离开 <b>在网络中浏览时显示</b> 已勾选。选择只读模式或允许写入，检查允许的用户，然后点击。 <b>分享</b>.</p><div class="note">您可以分享自己的私人住宅。 <code>/home</code>. 家庭共享包括隐藏文件和子文件夹。Linux权限仍然决定了连接账户可以读取或更改的内容。</div></article>
+      </div>
+      <article class="instruction discovery-step"><span class="step-number">03</span><div><h3>让计算机能够被发现/被识别。</h3><p><b>启用服务器</b> 开始文件共享。要在Hyper Fusion / Arch / CachyOS上进行自动发现，请同时安装并启动发现服务。请在参与共享的计算机上的终端中运行此程序。</p>
+        <div class="code-box"><div><span>终端 · Arch / Cachyos</span><button class="copy" data-copy="discovery-commands">复制命令</button></div><pre id="discovery-commands"><code>sudo pacman -S --needed avahi wsdd
+sudo systemctl enable --now avahi-daemon.service wsdd.service
+sudo systemctl restart smb.service</code></pre></div>
+        <div class="two-up explanations"><p><b>Avahi</b><br>向Samba到Linux以及其他使用mDNS的客户端进行通知。同时，确保浏览Linux的计算机上运行着Avahi。</p><p><b>WSDD</b><br>通过WS-Discovery向Windows和Fusion Files宣布此计算机的信息。但它不会授予您对文件的访问权限。</p></div>
+        <p>重新启动 Samba 可以使其与 Avahi 进行注册；在没有任何文件传输正在运行的情况下进行此操作。在其他 Linux 发行版中，请使用它们的 Samba、Avahi 和 WS-Discovery 软件包及服务名称。</p></div>
+      </article>
+      <div class="two-up">
+        <article class="instruction"><span class="step-number">04</span><h3>允许连接</h3><p>如果您使用了防火墙，请允许 Samba 在您信任的 LAN 上运行。控制面板 <b>打开防火墙</b> 按钮手柄 Samba 访问功能。</p><p>自动发现功能需要额外的规则来加以支持。 <b>mDNS (UDP 5353)</b>, <b>WS-Discovery (UDP 3702)</b> 和 <b>wsdd元数据 (TCP 5357)</b>. 使用“防火墙”选项卡对您的受信任网络/接口应用发现规则。Samba访问本身并不能打开这些发现端口。</p></article>
+        <article class="instruction"><span class="step-number">05</span><h3>从另一台计算机上打开它。</h3><p><b>Fusion Files:</b> 打开“网络”选项→再次扫描，然后双击计算机并分享。</p><p><b>Windows:</b> 打开文件资源管理器→网络，或输入“网络”。 <code>\\LINUX-PC\Home</code> 在其地址栏中。</p><p>使用Linux用户名进行登录。 <b>Samba 密码</b> 您可以自行设置。在Fusion Files中的直接访问方式同样有效。 <code>smb://LINUX-PC/Home</code>.</p></article>
+      </div>
+      <div class="callout"><b>浏览和挂载是两种不同的操作。</b> Fusion Files 可以浏览 SMB 直接共享。控制面板的“已挂载的网络共享”列表中会显示文件系统挂载信息；在浏览共享资源时，该列表可能为空。 Fusion Files.</div>
+      <div class="source-line">更多细节： <a href="https://www.samba.org/samba/docs/current/man-html/smb.conf.5.html" target="_blank" rel="noopener">Samba 共享 &amp; 权限 ↗</a><a href="https://github.com/christgau/wsdd" target="_blank" rel="noopener">WS-Discovery &amp; 防火墙设置 ↗</a><a href="https://wiki.archlinux.org/title/Samba" target="_blank" rel="noopener">Arch Linux 共享设置 ↗</a></div>
+    </section>
+
+    <section id="troubleshooting" class="guide-section" aria-labelledby="trouble-title">
+      <div class="section-intro"><p class="eyebrow">当某些东西没有出现时</p><h2 id="trouble-title">先检查可见性，然后再进行访问。</h2><p>计算机可以在不出现在扫描结果中的情况下成功传输文件。这些检查有助于区分两者。</p></div>
+      <div class="two-up">
+        <article class="instruction"><h3>Windows 缺失了</h3><ol><li>确认一下 <b>私密/个人</b> 是活动的网络配置文件，启用了发现和文件共享功能。</li><li>按下 <b>Win + R</b>, 类型 <code>services.msc</code>，并进行检查 <b>功能发现提供程序主机</b> 和 <b>功能发现资源公告</b>如果它们已经停止运行，请重新启动它们，并选择自动启动模式。</li><li>允许通过Windows防火墙进行网络发现，适用于私有网络，然后再次扫描。</li></ol></article>
+        <article class="instruction"><h3>Linux 缺失了</h3><p>请确认共享和发现功能正在正常运行。</p><div class="code-box"><div><span>检查状态</span><button class="copy" data-copy="status-command">复制</button></div><pre id="status-command"><code>systemctl is-active smb avahi-daemon wsdd</code></pre></div><p>如果某个服务处于不活动状态或缺失，请按照 Linux 指南中的步骤3进行操作。同时，检查您的防火墙的发现规则。</p></article>
+        <article class="instruction"><h3>地址可以访问，但扫描找不到设备</h3><p>试用 <b>连接到电脑……</b> 使用 <code>smb://COMPUTER-IP/ShareName</code>如果上述方法有效，那么访问是可行的，但发现功能仍需关注。</p><p>使用相同的本地网络。通过访客 Wi-Fi、客户端隔离、VPN或虚拟机的 NAT 网络，可以防止发现流量到达其他计算机。</p><p>Fusion Files 结合了WS-Discovery功能， SMB DNS- SD和NetBIOS扫描，包括较旧版本 NAS devices. 控制面板 <b>扫描网络</b> 使用mDNS和NetBIOS，因此这两个列表可能仍然有所不同。您可以输入计算机的名称或地址。 <b>连接到电脑……</b> 或者控制面板 <b>股票列表</b>.</p></article>
+        <article class="instruction"><h3>出现了一台电脑，但是它的文件夹却无法被打开。</h3><p>如果两台计算机的名称相同，那么该名称可能会指向错误的机器。Fusion Files在可用时会使用已发现的IP地址；使用 <b>再次扫描吧。</b> 在服务器地址发生变化之后。您也可以尝试一下。 <b>连接到电脑……</b> 使用 <code>smb://COMPUTER-IP/</code>.</p><p>在共享的计算机上，打开该软件界面。 <b>控制面板 → 网络 → 共享文件夹</b>当您打开该页面时，现有的股票信息以及服务器状态都会得到更新。 <b>刷新</b>, 并且页面保持可见状态。如果无法读取配置信息，页面会显示错误提示。对于仅包含根节点的配置，请点击 <b>修复工作的可见性……</b> 并认证为管理员。这将备份并修复配置文件权限；共享文件夹和密码文件保持其权限不变。</p><p>服务器可以允许在不登录的情况下列出共享名称，并且只有在您打开受保护的文件夹时才会要求输入用户名和密码。</p></article>
+        <article class="instruction"><h3>电脑已经启动，但要求输入密码。</h3><p>这意味着您已经到达了服务器。请使用共享文件的计算机上的账户。在 Linux 上，首先为该账户的 Samba 密码进行设置。</p><p>要删除已记住的登录信息，请打开… <b>网络 → 保存的凭据</b> 在 Fusion Files 中，选择用户名并点击。 <b>已选中的内容请忽略</b>. 使用 <b>忘记会话登录吧……</b> 对于未保存的临时登录，已经打开的连接可能会保持登录状态，直到 Fusion Files 被重新启动。</p><p>密码提示并不表示发现操作失败了。公共或访客访问权限仍然取决于服务器的账户设置以及文件夹的权限设置。</p><p>在 Windows 上，文件夹的共享权限和安全权限都很重要。在 Linux 上，Samba 不能赋予账户超过其 Linux 权限允许的访问权限。</p></article>
+      </div>
+      <figure class="success-figure"><button class="zoom" data-image="images/fusion-discovered.png" aria-label="成功发现了一台可以扩展使用的计算机 Windows。"><img src="images/fusion-discovered.png" alt="Fusion Files 网络页面显示已发现的 Windows 计算机" loading="lazy" width="1060" height="1040"></button><figcaption><span>连接状态</span> 在Fusion Files中直接显示发现的计算机。双击一台计算机可以浏览其共享文件夹。</figcaption></figure>
+      <details class="reference"><summary>较旧的控制面板显示“拒绝共享该内容”/home</summary><div class="reference-body"><p>早期版本会阻止这两种情况的发生。 <code>/home</code> 以及您的个人主目录。更新后的共享对话框同时支持这两种情况，并且具有 <b>我的家</b> 按钮。关闭旧的控制面板窗口，重新打开更新后的版本。</p><p><code>~</code> 指的是您的个人住所，例如 <code>/home/yourname</code>. <code>/home</code> 这是包含用户主目录的父目录。 <code>~/home</code> 指的是您个人主目录内一个名为“home”的文件夹；这是一个不同的路径。</p><figure><button class="zoom" data-image="images/linux-old-home-warning.png" aria-label="请放大那些关于旧式房屋共享租赁的警告信息。"><img src="images/linux-old-home-warning.png" alt="旧的控制面板警告中拒绝共享/home，在更新版本中已移除，用于家庭文件夹。" loading="lazy" width="1486" height="1125"></button><figcaption>历史截图。对于家庭文件夹，这一限制已被取消。</figcaption></figure></div></details>
+    </section>
+  </main>
+  <footer><span>HYPER FUSION <b>·</b> 网络共享</span><span>本指南及其图片可以离线使用。外部参考链接需要联网才能正常工作。</span></footer>
+  <dialog id="image-viewer" aria-labelledby="image-caption"><div class="viewer-bar"><p id="image-caption"></p><button id="close-viewer" aria-label="关闭放大图像">关闭 <span aria-hidden="true">×</span></button></div><img id="full-image" alt=""></dialog>
+  <p id="announcement" class="sr-only" role="status" data-copied="已复制 ✓" data-select="选择要复制的文本" data-success="命令已复制。" data-failure="无法复制。请选择所需的命令，然后手动复制它们。"></p>
+</body>
+</html>

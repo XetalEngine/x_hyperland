@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="bn-BD" data-language-name="বাংলা (বাংলাদেশ)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Hyper Fusion ডেস্কটপ টুর্নামেন্ট. জানুন উইন্ডোজ, ওয়ার্ক স্পেস, থিম, ফাইল, রেকর্ডিং, পুনরুদ্ধার এবং ভার্চুয়াল মেশিন।">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>আবিষ্কার করুন Hyper Fusion · Desktop Tour</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.bn_BD.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">কনটেন্টে নৌকা</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="খোলা নৌকা" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="Hyper Fusion বাড়ি টুর্নামেন্ট"><img src="mark.svg" width="34" height="34" alt=""><span>হাইপার ফিউশন<small>আপনার ডেস্কটপ, ধাপে ধাপে</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">পুরো টুর্নামেন্টটি অনুসন্ধান করুন</label>
+      <input id="search" type="search" placeholder="আপনি কি করতে চান?" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint">/</kbd>
+    </form>
+    <span class="offline"><i></i> অফলাইন পাওয়া যায়</span>
+    <button id="mode-toggle" class="icon-button" aria-label="হালকা বা অন্ধকার পড়া মোড Toggle" title="পড়ার আধুনিকতা">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="টুর্নামেন্ট নৌকা">
+    <div class="rail-top"><span class="overline">এক সময়ে একটি ছোট পদক্ষেপ</span><a class="home-link" href="#home">আপনার ডেস্কটপ আবিষ্কার করুন <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="অধ্যায়"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>সংক্ষিপ্ত বর্ণনা</span></a><a href="#tools">▦ <span>নিয়ন্ত্রণ প্যানেল ডিরেক্টরি</span></a><a href="#feedback">↗ <span>Feedback পাঠান</span></a></div>
+    <div class="journey"><div><span>আপনার আবিষ্কার</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="ক্লাস শেষ"></progress><small>শুধুমাত্র এই ব্রাউজারে সংরক্ষিত।</small><button id="reset-progress" class="text-button">পুনরায় অগ্রগতি</button></div>
+    <p class="rail-foot">Xetal দ্বারা তৈরি।<br>খুঁজে বের করুন, এটি আপনার</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="স্ক্রিনশট Preview"><button class="icon-button" id="close-lightbox" aria-label="বন্ধ স্ক্রিনশট">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">এই অফলাইন গাইডের পাঠ, অনুসন্ধান এবং অধ্যায় ন্যাভিগেশন ব্যবহার করতে JavaScript সক্ষম করুন. কোন নেটওয়ার্ক অ্যাক্সেস প্রয়োজন হয় না.</p></noscript>
+</body>
+</html>

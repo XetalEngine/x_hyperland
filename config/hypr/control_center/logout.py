@@ -10,7 +10,7 @@ import os
 import subprocess
 import time
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QLocale, Qt, QTimer
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
@@ -44,6 +44,7 @@ class LogoutDialog(QDialog):
         self.language = language
         self.submitted = False
         if language:
+            self.setLayoutDirection(QLocale(language).textDirection())
             self.setWindowTitle(tr_ui('Display language', code=language))
             question = tr_ui('Log out now to apply the new language?', code=language)
             detail = tr_ui('Your language is saved. Logging out will close your open apps.', code=language)

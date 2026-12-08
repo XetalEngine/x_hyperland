@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+Touches de raccourci → Boutons de fenêtre : commandes globales
+
+00:00:02.000 --> 00:00:04.000
+Règles de la fenêtre : comportement enregistré pour les applications correspondantes
+
+00:00:04.000 --> 00:00:07.000
+Correspond à une classe d'application; laisser le titre vide pour toutes ses fenêtres
+
+00:00:07.000 --> 00:00:09.000
+La taille et la position flottantes suivent la règle ·
+
+00:00:09.000 --> 00:00:10.000
+Le comportement s'applique à la prochaine ouverture; les paramètres du bouton s'appliquent immédiatement

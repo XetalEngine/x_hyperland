@@ -2,12 +2,18 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QSet>
 #include <QStandardPaths>
 #include <QTranslator>
+#ifdef QT_GUI_LIB
+#include <QFontDatabase>
+#include <QGuiApplication>
+#endif
 
 namespace FusionI18n {
 inline QString preference(const QStringList &supported) {
@@ -18,12 +24,18 @@ inline QString preference(const QStringList &supported) {
     return supported.contains(code) ? code : QString{};
 }
 
-inline QString matchLocale(QString code, const QStringList &supported) {
-    code = code.section('.', 0, 0).section('@', 0, 0).replace('-', '_');
-    if (supported.contains(code)) return code;
-    const auto base = code.section('_', 0, 0);
-    for (const auto &candidate : supported)
-        if (candidate.section('_', 0, 0) == base) return candidate;
+inline QString matchLocale(QString code, const QJsonObject &registry) {
+    code = code.section('.', 0, 0).section('@', 0, 0).replace('-', '_').toLower();
+    while (!code.isEmpty()) {
+        for (auto it = registry.begin(); it != registry.end(); ++it) {
+            const auto key = it.key().toLower();
+            if (code == key || code == key.section('_', 0, 0)) return it.key();
+            const auto aliases = it.value().toObject().value("aliases").toArray();
+            for (const auto &alias : aliases)
+                if (code == alias.toString().toLower()) return it.key();
+        }
+        code.truncate(qMax(0, int(code.lastIndexOf('_'))));
+    }
     return {};
 }
 inline QString &activeLanguage() {
@@ -48,16 +60,16 @@ public:
         return messages().value(QString::fromUtf8(source)).toString();
     }
 };
-inline QStringList supportedLanguages(const QString &root) {
+inline QJsonObject languageRegistry(const QString &root) {
     QFile registry(root + "/language/languages.json");
     if (!registry.open(QIODevice::ReadOnly)) return {};
-    return QJsonDocument::fromJson(registry.readAll()).object().keys();
+    return QJsonDocument::fromJson(registry.readAll()).object();
 }
 inline QString install(QCoreApplication &app, const QString &root, QString overrideCode = {}, QString legacyCode = {}) {
-    const auto supported = supportedLanguages(root);
-    QString code = matchLocale(overrideCode, supported);
-    if (code.isEmpty()) code = preference(supported);
-    if (code.isEmpty()) code = matchLocale(legacyCode, supported);
+    const auto registry = languageRegistry(root);
+    QString code = matchLocale(overrideCode, registry);
+    if (code.isEmpty()) code = preference(registry.keys());
+    if (code.isEmpty()) code = matchLocale(legacyCode, registry);
     if (code.isEmpty()) {
         auto requested = qEnvironmentVariable("LANGUAGE").split(':', Qt::SkipEmptyParts);
         for (const auto &key : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
@@ -66,7 +78,7 @@ inline QString install(QCoreApplication &app, const QString &root, QString overr
         }
         requested.append(QLocale::system().name());
         for (const auto &locale : requested) {
-            code = matchLocale(locale, supported);
+            code = matchLocale(locale, registry);
             if (!code.isEmpty()) break;
         }
     }
@@ -74,6 +86,32 @@ inline QString install(QCoreApplication &app, const QString &root, QString overr
     activeLanguage() = code;
     messages() = {};
     QLocale::setDefault(QLocale(code));
+    const auto info = registry.value(code).toObject();
+#ifdef QT_GUI_LIB
+    if (qobject_cast<QGuiApplication *>(&app)) {
+        QGuiApplication::setLayoutDirection(QLocale(code).textDirection());
+        QSet<QString> fonts;
+        for (const auto &language : registry) {
+            const auto file = language.toObject().value("font_file").toString();
+            if (!file.isEmpty()) fonts.insert(file);
+        }
+        for (const auto &file : fonts) QFontDatabase::addApplicationFont(root + "/assets/fonts/" + file);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        const auto family = info.value("font").toString();
+        if (!family.isEmpty()) {
+            const auto script = QLocale(code).script();
+            QFontDatabase::addApplicationFallbackFontFamily(
+                script == QLocale::ArabicScript ? QChar::Script_Arabic : QChar::Script_Han, family);
+            if (script == QLocale::JapaneseScript) {
+                QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Hiragana, family);
+                QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Katakana, family);
+            } else if (script == QLocale::KoreanScript) {
+                QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Hangul, family);
+            }
+        }
+#endif
+    }
+#endif
     if (code == "en_US") return code;
     QFile file(root + "/language/" + code + ".json");
     if (file.open(QIODevice::ReadOnly)) messages() = QJsonDocument::fromJson(file.readAll()).object();
@@ -83,7 +121,10 @@ inline QString install(QCoreApplication &app, const QString &root, QString overr
 #else
     const auto directory = QLibraryInfo::location(QLibraryInfo::TranslationsPath);
 #endif
-    if (qt->load(QLocale(code), "qtbase", "_", directory))
+    const auto fallback = info.value("qt_fallback").toString();
+    if (qt->load(QLocale(code), "qtbase", "_", directory) ||
+        (!fallback.isEmpty() && qt->load(QLocale(fallback), "qtbase", "_", directory)) ||
+        qt->load(QLocale(code), "qtbase", "_", root + "/language"))
         app.installTranslator(qt);
     app.installTranslator(new Translator(&app));
     return code;

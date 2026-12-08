@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja-JP">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>ネットワーク共有 · Hyper Fusion</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="guide.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#content">ガイドに移動</a>
+  <header class="masthead">
+    <a class="brand" href="#windows"><span class="brand-icon" aria-hidden="true">↔</span><span>ハイパー・フュージョン<small>ネットワーク共有</small></span></a>
+    <span class="offline"><span aria-hidden="true">●</span> オフライン利用可能</span>
+  </header>
+  <main id="content">
+    <section class="hero" aria-labelledby="guide-title">
+      <div>
+        <p class="eyebrow">ウィンドウズ · リナックス · NAS</p>
+        <h1 id="guide-title">君のファイルだ<br><span>あなたのネットワークを通して</span></h1>
+        <p class="intro">コンピュータを表示させ、共有するフォルダを選択し、Fusion Files でそれを見つけます。ファイルを保管しているコンピュータから始めて</p>
+      </div>
+      <aside class="journey" aria-label="共有の仕組み">
+        <div><span class="node" aria-hidden="true">▣</span><p><b>表示させる</b><small>ディスカバリーはコンピュータを地図上に置く。</small></p></div>
+        <div><span class="node" aria-hidden="true">▤</span><p><b>フォルダを共有</b><small>ファイルとアクセス権限を選ぶ</small></p></div>
+        <div><span class="node" aria-hidden="true">↗</span><p><b>Fusion Filesで開けろ</b><small>ネットワーク→コンピュータ→共有フォルダ</small></p></div>
+      </aside>
+    </section>
+
+    <nav class="guide-nav" aria-label="設定を選択">
+      <a href="#windows"><span aria-hidden="true">▦</span> Windows から共有</a>
+      <a href="#linux"><span aria-hidden="true">⌘</span> Linux から共有</a>
+      <a href="#troubleshooting"><span aria-hidden="true">?</span> 問題解決</a>
+    </nav>
+
+    <section id="windows" class="guide-section" aria-labelledby="windows-title">
+      <div class="section-intro"><p class="eyebrow">ウィンドウズコンピュータ</p><h2 id="windows-title">いくつかの設定をすると 接続されます</h2><p>これらのスクリーンショットはWindows 10を示しています。Windows 11では、設定→ネットワークで同じオプションを探します。 &amp; インターネット → 高度なネットワーク設定 → 高度な共有設定</p></div>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">01</span><h3>プライベートネットワークを選択</h3><p>開く <b>設定 → ネットワーク &amp; インターネット → Ethernet または Wi-Fi</b>接続したネットワークを選択し <b>プライベート</b>.</p><p>他のデバイスを信頼する家庭や職場のネットワークにこのプロファイルを使用してください。</p></div>
+        <figure><button class="zoom" data-image="images/windows-private.png" aria-label="Windows プライベートネットワークスクリーンショット"><img src="images/windows-private.png" alt="プライベートプロファイルを選択したWindowsネットワークの設定Name" width="1503" height="1168"></button><figcaption><span>ウィンドウズ設定</span> プライベートはアクティブな接続プロファイルである必要があります。 <em>拡大するには画像をクリックしてください。</em></figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">02</span><h3>発見と共有を有効にする</h3><p>開く <b>高度な共有設定</b>展開 <b>プライベート</b> 私たちは <b>ネットワークディスカバリー</b> そして <b>ファイルとプリンタの共有</b>変更を保存します。</p><p>自動設定チェックボックスを有効にしておくこともできます。</p><div class="note">画像は、パブリックがアクティブなプロファイルである間のプライベート設定を示しています。プライベートオプションを有効にすると、プロファイルは切り替わりません。ステップ 1 も完了します。</div></div>
+        <figure><button class="zoom" data-image="images/windows-discovery.png" aria-label="Windows 検出設定を拡大"><img src="images/windows-discovery.png" alt="ネットワーク検出とファイル・プリンタ共有を有効にしたプライベート共有の設定" loading="lazy" width="1509" height="955"></button><figcaption><span>高度な共有設定</span> 両方のオプションはプライベートで有効になります。</figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">03</span><h3>共有するものを選択</h3><p>フォルダを右クリック → <b>プロパティ → 共有 → 高度な共有</b>有効にする <b>このフォルダを共有</b>共有名を選択し <b>権限</b>.</p><p>特定のフォルダから開始します。共有フォルダの権限とフォルダの Windows 権限はどちらもアクセスに影響を与える。</p><div class="note">この例ではドライブを共有します <b>C</b>フォルダを共有するには、 <b>ドキュメント</b> もしくは <b>メディア</b> 代わりに</div></div>
+        <figure><button class="zoom" data-image="images/windows-share-permissions.png" aria-label="Windows 共有と権限ダイアログを拡大"><img src="images/windows-share-permissions.png" alt="Windows フォルダのプロパティ、高度な共有、xetal アカウントの共有権限" loading="lazy" width="1454" height="846"></button><figcaption><span>フォルダのプロパティ → 共有 → 権限</span> アカウントを選択し、編集のために読み込みまたは変更を許可します。例はフルコントロールを示しています。実際に与える権限を選択してください。</figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">04</span><h3>使用するアカウントを知る</h3><p>パスワードで保護された共有の場合は、フォルダに対する権限を持つ Windows アカウントを使用してください <b>コンピュータ管理→ローカルユーザとグループ→ユーザ</b>あの... <b>名前</b> ローカルユーザ名を表示します <code>xetal</code>.</p><p>この管理ページはWindows Proおよび他のエディションでローカルユーザとグループを使って利用できる。利用できない場合は、実行 <code>whoami</code> コマンドプロンプトで現在のアカウントを表示します。</p><p>接続するときは、Windows Hello PINではなくアカウントのパスワードを使用します。必要なら、ローカルアカウントを <code>PC-NAME\username</code>.</p></div>
+        <figure><button class="zoom" data-image="images/windows-accounts.png" aria-label="Windows ローカルユーザアカウントを拡大"><img src="images/windows-accounts.png" alt="Windows コンピュータ管理は、xetal アカウントを選択したローカルユーザとグループを表示します" loading="lazy" width="1244" height="896"></button><figcaption><span>コンピュータ管理 ·ユーザー</span> 共有の権限で許可したアカウントを選択します。</figcaption></figure>
+      </article>
+      <article class="compact-card"><span class="step-number">05</span><div><h3>Fusion Filesから接続</h3><p>開く <b>ネットワーク</b>Windowsコンピュータをダブルクリックしてください。共有フォルダを開き、要求されれば Windows 認証情報を入力します。</p><p>検出されたコンピュータは、ネットワークページとそのサイドバーツリーに保存されます <b>オフライン</b> インジケータはファイル共有が最近の接続チェックに応答しなかったことを意味します。保存されたコンピュータはリストに残ります。右クリックして <b>コンピュータを忘れろ</b> それを取り除くのです</p><p>直接アクセスするには、選択 <b>コンピュータ…に接続</b> 入ってくれ <code>smb://YOUR-PC/ShareName</code>.</p></div></article>
+      <div class="reference-grid connect-pictures"><figure><button class="zoom" data-image="images/fusion-found.png" aria-label="発見された Windows コンピュータを Fusion Files で拡大します"><img src="images/fusion-found.png" alt="コンピュータと共有フォルダの下に直接リストされている Windows PC で Fusion Files スキャンを完了しました" loading="lazy" width="1403" height="887"></button><figcaption><span>·ネットワーク</span> コンピュータをダブルクリックし、共有したフォルダをダブルクリックします。</figcaption></figure><figure><button class="zoom" data-image="images/windows-sign-in.png" aria-label="ネットワーク共有のログインダイアログを拡大"><img src="images/windows-sign-in.png" alt="共有 C の Windows ユーザ名とパスワードを要求する認証ダイアログ" loading="lazy" width="446" height="249"></button><figcaption><span>Windows Share にログイン</span> ステップ 4 から Windows アカウントを使用します。 「パスワードを覚えておく」は、デスクトップのクレジットカードサービスで利用可能な場合にそれを保存します。</figcaption></figure></div>
+      <details class="reference"><summary>もう一つの例: Cドライブを共有</summary><div class="reference-body"><figure><button class="zoom" data-image="images/windows-share.png" aria-label="元の Windows Advanced Sharing 例を拡大"><img src="images/windows-share.png" alt="Windows の高度な共有ダイアログで、ドライブ名 C を共有" loading="lazy" width="1448" height="1056"></button><figcaption>共有名 C は smb://YOUR-PC/C. として開かれます。 全ドライブは、ログインしたアカウントがアクセスできる下のファイルも公開します。</figcaption></figure></div></details>
+      <details class="reference"><summary>パスワードなしのアクセスと他の Windows オプション</summary><div class="reference-body"><p>発見とサインインは別々です。ファイルはパスワードを必要とするのに あなたのPCは検出可能ですWindows-to-Windowsファイル共有もSMBを使用し、保存された認証情報はログインを自動的に見せる。</p><p>例は <b>パスワードで保護された共有</b> オフだこれは発見を有効にするか、ゲストアクセスを保証しません。アカウントポリシーとフォルダの権限が適用されます。名前の付いたユーザにアクセスを制限したい場合は、認証された共有を保持します。 <b>パブリックフォルダの共有</b> Windowsのパブリックフォルダのみを制御します。自分の名前付き共有には必要ありません。</p><div class="reference-grid"><figure><button class="zoom" data-image="images/windows-all-networks.png" aria-label="すべてのネットワークオプションを拡大"><img src="images/windows-all-networks.png" alt="パブリックフォルダの共有とパスワードで保護された共有の設定を表示する すべてのネットワークオプション" loading="lazy" width="1500" height="955"></button><figcaption>例えば、ゲスト共有設定はディスカバリーとは別のものです。</figcaption></figure><figure><button class="zoom" data-image="images/windows-public.png" aria-label="公開プロファイルの設定"><img src="images/windows-public.png" alt="ゲストまたはパブリックで有効にした検出の参照スクリーンショット" loading="lazy" width="1514" height="958"></button><figcaption>参考: パブリックプロファイルの設定。信頼できる LAN でプライベートを使ってください。</figcaption></figure></div></div></details>
+      <div class="source-line">詳細は： <a href="https://support.microsoft.com/en-us/windows/experience/connectivity-networking/essential-network-settings-and-tasks-in-windows" target="_blank" rel="noopener">Windows ネットワークプロフィール ↗</a><a href="https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/file-sharing-over-a-network-in-windows" target="_blank" rel="noopener">マイクロソフト共有ヘルプ↗</a><a href="https://learn.microsoft.com/en-us/windows-server/storage/file-server/file-server-smb-overview" target="_blank" rel="noopener">SMB解説↗</a></div>
+    </section>
+
+    <section id="linux" class="guide-section" aria-labelledby="linux-title">
+      <div class="section-intro"><p class="eyebrow">ハイパー・フュージョン・コンピュータ</p><h2 id="linux-title">フォルダを共有します。Linux を表示させます。</h2><p>開く <b>コントロールパネル → ネットワーク共有</b>もしくは <b>ネットワーク → 共有フォルダ</b>Samba はファイルアクセスを提供し、ディスカバリーはネットワークにコンピュータを宣言します。</p></div>
+      <figure class="wide-figure"><button class="zoom" data-image="images/linux-shares.png" aria-label="Hyper Fusion ネットワーク共有ページを拡大"><img src="images/linux-shares.png" alt="コントロールパネル 共有フォルダページ マウントされた共有、発見、Samba 共有コントロールを表示します" loading="lazy" width="1488" height="1127"></button><figcaption><span>コントロールパネル · 共有フォルダ</span> このコンピュータのファイルを共有するには、下部セクション「共有されているフォルダ (Samba)」を使用してください。</figcaption></figure>
+      <div class="two-up">
+        <article class="instruction"><span class="step-number">01</span><h3>ファイルサーバを有効にする</h3><p>クリック <b>サーバを有効にする</b>ターミナルプロンプトに従って、必要ならば Samba をインストールし、サービスを開始します。</p><p>それからクリック <b>Sambaパスワード…</b>Linuxユーザ名を選択し、 他のコンピュータが使用するパスワードを設定します。</p></article>
+        <article class="instruction"><span class="step-number">02</span><h3>フォルダまたはホームページを共有</h3><p>クリック <b>フォルダー…</b>フォルダをブラウズし、クリックします <b>私の家</b>またはタイプ <code>~</code>共有に単純な名前を付けます。例えば、 <code>Home</code>.</p><p>休暇 <b>ネットワークブラウジングで表示</b> 読み取り専用か書き込み許可を選択し、許可されたユーザをチェックして <b>共有</b>.</p><div class="note">個人の家を共有したり <code>/home</code>ホーム共有には、隠されたファイルとサブフォルダが含まれています。Linuxの許可は、接続されたアカウントが何を読み取ったり変更したりできるかを決定します。</div></article>
+      </div>
+      <article class="instruction discovery-step"><span class="step-number">03</span><div><h3>コンピュータを検出可能にする</h3><p><b>サーバを有効にする</b> ファイル共有を始めますHyper Fusion / Arch / CachyOS で自動検出を行うには、ディスカバリーサービスもインストールして起動します。共有コンピュータのターミナルで実行:</p>
+        <div class="code-box"><div><span>ターミナル· アーチ/カシオス</span><button class="copy" data-copy="discovery-commands">コピーコマンド</button></div><pre id="discovery-commands"><code>sudo pacman -S --needed avahi wsdd
+sudo systemctl enable --now avahi-daemon.service wsdd.service
+sudo systemctl restart smb.service</code></pre></div>
+        <div class="two-up explanations"><p><b>アヴァヒ</b><br>Samba を Linux や mDNS を使用する他のクライアントに宣言します。ブラウジング中の Linux コンピュータでも Avahi を実行し続けます。</p><p><b>ワシントン</b><br>WS-Discoveryを使ってこのコンピュータを Windows と Fusion Files に宣言します。あなたのファイルへのアクセスを許可しません。</p></div>
+        <p>Samba を再起動すると Avahi に登録されます。ファイル転送が行われていない場合は、これを実行してください。他のLinuxディストリビューションでは、Samba、Avahi、WS-Discoveryパッケージとサービス名を使用します。</p></div>
+      </article>
+      <div class="two-up">
+        <article class="instruction"><span class="step-number">04</span><h3>接続を許可</h3><p>ファイヤーウォールを使っている場合は、信頼されている LAN 上で Samba を許可してください <b>オープンファイアウォール</b> ボタンは Samba アクセスを扱います。</p><p>自動検出には追加のルールが必要です: <b>mDNS(UDP5353)</b>, <b>WS-ディスカバリー (UDP 3702)</b> そして <b>wsdd メタデータ (TCP 5357)</b>. Firewall タブを使用して、信頼できるネットワーク/インターフェイスに発見ルールを適用します. Samba Access alone does not open these discovery ports.</p></article>
+        <article class="instruction"><span class="step-number">05</span><h3>他のコンピュータから開く</h3><p><b>Fusion Files:</b> ネットワーク→スキャンを再開し、コンピュータをダブルクリックして共有します。</p><p><b>Windows:</b> ファイルエクスプローラ→ネットワークを開くか <code>\\LINUX-PC\Home</code> アドレスバーに入力してください</p><p>Linux ユーザ名とパスワードでログイン <b>Samba パスワード</b> Fusion Filesでの直接アクセスは <code>smb://LINUX-PC/Home</code>.</p></article>
+      </div>
+      <div class="callout"><b>ブラウジングとマウントは異なる。</b> Fusion Files は SMB 共有を直接ブラウズできる。コントロールパネルの「マウントされたネットワーク共有」リストはファイルシステムのマウントを表示します。 Fusion Files で共有をブラウズするときには空になります。</div>
+      <div class="source-line">詳細は： <a href="https://www.samba.org/samba/docs/current/man-html/smb.conf.5.html" target="_blank" rel="noopener">Samba 共有 &amp; 権限↗</a><a href="https://github.com/christgau/wsdd" target="_blank" rel="noopener">WSディスカバリー &amp; ファイアウォールの設定 ↗</a><a href="https://wiki.archlinux.org/title/Samba" target="_blank" rel="noopener">Arch Linux共有設定↗</a></div>
+    </section>
+
+    <section id="troubleshooting" class="guide-section" aria-labelledby="trouble-title">
+      <div class="section-intro"><p class="eyebrow">何かが現れないとき</p><h2 id="trouble-title">視界を確認し　アクセスする</h2><p>コンピュータはスキャンに表示されずにファイルを成功的に提供できます。これらのチェックは二つを区別します。</p></div>
+      <div class="two-up">
+        <article class="instruction"><h3>Windowsは行方不明です</h3><ol><li>確認してくれ <b>プライベート</b> アクティブなネットワークプロファイルです ディスカバリーとファイル共有が有効になっています</li><li>プレス <b>Win + R を押す</b>タイプ <code>services.msc</code>それからチェック <b>関数発見プロバイダホスト</b> そして <b>関数発見リソース公開</b>停止されている場合は起動し、自動起動を使用します。</li><li>プライベートネットワークの場合、Windows ファイアウォールを通してネットワーク検出を許可し、再スキャンします。</li></ol></article>
+        <article class="instruction"><h3>Linux が欠けています</h3><p>共有と検出が実行されているか確認:</p><div class="code-box"><div><span>ステータスをチェック</span><button class="copy" data-copy="status-command">コピー</button></div><pre id="status-command"><code>systemctl is-active smb avahi-daemon wsdd</code></pre></div><p>サービスが不活性または欠けている場合は、Linuxガイドのステップ3に従ってください。ファイヤーウォールの検出ルールも確認してください。</p></article>
+        <article class="instruction"><h3>アドレスは有効ですが、スキャンはできません</h3><p>トライ <b>コンピュータ…に接続</b> あなたと <code>smb://COMPUTER-IP/ShareName</code>それがうまくいけば　アクセス可能で 発見は注意を要する</p><p>ゲストWi-Fi、クライアント隔離、VPN、またはVMのNATネットワークを使用すると、発見トラフィックが他のコンピュータに届くのを防ぐことができます。</p><p>Fusion Files は、以前の NAS デバイスを含む WS-Discovery、SMB DNS-SD および NetBIOS スキャンを組み合わせています。 <b>スキャンネットワーク</b> mDNS と NetBIOS を使用しているので、2つのリストはまだ違うかもしれません。 <b>コンピュータ…に接続</b> コントロールパネルの <b>共有のリスト</b>.</p></article>
+        <article class="instruction"><h3>コンピュータが表示されますが、そのフォルダは表示されません</h3><p>2つのコンピュータが同じ名前を持っている場合、その名前は間違ったマシンに解決される。Fusion Files は利用可能な場合、発見された IP アドレスを使用します <b>もう一度スキャン</b> サーバのアドレスが変わったら <b>コンピュータ…に接続</b> あなたと <code>smb://COMPUTER-IP/</code>.</p><p>共有コンピュータで <b>コントロールパネル→ネットワーク→共有フォルダ</b>このページを開くと、既存の共有とサーバ状態が更新されます <b>更新</b>ページが表示されている間はコンフィギュレーションが読めない場合、ページはエラーを表示します。root のみの設定を行うには、クリックしてください <b>修復共有 visibility…</b> 管理者として認証します共有フォルダとパスワードファイルはその権限を保持します。</p><p>サーバはログインせずに共有名のリストを表示させ、保護されたフォルダを開くときだけユーザ名とパスワードを要求します。</p></article>
+        <article class="instruction"><h3>コンピュータが表示されるが、パスワードを要求します</h3><p>サーバに到達したファイルを共有するコンピュータのアカウントを使用します。Linux では、最初にそのアカウントの Samba パスワードを設定します。</p><p>記憶されているログインを削除するには、 <b>ネットワーク → 保存されたクレジット情報</b> Fusion Files でユーザ名を選択して <b>選択したものを忘れる</b>使用 <b>セッションのログインを忘れる…</b> 保存されなかった一時的なログインのために既に開いている接続は Fusion Files を再起動するまでログインされています。</p><p>パスワードプロンプトは発見が失敗した証拠ではありません。パブリックまたはゲストアクセスはサーバのアカウント設定とフォルダ権限に依存する。</p><p>Windowsでは、フォルダの共有権限とセキュリティ権限が重要である。Linux では、Samba はアカウントに Linux の権限で許可されているよりも多くのアクセスを与えることはできません。</p></article>
+      </div>
+      <figure class="success-figure"><button class="zoom" data-image="images/fusion-discovered.png" aria-label="発見に成功した Windows コンピュータを拡大"><img src="images/fusion-discovered.png" alt="発見された Windows コンピュータを表示する Fusion Files Network ページ" loading="lazy" width="1060" height="1040"></button><figcaption><span>接続済み</span> 発見されたコンピュータは Fusion Files に直接表示される。コンピュータをダブルクリックして共有フォルダをブラウズします。</figcaption></figure>
+      <details class="reference"><summary>古いコントロールパネルは /home に対して “Refusing to Share That” と言います</summary><div class="reference-body"><p>以前のバージョンでは 両方をブロックしました <code>/home</code> アップデートされた共有ダイアログは 両方を受け入れ、 <b>私の家</b> 古いコントロールパネルウィンドウを閉じ、更新されたバージョンを再開します。</p><p><code>~</code> 個人の家と言うことです <code>/home/yourname</code>. <code>/home</code> ユーザーのホームを含む親ディレクトリです <code>~/home</code> 「ホーム」というフォルダは 別のパスです</p><figure><button class="zoom" data-image="images/linux-old-home-warning.png" aria-label="古いホーム共有警告を拡大"><img src="images/linux-old-home-warning.png" alt="/home の共有を拒否する古いコントロールパネル警告、更新版でホームフォルダに対して削除" loading="lazy" width="1486" height="1125"></button><figcaption>過去のスクリーンショットです。ホームフォルダにはこの制限はありません。</figcaption></figure></div></details>
+    </section>
+  </main>
+  <footer><span>ハイパー・フュージョン <b>·</b> ネットワーク共有</span><span>このガイドとその画像はオフラインで動作します。外部参照リンクにはインターネットが必要です。</span></footer>
+  <dialog id="image-viewer" aria-labelledby="image-caption"><div class="viewer-bar"><p id="image-caption"></p><button id="close-viewer" aria-label="拡大画像を閉じる">閉じる <span aria-hidden="true">×</span></button></div><img id="full-image" alt=""></dialog>
+  <p id="announcement" class="sr-only" role="status" data-copied="コピード✓" data-select="コピーするテキストを選択" data-success="コマンドをコピー" data-failure="コピーできません。コマンドを選択して手動でコピーします。"></p>
+</body>
+</html>

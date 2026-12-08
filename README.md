@@ -25,7 +25,34 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Open **Fusion Settings → Language** to choose English (United States), Português (Brasil), Español (España), or Deutsch (Deutschland). Both ISO installers offer all four languages before setup. [Display languages and contributor guide](docs/LANGUAGES.md)
+## Languages:
+
+Choose your display language in **Fusion Settings → Language**. The next online and offline ISO installers offer the same 17 languages before you select a drive. [Display languages and contributor guide](docs/LANGUAGES.md)
+
+### AI Translations:
+
+| Language | Message for native speakers |
+| --- | --- |
+| <img src="config/hypr/language/flags/us.png" width="24" alt="United States flag" /> English (United States) | We used AI to translate Hyper Fusion from English. If you spot a mistake in your native language, please download [ECHO][echo-download] or [Discord][discord-download] and message **xetal** with screenshots and the correct translation. Thank you! |
+| <img src="config/hypr/language/flags/br.png" width="24" alt="Brazil flag" /> <span lang="pt-BR">Português (Brasil)</span> | <span lang="pt-BR">Esta tradução foi feita com inteligência artificial. Se o português é sua língua materna, baixe o [ECHO][echo-download] ou o [Discord][discord-download] e envie uma mensagem para **xetal** com capturas de tela e a tradução correta. Obrigado pela ajuda!</span> |
+| <img src="config/hypr/language/flags/es.png" width="24" alt="Spain flag" /> <span lang="es-ES">Español (España)</span> | <span lang="es-ES">Esta traducción se ha hecho con inteligencia artificial. Si el español es tu lengua materna, descarga [ECHO][echo-download] o [Discord][discord-download] y envíale a **xetal** un mensaje con capturas de pantalla y la traducción correcta. ¡Gracias!</span> |
+| <img src="config/hypr/language/flags/de.png" width="24" alt="Germany flag" /> <span lang="de-DE">Deutsch (Deutschland)</span> | <span lang="de-DE">Diese Übersetzung wurde mit KI erstellt. Wenn Deutsch deine Muttersprache ist, lade bitte [ECHO][echo-download] oder [Discord][discord-download] herunter und schick **xetal** eine Nachricht mit Screenshots und der richtigen Übersetzung. Vielen Dank!</span> |
+| <img src="config/hypr/language/flags/cn.png" width="24" alt="China flag" /> <span lang="zh-Hans-CN">普通话（简体中文）</span> | <span lang="zh-Hans-CN">本界面由人工智能翻译。如果普通话是你的母语，请下载 [ECHO][echo-download] 或 [Discord][discord-download]，把截图和正确的译文发给 **xetal**。谢谢！</span> |
+| <img src="config/hypr/language/flags/hk.png" width="24" alt="Hong Kong flag" /> <span lang="yue-Hant-HK">廣東話（香港繁體）</span> | <span lang="yue-Hant-HK">呢個介面係用 AI 翻譯嘅。如果你嘅母語係廣東話，請下載 [ECHO][echo-download] 或者 [Discord][discord-download]，將畫面截圖同正確嘅譯文傳畀 **xetal**。唔該晒！</span> |
+| <img src="config/hypr/language/flags/in.png" width="24" alt="India flag" /> <span lang="hi-IN">हिन्दी (भारत)</span> | <span lang="hi-IN">यह अनुवाद एआई की मदद से किया गया है। अगर हिन्दी आपकी मातृभाषा है, तो कृपया [ECHO][echo-download] या [Discord][discord-download] डाउनलोड करें और **xetal** को स्क्रीनशॉट और सही अनुवाद भेजें। धन्यवाद!</span> |
+| <img src="config/hypr/language/flags/fr.png" width="24" alt="France flag" /> <span lang="fr-FR">Français (France)</span> | <span lang="fr-FR">Cette traduction a été réalisée à l’aide de l’IA. Si le français est votre langue maternelle, téléchargez [ECHO][echo-download] ou [Discord][discord-download] et envoyez à **xetal** un message avec des captures d’écran et la traduction correcte. Merci !</span> |
+| <img src="config/hypr/language/flags/sa.png" width="24" alt="Saudi Arabia flag" /> <span lang="ar" dir="rtl">العربية الفصحى</span> | <span lang="ar" dir="rtl">استُخدم الذكاء الاصطناعي في هذه الترجمة. إذا كانت العربية لغتك الأم، فيُرجى تنزيل [ECHO][echo-download] أو [Discord][discord-download] وإرسال رسالة إلى **xetal** تتضمن لقطات شاشة والترجمة الصحيحة. شكرًا لك!</span> |
+| <img src="config/hypr/language/flags/bd.png" width="24" alt="Bangladesh flag" /> <span lang="bn-BD">বাংলা (বাংলাদেশ)</span> | <span lang="bn-BD">এই অনুবাদটি কৃত্রিম বুদ্ধিমত্তার সাহায্যে করা হয়েছে। বাংলা আপনার মাতৃভাষা হলে অনুগ্রহ করে [ECHO][echo-download] বা [Discord][discord-download] ডাউনলোড করুন এবং স্ক্রিনশট ও সঠিক অনুবাদসহ **xetal**-কে বার্তা পাঠান। ধন্যবাদ!</span> |
+| <img src="config/hypr/language/flags/id.png" width="24" alt="Indonesia flag" /> <span lang="id-ID">Bahasa Indonesia</span> | <span lang="id-ID">Terjemahan ini dibuat dengan bantuan AI. Jika bahasa Indonesia adalah bahasa ibu Anda, silakan unduh [ECHO][echo-download] atau [Discord][discord-download], lalu kirim pesan kepada **xetal** dengan menyertakan tangkapan layar dan terjemahan yang benar. Terima kasih!</span> |
+| <img src="config/hypr/language/flags/pk.png" width="24" alt="Pakistan flag" /> <span lang="ur-PK" dir="rtl">اردو (پاکستان)</span> | <span lang="ur-PK" dir="rtl">یہ ترجمہ مصنوعی ذہانت کی مدد سے کیا گیا ہے۔ اگر اردو آپ کی مادری زبان ہے تو براہِ کرم [ECHO][echo-download] یا [Discord][discord-download] ڈاؤن لوڈ کریں اور **xetal** کو اسکرین شاٹس اور درست ترجمے کے ساتھ پیغام بھیجیں۔ شکریہ!</span> |
+| <img src="config/hypr/language/flags/th.png" width="24" alt="Thailand flag" /> <span lang="th-TH">ไทย (ประเทศไทย)</span> | <span lang="th-TH">คำแปลนี้จัดทำขึ้นด้วยความช่วยเหลือของ AI หากภาษาไทยเป็นภาษาแม่ของคุณ โปรดดาวน์โหลด [ECHO][echo-download] หรือ [Discord][discord-download] แล้วส่งข้อความถึง **xetal** พร้อมภาพหน้าจอและคำแปลที่ถูกต้อง ขอบคุณที่ช่วยตรวจคำแปล!</span> |
+| <img src="config/hypr/language/flags/jp.png" width="24" alt="Japan flag" /> <span lang="ja-JP">日本語（日本）</span> | <span lang="ja-JP">この翻訳には AI を使用しています。日本語が母語の方は、[ECHO][echo-download] または [Discord][discord-download] をダウンロードして、スクリーンショットと正しい訳文を **xetal** 宛てにお送りください。ご協力ありがとうございます！</span> |
+| <img src="config/hypr/language/flags/ru.png" width="24" alt="Russia flag" /> <span lang="ru-RU">Русский (Россия)</span> | <span lang="ru-RU">Для этого перевода использовался искусственный интеллект. Если русский — ваш родной язык, пожалуйста, скачайте [ECHO][echo-download] или [Discord][discord-download] и отправьте **xetal** сообщение со скриншотами и правильным переводом. Спасибо!</span> |
+| <img src="config/hypr/language/flags/kr.png" width="24" alt="South Korea flag" /> <span lang="ko-KR">한국어 (대한민국)</span> | <span lang="ko-KR">이 번역에는 AI를 사용했습니다. 한국어가 모국어이신 분은 [ECHO][echo-download] 또는 [Discord][discord-download]를 다운로드한 뒤 **xetal**에게 스크린샷과 올바른 번역을 메시지로 보내 주세요. 감사합니다!</span> |
+| <img src="config/hypr/language/flags/it.png" width="24" alt="Italy flag" /> <span lang="it-IT">Italiano (Italia)</span> | <span lang="it-IT">Questa traduzione è stata realizzata con l’aiuto dell’intelligenza artificiale. Se l’italiano è la tua lingua madre, scarica [ECHO][echo-download] o [Discord][discord-download] e manda a **xetal** un messaggio con gli screenshot e la traduzione corretta. Grazie!</span> |
+
+[echo-download]: https://www.xetal.net/community/site/?p=echo#download
+[discord-download]: https://discord.com/download
 
 ## What makes up Hyper Fusion?
 

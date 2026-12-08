@@ -149,7 +149,19 @@ class LanguageLogoutTests(unittest.TestCase):
 
     def test_new_languages_offer_an_explicit_logout_choice(self):
         for code, now, later in [('es_ES', 'Cerrar sesión ahora', 'Cerrar sesión más tarde'),
-                                 ('de_DE', 'Jetzt abmelden', 'Später abmelden')]:
+                                 ('de_DE', 'Jetzt abmelden', 'Später abmelden'),
+                                 ('zh_CN', '立即注销', '稍后注销'), ('yue_HK', '而家登出', '稍後登出'),
+                                 ('hi_IN', 'अभी लॉग आउट करें', 'बाद में लॉग आउट करें'),
+                                 ('fr_FR', 'Se déconnecter maintenant', 'Se déconnecter plus tard'),
+                                 ('ar_SA', 'تسجيل الخروج الآن', 'تسجيل الخروج لاحقًا'),
+                                 ('bn_BD', 'এখনই লগ আউট করুন', 'পরে লগ আউট করুন'),
+                                 ('id_ID', 'Keluar sekarang', 'Keluar nanti'),
+                                 ('ur_PK', 'ابھی سائن آؤٹ کریں', 'بعد میں سائن آؤٹ کریں'),
+                                 ('th_TH', 'ออกจากระบบตอนนี้', 'ออกจากระบบภายหลัง'),
+                                 ('ja_JP', '今すぐログアウト', '後でログアウト'),
+                                 ('ru_RU', 'Выйти сейчас', 'Выйти позже'),
+                                 ('ko_KR', '지금 로그아웃', '나중에 로그아웃'),
+                                 ('it_IT', 'Esci adesso', 'Esci più tardi')]:
             with self.subTest(code=code):
                 dialog = self.apply(code)
                 self.assertEqual((dialog.logout.text(), dialog.cancel.text()), (now, later))

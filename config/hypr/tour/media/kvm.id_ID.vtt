@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.000
+Mulai dengan Virtual GPU: tamu di jendela
+
+00:00:03.000 --> 00:00:06.000
+Paths & tools: Basic free atau Enhanced free; periksa komponen
+
+00:00:06.000 --> 00:00:09.000
+Periksa perangkat keras sebelum meluncurkan; meninggalkan ruang untuk host
+
+00:00:09.000 --> 00:00:12.000
+Gunakan Preflight sebelum Launch VM · tidak ada VM diluncurkan dalam demo ini

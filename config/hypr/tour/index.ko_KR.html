@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko-KR" data-language-name="한국어 (대한민국)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="검색 가능한 오프라인 Hyper Fusion 데스크톱 투어. 윈도우, 작업 공간, 테마, 파일, 기록, 복구 및 가상 시스템에 대해 알아봅니다.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Hyper Fusion 알아보기 · 데스크탑 투어</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.ko_KR.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">콘텐츠로 건너뛰기</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="내비게이션 열기" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="Hyper Fusion 투어 홈"><img src="mark.svg" width="34" height="34" alt=""><span>하이퍼 퓨전<small>귀하의 데스크톱, 단계별로</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">전체 투어 검색</label>
+      <input id="search" type="search" placeholder="무엇을 하시겠습니까?" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint">/</kbd>
+    </form>
+    <span class="offline"><i></i> 오프라인에서 사용 가능</span>
+    <button id="mode-toggle" class="icon-button" aria-label="밝거나 어두운 읽기 모드 전환" title="읽기 모드">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="투어 내비게이션">
+    <div class="rail-top"><span class="overline">한 번에 작은 단계</span><a class="home-link" href="#home">당신의 데스크탑을 발견하세요 <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="장"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>단축키 참조</span></a><a href="#tools">▦ <span>제어판 디렉토리</span></a><a href="#feedback">↗ <span>피드백 보내기</span></a></div>
+    <div class="journey"><div><span>당신의 발견</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="완료된 수업"></progress><small>이 브라우저에서만 저장됩니다.</small><button id="reset-progress" class="text-button">진행률 초기화</button></div>
+    <p class="rail-foot">Xetal이 만들었어요<br>탐험해 보세요.</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="스크린샷 미리 보기"><button class="icon-button" id="close-lightbox" aria-label="스크린샷 닫기">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">이 오프라인 가이드의 레슨, 검색 및 장 탐색을 사용하려면 JavaScript를 활성화하십시오. 네트워크 액세스가 필요하지 않습니다.</p></noscript>
+</body>
+</html>

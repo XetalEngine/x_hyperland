@@ -38,6 +38,9 @@ class LocalHTML(HTMLParser):
             if replacement != value:
                 original = re.sub(r'(\s'+re.escape(name)+r'=)(["\']).*?\2',
                                   lambda m: m[1]+'"'+html.escape(replacement, quote=True)+'"', original, count=1)
+        if LANGUAGES[self.language].get('direction') == 'rtl' and tag in ('html', 'pre', 'code', 'kbd', 'samp'):
+            direction = 'rtl' if tag == 'html' else 'ltr'
+            original = original[:-1] + ' dir="' + direction + '">'
         self.output.append(original)
         if tag in ('code', 'pre', 'kbd', 'script', 'style', 'samp'): self.verbatim.add(tag)
 
@@ -84,7 +87,7 @@ def build(code, *, collect=None):
         if len(source.suffixes) != 1: continue
         cues = [translate(line) if line and line != 'WEBVTT' and '-->' not in line and not line.isdigit() else line
                 for line in source.read_text().splitlines()]
-        output(source.with_suffix('.'+code+'.vtt'), '\n'.join(cues)+'\n')
+        output(source.with_suffix('.'+code+'.vtt'), '\n'.join(cues).rstrip('\n')+'\n')
     raw = (tour/'data.js').read_text().removeprefix('window.FUSION_TOUR = ').rstrip(';\n')
     data = guide_data(json.loads(raw), translate)
     # Static labels used by the shared reader script. Identifiers, routes and

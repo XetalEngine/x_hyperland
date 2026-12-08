@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar-SA" data-language-name="العربية الفصحى" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="جولة سطح المكتب Hyper Fusion القابلة للبحث وغير المتصلة. تعلم النوافذ ومساحات العمل والمواضيع والملفات والتسجيل والاسترداد والأجهزة الافتراضية.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>اكتشف جولة سطح المكتب Hyper Fusion ·</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.ar_SA.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">تخطي إلى المحتوى</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="الملاحة المفتوحة" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="جولة في المنزل Hyper Fusion"><img src="mark.svg" width="34" height="34" alt=""><span>فرط الانصهار<small>سطح المكتب الخاص بك، خطوة بخطوة</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">البحث في الجولة بأكملها</label>
+      <input id="search" type="search" placeholder="ماذا تريد أن تفعل؟" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint" dir="ltr">/</kbd>
+    </form>
+    <span class="offline"><i></i> متاح حاليا</span>
+    <button id="mode-toggle" class="icon-button" aria-label="تبديل ضوء أو الظلام وضع القراءة" title="وضع القراءة">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="جولة الملاحة">
+    <div class="rail-top"><span class="overline">خطوة واحدة صغيرة في كل مرة</span><a class="home-link" href="#home">اكتشاف سطح المكتب الخاص بك <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="الفصول الفصول"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>مرجع الاختصار</span></a><a href="#tools">▦ <span>دليل لوحة التحكم</span></a><a href="#feedback">↗ <span>إرسال ردود الفعل</span></a></div>
+    <div class="journey"><div><span>اكتشافاتك</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="الدروس المستفادة"></progress><small>تم الحفظ فقط في هذا المتصفح.</small><button id="reset-progress" class="text-button">إعادة تعيين التقدم</button></div>
+    <p class="rail-foot">صنع بواسطة Xetal<br>إستكشف، إجعلها لك</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="معاينة لقطة الشاشة"><button class="icon-button" id="close-lightbox" aria-label="أغلق لقطة الشاشة">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">مكّن جافا سكريبت من استخدام دروس الدليل والبحث والملاحة في الفصل. لا يلزم الوصول إلى الشبكة.</p></noscript>
+</body>
+</html>

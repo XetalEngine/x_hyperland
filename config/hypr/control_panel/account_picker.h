@@ -37,6 +37,10 @@ public:
     connect(buttons,&QDialogButtonBox::rejected,this,&QDialog::reject);
     QFile catalog(assets+"/icons.json");
     const auto icons=catalog.open(QIODevice::ReadOnly)?QJsonDocument::fromJson(catalog.readAll()).object().value("icons").toArray():QJsonArray();
+    QFile labelFile(assets + "/labels.json");
+    QJsonObject labels;
+    if (labelFile.open(QIODevice::ReadOnly))
+      labels = QJsonDocument::fromJson(labelFile.readAll()).object().value(QLocale().name()).toObject();
     QFile currentFile(current);const auto currentHash=currentFile.open(QIODevice::ReadOnly)
       ?QCryptographicHash::hash(currentFile.readAll(),QCryptographicHash::Sha256).toHex():QByteArray();
     QStringList collections; QListWidgetItem *selected=nullptr;
@@ -44,17 +48,24 @@ public:
       const auto icon=value.toObject();const auto file=icon.value("file").toString();
       if (!QRegularExpression("^[a-z0-9-]+\\.(png|gif)$").match(file).hasMatch())continue;
       const auto path=assets+"/"+file; if (!QImageReader(path).canRead())continue;
-      auto *item=new QListWidgetItem(QIcon(path),icon.value("name").toString(),gallery);
-      item->setData(Qt::UserRole,icon);item->setToolTip(icon.value("name").toString()+" · "+icon.value("group").toString());
-      collections<<icon.value("group").toString();
+      const auto name = icon.value("name").toString();
+      const auto group = icon.value("group").toString();
+      const auto displayName = labels.value(name).toString(name);
+      const auto displayGroup = labels.value(group).toString(group);
+      auto *item = new QListWidgetItem(QIcon(path), displayName, gallery);
+      item->setData(Qt::UserRole, icon);
+      item->setToolTip(displayName + " · " + displayGroup);
+      item->setData(Qt::UserRole + 1, QStringList{displayName, displayGroup, name, group}.join(' '));
+      collections << group;
       if (QFileInfo(current).fileName()==file || (!currentHash.isEmpty()&&currentHash==icon.value("sha256").toString().toLatin1()) ||
           (selected==nullptr && icon.value("id")=="original"))selected=item;
     }
-    collections.removeDuplicates();for(const auto &name:collections)category->addItem(name,name);
+    collections.removeDuplicates();
+    for (const auto &name : collections) category->addItem(labels.value(name).toString(name), name);
     count->setText(tr("%1 pictures · includes the original animated GIF").arg(gallery->count()));
     connect(gallery,&QListWidget::currentItemChanged,this,[this](QListWidgetItem *item){
       if(!item)return;const auto icon=item->data(Qt::UserRole).toJsonObject();
-      title->setText(icon.value("name").toString());preview->setSource(assets+"/"+icon.value("file").toString());
+      title->setText(item->text());preview->setSource(assets+"/"+icon.value("file").toString());
       use->setEnabled(!item->isHidden());error->hide();
     });
     connect(gallery,&QListWidget::itemDoubleClicked,this,[this](QListWidgetItem *){confirm();});
@@ -69,7 +80,8 @@ private:
   void filter() {
     const auto query=search->text().trimmed(); const auto group=category->currentData().toString();int visible=0;
     for(int i=0;i<gallery->count();++i){auto *item=gallery->item(i);const auto icon=item->data(Qt::UserRole).toJsonObject();
-      const bool show=(group.isEmpty()||icon.value("group")==group)&&item->toolTip().contains(query,Qt::CaseInsensitive);
+      const bool show=(group.isEmpty()||icon.value("group")==group)
+          && item->data(Qt::UserRole + 1).toString().contains(query, Qt::CaseInsensitive);
       item->setHidden(!show);visible+=show;
     }
     empty->setVisible(!visible);use->setEnabled(gallery->currentItem()&&!gallery->currentItem()->isHidden());

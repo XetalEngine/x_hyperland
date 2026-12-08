@@ -134,7 +134,7 @@ QVariantMap AppPreferences::read(QSettings &settings) {
         if (!color.isEmpty() && QColor(color).isValid()) values[key] = QColor(color).name();
         else if (!color.isEmpty() || key == "theme/accent") values[key] = defaults()[key];
     }
-    if (FusionI18n::matchLocale(values["language/code"].toString(), FusionI18n::supportedLanguages(HyperPanel::root())).isEmpty())
+    if (FusionI18n::matchLocale(values["language/code"].toString(), FusionI18n::languageRegistry(HyperPanel::root())).isEmpty())
         values["language/code"] = "en";
     if (!QStringList{"nano", "kate", "mousepad", "geany"}.contains(values["defaults/config/editor"].toString())) values["defaults/config/editor"] = "nano";
     QStringList visible;

@@ -2,5 +2,18 @@
   "en_US": {"name": "English (United States)", "flag": "us.png", "locale": "en_US.UTF-8"},
   "pt_BR": {"name": "Português (Brasil)", "flag": "br.png", "locale": "pt_BR.UTF-8"},
   "es_ES": {"name": "Español (España)", "flag": "es.png", "locale": "es_ES.UTF-8"},
-  "de_DE": {"name": "Deutsch (Deutschland)", "flag": "de.png", "locale": "de_DE.UTF-8"}
+  "de_DE": {"name": "Deutsch (Deutschland)", "flag": "de.png", "locale": "de_DE.UTF-8"},
+  "zh_CN": {"name": "普通话（简体中文）", "flag": "cn.png", "locale": "zh_CN.UTF-8", "aliases": ["cmn", "zh_Hans"], "font": "Noto Sans CJK SC", "font_file": "NotoSansCJK-Regular.ttc", "font_license": "NotoSansCJK-LICENSE.txt"},
+  "yue_HK": {"name": "廣東話（香港繁體）", "flag": "hk.png", "locale": "yue_HK.UTF-8", "aliases": ["zh_HK", "zh_MO", "zh_Hant_HK", "zh_Hant_MO"], "fallbacks": ["yue", "zh_HK", "zh_TW"], "qt_fallback": "zh_TW", "font": "Noto Sans CJK HK", "font_file": "NotoSansCJK-Regular.ttc", "font_license": "NotoSansCJK-LICENSE.txt"},
+  "hi_IN": {"name": "हिन्दी (भारत)", "flag": "in.png", "locale": "hi_IN.UTF-8", "qt_catalog": true, "font_file": "NotoSansDevanagari-Regular.ttf", "font_license": "NotoSansIndicArabic-LICENSE.txt"},
+  "fr_FR": {"name": "Français (France)", "flag": "fr.png", "locale": "fr_FR.UTF-8"},
+  "ar_SA": {"name": "العربية الفصحى", "flag": "sa.png", "locale": "ar_SA.UTF-8", "aliases": ["arb"], "fallbacks": ["ar"], "direction": "rtl", "font": "Noto Sans Arabic", "font_file": "NotoSansArabic-Regular.ttf", "font_license": "NotoSansIndicArabic-LICENSE.txt"},
+  "bn_BD": {"name": "বাংলা (বাংলাদেশ)", "flag": "bd.png", "locale": "bn_BD.UTF-8", "fallbacks": ["bn"], "qt_catalog": true, "font_file": "NotoSansBengali-Regular.ttf", "font_license": "NotoSansIndicArabic-LICENSE.txt", "user_dirs": {"Desktop": "ডেস্কটপ", "Downloads": "ডাউনলোড", "Templates": "টেমপ্লেট", "Public": "সর্বজনীন", "Documents": "নথি", "Music": "সংগীত", "Pictures": "ছবি", "Videos": "ভিডিও"}},
+  "id_ID": {"name": "Bahasa Indonesia", "flag": "id.png", "locale": "id_ID.UTF-8", "fallbacks": ["id"], "qt_catalog": true, "aliases": ["in", "in_ID"]},
+  "ur_PK": {"name": "اردو (پاکستان)", "flag": "pk.png", "locale": "ur_PK.UTF-8", "fallbacks": ["ur"], "qt_catalog": true, "direction": "rtl", "font": "Noto Nastaliq Urdu", "font_file": "NotoNastaliqUrdu-Regular.ttf", "font_license": "NotoSansIndicArabic-LICENSE.txt", "user_dirs": {"Desktop": "ڈیسک ٹاپ", "Downloads": "ڈاؤن لوڈز", "Templates": "سانچے", "Public": "عوامی", "Documents": "دستاویزات", "Music": "موسیقی", "Pictures": "تصاویر", "Videos": "ویڈیوز"}},
+  "th_TH": {"name": "ไทย (ประเทศไทย)", "flag": "th.png", "locale": "th_TH.UTF-8", "fallbacks": ["th"], "qt_catalog": true, "font_file": "NotoSansThai-Regular.ttf", "font_license": "NotoSansIndicArabic-LICENSE.txt"},
+  "ja_JP": {"name": "日本語（日本）", "flag": "jp.png", "locale": "ja_JP.UTF-8", "fallbacks": ["ja"], "font": "Noto Sans CJK JP", "font_file": "NotoSansCJK-Regular.ttc", "font_license": "NotoSansCJK-LICENSE.txt"},
+  "ru_RU": {"name": "Русский (Россия)", "flag": "ru.png", "locale": "ru_RU.UTF-8", "fallbacks": ["ru"]},
+  "ko_KR": {"name": "한국어 (대한민국)", "flag": "kr.png", "locale": "ko_KR.UTF-8", "fallbacks": ["ko"], "font": "Noto Sans CJK KR", "font_file": "NotoSansCJK-Regular.ttc", "font_license": "NotoSansCJK-LICENSE.txt"},
+  "it_IT": {"name": "Italiano (Italia)", "flag": "it.png", "locale": "it_IT.UTF-8", "fallbacks": ["it"]}
 }

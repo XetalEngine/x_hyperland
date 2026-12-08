@@ -34,15 +34,52 @@ class DisplayLanguageTests(unittest.TestCase):
         self.assertEqual(lang.system_language({'LANG': 'C.UTF-8'}), 'en_US')
         self.assertEqual(lang.system_language({'LANGUAGE':'pt-BR:en','LANG':'en_US.UTF-8'}), 'pt_BR')
         self.assertEqual(lang.system_language({'LANG': 'es_MX.UTF-8'}), 'es_ES')
-        self.assertEqual(lang.system_language({'LANGUAGE': 'fr:de-AT:en'}), 'de_DE')
+        self.assertEqual(lang.system_language({'LANGUAGE': 'nl:de-AT:en'}), 'de_DE')
+        self.assertEqual(lang.system_language({'LANGUAGE': 'fr-CA:de-AT:en'}), 'fr_FR')
+        self.assertEqual(lang.system_language({'LANG': 'hi_IN.UTF-8'}), 'hi_IN')
+        self.assertEqual(lang.system_language({'LANGUAGE': 'arb:en'}), 'ar_SA')
+        self.assertEqual(lang.system_language({'LANG': 'ar_EG.UTF-8'}), 'ar_SA')
         self.assertEqual(lang.system_language({'LANGUAGE': 'es'}), 'es_ES')
-        flags = {'en_US': 'us.png', 'pt_BR': 'br.png', 'es_ES': 'es.png', 'de_DE': 'de.png'}
+        for code in ('zh_CN.UTF-8', 'zh-Hans-CN', 'cmn-Hans-CN'):
+            self.assertEqual(lang.system_language({'LANG': code}), 'zh_CN')
+        for code in ('yue_HK.UTF-8', 'yue-Hant-HK', 'zh-HK', 'zh-Hant-HK', 'zh_MO'):
+            self.assertEqual(lang.system_language({'LANGUAGE': code + ':en'}), 'yue_HK')
+        for tag, code in [('bn-IN', 'bn_BD'), ('in_ID', 'id_ID'), ('id', 'id_ID'),
+                          ('ur_IN.UTF-8', 'ur_PK'), ('th-TH', 'th_TH'), ('ja-JP', 'ja_JP'),
+                          ('ru_KZ.UTF-8', 'ru_RU'), ('ko', 'ko_KR'), ('it_CH', 'it_IT')]:
+            self.assertEqual(lang.system_language({'LANGUAGE': tag + ':en'}), code)
+        flags = {'en_US': 'us.png', 'pt_BR': 'br.png', 'es_ES': 'es.png', 'de_DE': 'de.png',
+                 'zh_CN': 'cn.png', 'yue_HK': 'hk.png', 'hi_IN': 'in.png', 'fr_FR': 'fr.png', 'ar_SA': 'sa.png',
+                 'bn_BD': 'bd.png', 'id_ID': 'id.png', 'ur_PK': 'pk.png', 'th_TH': 'th.png',
+                 'ja_JP': 'jp.png', 'ru_RU': 'ru.png', 'ko_KR': 'kr.png', 'it_IT': 'it.png'}
         self.assertEqual(list(lang.LANGUAGES), list(flags))
         for code, flag in flags.items():
             self.assertEqual(lang.LANGUAGES[code]['flag'], flag)
             self.assertEqual((lang.DIRECTORY/'flags'/flag).read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
         self.assertEqual(lang.tr('Home',code='pt_BR'), 'Início')
         self.assertEqual(lang.tr('Home',code='en_US'), 'Home')
+
+    def test_first_account_uses_localized_xdg_defaults_and_preserves_custom_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            system = root/'etc/xdg'
+            system.mkdir(parents=True)
+            (root/'tmp').mkdir()
+            defaults = system/'user-dirs.defaults'
+            defaults.write_text('DESKTOP=Desktop\nDOCUMENTS=Archive/Papers\n#DOWNLOAD=Downloads\n')
+            for code, desktop in [('bn_BD', 'ডেস্কটপ'), ('ur_PK', 'ڈیسک ٹاپ')]:
+                with lang.user_directory_config(code, '/etc/xdg', root) as directories:
+                    overlay, original = directories.split(':')
+                    self.assertEqual(original, '/etc/xdg')
+                    config = root/overlay.lstrip('/')/'user-dirs.defaults'
+                    self.assertEqual(config.read_text(),
+                                     f'DESKTOP={desktop}\nDOCUMENTS=Archive/Papers\n#DOWNLOAD=Downloads\n')
+                self.assertFalse(config.exists())
+                upstream = root/'usr/share/locale'/code/'LC_MESSAGES/xdg-user-dirs.mo'
+                upstream.parent.mkdir(parents=True)
+                upstream.touch()
+                with lang.user_directory_config(code, '/etc/xdg', root) as directories:
+                    self.assertEqual(directories, '/etc/xdg')
 
     def test_sign_in_uses_the_installed_locale_before_authentication(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {}, clear=True):
@@ -65,6 +102,9 @@ class DisplayLanguageTests(unittest.TestCase):
             environment = {'LANG':'C.UTF-8'}
             lang.apply_session_language(environment, 'pt_BR')
             self.assertEqual(environment, {'LANG':'C.UTF-8','LANGUAGE':'pt_BR'})
+            lang.apply_session_language(environment, 'yue_HK')
+            self.assertEqual(environment['LANGUAGE'], 'yue_HK:yue:zh_HK:zh_TW')
+            self.assertEqual(lang.system_language(environment), 'yue_HK')
 
     def test_catalog_fields_and_marked_python_text(self):
         table = lang.catalog('pt_BR')
@@ -76,7 +116,7 @@ class DisplayLanguageTests(unittest.TestCase):
                 self.assertTrue(translation.strip(), (code, source))
                 self.assertNotRegex(translation, '[⁇�]', (code, source))
                 self.assertEqual(Counter(field.findall(source)), Counter(field.findall(translation)), (code, source))
-                if code in ('es_ES', 'de_DE') and re.search(r'\(\*\.[\w.* ]+\)', source):
+                if code != 'pt_BR' and re.search(r'\(\*\.[\w.* ]+\)', source):
                     self.assertEqual(re.findall(r'\(\*[^)]*\)', source), re.findall(r'\(\*[^)]*\)', translation), (code, source))
         missing = set()
         for folder, directories, files in os.walk(PROFILE):
@@ -92,6 +132,48 @@ class DisplayLanguageTests(unittest.TestCase):
                             and isinstance(call.args[0].value, str) and call.args[0].value not in table):
                         missing.add(call.args[0].value)
         self.assertEqual(missing, set())
+
+    def test_rtl_offline_guides_keep_command_examples_left_to_right(self):
+        from html.parser import HTMLParser
+
+        class CommandExamples(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.commands = []
+                self.in_code = False
+                self.directions = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag in ('html', 'pre', 'code'):
+                    self.directions.append((tag, dict(attrs).get('dir', '')))
+                if tag == 'code':
+                    self.in_code = True
+                    self.commands.append('')
+
+            def handle_endtag(self, tag):
+                if tag == 'code':
+                    self.in_code = False
+
+            def handle_data(self, data):
+                if self.in_code:
+                    self.commands[-1] += data
+
+        for code in ('ar_SA', 'ur_PK'):
+            for folder in ('tour', 'network_help'):
+                localized, english = CommandExamples(), CommandExamples()
+                localized.feed((PROFILE/folder/f'index.{code}.html').read_text())
+                english.feed((PROFILE/folder/'index.html').read_text())
+                self.assertIn(('html', 'rtl'), localized.directions)
+                self.assertTrue(all(value == 'ltr' for tag, value in localized.directions if tag != 'html'))
+                self.assertEqual(localized.commands, english.commands)
+
+    def test_chinese_disk_sizes_keep_the_units_and_the_available_capacity(self):
+        units = re.compile(r'(?<![A-Za-z])(?:KiB|MiB|GiB|TiB|PiB)(?![A-Za-z])')
+        for code in ('zh_CN', 'yue_HK'):
+            for source, translation in lang.catalog(code).items():
+                self.assertEqual(Counter(units.findall(source)), Counter(units.findall(translation)), (code, source))
+            free = lang.tr('{free:.0f} GiB free of {total:.0f} GiB', code=code).format(free=8, total=64)
+            self.assertEqual(free, '共 64 GiB，可用 8 GiB')
 
     def test_factory_hotkeys_translate_without_renaming_personal_bindings(self):
         entries = [json.loads(line.removeprefix('# @hotkey ')) for line in

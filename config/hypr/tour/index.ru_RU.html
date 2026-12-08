@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru-RU" data-language-name="Русский (Россия)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Офлайн-тур по Hyper Fusion с возможностью поиска. Узнайте окна, рабочие пространства, темы, файлы, запись, восстановление и виртуальные машины.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Откройте для себя Hyper Fusion · Десктопный тур</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.ru_RU.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Перейти к содержанию</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="Открыть навигацию" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="Hyper Fusion тур домой"><img src="mark.svg" width="34" height="34" alt=""><span>ГИПЕРСИНТЕЗ<small>ВАШ РАБОЧИЙ СТОЛ, ШАГ ЗА ШАГОМ</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">Поиск во всем туре</label>
+      <input id="search" type="search" placeholder="Что бы вы хотели сделать?" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint">/</kbd>
+    </form>
+    <span class="offline"><i></i> Доступно офлайн</span>
+    <button id="mode-toggle" class="icon-button" aria-label="Переключить светлый или темный режим чтения" title="Режим чтения">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="Навигация туров">
+    <div class="rail-top"><span class="overline">ОДИН МАЛЕНЬКИЙ ШАГ ЗА РАЗ</span><a class="home-link" href="#home">Откройте для себя рабочий стол <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="Главы"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>Справочная информация о сокращении</span></a><a href="#tools">▦ <span>Каталог панели управления</span></a><a href="#feedback">↗ <span>Отправить отзыв</span></a></div>
+    <div class="journey"><div><span>Ваши открытия</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="Завершенные уроки"></progress><small>Сохраняется только в этом браузере.</small><button id="reset-progress" class="text-button">Сброс прогресса</button></div>
+    <p class="rail-foot">Сделано Xetal.<br>Исследуйте. Сделайте его своим.</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="Предварительный просмотр скриншота"><button class="icon-button" id="close-lightbox" aria-label="Закрыть скриншот">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">Включите JavaScript, чтобы использовать уроки, поиск и навигацию по главам этого автономного руководства. Доступ к сети не требуется.</p></noscript>
+</body>
+</html>

@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.000
+Inizia con Virtual GPU: un ospite in una finestra
+
+00:00:03.000 --> 00:00:06.000
+Percorsi e strumenti: Basic gratuito o Enhanced gratuito; controllare i componenti
+
+00:00:06.000 --> 00:00:09.000
+Rivedere l'hardware prima del lancio; lasciare spazio per l'host
+
+00:00:09.000 --> 00:00:12.000
+Utilizzare il controllo Preflight prima di avviare la VM · nessuna VM viene avviata in questa demo

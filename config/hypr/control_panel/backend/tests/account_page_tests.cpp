@@ -19,6 +19,36 @@ private slots:
     auto *buttons=picker.findChild<QDialogButtonBox *>();QVERIFY(!buttons->button(QDialogButtonBox::Ok)->isEnabled());
     buttons->button(QDialogButtonBox::Cancel)->click();QCOMPARE(picker.result(),int(QDialog::Rejected));QVERIFY(picker.selectedId().isEmpty());
   }
+  void localizedPictureNamesKeepTheOriginalIdentity_data() {
+    QTest::addColumn<QString>("locale");
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<QString>("category");
+    QTest::newRow("Japanese") << QString("ja_JP") << QString("黒猫") << QString("猫");
+    QTest::newRow("Russian") << QString("ru_RU") << QString("Чёрный кот") << QString("Кошки");
+    QTest::newRow("Korean") << QString("ko_KR") << QString("검은 고양이") << QString("고양이");
+    QTest::newRow("Italian") << QString("it_IT") << QString("Gatto nero") << QString("Gatti");
+  }
+  void localizedPictureNamesKeepTheOriginalIdentity() {
+    QFETCH(QString, locale);
+    QFETCH(QString, name);
+    QFETCH(QString, category);
+    const QLocale original;
+    QLocale::setDefault(QLocale(locale));
+    FusionAccounts::Picker picker(root, root + "/account_avatars/assets/black-cat.png");
+    QLocale::setDefault(original);
+    auto *list = picker.findChild<QListWidget *>("avatarGallery");
+    auto *collection = picker.findChild<QComboBox *>("avatarCategory");
+    auto *search = picker.findChild<QLineEdit *>("avatarSearch");
+    QCOMPARE(list->currentItem()->text(), name);
+    QVERIFY(collection->findText(category) > 0);
+    collection->setCurrentIndex(collection->findText(category));
+    for (const auto &query : {name, category, QStringLiteral("Black cat")}) {
+      search->setText(query);
+      QVERIFY(!list->currentItem()->isHidden());
+    }
+    picker.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+    QCOMPARE(picker.selectedId(), QStringLiteral("black-cat"));
+  }
   void acceptReturnsVerifiedIdentity(){
     FusionAccounts::Picker picker(root,root+"/account_avatars/assets/fedora.png");
     picker.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();

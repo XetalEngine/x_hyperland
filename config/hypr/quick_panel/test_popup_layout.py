@@ -37,7 +37,20 @@ class PopupLayoutTests(unittest.TestCase):
         headings = {'en_US': ('LOCAL TIME', 'NETWORK & CONNECTIONS', 'YOUR SESSION', 'Audio mixer'),
                     'pt_BR': ('HORA LOCAL', 'REDE E CONEXÕES', 'SUA SESSÃO', 'Mixer de áudio'),
                     'es_ES': ('HORA LOCAL', 'RED Y CONEXIONES', 'SU SESIÓN', 'Mezclador de audio'),
-                    'de_DE': ('ORTSZEIT', 'NETZWERK UND VERBINDUNGEN', 'IHRE SITZUNG', 'Audiomixer')}
+                    'de_DE': ('ORTSZEIT', 'NETZWERK UND VERBINDUNGEN', 'IHRE SITZUNG', 'Audiomixer'),
+                    'zh_CN': ('本地时间', '网络与连接', '当前会话', '音量混合器'),
+                    'yue_HK': ('本地時間', '網絡連線', '你嘅工作階段', '混音器'),
+                    'hi_IN': ('स्थानीय समय', 'नेटवर्क और कनेक्शन', 'आपका सत्र', 'ऑडियो मिक्सर'),
+                    'fr_FR': ('HEURE LOCALE', 'RÉSEAU ET CONNEXIONS', 'VOTRE SESSION', 'Mélangeur audio'),
+                    'ar_SA': ('التوقيت المحلي', 'الشبكة والاتصالات', 'جلستك', 'مازج الصوت'),
+                    'bn_BD': ('স্থানীয় সময়', 'নেটওয়ার্ক ও সংযোগ', 'আপনার সেশন', 'অডিও মিক্সার'),
+                    'id_ID': ('WAKTU SETEMPAT', 'JARINGAN & KONEKSI', 'SESI ANDA', 'Mixer audio'),
+                    'ur_PK': ('مقامی وقت', 'نیٹ ورک اور کنکشنز', 'آپ کا سیشن', 'آڈیو مکسر'),
+                    'th_TH': ('เวลาท้องถิ่น', 'เครือข่ายและการเชื่อมต่อ', 'เซสชันของคุณ', 'มิกเซอร์เสียง'),
+                    'ja_JP': ('現地時刻', 'ネットワークと接続', '現在のセッション', 'オーディオミキサー'),
+                    'ru_RU': ('МЕСТНОЕ ВРЕМЯ', 'СЕТЬ И ПОДКЛЮЧЕНИЯ', 'ВАШ СЕАНС', 'Аудиомикшер'),
+                    'ko_KR': ('현지 시간', '네트워크 및 연결', '내 세션', '오디오 믹서'),
+                    'it_IT': ('ORA LOCALE', 'RETE E CONNESSIONI', 'LA TUA SESSIONE', 'Mixer audio')}
         for language, titles in headings.items():
             for kind, title in zip(('clock', 'network', 'power', 'audio'), titles):
                 with self.subTest(language=language, kind=kind):
@@ -49,7 +62,20 @@ class PopupLayoutTests(unittest.TestCase):
                         days = window.pages[kind].findChildren(app.QLabel, 'weekday')
                         weekdays = {'pt_BR': 'Segunda Terça Quarta Quinta Sexta Sábado Domingo',
                                     'es_ES': 'Lunes Martes Miércoles Jueves Viernes Sábado Domingo',
-                                    'de_DE': 'Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag'}
+                                    'de_DE': 'Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag',
+                                    'zh_CN': '星期一 星期二 星期三 星期四 星期五 星期六 星期日',
+                                    'yue_HK': '星期一 星期二 星期三 星期四 星期五 星期六 星期日',
+                                    'hi_IN': 'सोम मंगल बुध गुरु शुक्र शनि रवि',
+                                    'fr_FR': 'Lun. Mar. Mer. Jeu. Ven. Sam. Dim.',
+                                    'ar_SA': 'الاثنين الثلاثاء الأربعاء الخميس الجمعة السبت الأحد',
+                                    'bn_BD': 'সোম মঙ্গল বুধ বৃহঃ শুক্র শনি রবি',
+                                    'id_ID': 'Sen Sel Rab Kam Jum Sab Min',
+                                    'ur_PK': 'پیر منگل بدھ جمعرات جمعہ ہفتہ اتوار',
+                                    'th_TH': 'จ. อ. พ. พฤ. ศ. ส. อา.',
+                                    'ja_JP': '月 火 水 木 金 土 日',
+                                    'ru_RU': 'Пн Вт Ср Чт Пт Сб Вс',
+                                    'ko_KR': '월 화 수 목 금 토 일',
+                                    'it_IT': 'Lun Mar Mer Gio Ven Sab Dom'}
                         self.assertEqual([w.text() for w in days], weekdays[language].split())
                         for day in days:
                             self.assertGreaterEqual(day.contentsRect().width(), day.fontMetrics().horizontalAdvance(day.text()))

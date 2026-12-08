@@ -13,12 +13,21 @@ static inline gchar *fusion_gtk_language(JsonObject *registry) {
     for (guint i = 0; languages[i]; ++i) {
         g_autofree gchar *locale = g_strndup(languages[i], strcspn(languages[i], ".@"));
         g_strdelimit(locale, "-", '_');
-        if (json_object_has_member(registry, locale)) return g_strdup(locale);
-        const gsize base_len = strcspn(locale, "_");
-        for (const GList *entry = supported; entry; entry = entry->next) {
-            const gchar *code = (const gchar *)entry->data;
-            if (base_len == strcspn(code, "_") && strncmp(locale, code, base_len) == 0)
-                return g_strdup(code);
+        while (*locale) {
+            for (const GList *entry = supported; entry; entry = entry->next) {
+                const gchar *code = (const gchar *)entry->data;
+                const gsize base_length = strcspn(code, "_");
+                if (!g_ascii_strcasecmp(locale, code) || (strlen(locale) == base_length &&
+                        !g_ascii_strncasecmp(locale, code, base_length))) return g_strdup(code);
+                JsonObject *info = json_object_get_object_member(registry, code);
+                if (!json_object_has_member(info, "aliases")) continue;
+                JsonArray *aliases = json_object_get_array_member(info, "aliases");
+                for (guint j = 0; j < json_array_get_length(aliases); ++j)
+                    if (!g_ascii_strcasecmp(locale, json_array_get_string_element(aliases, j))) return g_strdup(code);
+            }
+            gchar *suffix = strrchr(locale, '_');
+            if (!suffix) break;
+            *suffix = '\0';
         }
     }
     return g_strdup("en_US");

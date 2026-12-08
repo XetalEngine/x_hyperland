@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="th-TH" data-language-name="ไทย (ประเทศไทย)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="ทัวร์เดสก์ท็อป Hyper Fusion แบบออฟไลน์ที่สามารถค้นหาได้ เรียนรู้หน้าต่างพื้นที่ทํางานธีมไฟล์การบันทึกการกู้คืนและเครื่องเสมือน">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Discover Hyper Fusion · เดสก์ท็อปทัวร์</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.th_TH.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip ไปยัง Content</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="การนําทางแบบเปิด" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="Hyper Fusion ทัวร์บ้าน"><img src="mark.svg" width="34" height="34" alt=""><span>ไฮเปอร์ฟิวชั่น<small>Desktop ของคุณขั้นตอนตามขั้นตอน</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">ค้นหาทัวร์ทั้งหมด</label>
+      <input id="search" type="search" placeholder="คุณต้องการทําอะไร" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint">/</kbd>
+    </form>
+    <span class="offline"><i></i> ออฟไลน์</span>
+    <button id="mode-toggle" class="icon-button" aria-label="โหมดการอ่าน Light หรือ Dark" title="การอ่านแฟชั่น">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="การนําทางทัวร์">
+    <div class="rail-top"><span class="overline">ขั้นตอนเล็ก ๆ ในครั้งเดียว</span><a class="home-link" href="#home">ค้นหา Desktop ของคุณ <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="หมวดหมู่"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>การอ้างอิงสั้น</span></a><a href="#tools">▦ <span>แผงควบคุม directory</span></a><a href="#feedback">↗ <span>ส่ง feedback</span></a></div>
+    <div class="journey"><div><span>การค้นพบของคุณ</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="บทเรียนเสร็จสิ้น"></progress><small>บันทึกเฉพาะในเบราว์เซอร์นี้</small><button id="reset-progress" class="text-button">การกู้คืนความก้าวหน้า</button></div>
+    <p class="rail-foot">ทําโดย Xetal<br>สํารวจ ทําให้เป็นของคุณ</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="ภาพหน้าจอ Preview"><button class="icon-button" id="close-lightbox" aria-label="ภาพหน้าจอปิด">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">เปิดใช้งาน JavaScript เพื่อใช้บทเรียนการค้นหาและการนําทางหัวข้อของคู่มือออฟไลน์นี้ ไม่จําเป็นต้องมีการเข้าถึงเครือข่าย</p></noscript>
+</body>
+</html>

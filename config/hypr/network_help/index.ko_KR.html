@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko-KR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>네트워크 공유 · Hyper Fusion</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="guide.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#content">가이드로 건너뛰기</a>
+  <header class="masthead">
+    <a class="brand" href="#windows"><span class="brand-icon" aria-hidden="true">↔</span><span>하이퍼 퓨전<small>네트워크 공유 가이드</small></span></a>
+    <span class="offline"><span aria-hidden="true">●</span> 오프라인에서 사용 가능</span>
+  </header>
+  <main id="content">
+    <section class="hero" aria-labelledby="guide-title">
+      <div>
+        <p class="eyebrow">윈도우 · 리눅스 · NAS</p>
+        <h1 id="guide-title">네 파일이야<br><span>네트워크 전반에서.</span></h1>
+        <p class="intro">컴퓨터를 보이도록 설정하고 공유할 폴더를 선택한 다음 Fusion Files에서 찾습니다. 파일이 있는 컴퓨터에서 시작하십시오.</p>
+      </div>
+      <aside class="journey" aria-label="공유 작동 방식">
+        <div><span class="node" aria-hidden="true">▣</span><p><b>보이게 만들기</b><small>디스커버리는 컴퓨터를 지도에 표시합니다.</small></p></div>
+        <div><span class="node" aria-hidden="true">▤</span><p><b>폴더 공유하기</b><small>파일과 액세스할 수 있는 사람을 선택합니다.</small></p></div>
+        <div><span class="node" aria-hidden="true">↗</span><p><b>Fusion Files에서 열기</b><small>네트워크 → 컴퓨터 → 공유 폴더.</small></p></div>
+      </aside>
+    </section>
+
+    <nav class="guide-nav" aria-label="설정을 선택하세요">
+      <a href="#windows"><span aria-hidden="true">▦</span> Windows에서 공유하기</a>
+      <a href="#linux"><span aria-hidden="true">⌘</span> Linux에서 공유하기</a>
+      <a href="#troubleshooting"><span aria-hidden="true">?</span> 문제 해결</a>
+    </nav>
+
+    <section id="windows" class="guide-section" aria-labelledby="windows-title">
+      <div class="section-intro"><p class="eyebrow">Windows 컴퓨터에서</p><h2 id="windows-title">몇 가지 설정만 하면 연결이 완료됩니다.</h2><p>이 스크린 샷은 Windows 10을 보여줍니다. Windows 11에서는 설정 → 네트워크에서 동일한 옵션을 찾습니다. &amp; 인터넷 → 고급 네트워크 설정 → 고급 공유 설정.</p></div>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">01</span><h3>개인 네트워크 선택</h3><p>열기 <b>설정 → 네트워크 &amp; 인터넷 → 이더넷 또는 Wi-Fi</b>, 연결된 네트워크를 선택한 다음 <b>비공개</b>.</p><p>다른 장치를 신뢰하는 가정 또는 직장 네트워크에 이 프로필을 사용합니다.</p></div>
+        <figure><button class="zoom" data-image="images/windows-private.png" aria-label="Windows 개인 네트워크 스크린샷 확대"><img src="images/windows-private.png" alt="개인 프로필을 선택한 Windows 네트워크 설정" width="1503" height="1168"></button><figcaption><span>윈도우 설정</span> 개인은 활성 연결 프로필이어야 합니다. <em>확대하려면 사진을 클릭하세요.</em></figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">02</span><h3>검색 및 공유 켜기</h3><p>열기 <b>고급 공유 설정</b>. 확장 <b>비공개</b> 그리고 활성화 <b>네트워크 발견</b> 그리고 <b>파일 및 프린터 공유</b>사용 가능한 경우 변경 사항을 저장합니다.</p><p>"자동 설정" 확인란이 활성화되어 있을 수 있습니다.</p><div class="note">이 그림은 공개가 여전히 활성 프로필인 동안 개인 설정을 보여줍니다. 개인 옵션을 사용하도록 설정하면 프로필이 전환되지 않습니다. 또한 1단계를 완료하십시오.</div></div>
+        <figure><button class="zoom" data-image="images/windows-discovery.png" aria-label="Windows 검색 설정 확대"><img src="images/windows-discovery.png" alt="네트워크 검색 및 파일 및 프린터 공유가 사용 가능한 개인 공유 설정" loading="lazy" width="1509" height="955"></button><figcaption><span>고급 공유 설정</span> 두 옵션 모두 비공개 아래에 켜져 있어야 합니다.</figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">03</span><h3>공유할 내용 선택하기</h3><p>폴더를 마우스 오른쪽 단추로 클릭 → <b>속성 → 공유 → 고급 공유</b>활성화 <b>이 폴더 공유하기</b>, 공유 이름을 선택하고 <b>권한</b>.</p><p>특정 폴더로 시작합니다. 공유 폴더 권한과 폴더의 Windows 권한은 모두 액세스에 영향을 미칩니다.</p><div class="note">이 예제는 드라이브를 다음과 같이 공유합니다. <b>C</b>. 다음과 같이 폴더를 공유할 수 있습니다. <b>문서</b> 또는 <b>미디어</b> 대신에</div></div>
+        <figure><button class="zoom" data-image="images/windows-share-permissions.png" aria-label="Windows 공유 및 권한 대화상자 확대"><img src="images/windows-share-permissions.png" alt="Windows 폴더 속성, 고급 공유 및 xetal 계정에 대한 공유 권한" loading="lazy" width="1454" height="846"></button><figcaption><span>폴더 속성 → 공유 → 권한</span> 계정을 선택하고 읽기 또는 편집을 위한 변경을 허용합니다. 예제는 전체 제어를 보여줍니다. 실제로 주고 싶은 액세스를 선택하십시오.</figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">04</span><h3>어떤 계정을 사용해야 하는지 알아보기</h3><p>암호로 보호된 공유를 하려면 폴더에 대한 권한이 있는 Windows 계정을 사용합니다. <b>컴퓨터 관리 → 로컬 사용자 및 그룹 → 사용자</b>, 그것은 <b>이름</b> 열은 로컬 사용자 이름을 보여줍니다. <code>xetal</code>.</p><p>이 관리 페이지는 Windows Pro 및 기타 에디션에서 로컬 사용자 및 그룹과 함께 사용할 수 있습니다. 그것을 사용할 수 없다면, 실행 <code>whoami</code> 명령 프롬프트에서 현재 계정을 볼 수 있습니다.</p><p>연결할 때 Windows Hello PIN이 아닌 계정 암호를 사용합니다. 필요한 경우 로컬 계정을 <code>PC-NAME\username</code>.</p></div>
+        <figure><button class="zoom" data-image="images/windows-accounts.png" aria-label="Windows 로컬 사용자 계정 확대"><img src="images/windows-accounts.png" alt="Windows 컴퓨터 관리에서 xetal 계정이 선택된 로컬 사용자 및 그룹을 보여줍니다." loading="lazy" width="1244" height="896"></button><figcaption><span>컴퓨터 관리 · 사용자</span> 공유의 권한에서 허용한 계정을 선택합니다.</figcaption></figure>
+      </article>
+      <article class="compact-card"><span class="step-number">05</span><div><h3>Fusion Files에서 연결</h3><p>열기 <b>네트워크</b>, 스캔을 기다린 다음 Windows 컴퓨터를 두 번 클릭합니다. 공유 폴더를 열고 요청이 있으면 Windows 자격 증명을 입력합니다.</p><p>발견된 컴퓨터는 네트워크 페이지 및 사이드바 트리에 저장됩니다. <b>오프라인</b> 표시자 파일 공유가 최신 연결 확인에 응답하지 않았음을 의미합니다. 저장된 컴퓨터는 목록에 남아 있습니다. 마우스 오른쪽 단추로 클릭 하 고 선택 <b>컴퓨터 잊어버리기</b> 그것을 제거하기 위해.</p><p>직접 액세스하려면 선택 <b>컴퓨터 연결 …</b> 그리고 입력 <code>smb://YOUR-PC/ShareName</code>.</p></div></article>
+      <div class="reference-grid connect-pictures"><figure><button class="zoom" data-image="images/fusion-found.png" aria-label="Fusion Files에서 발견 된 Windows 컴퓨터 확대"><img src="images/fusion-found.png" alt="컴퓨터 및 공유 폴더 아래에 직접 나열된 Windows PC에서 완료 된 Fusion Files 스캔" loading="lazy" width="1403" height="887"></button><figcaption><span>퓨전 파일 · 네트워크</span> 컴퓨터를 이중 클릭한 다음 공유한 폴더를 이중 클릭합니다.</figcaption></figure><figure><button class="zoom" data-image="images/windows-sign-in.png" aria-label="네트워크 공유 로그인 대화상자 확대"><img src="images/windows-sign-in.png" alt="공유 C에 대한 Windows 사용자 이름과 암호를 요청하는 인증 대화 상자" loading="lazy" width="446" height="249"></button><figcaption><span>Windows Share에 로그인</span> 4 단계에서 Windows 계정을 사용하십시오. "비밀번호 기억"은 사용 가능한 경우 데스크톱의 자격 증명 서비스를 통해 저장합니다.</figcaption></figure></div>
+      <details class="reference"><summary>또 다른 예: 드라이브를 C로 공유</summary><div class="reference-body"><figure><button class="zoom" data-image="images/windows-share.png" aria-label="원래 Windows 고급 공유 예제 확대"><img src="images/windows-share.png" alt="이름 C로 공유 된 드라이브가있는 Windows 고급 공유 대화 상자" loading="lazy" width="1448" height="1056"></button><figcaption>공유 이름 C는 smb://YOUR-PC/C.로 열립니다. 전체 드라이브는 또한 로그인 계정이 액세스할 수 있는 아래의 파일을 노출합니다.</figcaption></figure></div></details>
+      <details class="reference"><summary>암호 없는 액세스 및 기타 Windows 옵션</summary><div class="reference-body"><p>검색과 로그인은 분리됩니다. 파일에 암호가 필요한 경우 PC를 발견할 수 있습니다. 윈도우-윈도우 파일 공유는 또한 SMB를 사용한다; 저장된 자격 증명은 로그인을 자동으로 보이게 할 수 있다.</p><p>예제는 다음과 같습니다. <b>암호로 보호된 공유</b> 꺼져 계정 정책 및 폴더 권한이 여전히 적용되므로 검색을 사용하거나 게스트 액세스를 보장하지는 않습니다. 이름이 지정된 사용자에게만 액세스를 제한하려는 경우 인증된 공유를 유지합니다. <b>공용 폴더 공유</b> Windows 공용 폴더만 제어합니다. 자신의 이름이 지정된 공유에는 필요하지 않습니다.</p><div class="reference-grid"><figure><button class="zoom" data-image="images/windows-all-networks.png" aria-label="Enlarge 모든 네트워크 옵션"><img src="images/windows-all-networks.png" alt="공공 폴더 공유 및 암호로 보호된 공유 설정을 보여주는 모든 네트워크 옵션" loading="lazy" width="1500" height="955"></button><figcaption>예를 들어 게스트 공유 설정은 검색과 분리되어 있습니다.</figcaption></figure><figure><button class="zoom" data-image="images/windows-public.png" aria-label="공개 프로필 설정 확대"><img src="images/windows-public.png" alt="Guest 또는 Public에서 활성화된 발견의 참조 스크린샷" loading="lazy" width="1514" height="958"></button><figcaption>참조: 공개 프로필 설정 신뢰할 수 있는 LAN에서 Private를 사용합니다.</figcaption></figure></div></div></details>
+      <div class="source-line">더 자세한 내용: <a href="https://support.microsoft.com/en-us/windows/experience/connectivity-networking/essential-network-settings-and-tasks-in-windows" target="_blank" rel="noopener">Windows 네트워크 프로필 ↗</a><a href="https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/file-sharing-over-a-network-in-windows" target="_blank" rel="noopener">Microsoft 공유 도움말 ↗</a><a href="https://learn.microsoft.com/en-us/windows-server/storage/file-server/file-server-smb-overview" target="_blank" rel="noopener">SMB 설명 ↗</a></div>
+    </section>
+
+    <section id="linux" class="guide-section" aria-labelledby="linux-title">
+      <div class="section-intro"><p class="eyebrow">하이퍼 퓨전 컴퓨터</p><h2 id="linux-title">폴더를 공유합니다. Linux를 보이게 합니다.</h2><p>열기 <b>제어판 → 네트워크 공유</b>, 또는 <b>네트워크 → 공유 폴더</b>Samba는 파일 액세스를 제공하며, 발견은 네트워크에 컴퓨터를 알립니다.</p></div>
+      <figure class="wide-figure"><button class="zoom" data-image="images/linux-shares.png" aria-label="Hyper Fusion 네트워크 공유 페이지 확대"><img src="images/linux-shares.png" alt="마운트된 공유, 검색 및 Samba 공유 제어를 보여주는 제어판 공유 폴더 페이지" loading="lazy" width="1488" height="1127"></button><figcaption><span>제어판 · 공유 폴더</span> 이 컴퓨터의 파일을 공유하려면 "공유 중인 폴더 (Samba)"라는 하단 섹션을 사용합니다.</figcaption></figure>
+      <div class="two-up">
+        <article class="instruction"><span class="step-number">01</span><h3>파일 서버 사용</h3><p>클릭 <b>서버 사용하기</b>필요한 경우 터미널 프롬프트를 따라 Samba를 설치하고 서비스를 시작합니다.</p><p>그런 다음 클릭 <b>설정 Samba 암호…</b>, Linux 사용자 이름을 선택하고 다른 컴퓨터에서 사용할 암호를 설정합니다.</p></article>
+        <article class="instruction"><span class="step-number">02</span><h3>폴더 또는 홈 공유하기</h3><p>클릭 <b>폴더 공유…</b>폴더를 찾아보고 클릭하십시오. <b>내 집</b>, 또는 유형 <code>~</code>. 공유에 이와 같은 간단한 이름을 지정합니다. <code>Home</code>.</p><p>떠나기 <b>네트워크 탐색에서 보이기</b> 읽기 전용 또는 쓰기 허용을 선택하고 허용된 사용자를 확인한 다음 <b>공유</b>.</p><div class="note">개인 홈을 공유하거나 <code>/home</code>홈 공유에는 숨겨진 파일 및 하위 폴더가 포함됩니다. Linux 권한은 여전히 연결된 계정이 읽거나 변경할 수 있는 것을 결정합니다.</div></article>
+      </div>
+      <article class="instruction discovery-step"><span class="step-number">03</span><div><h3>컴퓨터를 발견 가능하게 만들기</h3><p><b>서버 사용하기</b> 파일 공유를 시작합니다. Hyper Fusion / Arch / CachyOS에서 자동 검색을 하려면, 검색 서비스도 설치하고 시작하세요. 공유하는 컴퓨터의 터미널에서 다음을 실행하십시오.</p>
+        <div class="code-box"><div><span>터미널 · 아치 / 카시오스</span><button class="copy" data-copy="discovery-commands">명령 복사</button></div><pre id="discovery-commands"><code>sudo pacman -S --needed avahi wsdd
+sudo systemctl enable --now avahi-daemon.service wsdd.service
+sudo systemctl restart smb.service</code></pre></div>
+        <div class="two-up explanations"><p><b>아바히</b><br>mDNS를 사용하는 Linux 및 기타 클라이언트에 Samba를 알립니다. 브라우징하는 Linux 컴퓨터에서도 Avahi를 계속 실행하십시오.</p><p><b>WSDD 디스크</b><br>WS-Discovery를 사용하여 Windows 및 Fusion Files에 이 컴퓨터를 발표합니다. 파일에 대한 액세스를 부여하지 않습니다.</p></div>
+        <p>Samba를 다시 시작하면 Avahi에 등록할 수 있습니다. 파일 전송이 실행되지 않을 때 이렇게 하십시오. 다른 Linux 배포판에서는 Samba, Avahi 및 WS-Discovery 패키지와 서비스 이름을 사용합니다.</p></div>
+      </article>
+      <div class="two-up">
+        <article class="instruction"><span class="step-number">04</span><h3>연결 허용</h3><p>방화벽을 사용하는 경우 신뢰할 수있는 LAN에서 Samba를 허용하십시오. <b>방화벽 열기</b> 단추는 Samba 액세스를 처리합니다.</p><p>자동 검색에는 추가 규칙이 필요합니다. <b>mDNS (UDP 5353)</b>, <b>WS-디스커버리(UDP 3702)</b> 그리고 <b>wsdd 메타데이터 (TCP 5357)</b>Firewall 탭을 사용하여 신뢰할 수 있는 네트워크/인터페이스에 발견 규칙을 적용합니다.Samba Access alone does not open these discovery ports.</p></article>
+        <article class="instruction"><span class="step-number">05</span><h3>다른 컴퓨터에서 열기</h3><p><b>Fusion Files:</b> 열기 네트워크 → 다시 스캔, 다음 컴퓨터를 두 번 클릭하고 공유.</p><p><b>Windows:</b> 열기 파일 탐색기 → 네트워크 또는 입력 <code>\\LINUX-PC\Home</code> 주소 표시줄에 입력합니다.</p><p>Linux 사용자 이름과 암호로 로그인합니다. <b>Samba 암호</b> Fusion Files에서의 직접 액세스는 다음과 같이 작동합니다. <code>smb://LINUX-PC/Home</code>.</p></article>
+      </div>
+      <div class="callout"><b>브라우징과 마운트는 다릅니다.</b> Fusion Files는 SMB 공유를 직접 탐색할 수 있습니다. 제어판의 "마운트된 네트워크 공유" 목록은 파일시스템 마운트를 보여주며 Fusion Files에서 공유를 탐색하는 동안 비어 있을 수 있습니다.</div>
+      <div class="source-line">더 자세한 내용: <a href="https://www.samba.org/samba/docs/current/man-html/smb.conf.5.html" target="_blank" rel="noopener">Samba 공유 &amp; 권한 ↗</a><a href="https://github.com/christgau/wsdd" target="_blank" rel="noopener">WS-디스커버리 &amp; 방화벽 설정 ↗</a><a href="https://wiki.archlinux.org/title/Samba" target="_blank" rel="noopener">Arch Linux 공유 설정 ↗</a></div>
+    </section>
+
+    <section id="troubleshooting" class="guide-section" aria-labelledby="trouble-title">
+      <div class="section-intro"><p class="eyebrow">무언가가 나타나지 않을 때</p><h2 id="trouble-title">가시성을 확인하고 접근하세요</h2><p>컴퓨터는 스캔에 나타나지 않고도 파일을 성공적으로 제공할 수 있습니다. 이러한 검사는 두 가지를 분리하는 데 도움이 됩니다.</p></div>
+      <div class="two-up">
+        <article class="instruction"><h3>Windows이 누락되었습니다</h3><ol><li>확인하세요 <b>비공개</b> 검색 및 파일 공유가 사용 가능한 활성 네트워크 프로필입니다.</li><li>누르기 <b>윈도우 + R</b>, 유형 <code>services.msc</code>, 그리고 확인 <b>함수 검색 공급자 호스트</b> 그리고 <b>함수 발견 리소스 출판</b>중지되면 시작하고 자동 시작을 사용합니다.</li><li>개인 네트워크의 Windows 방화벽을 통해 네트워크 검색을 허용한 다음 다시 스캔합니다.</li></ol></article>
+        <article class="instruction"><h3>Linux가 없습니다</h3><p>공유 및 검색이 실행 중인지 확인합니다.</p><div class="code-box"><div><span>상태 확인</span><button class="copy" data-copy="status-command">복사</button></div><pre id="status-command"><code>systemctl is-active smb avahi-daemon wsdd</code></pre></div><p>서비스가 비활성화되거나 누락된 경우 Linux 가이드의 3단계를 따릅니다. 또한 방화벽의 발견 규칙을 확인하십시오.</p></article>
+        <article class="instruction"><h3>주소가 작동하지만 스캔이 실행되지 않습니다.</h3><p>시도해 보기 <b>컴퓨터 연결 …</b> 다음으로 <code>smb://COMPUTER-IP/ShareName</code>이렇게 하면 액세스가 가능하고 발견에 주의를 기울여야 합니다.</p><p>동일한 로컬 네트워크를 사용합니다. 게스트 Wi-Fi, 클라이언트 분리, VPN 또는 VM의 NAT 네트워크는 발견 트래픽이 다른 컴퓨터에 도달하는 것을 방지할 수 있습니다.</p><p>Fusion Files는 이전 NAS 장치를 포함하여 WS-Discovery, SMB DNS-SD 및 NetBIOS 스캔을 결합합니다. 제어판의 <b>네트워크 스캔</b> mDNS 및 NetBIOS를 사용하여 두 목록이 여전히 다를 수 있습니다. 컴퓨터 이름 또는 주소를 입력할 수 있습니다. <b>컴퓨터 연결 …</b> 또는 제어판 <b>공유 목록</b>.</p></article>
+        <article class="instruction"><h3>컴퓨터가 나타나지만 해당 폴더는 표시되지 않습니다.</h3><p>두 컴퓨터가 동일한 이름을 가진 경우 해당 이름이 잘못된 시스템으로 해결될 수 있습니다. Fusion Files는 사용 가능한 경우 발견된 IP 주소를 사용합니다. <b>다시 검색</b> 서버 주소가 변경된 후에도 사용할 수 있습니다. <b>컴퓨터 연결 …</b> 다음으로 <code>smb://COMPUTER-IP/</code>.</p><p>공유 컴퓨터에서 <b>제어판 → 네트워크 → 공유 폴더</b>기존 공유 및 서버 상태는 페이지를 열 때 새로 고침됩니다. <b>새로 고침</b>, 그리고 페이지가 보이는 동안. 구성을 읽을 수 없으면 페이지에 오류가 표시됩니다. 루트 전용 구성을 위해서는 다음을 클릭합니다. <b>수리 공유 visibility…</b> 관리자로 인증합니다. 이렇게 하면 구성 파일 권한을 백업하고 수정합니다. 공유 폴더와 암호 파일은 권한을 유지합니다.</p><p>서버는 로그인 없이 공유 이름을 나열하고 보호된 폴더를 열 때만 사용자 이름과 암호를 요청하도록 허용할 수 있습니다.</p></article>
+        <article class="instruction"><h3>컴퓨터가 나타나지만 암호를 요청합니다.</h3><p>서버에 도달했다는 뜻입니다. 파일을 공유하는 컴퓨터의 계정을 사용합니다. Linux에서는 먼저 해당 계정의 Samba 암호를 설정합니다.</p><p>기억된 로그인을 제거하려면, <b>네트워크 → 저장된 자격 증명</b> Fusion Files에서 사용자 이름을 선택하고 클릭합니다. <b>선택한 항목 잊어버리기</b>. 사용 <b>세션 잊어버리기 login…</b> 저장되지 않은 임시 로그인에 대한. 이미 열려 있는 연결은 Fusion Files를 다시 시작할 때까지 로그인되어 있을 수 있습니다.</p><p>암호 프롬프트는 검색이 실패했다는 증거가 아닙니다. 공개 또는 게스트 액세스는 여전히 서버의 계정 설정 및 폴더 권한에 따라 달라집니다.</p><p>Windows에서는 폴더의 공유 권한과 보안 권한이 모두 중요합니다. Linux에서 Samba는 Linux 권한이 허용하는 것보다 더 많은 액세스를 계정에 부여할 수 없습니다.</p></article>
+      </div>
+      <figure class="success-figure"><button class="zoom" data-image="images/fusion-discovered.png" aria-label="성공적으로 발견된 Windows 컴퓨터 확대"><img src="images/fusion-discovered.png" alt="발견된 Windows 컴퓨터를 표시하는 Fusion Files Network 페이지" loading="lazy" width="1060" height="1040"></button><figcaption><span>연결됨</span> 발견된 컴퓨터는 Fusion Files에 직접 나타납니다. 컴퓨터를 두 번 클릭하여 공유 폴더를 찾습니다.</figcaption></figure>
+      <details class="reference"><summary>이전 제어판은 /home에 대해 "그 공유를 거부"라고 말합니다.</summary><div class="reference-body"><p>이전 버전은 모두 차단했습니다. <code>/home</code> 업데이트된 공유 대화 상자는 두 가지 모두를 받아들이며 <b>내 집</b> 이전 제어판 창을 닫고 업데이트된 버전을 다시 엽니다.</p><p><code>~</code> 귀하의 개인적인 집을 의미합니다, 예를 들어 <code>/home/yourname</code>. <code>/home</code> 는 사용자의 home을 포함하는 부모 디렉토리입니다. <code>~/home</code> 개인 홈 내의 “홈”이라는 이름의 폴더를 의미합니다. 다른 경로입니다.</p><figure><button class="zoom" data-image="images/linux-old-home-warning.png" aria-label="이전 홈 공유 경고 확대"><img src="images/linux-old-home-warning.png" alt="/home 공유를 거부하는 이전 제어판 경고, 업데이트된 버전에서 홈 폴더에 대해 제거" loading="lazy" width="1486" height="1125"></button><figcaption>기록 스크린샷. 이 제한은 홈 폴더에서 제거되었습니다.</figcaption></figure></div></details>
+    </section>
+  </main>
+  <footer><span>하이퍼 퓨전 <b>·</b> 네트워크 공유</span><span>이 가이드와 그림은 오프라인으로 작동합니다. 외부 참조 링크는 인터넷이 필요합니다.</span></footer>
+  <dialog id="image-viewer" aria-labelledby="image-caption"><div class="viewer-bar"><p id="image-caption"></p><button id="close-viewer" aria-label="확대된 이미지 닫기">닫기 <span aria-hidden="true">×</span></button></div><img id="full-image" alt=""></dialog>
+  <p id="announcement" class="sr-only" role="status" data-copied="복사된 ✓" data-select="복사할 텍스트 선택" data-success="명령 복사" data-failure="복사할 수 없습니다. 명령을 선택하고 수동으로 복사하십시오."></p>
+</body>
+</html>

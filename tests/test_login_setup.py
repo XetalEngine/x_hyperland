@@ -185,6 +185,12 @@ class RuntimeRefreshTests(unittest.TestCase):
              patch.object(system_login, 'run', return_value=subprocess.CompletedProcess([],0,'config ok','')):
             backup = system_login.refresh_runtime(self.source)
         self.assertEqual((self.code/'app.py').read_text(), 'app.py')
+        self.assertEqual((self.code/'fonts/NotoSansCJK-Regular.ttc').read_text(), 'NotoSansCJK-Regular.ttc')
+        for font in ('NotoSansArabic-Regular.ttf', 'NotoSansDevanagari-Regular.ttf',
+                     'NotoSansBengali-Regular.ttf', 'NotoSansThai-Regular.ttf', 'NotoNastaliqUrdu-Regular.ttf'):
+            self.assertEqual((self.code/'fonts'/font).read_text(), font)
+        for language in ('hi', 'bn', 'id', 'ur', 'th'):
+            self.assertTrue((self.code/'language'/f'qtbase_{language}.qm').is_file())
         for code in json.loads(registry.read_text()):
             if code != 'en_US':
                 self.assertEqual((self.code/'language'/f'{code}.json').read_text(), f'{code}.json')

@@ -7,6 +7,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from language.fusion_language import system_language, user_directory_config
+
 
 def initialize(environment=None):
     """Leave existing locations (including unavailable mounts) entirely alone.
@@ -32,8 +35,11 @@ def initialize(environment=None):
     else:
         return False
     environment['XDG_CONFIG_HOME'] = str(config)
-    subprocess.run(['/usr/bin/xdg-user-dirs-update'], env=environment,
-                   check=True, timeout=10)
+    directories = environment.get('XDG_CONFIG_DIRS') or '/etc/xdg'
+    with user_directory_config(system_language(environment), directories) as config_dirs:
+        environment['XDG_CONFIG_DIRS'] = config_dirs
+        subprocess.run(['/usr/bin/xdg-user-dirs-update'], env=environment,
+                       check=True, timeout=10)
     return mapping.is_file()
 
 

@@ -2,7 +2,7 @@
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QPushButton,
-                             QRadioButton, QVBoxLayout, QWidget)
+                             QFrame, QRadioButton, QScrollArea, QVBoxLayout, QWidget)
 from language.fusion_language import DIRECTORY, LANGUAGES, current_language, save_language, tr
 from logout import LogoutDialog
 
@@ -19,14 +19,26 @@ class LanguagePage(QWidget):
         layout.addWidget(hint)
         self.choices = QButtonGroup(self)
         self.buttons = {}
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        options = QWidget()
+        choices = QVBoxLayout(options)
+        choices.setContentsMargins(0, 0, 0, 0)
+        selected = current_language()
         for code, info in LANGUAGES.items():
             choice = QRadioButton(info['name'])
             choice.setIcon(QIcon(str(DIRECTORY / 'flags' / info['flag'])))
             choice.setIconSize(QSize(36, 24))
             self.choices.addButton(choice)
             self.buttons[code] = choice
-            choice.setChecked(code == current_language())
-            layout.addWidget(choice)
+            if 'font' in info:
+                choice.setStyleSheet(f'font-family: "{info["font"]}";')
+            choice.setChecked(code == selected)
+            choices.addWidget(choice)
+        choices.addStretch()
+        scroll.setWidget(options)
+        layout.addWidget(scroll, 1)
         row = QHBoxLayout()
         self.apply = QPushButton(tr('Apply language'))
         self.apply.setObjectName('primary')
@@ -36,7 +48,6 @@ class LanguagePage(QWidget):
         row.addWidget(self.apply)
         row.addWidget(self.status, 1)
         layout.addLayout(row)
-        layout.addStretch()
 
     def save(self):
         code = next(key for key, button in self.buttons.items() if button.isChecked())

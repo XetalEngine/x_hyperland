@@ -79,6 +79,13 @@ class GuideTests(unittest.TestCase):
             self.assertEqual(unquote(url.path), str(root / 'tour/index.html'))
             self.assertEqual(url.fragment, 'feedback')
             self.assertEqual(parse_qs(url.query), {})
+            for code in ('zh_CN', 'yue_HK'):
+                translated = root / f'tour/index.{code}.html'
+                translated.write_text('<!doctype html>')
+                with patch('language.fusion_language.current_language', return_value=code):
+                    self.assertEqual(launch.guide_url('shortcuts', root), translated.as_uri()+'#shortcuts')
+                    translated.unlink()
+                    self.assertEqual(launch.guide_url(root=root), (root/'tour/index.html').as_uri()+'#home')
             with self.assertRaises(ValueError):
                 launch.guide_url('../../private', root)
             (root / 'tour/index.html').unlink()

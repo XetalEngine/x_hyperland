@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="hi-IN" data-language-name="हिन्दी (भारत)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="खोज योग्य, ऑफ़लाइन Hyper Fusion डेस्कटॉप टूर. विंडो, कार्यक्षेत्र, विषयों, फ़ाइलों, रिकॉर्डिंग, वसूली, और वर्चुअल मशीनों को सीखें।">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>खोजें Hyper Fusion · डेस्कटॉप टूर</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.hi_IN.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">कूदने के लिए Content</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="खुली नाविगेशन" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="Hyper Fusion टूर होम"><img src="mark.svg" width="34" height="34" alt=""><span>हाइपर फ्यूशन<small>अपने डेस्कटॉप, कदम से कदम</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">पूरे दौरे की तलाश</label>
+      <input id="search" type="search" placeholder="आप क्या करना चाहते हैं?" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint">/</kbd>
+    </form>
+    <span class="offline"><i></i> Offline उपलब्ध है</span>
+    <button id="mode-toggle" class="icon-button" aria-label="प्रकाश या अंधेरे पढ़ने के तरीके को जोड़ें" title="पढ़ने का तरीका">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="टूर नेविगेशन">
+    <div class="rail-top"><span class="overline">एक ही समय में एक छोटा कदम</span><a class="home-link" href="#home">अपने डेस्कटॉप का पता लगाएं <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="अध्याय"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>संक्षिप्त संदर्भ</span></a><a href="#tools">▦ <span>नियंत्रण पैनल निर्देशिका</span></a><a href="#feedback">↗ <span>Feedback भेजें</span></a></div>
+    <div class="journey"><div><span>आपकी खोजें</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="पढ़ाई पूरी"></progress><small>केवल इस ब्राउज़र में बचाया गया है।</small><button id="reset-progress" class="text-button">प्रगति को पुनर्स्थापित करें</button></div>
+    <p class="rail-foot">Xetal से बना है।<br>इसे अपना बनाओ, अपना बनाओ।</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="स्क्रीनशॉट प्रीव्यू"><button class="icon-button" id="close-lightbox" aria-label="करीब स्क्रीनशॉट">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">जावास्क्रिप्ट को इस ऑफ़लाइन गाइड के सबक, खोज और अध्याय नेविगेशन का उपयोग करने में सक्षम बनाएं. कोई नेटवर्क एक्सेस आवश्यक नहीं है.</p></noscript>
+</body>
+</html>

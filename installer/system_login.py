@@ -179,12 +179,24 @@ def greeter_files(source):
                  *(code+'.json' for code in registry if code != 'en_US')):
         path = Path('language')/name
         yield path, source/path
+    fonts = set()
+    for code, info in registry.items():
+        if info.get('qt_catalog'):
+            path = Path('language') / ('qtbase_' + code.split('_')[0] + '.qm')
+            yield path, source/path
+        for field in ('font_file', 'font_license'):
+            if name := info.get(field):
+                if not re.fullmatch(r'Noto[A-Za-z]+-(?:Regular\.(?:ttf|ttc)|LICENSE\.txt)', name):
+                    raise ValueError('Invalid font filename in the desktop registry.')
+                fonts.add(name)
+    for name in sorted(fonts):
+        yield Path('fonts')/name, source/'assets/fonts'/name
 
 
 def install_greeter_files(source):
-    folder = CODE/'language'
-    folder.mkdir(exist_ok=True)
-    folder.chmod(0o755)
+    for folder in (CODE/'language', CODE/'fonts'):
+        folder.mkdir(exist_ok=True)
+        folder.chmod(0o755)
     for relative, original in greeter_files(source):
         write(CODE/relative, original.read_bytes(), 0o755 if relative == Path('launch.py') else 0o644)
 
@@ -424,8 +436,6 @@ def install(source, username, skip_packages=False):
         shutil.copy2(source/'theme/palettes.json', CODE/'palettes.json')
         shutil.copy2(source/'theme/assets/account.gif', CODE/'account.gif')
         (CODE/'palettes.json').chmod(0o644); (CODE/'account.gif').chmod(0o644)
-        (CODE/'fonts').mkdir(exist_ok=True)
-        (CODE/'fonts').chmod(0o755)
         for item in (source/'assets/fonts').glob('Inter-*'):
             shutil.copy2(item, CODE/'fonts'/item.name)
             (CODE/'fonts'/item.name).chmod(0o644)

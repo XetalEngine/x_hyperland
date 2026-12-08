@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.000
+Débuter avec Virtual GPU : un invité dans une fenêtre
+
+00:00:03.000 --> 00:00:06.000
+Chemins et outils : Basic free ou Enhanced free ; vérifier les composants
+
+00:00:06.000 --> 00:00:09.000
+Examiner le matériel avant de lancer; laisser la place à l'hôte
+
+00:00:09.000 --> 00:00:12.000
+Utiliser la vérification en amont avant le lancement de la VM · aucune VM n'est lancée dans cette démo
