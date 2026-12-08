@@ -27,7 +27,7 @@
 
 ## Languages:
 
-Choose your display language in **Fusion Settings → Language**. The next online and offline ISO installers offer the same 17 languages before you select a drive. [Display languages and contributor guide](docs/LANGUAGES.md)
+Choose your display language in **Fusion Settings → Language**. The next online and offline ISO installers offer the same 18 languages before you select a drive. [Display languages and contributor guide](docs/LANGUAGES.md)
 
 ### AI Translations:
 
@@ -38,6 +38,7 @@ Choose your display language in **Fusion Settings → Language**. The next onlin
 | <img src="config/hypr/language/flags/es.png" width="24" alt="Spain flag" /> <span lang="es-ES">Español (España)</span> | <span lang="es-ES">Esta traducción se ha hecho con inteligencia artificial. Si el español es tu lengua materna, descarga [ECHO][echo-download] o [Discord][discord-download] y envíale a **xetal** un mensaje con capturas de pantalla y la traducción correcta. ¡Gracias!</span> |
 | <img src="config/hypr/language/flags/de.png" width="24" alt="Germany flag" /> <span lang="de-DE">Deutsch (Deutschland)</span> | <span lang="de-DE">Diese Übersetzung wurde mit KI erstellt. Wenn Deutsch deine Muttersprache ist, lade bitte [ECHO][echo-download] oder [Discord][discord-download] herunter und schick **xetal** eine Nachricht mit Screenshots und der richtigen Übersetzung. Vielen Dank!</span> |
 | <img src="config/hypr/language/flags/cn.png" width="24" alt="China flag" /> <span lang="zh-Hans-CN">普通话（简体中文）</span> | <span lang="zh-Hans-CN">本界面由人工智能翻译。如果普通话是你的母语，请下载 [ECHO][echo-download] 或 [Discord][discord-download]，把截图和正确的译文发给 **xetal**。谢谢！</span> |
+| <img src="config/hypr/language/flags/tw.png" width="24" alt="Taiwan flag" /> <span lang="zh-Hant-TW">繁體中文（台灣）</span> | <span lang="zh-Hant-TW">這個介面是用 AI 翻譯的。如果台灣華語是你的母語，請下載 [ECHO][echo-download] 或 [Discord][discord-download]，私訊 **xetal** 並附上畫面截圖和正確的譯文。謝謝你的幫忙！</span> |
 | <img src="config/hypr/language/flags/hk.png" width="24" alt="Hong Kong flag" /> <span lang="yue-Hant-HK">廣東話（香港繁體）</span> | <span lang="yue-Hant-HK">呢個介面係用 AI 翻譯嘅。如果你嘅母語係廣東話，請下載 [ECHO][echo-download] 或者 [Discord][discord-download]，將畫面截圖同正確嘅譯文傳畀 **xetal**。唔該晒！</span> |
 | <img src="config/hypr/language/flags/in.png" width="24" alt="India flag" /> <span lang="hi-IN">हिन्दी (भारत)</span> | <span lang="hi-IN">यह अनुवाद एआई की मदद से किया गया है। अगर हिन्दी आपकी मातृभाषा है, तो कृपया [ECHO][echo-download] या [Discord][discord-download] डाउनलोड करें और **xetal** को स्क्रीनशॉट और सही अनुवाद भेजें। धन्यवाद!</span> |
 | <img src="config/hypr/language/flags/fr.png" width="24" alt="France flag" /> <span lang="fr-FR">Français (France)</span> | <span lang="fr-FR">Cette traduction a été réalisée à l’aide de l’IA. Si le français est votre langue maternelle, téléchargez [ECHO][echo-download] ou [Discord][discord-download] et envoyez à **xetal** un message avec des captures d’écran et la traduction correcte. Merci !</span> |

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-TW" data-language-name="繁體中文（台灣）">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="可搜尋的、離線模式 Hyper Fusion 桌面遊覽。瞭解Windows、工作區、主題、檔案、錄製、恢復以及虛擬機器。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>探索 Hyper Fusion · 桌面之旅</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.zh_TW.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">直接進入內容部分。</a>
+  <header class="topbar">
+    <button id="menu-toggle" class="icon-button mobile-only" aria-label="開放導航" aria-expanded="false">☰</button>
+    <a href="#home" class="brand" aria-label="Hyper Fusion 返回首頁"><img src="mark.svg" width="34" height="34" alt=""><span>Hyper Fusion<small>您的桌面，一步步來</small></span></a>
+    <form id="search-form" role="search" class="searchbox">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/></circle><path d="m16 16 5 5"/></path></svg>
+      <label class="sr-only" for="search">在整個行程中進行搜尋</label>
+      <input id="search" type="search" placeholder="您想做些什麼呢？" autocomplete="off" spellcheck="false">
+      <kbd class="search-hint">/</kbd>
+    </form>
+    <span class="offline"><i></i> 可離線使用</span>
+    <button id="mode-toggle" class="icon-button" aria-label="切換為亮色或暗色閱讀模式" title="閱讀模式">◐</button>
+  </header>
+  <aside class="sidebar" id="sidebar" aria-label="遊覽導航">
+    <div class="rail-top"><span class="overline">一步一個腳印</span><a class="home-link" href="#home">探索您的桌面環境 <span>↗</span></a></div>
+    <nav id="chapter-nav" aria-label="章節/目錄"></nav>
+    <div class="rail-links"><a href="#shortcuts">⌘ <span>捷徑參考</span></a><a href="#tools">▦ <span>控制台目錄</span></a><a href="#feedback">↗ <span>提交反饋意見</span></a></div>
+    <div class="journey"><div><span>您的發現</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="課程已完成"></progress><small>僅在此瀏覽器中儲存。</small><button id="reset-progress" class="text-button">重置進度</button></div>
+    <p class="rail-foot">由Xetal製作。<br>探索吧。讓它成為你的專屬之物。</p>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="lightbox" aria-label="擷圖預覽"><button class="icon-button" id="close-lightbox" aria-label="關閉擷圖">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <noscript><p class="noscript">請啟用JavaScript以使用此離線指南的課程、搜尋和章節導航功能。無需網路訪問許可權。</p></noscript>
+</body>
+</html>

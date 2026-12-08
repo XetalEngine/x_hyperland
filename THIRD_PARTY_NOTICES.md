@@ -6,6 +6,7 @@ The Xetal scripts, custom UI components, installer and configuration are supplie
 
 - German reuses translations and flag artwork from the bundled CachyOsTools Control Panel. Additional Spanish and German text was drafted locally with Helsinki-NLP’s OPUS-MT models and edited for Hyper Fusion. [German catalog](config/hypr/control_panel/backend/translations/cachyostools_de.ts) · [English–Spanish model](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-es) · [English–German model](https://huggingface.co/Helsinki-NLP/opus-mt-en-de)
 
+- The Taiwan Mandarin catalog adapts the Simplified Chinese translation using OpenCC’s Taiwan vocabulary and editorial revisions. [OpenCC](https://github.com/BYVoid/OpenCC)
 - The Mandarin and Cantonese catalogs were drafted locally with Tencent’s HY-MT1.5 model and edited for Hyper Fusion. [Translation model](https://huggingface.co/tencent/HY-MT1.5-1.8B)
 
 - French and Arabic drafts use Helsinki-NLP’s OPUS-MT models. Hindi drafts use Meta’s M2M-100 model. The translations were generated locally and edited for Hyper Fusion. [English–French model](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-fr) · [English–Arabic model](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-ar) · [M2M-100 model](https://huggingface.co/facebook/m2m100_418M)
@@ -16,9 +17,9 @@ The Xetal scripts, custom UI components, installer and configuration are supplie
 
 - Noto Sans Devanagari, Noto Sans Arabic, Noto Sans Bengali, Noto Nastaliq Urdu and Noto Sans Thai provide offline script coverage. The bundled Bengali and Urdu fonts carry Google Inc.’s 2017–2022 copyright, and the Thai font carries its 2016 copyright. [Font sources](https://github.com/notofonts/noto-fonts/tree/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf) · [SIL Open Font License](config/hypr/assets/fonts/NotoSansIndicArabic-LICENSE.txt)
 
-- The Spanish, mainland Chinese, Hong Kong, Indian, French, Saudi Arabian, Bangladeshi, Indonesian, Pakistani, Thai, Japanese, Russian, South Korean and Italian flag images come from Hampus Borgos’s country-flags collection. [Flag artwork and source information](https://github.com/hampusborgos/country-flags/tree/3e7d4213e5a29c9e46af79243bff8ecb144a4f45)
+- The Spanish, mainland Chinese, Taiwanese, Hong Kong, Indian, French, Saudi Arabian, Bangladeshi, Indonesian, Pakistani, Thai, Japanese, Russian, South Korean and Italian flag images come from Hampus Borgos’s country-flags collection. [Flag artwork and source information](https://github.com/hampusborgos/country-flags/tree/3e7d4213e5a29c9e46af79243bff8ecb144a4f45)
 
-- Noto Sans CJK 2.004 provides regional glyphs for Simplified Chinese, Hong Kong Traditional Chinese, Japanese and Korean in the offline installer and desktop. [Font source](https://github.com/notofonts/noto-cjk/tree/523d033d6cb47f4a80c58a35753646f5c3608a78) · [SIL Open Font License](config/hypr/assets/fonts/NotoSansCJK-LICENSE.txt)
+- Noto Sans CJK 2.004 provides regional glyphs for Simplified Chinese, Taiwan and Hong Kong Traditional Chinese, Japanese and Korean in the offline installer and desktop. [Font source](https://github.com/notofonts/noto-cjk/tree/523d033d6cb47f4a80c58a35753646f5c3608a78) · [SIL Open Font License](config/hypr/assets/fonts/NotoSansCJK-LICENSE.txt)
 
 - **XetalProton integration:** the supplied application backend is integrated into the GPLv3 Control Panel with a native Qt frontend. [Origin and feature coverage](config/hypr/control_panel/proton/README.md) and [original file hashes](config/hypr/control_panel/proton/ORIGIN.json) are retained. The vendored JSON header is **MIT**, copyright Niels Lohmann; its [license](config/hypr/control_panel/proton/third_party/nlohmann/LICENSE.MIT) is included. `stb_image.h` retains its embedded MIT/public-domain notice. Proton, UMU and other downloaded tools retain their respective upstream terms and are not bundled in the desktop source.
 

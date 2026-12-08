@@ -79,7 +79,7 @@ class GuideTests(unittest.TestCase):
             self.assertEqual(unquote(url.path), str(root / 'tour/index.html'))
             self.assertEqual(url.fragment, 'feedback')
             self.assertEqual(parse_qs(url.query), {})
-            for code in ('zh_CN', 'yue_HK'):
+            for code in ('zh_CN', 'zh_TW', 'yue_HK'):
                 translated = root / f'tour/index.{code}.html'
                 translated.write_text('<!doctype html>')
                 with patch('language.fusion_language.current_language', return_value=code):

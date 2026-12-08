@@ -40,16 +40,18 @@ class DisplayLanguageTests(unittest.TestCase):
         self.assertEqual(lang.system_language({'LANGUAGE': 'arb:en'}), 'ar_SA')
         self.assertEqual(lang.system_language({'LANG': 'ar_EG.UTF-8'}), 'ar_SA')
         self.assertEqual(lang.system_language({'LANGUAGE': 'es'}), 'es_ES')
-        for code in ('zh_CN.UTF-8', 'zh-Hans-CN', 'cmn-Hans-CN'):
+        for code in ('zh', 'cmn', 'zh_CN.UTF-8', 'zh-Hans-CN', 'cmn-Hans-CN'):
             self.assertEqual(lang.system_language({'LANG': code}), 'zh_CN')
-        for code in ('yue_HK.UTF-8', 'yue-Hant-HK', 'zh-HK', 'zh-Hant-HK', 'zh_MO'):
+        for code in ('zh_TW.UTF-8', 'zh-Hant', 'zh-Hant-TW', 'cmn-TW', 'cmn-Hant-TW'):
+            self.assertEqual(lang.system_language({'LANG': code}), 'zh_TW')
+        for code in ('yue_HK.UTF-8', 'yue-Hant-HK', 'zh-HK', 'zh-Hant-HK', 'zh_MO', 'zh-Hant-MO'):
             self.assertEqual(lang.system_language({'LANGUAGE': code + ':en'}), 'yue_HK')
         for tag, code in [('bn-IN', 'bn_BD'), ('in_ID', 'id_ID'), ('id', 'id_ID'),
                           ('ur_IN.UTF-8', 'ur_PK'), ('th-TH', 'th_TH'), ('ja-JP', 'ja_JP'),
                           ('ru_KZ.UTF-8', 'ru_RU'), ('ko', 'ko_KR'), ('it_CH', 'it_IT')]:
             self.assertEqual(lang.system_language({'LANGUAGE': tag + ':en'}), code)
         flags = {'en_US': 'us.png', 'pt_BR': 'br.png', 'es_ES': 'es.png', 'de_DE': 'de.png',
-                 'zh_CN': 'cn.png', 'yue_HK': 'hk.png', 'hi_IN': 'in.png', 'fr_FR': 'fr.png', 'ar_SA': 'sa.png',
+                 'zh_CN': 'cn.png', 'zh_TW': 'tw.png', 'yue_HK': 'hk.png', 'hi_IN': 'in.png', 'fr_FR': 'fr.png', 'ar_SA': 'sa.png',
                  'bn_BD': 'bd.png', 'id_ID': 'id.png', 'ur_PK': 'pk.png', 'th_TH': 'th.png',
                  'ja_JP': 'jp.png', 'ru_RU': 'ru.png', 'ko_KR': 'kr.png', 'it_IT': 'it.png'}
         self.assertEqual(list(lang.LANGUAGES), list(flags))
@@ -169,7 +171,7 @@ class DisplayLanguageTests(unittest.TestCase):
 
     def test_chinese_disk_sizes_keep_the_units_and_the_available_capacity(self):
         units = re.compile(r'(?<![A-Za-z])(?:KiB|MiB|GiB|TiB|PiB)(?![A-Za-z])')
-        for code in ('zh_CN', 'yue_HK'):
+        for code in ('zh_CN', 'zh_TW', 'yue_HK'):
             for source, translation in lang.catalog(code).items():
                 self.assertEqual(Counter(units.findall(source)), Counter(units.findall(translation)), (code, source))
             free = lang.tr('{free:.0f} GiB free of {total:.0f} GiB', code=code).format(free=8, total=64)

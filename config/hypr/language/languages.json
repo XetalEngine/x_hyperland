@@ -4,6 +4,7 @@
   "es_ES": {"name": "Español (España)", "flag": "es.png", "locale": "es_ES.UTF-8"},
   "de_DE": {"name": "Deutsch (Deutschland)", "flag": "de.png", "locale": "de_DE.UTF-8"},
   "zh_CN": {"name": "普通话（简体中文）", "flag": "cn.png", "locale": "zh_CN.UTF-8", "aliases": ["cmn", "zh_Hans"], "font": "Noto Sans CJK SC", "font_file": "NotoSansCJK-Regular.ttc", "font_license": "NotoSansCJK-LICENSE.txt"},
+  "zh_TW": {"name": "繁體中文（台灣）", "flag": "tw.png", "locale": "zh_TW.UTF-8", "aliases": ["zh_Hant", "zh_Hant_TW", "cmn_TW", "cmn_Hant", "cmn_Hant_TW"], "font": "Noto Sans CJK TC", "font_file": "NotoSansCJK-Regular.ttc", "font_license": "NotoSansCJK-LICENSE.txt"},
   "yue_HK": {"name": "廣東話（香港繁體）", "flag": "hk.png", "locale": "yue_HK.UTF-8", "aliases": ["zh_HK", "zh_MO", "zh_Hant_HK", "zh_Hant_MO"], "fallbacks": ["yue", "zh_HK", "zh_TW"], "qt_fallback": "zh_TW", "font": "Noto Sans CJK HK", "font_file": "NotoSansCJK-Regular.ttc", "font_license": "NotoSansCJK-LICENSE.txt"},
   "hi_IN": {"name": "हिन्दी (भारत)", "flag": "in.png", "locale": "hi_IN.UTF-8", "qt_catalog": true, "font_file": "NotoSansDevanagari-Regular.ttf", "font_license": "NotoSansIndicArabic-LICENSE.txt"},
   "fr_FR": {"name": "Français (France)", "flag": "fr.png", "locale": "fr_FR.UTF-8"},

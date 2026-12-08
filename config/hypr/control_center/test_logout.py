@@ -150,7 +150,8 @@ class LanguageLogoutTests(unittest.TestCase):
     def test_new_languages_offer_an_explicit_logout_choice(self):
         for code, now, later in [('es_ES', 'Cerrar sesión ahora', 'Cerrar sesión más tarde'),
                                  ('de_DE', 'Jetzt abmelden', 'Später abmelden'),
-                                 ('zh_CN', '立即注销', '稍后注销'), ('yue_HK', '而家登出', '稍後登出'),
+                                 ('zh_CN', '立即注销', '稍后注销'), ('zh_TW', '立即登出', '稍後登出'),
+                                 ('yue_HK', '而家登出', '稍後登出'),
                                  ('hi_IN', 'अभी लॉग आउट करें', 'बाद में लॉग आउट करें'),
                                  ('fr_FR', 'Se déconnecter maintenant', 'Se déconnecter plus tard'),
                                  ('ar_SA', 'تسجيل الخروج الآن', 'تسجيل الخروج لاحقًا'),

@@ -23,6 +23,7 @@ private slots:
     QTest::addColumn<QString>("locale");
     QTest::addColumn<QString>("name");
     QTest::addColumn<QString>("category");
+    QTest::newRow("Taiwan Mandarin") << QString("zh_TW") << QString("黑貓") << QString("貓咪");
     QTest::newRow("Japanese") << QString("ja_JP") << QString("黒猫") << QString("猫");
     QTest::newRow("Russian") << QString("ru_RU") << QString("Чёрный кот") << QString("Кошки");
     QTest::newRow("Korean") << QString("ko_KR") << QString("검은 고양이") << QString("고양이");

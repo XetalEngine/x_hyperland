@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>網路共用 · Hyper Fusion</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="guide.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#content">直接跳到指南部分</a>
+  <header class="masthead">
+    <a class="brand" href="#windows"><span class="brand-icon" aria-hidden="true">↔</span><span>Hyper Fusion<small>網路共用指南</small></span></a>
+    <span class="offline"><span aria-hidden="true">●</span> 可離線使用</span>
+  </header>
+  <main id="content">
+    <section class="hero" aria-labelledby="guide-title">
+      <div>
+        <p class="eyebrow">Windows · Linux · 結束</p>
+        <h1 id="guide-title">您的檔案。<br><span>在你的網路範圍內。</span></h1>
+        <p class="intro">讓你的電腦變得可見，選擇一個要共享的資料夾，然後在Fusion Files中找到它。從存放你檔案的電腦開始操作。</p>
+      </div>
+      <aside class="journey" aria-label="共享的運作方式">
+        <div><span class="node" aria-hidden="true">▣</span><p><b>讓它變得可見吧。</b><small>這一發現將電腦的地位提升到了一個新的高度。</small></p></div>
+        <div><span class="node" aria-hidden="true">▤</span><p><b>共用資料夾</b><small>選擇需要共享的檔案，以及有許可權訪問這些檔案的人。</small></p></div>
+        <div><span class="node" aria-hidden="true">↗</span><p><b>在 Fusion Files 中開啟它。</b><small>網路 → 您的電腦 → 共用資料夾。</small></p></div>
+      </aside>
+    </section>
+
+    <nav class="guide-nav" aria-label="選擇您的設定。">
+      <a href="#windows"><span aria-hidden="true">▦</span> 從Windows分享</a>
+      <a href="#linux"><span aria-hidden="true">⌘</span> 從Linux分享</a>
+      <a href="#troubleshooting"><span aria-hidden="true">?</span> 故障排除</a>
+    </nav>
+
+    <section id="windows" class="guide-section" aria-labelledby="windows-title">
+      <div class="section-intro"><p class="eyebrow">在Windows電腦上</p><h2 id="windows-title">只需調整幾個設定，然後就可以連線了。</h2><p>這些擷圖展示了Windows 10。在Windows 11中，可以在“設定”→“網路”中找到相同的選項。 &amp; internet → 高階網路設定 → 高階共享設定。</p></div>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">01</span><h3>選擇私有網路</h3><p>開啟 <b>設定 → 網路 &amp; 網際網路 → 乙太網路或Wi-Fi</b>請選擇您已連線的網路，然後進行操作。 <b>私密/個人</b>.</p><p>使用此設定檔適用於您信任其他裝置的家庭或工作網路。</p></div>
+        <figure><button class="zoom" data-image="images/windows-private.png" aria-label="放大 Windows 私有網路擷圖"><img src="images/windows-private.png" alt="選擇“私有設定檔”時，網路設定如下：Windows" width="1503" height="1168"></button><figcaption><span>Windows 設定</span> “Private”應該是目前使用的連線設定檔。 <em>點選任何圖片即可放大檢視。</em></figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">02</span><h3>開啟發現與共享功能。</h3><p>開啟 <b>高階共享設定</b>. 展開 <b>私密/個人</b> 並啟用 <b>網路發現</b> 和 <b>檔案和印表機共享</b>如果可以的話，請儲存這些更改。</p><p>“自動設定”核取方塊可以保持啟用狀態。</p><div class="note">圖片顯示了“私人設定”介面，而“公共”仍然是目前使用的設定檔。啟用“私人選項”並不會切換設定檔：請完成步驟1。</div></div>
+        <figure><button class="zoom" data-image="images/windows-discovery.png" aria-label="放大 Windows 發現設定"><img src="images/windows-discovery.png" alt="支援網路發現、檔案和印表機共享的私有共享設定" loading="lazy" width="1509" height="955"></button><figcaption><span>高階共享設定</span> 這兩種選項都應該在“私密”模式下被停用。</figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">03</span><h3>選擇要分享的內容。</h3><p>右鍵點選該資料夾→ <b>屬性 → 共享 → 高階共享</b>. 啟用 <b>分享此資料夾</b>請選擇一個共享名稱，並進行設定。 <b>許可權/許可</b>.</p><p>從特定資料夾開始。共用資料夾的許可權以及該資料夾的Windows許可權都會影響訪問許可權。</p><div class="note">這個示例共享了一個磁碟機。 <b>C</b>您可以共享某個資料夾，例如： <b>文件</b> 或 <b>媒體</b> 相反。</div></div>
+        <figure><button class="zoom" data-image="images/windows-share-permissions.png" aria-label="放大 Windows 共享和許可權對話方塊的內容"><img src="images/windows-share-permissions.png" alt="Windows資料夾屬性、高階共享以及xetal帳號的共享許可權" loading="lazy" width="1454" height="846"></button><figcaption><span>資料夾屬性 → 共享設定 → 許可權</span> 選擇帳號，並允許“讀取”或“更改”以進行編輯。示例中顯示的是“完全控制”；選擇您實際想要授予的訪問許可權。</figcaption></figure>
+      </article>
+      <article class="step">
+        <div class="step-copy"><span class="step-number">04</span><h3>請確認應該使用哪個帳號。</h3><p>對於需要密碼保護的共享，請使用一個具有該資料夾許可權的Windows帳號。 <b>電腦管理 → 本地使用者和組 → 使用者</b>， <b>名稱</b> 該列顯示了本地使用者名稱稱。此示例使用了 <code>xetal</code>.</p><p>該管理頁面在Windows專業版和其他包含“本地使用者和組”功能的版本中可用。如果無法使用該頁面，請執行 <code>whoami</code> 在命令提示符中檢視目前帳號的資訊。</p><p>在連線時，使用帳號密碼，而不是其WindowsHelloPIN。如果需要，可以將本地帳號進行限定。 <code>PC-NAME\username</code>.</p></div>
+        <figure><button class="zoom" data-image="images/windows-accounts.png" aria-label="放大 Windows 本地使用者帳號"><img src="images/windows-accounts.png" alt="Windows 電腦管理顯示本地使用者和組，選中了xetal帳號" loading="lazy" width="1244" height="896"></button><figcaption><span>電腦管理 · 使用者</span> 選擇您在共享許可權中允許使用的帳號。</figcaption></figure>
+      </article>
+      <article class="compact-card"><span class="step-number">05</span><div><h3>從Fusion Files連線</h3><p>開啟 <b>網路</b>請等待掃描完成後，按兩下Windows電腦。開啟您的共用資料夾，如果提示，請輸入Windows憑據。</p><p>發現的電腦資訊會儲存在“網路”頁面及其側邊列樹中。 <b>離線</b> 該指示器表示檔案共享在最新的連線檢查中未能通過；該儲存的電腦仍然列在清單中。右鍵點選它並選擇 <b>忘記電腦吧</b> 將其移除。</p><p>如需直接訪問，請選擇此處。 <b>連線到電腦……</b> 然後輸入 <code>smb://YOUR-PC/ShareName</code>.</p></div></article>
+      <div class="reference-grid connect-pictures"><figure><button class="zoom" data-image="images/fusion-found.png" aria-label="將發現的這臺Windows電腦放大到Fusion Files的大小。"><img src="images/fusion-found.png" alt="已完成對直接列在“電腦和共用資料夾”下的 Windows PC 的 Fusion Files 掃描。" loading="lazy" width="1403" height="887"></button><figcaption><span>Fusion Files · 網路</span> 按兩下您的電腦，然後按兩下您要共享的資料夾。</figcaption></figure><figure><button class="zoom" data-image="images/windows-sign-in.png" aria-label="放大網路共用登入對話方塊"><img src="images/windows-sign-in.png" alt="身份驗證對話方塊要求輸入用於共享C盤的Windows使用者名稱和密碼" loading="lazy" width="446" height="249"></button><figcaption><span>登入 Windows 共享平臺</span> 使用步驟4中指定的Windows帳號。當您的桌面憑證服務可用時，“記住密碼”功能會將其儲存起來。</figcaption></figure></div>
+      <details class="reference"><summary>另一個例子：以“C”盤的形式共享磁碟機。</summary><div class="reference-body"><figure><button class="zoom" data-image="images/windows-share.png" aria-label="放大原始的Windows高階共享示例。"><img src="images/windows-share.png" alt="Windows 高階共享對話方塊，共享的磁碟機名稱為C" loading="lazy" width="1448" height="1056"></button><figcaption>共享名C將作為smb://YOUR-PC/C.開啟。整個磁碟機也會暴露其下的檔案，這些檔案可以被登入帳號訪問。</figcaption></figure></div></details>
+      <details class="reference"><summary>無需密碼即可訪問，以及其他Windows選項</summary><div class="reference-body"><p>發現和登入是分開進行的。您的電腦可以被發現，而其檔案則需要密碼才能訪問。Windows之間的檔案共享也使用SMB；儲存的憑據可以使登入過程看起來像是自動完成的。</p><p>這個例子展示了…… <b>受密碼保護的共享功能</b> 關閉。這不會啟用發現功能或保證訪客的訪問許可權：帳號策略和資料夾許可權仍然適用。當您希望訪問許可權僅限於指定使用者時，請繼續使用認證共享功能。 <b>公共資料夾共享</b> 僅控制 Windows 公共資料夾；對於您自己的命名共享來說並非必需。</p><div class="reference-grid"><figure><button class="zoom" data-image="images/windows-all-networks.png" aria-label="“擴充套件所有網路”選項"><img src="images/windows-all-networks.png" alt="所有網路選項中顯示公共資料夾共享和受密碼保護的共享設定" loading="lazy" width="1500" height="955"></button><figcaption>示例中的賓客共享設定；這些設定與“發現”功能是分開的。</figcaption></figure><figure><button class="zoom" data-image="images/windows-public.png" aria-label="放大參考資訊中的公共資料設定"><img src="images/windows-public.png" alt="在訪客或公共模式下啟用發現功能的參考擷圖。" loading="lazy" width="1514" height="958"></button><figcaption>參考：公共資料設定。在您信任的LAN上使用私密模式。</figcaption></figure></div></div></details>
+      <div class="source-line">更多細節： <a href="https://support.microsoft.com/en-us/windows/experience/connectivity-networking/essential-network-settings-and-tasks-in-windows" target="_blank" rel="noopener">Windows 網路設定檔 ↗</a><a href="https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/file-sharing-over-a-network-in-windows" target="_blank" rel="noopener">微軟正在分享相關幫助資訊。</a><a href="https://learn.microsoft.com/en-us/windows-server/storage/file-server/file-server-smb-overview" target="_blank" rel="noopener">SMB 已進行解釋。</a></div>
+    </section>
+
+    <section id="linux" class="guide-section" aria-labelledby="linux-title">
+      <div class="section-intro"><p class="eyebrow">在Hyper Fusion電腦上</p><h2 id="linux-title">共享一個資料夾。讓Linux可見。</h2><p>開啟 <b>控制台 → 網路共用</b>，或 <b>網路 → 共用資料夾</b>. Samba 提供檔案訪問功能；發現功能會將電腦通告給網路。</p></div>
+      <figure class="wide-figure"><button class="zoom" data-image="images/linux-shares.png" aria-label="放大 Hyper Fusion 網路共用頁面"><img src="images/linux-shares.png" alt="控制台共用資料夾頁面，顯示已掛載的共享資源、發現功能以及Samba共享控制選項" loading="lazy" width="1488" height="1127"></button><figcaption><span>控制台 · 共用資料夾</span> 使用底部區域“您正在共享的資料夾 (Samba)”，來共享此電腦的檔案。</figcaption></figure>
+      <div class="two-up">
+        <article class="instruction"><span class="step-number">01</span><h3>啟用檔案伺服器</h3><p>點選 <b>啟用伺服器</b>. 按照終端提示，如果需要的話，請安裝Samba，並啟動其服務。</p><p>然後點選 <b>設定 Samba 密碼…</b>, 選擇你的Linux使用者名稱, 並設定其他電腦使用的密碼。</p></article>
+        <article class="instruction"><span class="step-number">02</span><h3>分享您的資料夾或個人資料夾。</h3><p>點選 <b>共用資料夾…</b>瀏覽到某個資料夾，然後點選。 <b>我的家</b>或者輸入 <code>~</code>為這個共享檔案起一個簡單的名稱，比如 <code>Home</code>.</p><p>離開 <b>在網路中瀏覽時顯示</b> 已勾選。選擇唯讀模式或允許寫入，檢查允許的使用者，然後點選。 <b>分享</b>.</p><div class="note">您可以分享自己的私人住宅。 <code>/home</code>. 家庭共享包括隱藏檔案和子資料夾。Linux許可權仍然決定了連線帳號可以讀取或更改的內容。</div></article>
+      </div>
+      <article class="instruction discovery-step"><span class="step-number">03</span><div><h3>讓電腦能夠被發現/被識別。</h3><p><b>啟用伺服器</b> 開始檔案共享。要在Hyper Fusion / Arch / CachyOS上進行自動發現，請同時安裝並啟動發現服務。請在參與共享的電腦上的終端中執行此程式。</p>
+        <div class="code-box"><div><span>終端 · Arch / Cachyos</span><button class="copy" data-copy="discovery-commands">複製命令</button></div><pre id="discovery-commands"><code>sudo pacman -S --needed avahi wsdd
+sudo systemctl enable --now avahi-daemon.service wsdd.service
+sudo systemctl restart smb.service</code></pre></div>
+        <div class="two-up explanations"><p><b>Avahi</b><br>向Samba到Linux以及其他使用mDNS的客戶端進行通知。同時，確保瀏覽Linux的電腦上執行著Avahi。</p><p><b>WSDD</b><br>通過WS-Discovery向Windows和Fusion Files宣佈此電腦的資訊。但它不會授予您對檔案的訪問許可權。</p></div>
+        <p>重新啟動 Samba 可以使其與 Avahi 進行註冊；在沒有任何檔案傳輸正在執行的情況下進行此操作。在其他 Linux 發行版中，請使用它們的 Samba、Avahi 和 WS-Discovery 套件及服務名稱。</p></div>
+      </article>
+      <div class="two-up">
+        <article class="instruction"><span class="step-number">04</span><h3>允許連線</h3><p>如果您使用了防火牆，請允許 Samba 在您信任的 LAN 上執行。控制台 <b>開啟防火牆</b> 按鈕手柄 Samba 訪問功能。</p><p>自動發現功能需要額外的規則來加以支援。 <b>mDNS (UDP 5353)</b>, <b>WS-Discovery (UDP 3702)</b> 和 <b>wsdd後設資料 (TCP 5357)</b>. 使用“防火牆”選項卡對您的受信任網路/介面應用發現規則。Samba訪問本身並不能開啟這些發現埠。</p></article>
+        <article class="instruction"><span class="step-number">05</span><h3>從另一臺電腦上開啟它。</h3><p><b>Fusion Files:</b> 開啟“網路”選項→再次掃描，然後按兩下電腦並分享。</p><p><b>Windows:</b> 開啟檔案資源管理器→網路，或輸入“網路”。 <code>\\LINUX-PC\Home</code> 在其位址列中。</p><p>使用Linux使用者名稱進行登入。 <b>Samba 密碼</b> 您可以自行設定。在Fusion Files中的直接訪問方式同樣有效。 <code>smb://LINUX-PC/Home</code>.</p></article>
+      </div>
+      <div class="callout"><b>瀏覽和掛載是兩種不同的操作。</b> Fusion Files 可以瀏覽 SMB 直接共享。控制台的“已掛載的網路共用”清單中會顯示檔案系統掛載資訊；在瀏覽共享資源時，該清單可能為空。 Fusion Files.</div>
+      <div class="source-line">更多細節： <a href="https://www.samba.org/samba/docs/current/man-html/smb.conf.5.html" target="_blank" rel="noopener">Samba 共享 &amp; 許可權 ↗</a><a href="https://github.com/christgau/wsdd" target="_blank" rel="noopener">WS-Discovery &amp; 防火牆設定 ↗</a><a href="https://wiki.archlinux.org/title/Samba" target="_blank" rel="noopener">Arch Linux 共享設定 ↗</a></div>
+    </section>
+
+    <section id="troubleshooting" class="guide-section" aria-labelledby="trouble-title">
+      <div class="section-intro"><p class="eyebrow">當某些東西沒有出現時</p><h2 id="trouble-title">先檢查可見性，然後再進行訪問。</h2><p>電腦可以在不出現在掃描結果中的情況下成功傳輸檔案。這些檢查有助於區分兩者。</p></div>
+      <div class="two-up">
+        <article class="instruction"><h3>Windows 缺失了</h3><ol><li>確認一下 <b>私密/個人</b> 是活動的網路設定檔，啟用了發現和檔案共享功能。</li><li>按下 <b>Win + R</b>, 型別 <code>services.msc</code>，並進行檢查 <b>功能發現提供程式主機</b> 和 <b>功能發現資源公告</b>如果它們已經停止執行，請重新啟動它們，並選擇自動啟動模式。</li><li>允許通過Windows防火牆進行網路發現，適用於私有網路，然後再次掃描。</li></ol></article>
+        <article class="instruction"><h3>Linux 缺失了</h3><p>請確認共享和發現功能正在正常執行。</p><div class="code-box"><div><span>檢查狀態</span><button class="copy" data-copy="status-command">複製</button></div><pre id="status-command"><code>systemctl is-active smb avahi-daemon wsdd</code></pre></div><p>如果某個服務處於不活動狀態或缺失，請按照 Linux 指南中的步驟3進行操作。同時，檢查您的防火牆的發現規則。</p></article>
+        <article class="instruction"><h3>地址可以訪問，但掃描找不到裝置</h3><p>試用 <b>連線到電腦……</b> 使用 <code>smb://COMPUTER-IP/ShareName</code>如果上述方法有效，那麼訪問是可行的，但發現功能仍需關注。</p><p>使用相同的本地網路。通過訪客 Wi-Fi、客戶端隔離、VPN或虛擬機器的 NAT 網路，可以防止發現流量到達其他電腦。</p><p>Fusion Files 結合了WS-Discovery功能， SMB DNS- SD和NetBIOS掃描，包括較舊版本 NAS devices. 控制台 <b>掃描網路</b> 使用mDNS和NetBIOS，因此這兩個清單可能仍然有所不同。您可以輸入電腦的名稱或地址。 <b>連線到電腦……</b> 或者控制台 <b>股票清單</b>.</p></article>
+        <article class="instruction"><h3>出現了一臺電腦，但是它的資料夾卻無法被開啟。</h3><p>如果兩臺電腦的名稱相同，那麼該名稱可能會指向錯誤的機器。Fusion Files在可用時會使用已發現的IP地址；使用 <b>再次掃描吧。</b> 在伺服器地址發生變化之後。您也可以嘗試一下。 <b>連線到電腦……</b> 使用 <code>smb://COMPUTER-IP/</code>.</p><p>在共享的電腦上，開啟該軟體介面。 <b>控制台 → 網路 → 共用資料夾</b>當您開啟該頁面時，現有的股票資訊以及伺服器狀態都會得到更新。 <b>重新整理</b>, 並且頁面保持可見狀態。如果無法讀取配置資訊，頁面會顯示錯誤提示。對於僅包含根節點的配置，請點選 <b>修復工作的可見性……</b> 並認證為管理員。這將備份並修復設定檔許可權；共用資料夾和密碼檔案保持其許可權不變。</p><p>伺服器可以允許在不登入的情況下列出共享名稱，並且只有在您開啟受保護的資料夾時才會要求輸入使用者名稱和密碼。</p></article>
+        <article class="instruction"><h3>電腦已經啟動，但要求輸入密碼。</h3><p>這意味著您已經到達了伺服器。請使用共享檔案的電腦上的帳號。在 Linux 上，首先為該帳號的 Samba 密碼進行設定。</p><p>要刪除已記住的登入資訊，請開啟… <b>網路 → 儲存的憑據</b> 在 Fusion Files 中，選擇使用者名稱並點選。 <b>已選中的內容請忽略</b>. 使用 <b>忘記工作階段登入吧……</b> 對於未儲存的臨時登入，已經開啟的連線可能會保持登入狀態，直到 Fusion Files 被重新啟動。</p><p>密碼提示並不表示發現操作失敗了。公共或訪客訪問許可權仍然取決於伺服器的帳號設定以及資料夾的許可權設定。</p><p>在 Windows 上，資料夾的共享許可權和安全許可權都很重要。在 Linux 上，Samba 不能賦予帳號超過其 Linux 許可權允許的訪問許可權。</p></article>
+      </div>
+      <figure class="success-figure"><button class="zoom" data-image="images/fusion-discovered.png" aria-label="成功發現了一臺可以擴充套件使用的電腦 Windows。"><img src="images/fusion-discovered.png" alt="Fusion Files 網路頁面顯示已發現的 Windows 電腦" loading="lazy" width="1060" height="1040"></button><figcaption><span>連線狀態</span> 在Fusion Files中直接顯示發現的電腦。按兩下一臺電腦可以瀏覽其共用資料夾。</figcaption></figure>
+      <details class="reference"><summary>較舊的控制台顯示“拒絕共享該內容”/home</summary><div class="reference-body"><p>早期版本會阻止這兩種情況的發生。 <code>/home</code> 以及您的個人家目錄。更新後的共享對話方塊同時支援這兩種情況，並且具有 <b>我的家</b> 按鈕。關閉舊的控制台視窗，重新開啟更新後的版本。</p><p><code>~</code> 指的是您的個人住所，例如 <code>/home/yourname</code>. <code>/home</code> 這是包含使用者家目錄的父目錄。 <code>~/home</code> 指的是您個人家目錄內一個名為“home”的資料夾；這是一個不同的路徑。</p><figure><button class="zoom" data-image="images/linux-old-home-warning.png" aria-label="請放大那些關於舊式房屋共享租賃的警告資訊。"><img src="images/linux-old-home-warning.png" alt="舊的控制台警告中拒絕共享/home，在更新版本中已移除，用於家庭資料夾。" loading="lazy" width="1486" height="1125"></button><figcaption>歷史擷圖。對於家庭資料夾，這一限制已被取消。</figcaption></figure></div></details>
+    </section>
+  </main>
+  <footer><span>Hyper Fusion <b>·</b> 網路共用</span><span>本指南及其圖片可以離線使用。外部參考連結需要聯網才能正常工作。</span></footer>
+  <dialog id="image-viewer" aria-labelledby="image-caption"><div class="viewer-bar"><p id="image-caption"></p><button id="close-viewer" aria-label="關閉放大影像">關閉 <span aria-hidden="true">×</span></button></div><img id="full-image" alt=""></dialog>
+  <p id="announcement" class="sr-only" role="status" data-copied="已複製 ✓" data-select="選擇要複製的文本" data-success="命令已複製。" data-failure="無法複製。請選擇所需的命令，然後手動複製它們。"></p>
+</body>
+</html>
