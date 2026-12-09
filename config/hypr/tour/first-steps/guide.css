@@ -76,3 +76,30 @@ article figcaption { color:var(--fg); font-weight:700; margin:.6rem auto; }
 .tip { border-inline-start:3px solid var(--accent); padding-inline-start:1rem; }
 @media (max-width:42rem) { .docks,.modes { grid-template-columns:1fr; } article img { max-height:10rem; } }
 @media print { nav {display:none;} article,figure {break-inside:avoid;} }
+
+.files-walk { display:grid; grid-template-columns:minmax(9rem,auto) minmax(0,1fr); gap:1rem; align-items:start; }
+.places { position:sticky; top:1rem; display:flex; flex-direction:column; align-items:stretch; gap:.15rem;
+  padding:.4rem; background:var(--surface); border:1px solid var(--line); border-radius:.7rem; }
+.places a { display:block; padding:.4rem .7rem; border-radius:.35rem; text-decoration:none; }
+.places a:hover,.places a:focus-visible { background:var(--bg); text-decoration:underline; }
+.files-walk section { scroll-margin-block-start:1rem; margin:0 0 1rem; }
+.files-walk section:target { border-color:var(--accent); }
+.files-walk details { margin-top:.8rem; }
+.files-walk summary { cursor:pointer; color:var(--accent); }
+.archive-settings,.iso-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.archive-settings { border-block:1px solid var(--line); margin-top:1rem; }
+.iso-tools { grid-template-columns:repeat(3,minmax(0,1fr)); margin-block:1rem; }
+.iso-tools h2 { font-size:1.12rem; }
+section .path { color:var(--accent); font-weight:600; }
+.favorite-group { width: min(100%,36rem); aspect-ratio:910/230; }
+.favorite-group img { position:absolute; width:127.03%; max-width:none; left:-25%; top:-192%; }
+.favorite-group::before { content:""; left:1.4%; top:6%; width:46.5%; height:13%; }
+.burn-menu { max-width:26rem; }
+.threads-field::before { content:""; left:3%; top:49.5%; width:91%; height:5.4%; }
+.media-selection::before { content:""; left:19.2%; top:5%; width:19.8%; height:2.4%; }
+.media-selection::after { content:""; position:absolute; pointer-events:none; box-sizing:border-box; left:25.9%; top:26.6%; width:31%; height:2.9%; border:2px solid #a6f5fb; border-radius:.25rem; }
+@media (max-width:46rem) {
+  .files-walk,.archive-settings,.iso-tools { grid-template-columns:minmax(0,1fr); }
+  .places { position:static; flex-direction:row; justify-content:start; flex-wrap:wrap; }
+  .archive-settings { gap:0; }
+}

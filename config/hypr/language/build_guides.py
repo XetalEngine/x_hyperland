@@ -92,9 +92,9 @@ def build(code, *, collect=None):
                 for line in source.read_text().splitlines()]
         output(source.with_suffix('.'+code+'.vtt'), '\n'.join(cues).rstrip('\n')+'\n')
     raw = (tour/'data.js').read_text().removeprefix('window.FUSION_TOUR = ').rstrip(';\n')
-    if collect is None:
-        build_first_steps(json.loads(raw), translate, code, LANGUAGES[code].get('direction') == 'rtl')
-    data = guide_data(json.loads(raw), translate)
+    source_data = json.loads(raw)
+    build_first_steps(source_data, translate, code, LANGUAGES[code].get('direction') == 'rtl', write=collect is None)
+    data = guide_data(source_data, translate)
     # Static labels used by the shared reader script. Identifiers, routes and
     # lesson levels stay stable for search, filtering and saved progress.
     script = (tour/'app.js').read_text()

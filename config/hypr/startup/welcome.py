@@ -19,17 +19,28 @@ from tour.launch import guide_url
 import runtime as theme
 
 TOPICS = {
+    'fusion-files': ('Fusion Files', 'This PC · Network · Preview · 7-Zip', 'system-file-manager',
+                     QStyle.StandardPixmap.SP_DirOpenIcon, 'Open Fusion Files',
+                     [ROOT/'scripts/files.sh', '--this-pc']),
+    'start-menu': ('Know your Start menu', 'Find and launch your apps', 'start-here',
+                   QStyle.StandardPixmap.SP_DesktopIcon, 'Open Apps', [ROOT/'scripts/launcher.sh']),
     'displays': ('Refresh rate', 'Choose a refresh rate for a connected display', 'video-display',
-                 QStyle.StandardPixmap.SP_ComputerIcon, [ROOT/'scripts/control-center.sh', '--tab', 'refresh-rate']),
+                 QStyle.StandardPixmap.SP_ComputerIcon, 'Open Settings', [ROOT/'scripts/control-center.sh', '--tab', 'refresh-rate']),
     'window-modes': ('Window mode', 'KDE · Individual · Force tiling · Force floating', 'preferences-system-windows',
-                     QStyle.StandardPixmap.SP_TitleBarNormalButton,
+                     QStyle.StandardPixmap.SP_TitleBarNormalButton, 'Open Settings',
                      [sys.executable, ROOT/'effects/window_close/window_settings.py', '--workspace-mode']),
     'minimize': ('Choose your minimize style', 'Animated dock · Inside Waybar · Classic edge stack', 'user-desktop',
-                 QStyle.StandardPixmap.SP_DesktopIcon,
+                 QStyle.StandardPixmap.SP_DesktopIcon, 'Open Settings',
                  [ROOT/'scripts/control-center.sh', '--tab', 'theme', '--theme-section', 'minimize']),
     'cube': ('Turn the desktop cube', 'Ctrl + Alt + left mouse drag', 'preferences-desktop-virtual',
-             QStyle.StandardPixmap.SP_DesktopIcon,
+             QStyle.StandardPixmap.SP_DesktopIcon, 'Open Settings',
              [ROOT/'scripts/control-center.sh', '--tab', 'theme', '--theme-section', 'cube']),
+    'media-download': ('YouTube MP3 / MP4', 'Highlight a YouTube URL, then press Super + Ctrl + P.', 'multimedia-player',
+                       QStyle.StandardPixmap.SP_MediaPlay, 'Open downloader', [ROOT/'scripts/media-download.sh']),
+    'wallpapers-themes': ('Theme & wallpaper', 'Wallpaper selector and theme presets', 'preferences-desktop-wallpaper',
+                          QStyle.StandardPixmap.SP_DesktopIcon, 'Choose wallpaper', [ROOT/'scripts/wallpaper-browser.sh']),
+    'control-panel': ('Control Panel', 'System ISO · Ventoy USB · ISO Burner', 'preferences-system',
+                      QStyle.StandardPixmap.SP_ComputerIcon, 'Open Control Panel', [ROOT/'scripts/control-panel.sh']),
 }
 SUPPORT = {'Download Echo': 'https://www.xetal.net/community/site/?p=echo#download',
            'Download Discord': 'https://discord.com/download'}
@@ -38,6 +49,7 @@ STYLE = """
 QWidget#fusionWelcome { background: palette(window); color: palette(window-text); }
 QFrame#welcomeCard, QFrame#topic { background: palette(alternate-base); border: 1px solid palette(midlight); border-radius: 12px; }
 QFrame#welcomeCard { border-left: 3px solid palette(highlight); }
+QFrame#filesTopic { background: palette(alternate-base); border: 2px solid palette(highlight); border-radius: 12px; }
 QLabel { background: transparent; }
 QLabel#headline { font-size: 25px; font-weight: 700; }
 QLabel#topicName { font-weight: 650; font-size: 15px; }
@@ -98,9 +110,9 @@ class Welcome(QWidget):
         body.addWidget(header)
 
         self.topic_rows = []
-        for key, (title, detail, icon_name, fallback, command) in TOPICS.items():
+        for key, (title, detail, icon_name, fallback, action_label, command) in TOPICS.items():
             card = QFrame()
-            card.setObjectName('topic')
+            card.setObjectName('filesTopic' if key == 'fusion-files' else 'topic')
             grid = QGridLayout(card)
             grid.setContentsMargins(12, 10, 12, 10)
             grid.setHorizontalSpacing(11)
@@ -115,7 +127,7 @@ class Welcome(QWidget):
             grid.addWidget(label(detail, 'muted'), 1, 1)
             grid.setColumnStretch(1, 1)
             guide = self.action('Read guide', lambda checked=False, k=key: self.open_guide(k), key+'-guide')
-            settings = self.action('Open Settings', lambda checked=False, cmd=command: self.start(cmd), key+'-settings')
+            settings = self.action(action_label, lambda checked=False, cmd=command: self.start(cmd), key+'-settings')
             actions = QWidget()
             buttons = QHBoxLayout(actions)
             buttons.setContentsMargins(0, 0, 0, 0)
@@ -149,21 +161,29 @@ class Welcome(QWidget):
         footer.addWidget(self.action('Close', self.close))
         frame.addLayout(footer)
         self.help_row = help_row
-        self.narrow = None
+        self.compact_layout = None
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, activated=self.close)
-        screen = screen or self.screen()
-        available = screen.availableGeometry()
-        width = min(max(620, sheet.sizeHint().width()+40), max(270, available.width()-28))
+        # Leave room for the floating window border at the edges of the screen.
+        available = (screen or self.screen()).availableGeometry().adjusted(4, 4, -4, -4)
+        self.ensurePolished()
+        margins = frame.contentsMargins()
+        scroll_border = 2 * area.frameWidth()
+        horizontal_padding = margins.left() + margins.right() + scroll_border
+        width = min(max(701, sheet.sizeHint().width() + horizontal_padding), 820, available.width())
         self.reflow(width)
-        content_height = body.heightForWidth(width-32)
-        height = min(max(370, content_height+footer.sizeHint().height()+42), max(220, available.height()-48))
-        self.resize(width, height)
+        # Qt can reserve scrollbar width during its first layout pass, wrapping longer labels.
+        viewport_width = width - horizontal_padding - area.verticalScrollBar().sizeHint().width()
+        content_height = body.heightForWidth(viewport_width)
+        height = (margins.top() + content_height + scroll_border + frame.spacing()
+                  + footer.sizeHint().height() + margins.bottom())
+        self.resize(width, min(max(832, height), available.height()))
 
     def reflow(self, width):
         narrow = width < 570
-        if self.narrow == narrow:
+        stack_buttons = width < 480
+        if self.compact_layout == (narrow, stack_buttons):
             return
-        self.narrow = narrow
+        self.compact_layout = (narrow, stack_buttons)
         self.hero.removeWidget(self.tour_button)
         if narrow:
             self.hero.addWidget(self.tour_button, 2, 0, 1, 2)
@@ -171,6 +191,7 @@ class Welcome(QWidget):
             self.hero.addWidget(self.tour_button, 0, 1, 2, 1)
         for grid, actions in self.topic_rows:
             grid.removeWidget(actions)
+            actions.layout().setDirection(QBoxLayout.Direction.TopToBottom if stack_buttons else QBoxLayout.Direction.LeftToRight)
             if narrow:
                 grid.addWidget(actions, 2, 0, 1, 2)
             else:

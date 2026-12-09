@@ -12,8 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def guide_url(section='home', root=ROOT):
     sys.path.insert(0, str(ROOT))
     from language.fusion_language import current_language
+    from tour.first_steps import GUIDE_IDS
     code = current_language()
-    if section in ('displays', 'window-modes', 'minimize', 'cube'):
+    if section in GUIDE_IDS:
         path = root / 'tour' / 'first-steps' / (section + '.html')
         edition = path.with_suffix('.' + code + '.html')
         if code != 'en_US' and edition.is_file():

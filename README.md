@@ -641,7 +641,9 @@ Choose frame rate, quality, encoding, desktop/microphone/no audio, the filename 
 
 ### Welcome and startup
 
-Welcome opens in the center of workspace **1** on the primary display. Each topic has two buttons. **Read guide** opens an illustrated offline walkthrough and **Open Settings** takes you to that control. Follow the pictures from Start to your [monitor’s refresh rate](config/hypr/tour/first-steps/displays.html), find the [four window modes and title bars](config/hypr/tour/first-steps/window-modes.html), [choose a minimize style](config/hypr/tour/first-steps/minimize.html), or [turn the desktop cube and add a workspace](config/hypr/tour/first-steps/cube.html). The window also links to the full tour and to Echo and Discord for help from **xetal**.
+Welcome opens in the center of workspace **1** on the primary display. Start with [Fusion Files](config/hypr/tour/first-steps/fusion-files.html) to find network shares, preview a picture, check drive space or pack a folder with 7-Zip. Each topic offers an illustrated offline guide and a button to open the corresponding app or setting.
+
+Explore the [Start menu and Waybar](config/hypr/tour/first-steps/start-menu.html), [wallpapers and theme presets](config/hypr/tour/first-steps/wallpapers-themes.html), the [YouTube MP3/MP4 downloader](config/hypr/tour/first-steps/media-download.html), or [Control Panel’s ISO tools](config/hypr/tour/first-steps/control-panel.html). The original walkthroughs cover [monitor refresh rate](config/hypr/tour/first-steps/displays.html), [window modes and title bars](config/hypr/tour/first-steps/window-modes.html), [minimizing](config/hypr/tour/first-steps/minimize.html) and the [desktop cube](config/hypr/tour/first-steps/cube.html). Welcome also links to the full tour and to Echo and Discord for help from **xetal**.
 
 Welcome opens at the first sign-in on a fresh install or after upgrading from the original dashboard, even if you turned that dashboard off. Uncheck **Show this at login** in the new window to skip it on later sign-ins and updates. **Super+D** opens it whenever you want, and **Control Panel → Startup Applications** has the same login preference. **Num Lock starts on by default**, with a matching switch in Startup Applications and Fusion Settings → Input.
 
@@ -815,7 +817,7 @@ UMU is prepared automatically when downloading Proton, and Steam is optional. Ex
 | **File transfers** | Animated transfer-card designs for Fusion Files, built-in archive jobs and Dolphin/KIO, with real progress, pause/cancel where supported, error details and appearance controls. |
 | **Fusion Viewer** | Formerly Xetal Images. Centered Fit/100%/zoom/fullscreen/Open toolbar, navigation below the image, GIF playback and a right-click menu for rotation or setting wallpaper. Multiple monitors open the display picker. The file picker fits one display; extra KDE title bars and injected controls default to off. |
 | **Capture and sharing** | Alt+F9 screen recording with audio, 64 FPS MP4 saved to Videos by default, area/all-display screenshots, clipboard support and a custom Hyprland screen-share picker. Recording options live in Fusion Settings → Recorder. |
-| **Media downloader** | **Super+Ctrl+P** opens an MP3/MP4 popup with progress, cancellation and updates for its private yt-dlp copy. |
+| **Media downloader** | Highlight a YouTube URL and press **Super+Ctrl+P**. The downloader opens with the link filled in. Choose MP3 for Music or MP4 for Videos, then click Download. |
 | **Kitty** | Matching colors, animated cursor, a draggable scrollback scrollbar and a configurable Fastfetch welcome. |
 
 ### ISO Burner

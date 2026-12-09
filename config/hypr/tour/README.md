@@ -1,8 +1,8 @@
 # Hyper Fusion tour
 
-Welcome opens the full tour and four standalone guides for [refresh rate](first-steps/displays.html), [window modes](first-steps/window-modes.html), [minimizing](first-steps/minimize.html) and the [desktop cube](first-steps/cube.html) in the default browser. The guides include local screenshots and a reading edition for every desktop language. All four work with JavaScript disabled.
+Welcome opens the full tour and nine illustrated guides in the default browser. [Fusion Files](first-steps/fusion-files.html) comes first, with a sidebar linking to drives, network shares, picture previews, disk cleanup and 7-Zip. You can also explore the [Start menu](first-steps/start-menu.html), [YouTube downloader](first-steps/media-download.html), [wallpapers and theme presets](first-steps/wallpapers-themes.html), [Control Panel’s ISO tools](first-steps/control-panel.html), [refresh rate](first-steps/displays.html), [window modes](first-steps/window-modes.html), [minimizing](first-steps/minimize.html) and the [desktop cube](first-steps/cube.html). Every guide works offline with JavaScript disabled and has an edition for each desktop language.
 
-The guide includes 54 lessons in eight chapters, an eleven-step guided first visit, full-text
+The guide includes 54 lessons in eight chapters, a twelve-step guided first visit, full-text
 search, level/video filters, screenshots, ten captioned short demonstrations,
 interactive workspace explanations, a printable shortcut reference, and the
 Control Panel tool directory. Reading progress and the light/dark reading choice
@@ -17,10 +17,9 @@ and the + and window-mode controls before apps. No effect and titles are the
 Waybar defaults. Plain icons retain smooth minimize/restore motion, and the
 focused app has a subtle theme-colored background. Click any picture to enlarge it.
 
-The guided route starts with KDE, Individual, Force tiling, and Force floating,
-including a keyboard-accessible practice diagram. It then teaches recording,
+The guided route starts in Fusion Files, then visits the four window modes and the Start menu. A keyboard-accessible practice diagram demonstrates each mode. Later stops cover recording,
 Cube, moving windows, YouTube MP3/MP4 downloads, wallpapers, task switching, the
-minimize dock, file transfers, Control Panel, and Fusion Files. Numbered steps
+minimize dock, file transfers and Control Panel. Numbered steps
 come first; demonstrations are expandable. Next records progress, Previous
 returns to the last step, and the longer reference lessons remain searchable.
 
@@ -63,11 +62,8 @@ shortcut properties, the task switcher, System ISO, and updates. The GRUB
 appearance screenshot was supplied by the user. Updated screenshots show Recorder, Icons,
 Window Rules, the dock gallery, Fusion Settings, and KVM Settings using sample
 configuration. The feedback illustration is the guide’s own feedback page.
-The media-downloader screenshot uses the actual app's offline preview with
-Binary Knife colors and a sample destination; no download or user preference
-change is needed to capture it. The fresh-install Files image uses the rebuilt
-app with a disposable profile and sample drives, saved directly as PNG.
+The Ghost Spectre screenshots for Fusion Files, 7-Zip, the Start menu and its settings, the downloader, the two theme selectors and Control Panel were supplied by Xetal. The downloader picture shows the selected address in the browser and the same address in the app. The original fresh-install Files picture was captured using a disposable profile and sample drives.
 
 ## Integration
 
-`launch.py` opens the selected local reading edition in the default browser. Its entry points are the tour home, feedback, shortcuts and the four Welcome guides. The short guides are ordinary HTML pages with local styles and images. From the repository root, run `python3 config/hypr/tour/build_content.py` and then `python3 config/hypr/language/build_guides.py` to regenerate the English and translated editions.
+`launch.py` opens the selected local reading edition in the default browser. Its entry points are the tour home, feedback, shortcuts and the Welcome guides. The short guides are ordinary HTML pages with local styles and images. From the repository root, run `python3 config/hypr/tour/build_content.py` and then `python3 config/hypr/language/build_guides.py` to regenerate the English and translated editions.

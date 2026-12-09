@@ -95,13 +95,14 @@ class GuideTests(unittest.TestCase):
     def test_each_welcome_topic_has_an_offline_edition_in_every_desktop_language(self):
         from html.parser import HTMLParser
         from language.fusion_language import LANGUAGES
+        from tour.first_steps import GUIDE_IDS
         class References(HTMLParser):
             def handle_starttag(self, tag, attrs):
                 self.links.extend(v for k,v in attrs if k in ('href','src'))
 
         for code in LANGUAGES:
             with patch('language.fusion_language.current_language', return_value=code):
-                for topic in ('displays', 'window-modes', 'minimize', 'cube'):
+                for topic in GUIDE_IDS:
                     url = urlsplit(launch.guide_url(topic))
                     page = Path(unquote(url.path))
                     self.assertEqual(url.scheme, 'file')
@@ -116,12 +117,20 @@ class GuideTests(unittest.TestCase):
                     for link in reader.links:
                         target=urlsplit(link)
                         self.assertFalse(target.scheme)
-                        self.assertTrue((page.parent/target.path).is_file(), link)
+                        self.assertTrue((page.parent/target.path if target.path else page).is_file(), link)
+                        if not target.path and target.fragment:
+                            self.assertIn('id="'+target.fragment+'"', source)
+                for lesson in content.content()['lessons']:
+                    if 'guide' in lesson and '#' in lesson['guide']:
+                        topic, anchor = lesson['guide'].split('#')
+                        guide = Path(unquote(urlsplit(launch.guide_url(topic)).path))
+                        self.assertIn('id="'+anchor+'"', guide.read_text())
 
     def test_first_steps_cover_the_requested_workflow_and_fresh_install_palette(self):
         data = content.content()
-        self.assertEqual(data['route'], ['window-modes','recording','cube','move-window',
-            'media-download','wallpaper','switcher','minimize','file-transfers','control-panel','file-browser'])
+        self.assertEqual(data['lessons'][0]['id'], 'file-browser')
+        self.assertEqual(data['route'], ['file-browser','window-modes','apps','recording','cube','move-window',
+            'media-download','wallpaper','switcher','minimize','file-transfers','control-panel'])
         lessons = {lesson['id']: lesson for lesson in data['lessons']}
         self.assertEqual([step.split(' — ')[0] for step in lessons['window-modes']['steps'][:4]],
                          ['KDE','Individual','Force tiling','Force floating'])

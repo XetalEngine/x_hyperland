@@ -3,9 +3,18 @@ from html import escape
 from pathlib import Path
 
 DIRECTORY = Path(__file__).resolve().parent/'first-steps'
+LESSON_GUIDES = {
+    'file-browser': 'fusion-files', 'archives': 'fusion-files#archives',
+    'apps': 'start-menu', 'shortcuts-editor': 'start-menu#properties',
+    'waybar': 'start-menu#waybar', 'mix-match': 'start-menu#waybar',
+    'media-download': 'media-download', 'wallpaper': 'wallpapers-themes',
+    'theme-presets': 'wallpapers-themes#presets', 'control-panel': 'control-panel',
+    'monitors': 'displays', 'window-modes': 'window-modes', 'minimize': 'minimize', 'cube': 'cube',
+}
+GUIDE_IDS = frozenset(path.partition('#')[0] for path in LESSON_GUIDES.values())
 
 
-def build(data, translate=lambda s: s, code='en_US', rtl=False):
+def build(data, translate=lambda s: s, code='en_US', rtl=False, *, write=True):
     lessons = {item['id']: item for item in data['lessons']}
     language = code.replace('_', '-')
     extension = '' if code == 'en_US' else '.'+code
@@ -19,8 +28,9 @@ def build(data, translate=lambda s: s, code='en_US', rtl=False):
     def steps(lines):
         return '<ol>'+''.join('<li>'+t(line)+'</li>' for line in lines)+'</ol>'
 
-    def section(title, content):
-        return '<section><h2>'+t(title)+'</h2>'+content+'</section>'
+    def section(title, content, anchor=''):
+        target = f' id="{anchor}"' if anchor else ''
+        return f'<section{target}><h2>'+t(title)+'</h2>'+content+'</section>'
 
     def shot(image, description, frame=''):
         # The callouts sit over the original pixels. Opening a picture always shows the full capture.
@@ -29,6 +39,61 @@ def build(data, translate=lambda s: s, code='en_US', rtl=False):
 
     def illustrated_step(instruction, image, description, frame):
         return '<li><h2>'+t(instruction)+'</h2>'+shot(image, description, frame)+'</li>'
+
+    def paragraph(line):
+        return '<p>'+t(line)+'</p>'
+
+    def route(*labels):
+        return '<p class="path">'+' › '.join(t(label) for label in labels)+'</p>'
+
+    def figure(image, caption, frame=''):
+        return '<figure>'+shot(image, caption, frame)+'<figcaption>'+t(caption)+'</figcaption></figure>'
+
+    files = lessons['file-browser']
+    archives = lessons['archives']
+    file_sections = [
+        ('drives', 'This PC', paragraph(files['steps'][0])+paragraph(files['steps'][1])+shot(files['image'], 'This PC')+
+         '<details><summary>'+t('Keyboard shortcuts')+'</summary>'+
+         paragraph('Double-click a folder to open it. Click the back arrow to return. Press Ctrl + L to type a folder path.')+
+         paragraph('Press Ctrl + T for another tab. Press Ctrl + F to search for a file or words inside it.')+'</details>'),
+        ('network', 'Network', paragraph(files['steps'][2])+shot('files-network.webp', 'Computers and shared folders')),
+        ('preview', 'Preview', paragraph(files['steps'][3])+shot('files-preview.webp', 'Preview')),
+        ('properties', 'Drive properties', paragraph(files['steps'][4])+shot('files-drive-properties.webp', 'Drive properties')),
+        ('cleaner', 'System Cleaner', paragraph('Click Analyze, review the results, then check the items you want to remove. Click Clean Selected when you are ready.')+
+         shot('files-system-cleaner.webp', 'System Cleaner')),
+        ('archives', '7-Zip', paragraph(archives['summary'])+paragraph(archives['steps'][0])+shot(archives['image'], '7-Zip')+
+         '<div class="archive-settings"><div>'+paragraph(archives['steps'][1])+figure('files-7zip-archive.webp', 'Archive')+
+         '</div><div>'+paragraph(archives['steps'][2])+figure('files-7zip-compression.webp', 'CPU threads', 'threads-field')+'</div></div>'+
+         paragraph(archives['steps'][3])),
+    ]
+    places = ('<nav class="places" aria-label="'+t('Fusion Files')+'">'+
+              ''.join(f'<a href="#{anchor}">{t(title)}</a>' for anchor, title, _ in file_sections)+'</nav>')
+    file_walk = '<div class="files-walk">'+places+'<div>'+''.join(
+        section(title, content, anchor) for anchor, title, content in file_sections)+'</div></div>'
+
+    apps = lessons['apps']
+    menu_walk = (
+        section('Favorites', paragraph(apps['steps'][0])+shot(apps['image'], 'Favorites')+
+                paragraph(apps['steps'][3])+shot('start-menu-groups.webp', 'Favorites', 'favorite-group'))+
+        section('Individual', figure('waybar-window-mode.png', 'The KDE button beside + is the window mode selector.')+
+                route('Right-click a workspace number → Force window layout', 'Individual')+
+                paragraph(apps['steps'][1])+paragraph(lessons['shortcuts-editor']['steps'][2])+
+                shot('start-menu-properties.webp', 'Always start this shortcut floating (or hold control before clicking the app)'), 'properties')+
+        section('Mix & match', route('Fusion Settings', 'Theme', 'Mix & match')+
+                paragraph('Choose a Waybar style and a Full, Partial or Centered taskbar. Click Apply adjustments.')+
+                shot('start-menu-waybar.webp', 'Taskbar variation'), 'waybar')+
+        section('Start Menu', route('Fusion Settings', 'Theme', 'Start Menu')+
+                paragraph('Choose your menu style, background and shortcut labels. Adjust the opacity of the icons, group strips and left menu, then click Apply theme.')+
+                shot('start-menu-style.webp', 'Start menu style')))
+    media = lessons['media-download']
+    wallpaper = lessons['wallpaper']
+    presets = lessons['theme-presets']
+    panel = lessons['control-panel']
+    panel_walk = (paragraph(panel['steps'][0])+shot(panel['image'], 'Control Panel')+
+                  '<div class="iso-tools">'+''.join('<article><h2>'+t(title)+'</h2>'+paragraph(line)+'</article>'
+                        for title, line in zip(('System ISO', 'Ventoy USB', 'ISO Burner'), panel['steps'][2:]))+'</div>'+
+                  section('Burn ISO…', paragraph('In Fusion Files, right-click an ISO and choose Burn ISO… to open it in the burner. Check the destination, start the write, and wait for verification before removing the drive.')+
+                          shot('files-burn-iso.webp', 'Burn ISO…', 'burn-menu')))
 
     choose_rate = 'Choose your monitor. Refresh rate lists the speeds it supports at the selected resolution.'
     keep_rate = 'Click Apply & preview. Choose Keep changes if the picture looks right, or wait for the previous settings to return.'
@@ -62,6 +127,16 @@ def build(data, translate=lambda s: s, code='en_US', rtl=False):
                              ('minimize-dock-follow.webp', 'minimize-waybar-none.webp', 'minimize-stack.webp'),
                              minimize['steps'][2:5]))
     pages = {
+        'fusion-files': ('Fusion Files', files['where'], files['summary'], file_walk),
+        'start-menu': ('Know your Start menu', apps['where'], apps['summary'], menu_walk),
+        'media-download': ('YouTube MP3 / MP4', media['where'], media['summary'],
+                           steps(media['steps'][:2])+figure(media['image'], 'Selected text captured.', 'media-selection')+
+                           section('Download', steps(media['steps'][2:]))),
+        'wallpapers-themes': ('Theme & wallpaper', 'Fusion Settings → Theme → Presets', wallpaper['summary'],
+                             section('Wallpaper Selector', steps(wallpaper['steps'])+shot(wallpaper['image'], 'Wallpaper Selector'))+
+                             section('Presets', route('Fusion Settings', 'Theme', 'Presets')+paragraph(presets['summary'])+
+                                     shot(presets['image'], 'Find your next atmosphere'), 'presets')),
+        'control-panel': ('Control Panel', panel['where'], panel['summary'], panel_walk),
         'displays': ('Refresh rate', 'Fusion Settings → Displays', 'Choose a refresh rate for a connected display', display_steps),
         'window-modes': ('Window mode', mode['where'], mode['summary'],
                          selector+'<p class="tip">'+t(mode['steps'][4])+'</p><div class="modes">'+mode_cards+'</div>'+
@@ -92,4 +167,5 @@ def build(data, translate=lambda s: s, code='en_US', rtl=False):
 <header><p class="path">{t(where)}</p><h1>{t(title)}</h1><p>{t(introduction)}</p></header>
 {body}</main></body></html>
 '''
-        (DIRECTORY/(name+extension+'.html')).write_text(html, encoding='utf-8')
+        if write:
+            (DIRECTORY/(name+extension+'.html')).write_text(html, encoding='utf-8')

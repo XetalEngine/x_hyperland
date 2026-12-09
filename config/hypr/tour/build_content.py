@@ -8,6 +8,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from effects.minimize.model import DOCK_STYLES
+from tour.first_steps import LESSON_GUIDES
 CHAPTERS = [
     ('start','Start here','01','Small steps you can try now'),
     ('windows','Windows & workspaces','02','Make space for your work'),
@@ -28,9 +29,21 @@ def lesson(id, chapter, title, summary, where, steps, *, level='Beginner', keys=
         related=related.split(), tags=tags, image=image, clip=clip, sources=sources.split(),
         minutes=max(1,round(sum(len(s.split()) for s in [summary,*steps,note,tryit])/130))))
     if gallery: LESSONS[-1]['gallery'] = gallery
+    if id in LESSON_GUIDES: LESSONS[-1]['guide'] = LESSON_GUIDES[id]
 
 
-lesson('window-modes','start','First: choose how windows behave',
+lesson('file-browser','files','Find your way around Fusion Files',
+    'Folders on the left. Files in the middle. Start with Home or This PC.',
+    'Super + E · Apps → Fusion Files',[
+    'Press Super + E to open your default file manager. On a fresh install, that is Fusion Files. Click Home, Downloads, or Documents on the left.',
+    'Click This PC for drives. Your system and mounted drives come first, followed by connected removable devices, Wine/Steam drives, and unmounted devices.',
+    'Open Network. Fusion Files automatically finds discoverable Windows PCs, Samba servers and NAS devices on your local network. Double-click an online computer to browse its shared folders.',
+    'Select a picture and press Alt + P to toggle its preview. You can check its dimensions, size and dates while you browse.',
+    'In This PC, right-click a drive and choose Properties to see used, free and reserved space. Open System Cleaner from that window.'],
+    keys='Super + E|Alt + P|Ctrl + T|Ctrl + F',tryit='Open Downloads in one tab and Documents in another. Switch between them.',
+    related='archives file-transfers control-panel picker',image='files-this-pc.webp',clip='files',sources='file_manager/README.md keybindings.conf')
+
+lesson('window-modes','start','Window mode',
     'A workspace is one screenful of windows. Each workspace can use its own mode. Start with these four.',
     'Taskbar → mode button beside +, before the open apps',[
     'KDE — the default: overlapping windows with title bars. Click the bar’s gear. Set Apply to: All windows of this app · remembered. Tick Add a title bar above the app to add it; untick to remove it. Click Apply.',
@@ -57,19 +70,19 @@ lesson('move-window','windows','Move and resize windows with Super',
 lesson('media-download','capture','Save a YouTube song or video',
     'Choose MP3 for sound, or MP4 for video with sound.',
     'Super + Ctrl + P → Media downloader',[
-    'Copy the YouTube link from your browser’s address bar.',
-    'Press Super + Ctrl + P. Click Paste in the downloader.',
+    'Highlight the entire YouTube URL in your browser’s address bar. Ctrl + L selects it.',
+    'Press Super + Ctrl + P while the text is highlighted. The downloader reads your selection and opens with the URL filled in. If the field is empty, copy the link and click Paste.',
     'Click MP3 · Music or MP4 · Video. Check the Save to folder shown below.',
     'Click Download MP3 or Download MP4. When it finishes, click Open file to play it, or Open folder to find it.'],
     keys='Super + Ctrl + P',related='file-browser recording',tags='youtube music mp3 mp4 download video audio',
-    image='media-download.webp',sources='keybindings.conf media/app.py media/backend.py')
+    image='youtube-selection.webp',sources='keybindings.conf media/app.py media/backend.py')
 
 lesson('welcome','start','Welcome to Hyper Fusion',
     'Learn one small action at a time. Keep this guide open while you try it.',
     'Super + D',[
     'Super is usually the Windows-logo key. Hold it while pressing the other key shown in a shortcut.',
     'Click Apps, type an app’s name, then click its result to open it.',
-    'Start the guided tour with the four window modes. Click Next after each lesson.',
+    'Start the guided tour in Fusion Files. Click Next after each lesson.',
     'Press Super + D to open Welcome.'],
     keys='Super + D',related='window-modes apps settings-map',image='desktop.webp',sources='keybindings.conf startup/README.md')
 
@@ -77,20 +90,20 @@ lesson('apps','start','Find and launch your apps',
     'The Apps menu combines search, categories, favorites, and your own shortcuts. The icons and panels follow your selected designs.',
     'Taskbar → Apps',[
     'Press and release Super to open or close Apps, or use Super + R. Then type a name and select a result to launch it. Use categories for browsing and Favorites for the things you open daily.',
-    'A normal Apps-menu launch requests tiling. Ctrl-click launches a floating window. A workspace that forces tiled or floating windows can override that request.',
+    'Choose Individual on Waybar to mix tiled and floating windows on one workspace. Click a shortcut to tile it by default, or hold Ctrl while clicking to open it floating just this time.',
     'Right-click an app for its shortcut menu. You can pin it, customize its icon, assign a hotkey, edit its properties, or create your own shortcut.',
-    'Favorite groups organize your personal layout. Changes here belong to this Fusion menu; an edited shortcut does not replace the application itself.'],
-    keys='Super (release)|Super + R',tryit='Launch Fusion Files normally, then try Ctrl-clicking its entry on a workspace without a forced layout.',related='shortcuts-editor workspace-force file-browser',image='apps.webp',sources='launcher/app.py launcher/shortcuts.py runtime/window_memory/README.md')
+    'Drag a group by its title to move it, or drag a favorite into another group. Right-click a favorite and choose Tile size for Small or Medium.'],
+    keys='Super (release)|Super + R',tryit='Launch Fusion Files normally, then try Ctrl-clicking its entry on a workspace without a forced layout.',related='shortcuts-editor workspace-force file-browser',image='start-menu-favorites.webp',sources='launcher/app.py launcher/shortcuts.py launcher/favorite_board.py')
 
 lesson('shortcuts-editor','start','Make a shortcut work your way',
     'Give an app a useful name, a recognizable icon, a working folder, and a keyboard shortcut. Optional administrator and terminal settings live in its properties.',
     'Apps → right-click an app → Properties / Assign hotkey',[
     'Edit Name and Command. Browse for an executable when needed. Quote paths containing spaces; the command should point to the actual program.',
     'Choose an icon, description, and optional working folder. Enable terminal launch for tools that need a terminal, and keep the terminal open if you want to read their output.',
-    'Use Always start floating for shortcut launches that honor its saved preference, such as a pinned launcher or hotkey. Apps-menu click behavior and workspace overrides are explained in the related lessons.',
+    'For a lasting choice, right-click the shortcut, open Properties, check Always start this shortcut floating, then click Save shortcut.',
     'Run as administrator routes the command through Fusion’s authentication flow. Authentication can be required by the system’s policy; do not prepend a password or embed one in the command.',
     'Save the shortcut, then test it. Hotkeys can be reviewed and changed in Fusion Settings → Hotkeys. Super + Escape opens the configured system monitor by default.'],
-    keys='Super + Escape',note='Administrator mode is for applications that actually need elevated access. A saved shortcut is not a promise of permanent password-free authorization.',related='hotkeys workspace-force',tags='sudo root taskman admin custom app properties pin',image='shortcut.webp',sources='launcher/shortcuts.py launcher/hotkey_dialog.py keybindings.conf')
+    keys='Super + Escape',note='Administrator mode is for applications that actually need elevated access. A saved shortcut is not a promise of permanent password-free authorization.',related='hotkeys workspace-force',tags='sudo root taskman admin custom app properties pin',image='start-menu-properties.webp',sources='launcher/shortcuts.py launcher/hotkey_dialog.py keybindings.conf')
 
 lesson('dashboard','start','Welcome to Hyper Fusion',
     'Welcome opens on workspace 1 of your primary display.', 'Super + D',[
@@ -193,13 +206,12 @@ lesson('monitors','windows','Work comfortably across monitors',
     level='Intermediate',keys='Super + Alt + Left|Super + Alt + Right',related='workspaces minimize',image='displays.webp',sources='control_center/display_page.py control_center/display_guard.py effects/cube/README.md')
 
 lesson('theme-presets','design','Choose a theme without losing your personality',
-    'A preset can style the entire desktop or only the pieces you select. Binary Knife Dark is the fresh-install starting point.',
+    'Search or browse the preset gallery, select a theme, then click Apply theme. Choose which parts of the desktop to change.',
     'Fusion Settings → Theme → Presets',[
     'Select a design and a color mode, then review the components selected for application. Use a full preset when you want a coordinated look.',
     'For a partial change, select only the components you want. A color change can leave your chosen dock, icons, wallpaper, or launcher design independent.',
-    'Apply the preset and let the desktop finish refreshing. Save a custom preset to keep a combination you want to revisit.',
-    'The tour uses the desktop palette when opened from Welcome. Its screenshots show example designs; controls and locations remain the same across themes.'],
-    related='mix-match icons waybar wallpaper',image='themes.webp',clip='theme-icons',sources='theme/presets.py theme/preset_page.py')
+    'Apply the preset and let the desktop finish refreshing. Save a custom preset to keep a combination you want to revisit.'],
+    related='mix-match icons waybar wallpaper',image='theme-preset-gallery.webp',clip='theme-icons',sources='theme/presets.py theme/preset_page.py')
 
 lesson('mix-match','design','Mix your favorite pieces',
     'You can borrow one theme’s taskbar, another’s dock, and a third set of icons. Matching is a choice.',
@@ -208,7 +220,7 @@ lesson('mix-match','design','Mix your favorite pieces',
     'Follow desktop theme keeps a component linked to the active design. An explicit design stays pinned until you change it or apply a preset that includes that component.',
     'The file-transfer, task-switcher, cursor, wallpaper-selector, and icon pages provide their own previews and controls. Use those pages for detailed behavior.',
     'Save your result as a custom preset. Check its component choices before reapplying it later.'],
-    related='theme-presets waybar minimize icons',image='mix-match.webp',sources='theme/mix_page.py theme/presets.py')
+    related='theme-presets waybar minimize icons',image='start-menu-waybar.webp',sources='theme/mix_page.py theme/presets.py')
 
 lesson('waybar','design','Style and organize the taskbar',
     'Waybar is the taskbar. Each theme offers its own design with Full, Partial, and centered-workspace layout variants.',
@@ -223,10 +235,10 @@ lesson('wallpaper','design','Change your wallpaper: Super + W',
     'Pick a picture, then choose which screen should use it.',
     'Super + W → wallpaper selector',[
     'Press Super + W to open the wallpaper selector.',
-    'Scroll through the pictures, or type in Search. Press Enter on your chosen picture; in Frame Lab or Orbit Atlas, you can also click Use wallpaper.',
+    'Browse Pictures or Videos, or search by name. Select a card, then press Enter or click Use wallpaper.',
     'Choose the screen in the display picker and confirm. Press Escape when you are finished.',
     'For your own pictures, use Add / remove folders. Your wallpaper choice stays saved after login.'],
-    keys='Super + W',related='wallpaper-motion theme-presets',image='wallpapers.webp',sources='wallpaper/README.md theme/page.py')
+    keys='Super + W',related='wallpaper-motion theme-presets',image='wallpaper-selector.webp',sources='wallpaper/README.md theme/page.py')
 
 lesson('wallpaper-motion','design','Animated wallpapers, transitions, and slideshows',
     'Build a collection that changes over time, or keep one animated scene. The library and the desktop are separate views.',
@@ -296,17 +308,6 @@ lesson('terminal','design','Give your terminal a welcome',
     'Save terminal to use these choices for new terminals. Existing terminal output is not rewritten. Theme colors and the selected logo can be mixed independently.'],
     keys='Super + Q|Super + Enter',related='theme-presets hotkeys',image='terminal.webp',sources='terminal_fetch/page.py keybindings.conf')
 
-lesson('file-browser','files','Find your way around Fusion Files',
-    'Folders on the left. Files in the middle. Start with Home or This PC.',
-    'Super + E · Apps → Fusion Files',[
-    'Press Super + E to open your default file manager. On a fresh install, that is Fusion Files. Click Home, Downloads, or Documents on the left.',
-    'Double-click a folder to open it. Click the back arrow to return. Press Ctrl + L to type a folder path.',
-    'Click This PC for drives. Your system and mounted drives come first, followed by connected removable devices, Wine/Steam drives, and unmounted devices.',
-    'Press Ctrl + T for another tab. Press Ctrl + F to search for a file or words inside it.',
-    'Click ⋮ → Configure Fusion Files… → Browsing to change previews and thumbnails. Under Appearance, follow the current desktop theme or choose a theme just for Files. Click Save.'],
-    keys='Super + E|Ctrl + L|Ctrl + T|Ctrl + F',tryit='Open Downloads in one tab and Documents in another. Switch between them.',
-    related='file-transfers archives picker',image='fresh-files.png',clip='files',sources='file_manager/README.md keybindings.conf')
-
 lesson('desktop-icons','files','Turn the desktop into a useful workspace',
     'Desktop icons can show real files and folders with saved positions, selection, drag-and-drop, and full file actions.',
     'Right-click empty desktop space',[
@@ -316,14 +317,14 @@ lesson('desktop-icons','files','Turn the desktop into a useful workspace',
     'Configure the desktop context menu to choose its actions and appearance. Icon design comes from Theme → Icons. A custom shortcut image can remain its own choice.'],
     related='archives file-transfers icons',image='desktop-icons.webp',sources='desktop_menu/README.md desktop_menu/desktop_icons.py')
 
-lesson('archives','files','Right-click actions and Ark archives',
-    'The file context menu brings installed archive actions to Fusion Files and the desktop. Its contents depend on the selected files.',
-    'Right-click a file or folder · Fusion Settings → Context Menu',[
-    'Select the items you want to archive. Right-click and choose the available compress/archive action supplied by Ark. Choose a name and format in its dialog.',
-    'For an existing archive, use the relevant extract action or Open with Ark. Check the destination folder before extracting many files.',
-    'If an action is missing, confirm Ark is installed and its service action is enabled in the file-menu configuration. Empty-space desktop menus and file-selection menus are separate contexts.',
-    'The configuration page can organize the desktop menu and its actions. Test changes on ordinary sample files before relying on a customized workflow.'],
-    related='desktop-icons file-browser',image='context-menu.webp',sources='file_manager/README.md desktop_menu/README.md control_center/context_menu_page.py')
+lesson('archives','files','7-Zip',
+    'Fusion Files has its own built-in 7-Zip engine. You can pack a whole folder straight from its right-click menu.',
+    'Fusion Files',[
+    'Select files or folders, right-click and choose 7-Zip → Compress… to open the archive settings.',
+    'In Archive, choose the filename and format, such as 7z or ZIP. You can split a large archive into volumes here.',
+    'Compression starts with all detected logical CPU threads selected. This computer shows 32. Lower CPU threads if you want to leave room for another app.',
+    'Use Encryption if you want a password, then click Create archive. Fusion tests the archive before saving it.'],
+    related='desktop-icons file-browser',image='files-7zip-menu.webp',sources='archive_manager/README.md archive_manager/ui.py archive_manager/engine.py')
 
 lesson('file-transfers','files','Copy folders without babysitting them',
     'Fusion starts copying right away and counts files in the background. A problem with one file does not hold up the others.',
@@ -429,10 +430,11 @@ lesson('control-panel','system','Find tools in Control Panel',
     'Apps → search Control Panel → open it',[
     'Click Apps, type Control Panel, then click the result.',
     'Type what you need in the search box. Try Network for connections, Packages for software, or System Tweaks for performance settings.',
-    'Click a tool. Read its short description, choose your setting, then use its Apply or Save button.',
-    'Click Control Panel in the top breadcrumb to return to the tool list. Use the star on a tool to keep it in Favorites.'],
+    'System ISO builds a bootable installer from your current system. Choose what to include in the image.',
+    'Ventoy USB prepares a multiboot USB drive. Copy several ISOs onto it, then choose one from the Ventoy menu when you boot.',
+    'ISO Burner writes an installer directly to USB or optical disc. Direct USB writing erases the selected drive.'],
     tryit='Search for System Overview and open it to see your computer’s details.',
-    related='settings-map updates backups',image='control-panel.webp',tags='cachyos tools administrator system overview hardware disks packages',sources='control_panel/tools.json control_panel/README.md')
+    related='settings-map updates backups file-browser',image='control-panel-tools.webp',tags='cachyos tools administrator system overview hardware disks packages ventoy burn iso',sources='control_panel/tools.json control_panel/README.md')
 
 lesson('updates','system','Desktop updates versus system packages',
     'Hyper Fusion updates and distribution package updates are different jobs. The taskbar’s Update Ready item refers to the desktop updater.',
@@ -566,7 +568,7 @@ def content():
     tools=json.loads((ROOT/'control_panel/tools.json').read_text())
     return dict(version=1,chapters=[dict(id=a,title=b,number=c,summary=d) for a,b,c,d in CHAPTERS],
         lessons=LESSONS,shortcuts=shortcuts,tools=tools,
-        route=['window-modes','recording','cube','move-window','media-download','wallpaper','switcher','minimize','file-transfers','control-panel','file-browser'],
+        route=['file-browser','window-modes','apps','recording','cube','move-window','media-download','wallpaper','switcher','minimize','file-transfers','control-panel'],
         readingTheme='binaryknife',readingPalettes=json.loads((ROOT/'theme/palettes.json').read_text())['binaryknife'],
         feedback={'username':'xetal','download':'https://www.xetal.net/community/site/?p=echo'})
 

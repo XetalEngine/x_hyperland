@@ -46,8 +46,9 @@ windows before resizing. Adjust Resize grab area in Fusion Settings -> Theme ->
 Window effects -> Window appearance -> Shape & spacing.
 
 Media downloader: Super+Ctrl+P, Apps → Xetal Media Downloader, or run
-~/.config/hypr/scripts/media-download.sh. Choose MP3 for the XDG Music folder
-or MP4 for the XDG Videos folder, enter a YouTube link and select Download.
+~/.config/hypr/scripts/media-download.sh. Highlight the whole YouTube URL in
+your browser and press the hotkey. The selected text fills the URL field.
+Choose MP3 for Music or MP4 for Videos, then click Download.
 YouTube IDs, regular links, Shorts and youtu.be links are accepted; playlists
 are not downloaded. MP3 uses the best audio source and ffmpeg VBR quality 0.
 MP4 uses the best video and audio streams, with no resolution cap, and remuxes
@@ -257,8 +258,9 @@ bash ~/.config/hypr/waybar/pins/build.sh
 The compiled module stays inside this profile and exits with Waybar.
 
 Welcome opens in the center of the primary display's first numbered workspace.
-Read a guide or open the settings for refresh rate, window mode, minimizing
-and the desktop cube.
+Fusion Files comes first. Read its illustrated guide or open This PC directly.
+Other topics cover the Start menu, refresh rate, window modes, minimizing,
+the desktop cube, the YouTube downloader, wallpapers, themes and ISO tools.
 Take the full tour opens the local desktop guide. For help, message xetal on Echo
 or Discord. Clear Show this at login to skip Welcome on future sign-ins.
 Super+D opens it again. Close or Escape dismisses it for the current session.
