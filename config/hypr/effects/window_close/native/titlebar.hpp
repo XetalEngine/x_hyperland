@@ -146,14 +146,19 @@ public:
         g_pHyprRenderer->addPassElement(makeUnique<CTexPassElement>(data));
     }
     bool press(const Vector2D& point){
-        auto w=owner();if(!w||!active()||!available()||!settled(w))return false;
+        auto w=owner();if(!w||!active()||!available())return false;
         const auto mods=g_pInputManager->getModsFromAllKBs();
         if(mods)return false; // Let normal Super/Alt bindings keep ownership.
         titlebarPressed=w;titlebarPressedAction=actionAt(point);titlebarDragging=false;titlebarCaptured=true;titlebarDragPending=false;
         titlebarPressPoint=point;
         Desktop::focusState()->fullWindowFocus(w,Desktop::FOCUS_REASON_CLICK);Desktop::windowState()->raise(w);
-        if(titlebarPressedAction==None){
-            if(titlebarLastClick.lock()==w&&Clock::now()-titlebarClickTime<std::chrono::milliseconds(400)&&
+        const bool stable=settled(w);
+        if(!stable && titlebarPressedAction!=None){
+            // A moving button can be painted away from its logical box.
+            // Eat this click and its release without firing an action.
+            titlebarPressedAction=None;titlebarLastClick.reset();
+        }else if(titlebarPressedAction==None){
+            if(stable&&titlebarLastClick.lock()==w&&Clock::now()-titlebarClickTime<std::chrono::milliseconds(400)&&
                std::hypot(point.x-titlebarClickPoint.x,point.y-titlebarClickPoint.y)<5){
                 pending=w;pendingAction=Maximize;titlebarLastClick.reset();arm();return true;
             }
@@ -198,7 +203,9 @@ void titlebarMotion(){
     if(std::hypot(point.x-titlebarPressPoint.x,point.y-titlebarPressPoint.y)<3)return;
     titlebarDragPending=false;titlebarLastClick.reset();
     auto w=titlebarPressed.lock();
-    if(!w||!w->m_isMapped||w->isHidden()||!available()||!settled(w)||!titlebarActive(w))return;
+    // This press already belongs to the bar. The spring from a previous
+    // move may still be running when the user grabs it again.
+    if(!w||!w->m_isMapped||w->isHidden()||!available()||!titlebarActive(w))return;
     if(auto t=w->layoutTarget();t&&t->space()){
         // Native pointer-rate motion starts at the *current* position: no
         // replay of the press-to-threshold displacement, hence no initial jump.

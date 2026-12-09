@@ -10,6 +10,7 @@
 #include <hyprland/src/desktop/state/GlobalWindowController.hpp>
 #include <hyprland/src/desktop/state/FloatState.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/managers/SeatManager.hpp>
 #include <hyprland/src/managers/KeybindManager.hpp>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
@@ -444,6 +445,7 @@ void perform(PHLWINDOW w,Action action){
     Desktop::windowState()->raise(w);
 }
 #include "titlebar.hpp"
+#include "kde_pointer_focus.hpp"
 #include "snapping.hpp"
 #include "title_protection.hpp"
 void tick(SP<CEventLoopTimer> self,void*) {
@@ -479,8 +481,12 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
             if(event.keycode==KEY_ESC&&event.state==WL_KEYBOARD_KEY_STATE_PRESSED){KDESnap::gesture.cancelled=true;KDESnap::damage();}
             arm();
         }));
-        listeners.push_back(Event::bus()->m_events.input.mouse.move.listen([](Vector2D,Event::SCallbackInfo&){titlebarMotion();arm();}));
-        listeners.push_back(g_layoutManager->dragController()->m_events.motion.listen([](){KDESnap::motion();}));
+        // 0.56 reports pointer motion here, including during exclusive drags.
+        listeners.push_back(Event::bus()->m_events.input.mouse.move.listen([](Vector2D,Event::SCallbackInfo&){
+            titlebarMotion();
+            if(g_layoutManager->dragController()->target())KDESnap::motion();
+            arm();
+        }));
         listeners.push_back(Event::bus()->m_events.window.openLate.listen([](PHLWINDOW w){if(!w->m_isFloating)neverFloated.emplace_back(w);arm();}));
         listeners.push_back(Event::bus()->m_events.window.fullscreen.listen([](PHLWINDOW){arm();}));
         listeners.push_back(Event::bus()->m_events.window.title.listen([](PHLWINDOW){arm();}));
@@ -505,6 +511,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
             // also restores the button after a drag with Super still held.
             arm();
             KDESnap::release(event);
+            if(!info.cancelled && event.state==WL_POINTER_BUTTON_STATE_PRESSED)
+                refreshKDEPointerForClick(*g_pInputManager);
             if(event.button!=BTN_LEFT)return;
             if(titlebarPointer(event,info))return;
             if(event.state==WL_POINTER_BUTTON_STATE_RELEASED && captured){

@@ -43,6 +43,7 @@ xwayland:enabled=false
 source={PROFILE}/control_center/appearance.conf
 animations:enabled=false
 input:follow_mouse=1
+cursor:no_warps=true
 windowrule=match:class ^fusion-resize-test$,float on
 ''')
 if args.wobbly_plugin:
@@ -60,7 +61,7 @@ subprocess.run(['cc','-I'+str(root),str(REPO/'tests/native/gesture-input.c'),str
 from PyQt6.QtCore import Qt
 app=QApplication([]);app.setDesktopFileName(sys.argv[1] if len(sys.argv)>1 else 'fusion-resize-test')
 w=QWidget();w.setWindowTitle('Edge resize fixture');w.setWindowFlags(Qt.WindowType.FramelessWindowHint);w.resize(600,400)
-b=QPushButton('Content button',w);b.setGeometry(440,160,150,35)
+b=QPushButton('Content button',w);b.setGeometry(240,160,350,35)
 b.clicked.connect(lambda:w.setWindowTitle('Content clicked'))\nw.show();app.exec()
 ''')
 parent=Path(os.environ['WAYLAND_DISPLAY'])
@@ -139,6 +140,49 @@ try:
         address='address:'+client()['address'];dispatch('focuswindow',address)
         dispatch('resizewindowpixel','exact 600 400,'+address);dispatch('movewindowpixel','exact 340 260,'+address)
         wait(lambda:client()['size']==[600,400] and client()['at']==[340,260],'reset geometry');time.sleep(.1)
+    # A newly opened window can be placed over the stationary pointer after
+    # keyboard focus was assigned. Observe actual button delivery in both apps.
+    normal()
+    front=spawn([sys.executable,str(root/'fixture.py'),'fusion-resize-front'])
+    def front_client():return next((c for c in json.loads(ctl('-j','clients')) if c['pid']==front.pid),None)
+    wait(front_client,'new foreground window')
+    addr='address:'+front_client()['address']
+    if not front_client()['floating']:dispatch('togglefloating',addr)
+    dispatch('resizewindowpixel','exact 600 400,'+addr)
+    dispatch('movewindowpixel','exact 10 40,'+addr)
+    # The pointer last entered the rear app before the new window was
+    # focused and moved into its final position. No intervening mouse move.
+    point('move 640 435',.1)
+    dispatch('focuswindow',addr)
+    dispatch('movewindowpixel','exact 340 260,'+addr)
+    wait(lambda:front_client()['at']==client()['at'],'overlapping clients')
+    assert json.loads(ctl('-j','activewindow'))['address']==front_client()['address']
+    point('button 1');point('button 0',.1)
+    check('first click after placement reaches only the foreground application',
+          front_client()['title']=='Content clicked' and client()['title']!='Content clicked',
+          dict(front=front_client()['title'],behind=client()['title']))
+    front.terminate();front.wait(timeout=5);wait(lambda:not front_client(),'foreground closed')
+    def regrab(vertical):
+        normal()
+        bx,by,bw,bh=info()['titlebar']['box']
+        # Exercise both the lower strip that the core can claim for resize
+        # and the middle of the bar on diagonal moves.
+        x,y=round(bx+bw*.65),round(by+(bh//2 if vertical else bh-5))
+        point(f'move {x} {y}');point('button 1')
+        for dx in (5,20,45,75):point(f'move {x+dx} {y+dx*vertical}',.025)
+        first=client()
+        point('button 0',.01)
+        spring=json.loads(ctl('xetal-wobbly'))
+        assert any(not w['grabbed'] for w in spring['windows']),'Re-grab must exercise a settling window'
+        point('button 1')
+        for dx in (81,100,130):point(f'move {x+dx} {y+75*vertical+7}',.025)
+        second=client()
+        point('button 0')
+        check('re-grabbing the settling title bar continues the move '+str((75,75*vertical)),
+              second['size']==first['size'] and second['at'][0]>first['at'][0]+25 and not second['fullscreen'],
+              dict(before=(first['at'],first['size']),after=(second['at'],second['size'])))
+    if args.wobbly_plugin:
+        for vertical in (0,-1,1):regrab(vertical)
     last_settle={}
     def drag(start,end):
         last_settle.clear()

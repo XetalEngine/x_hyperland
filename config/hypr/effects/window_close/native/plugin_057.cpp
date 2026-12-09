@@ -11,6 +11,7 @@
 #include <hyprland/src/desktop/state/GlobalWindowController.hpp>
 #include <hyprland/src/desktop/state/FloatState.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/managers/SeatManager.hpp>
 #include <hyprland/src/keybinds/Manager.hpp>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
@@ -446,6 +447,7 @@ void perform(PHLWINDOW w,Action action){
     Desktop::windowState()->raise(w);
 }
 #include "titlebar_057.hpp"
+#include "kde_pointer_focus.hpp"
 #include "snapping_057.hpp"
 #include "title_protection_057.hpp"
 void tick(SP<CEventLoopTimer> self,void*) {
@@ -507,6 +509,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
             // also restores the button after a drag with Super still held.
             arm();
             KDESnap::release(event);
+            if(!info.cancelled && event.state==WL_POINTER_BUTTON_STATE_PRESSED)
+                refreshKDEPointerForClick(*g_pInputManager);
             if(event.button!=BTN_LEFT)return;
             if(titlebarPointer(event,info))return;
             if(event.state==WL_POINTER_BUTTON_STATE_RELEASED && captured){
