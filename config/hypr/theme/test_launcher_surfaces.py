@@ -1,4 +1,5 @@
 """Actual alpha composition and GIF decoding/lifetime, independent of layout."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -65,11 +66,13 @@ class SurfaceTests(unittest.TestCase):
         bad['raw']['tile_opacity']=99
         self.assertEqual(normalize({}),defaults)
 
-    def test_every_selectable_design_has_surface_preferences(self):
-        from designs import DESIGNS
-        settings = normalize({})
-        for design in DESIGNS:
-            self.assertIn(design, settings)
+    def test_every_start_menu_uses_the_fresh_install_opacities(self):
+        from settings_profiles.factory import THEME_DEFAULTS
+        bundled = json.loads(Path(__file__).with_name('state.json').read_text())
+        expected = {'tile_opacity': 40, 'group_opacity': 50, 'sidebar_opacity': 40, 'group_image': ''}
+        for state in ({}, bundled, {**bundled, **THEME_DEFAULTS}):
+            settings = normalize(state.get('launcher_surfaces', {}))
+            self.assertEqual(settings, dict.fromkeys(runtime.DESIGNS, expected))
 
 
 if __name__=='__main__':unittest.main()

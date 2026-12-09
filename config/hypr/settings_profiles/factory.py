@@ -18,14 +18,7 @@ THEME_DEFAULTS = dict(design='midnighttransit', mode='dark', layout='sidebar', w
                       bar_style='hp4', bar_variant='full', launcher_style='follow', selection_marker='none',
                       avatar='assets/account.gif', launcher_wallpaper=True, launcher_background='',
                       launcher_background_visibility=18, launcher_labels={'names': True, 'hotkeys': False},
-                      launcher_surfaces={
-                          'integra': {'tile_opacity': 38, 'sidebar_opacity': 40},
-                          'kiprimal': {'tile_opacity': 75, 'sidebar_opacity': 54},
-                          'infernalencore': {'tile_opacity': 93, 'sidebar_opacity': 53},
-                          'blackwood': {'tile_opacity': 57, 'sidebar_opacity': 57},
-                          'midnighttransit': {'tile_opacity': 53, 'sidebar_opacity': 29},
-                          'modern': {'tile_opacity': 51, 'sidebar_opacity': 51},
-                      })
+                      launcher_surfaces={})
 WALLPAPER_DEFAULTS = dict(image='midnighttransit/midnight-concourse.png', fit='cover')
 
 # Existing profiles keep their familiar header; fresh installs and reset agree.

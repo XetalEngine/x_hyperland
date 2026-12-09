@@ -9,32 +9,8 @@ from PyQt6.QtWidgets import QApplication
 import runtime
 
 DEFAULTS = {
-    'ghostspectre': {'tile_opacity':95,'group_opacity':90,'sidebar_opacity':96,'group_image':''},
-    'integra': {'tile_opacity':100,'group_opacity':95,'sidebar_opacity':100,'group_image':''},
-    'ghostbusters': {'tile_opacity': 100, 'group_opacity': 75, 'sidebar_opacity': 100, 'group_image': ''},
-    'leviathan': {'tile_opacity': 100, 'group_opacity': 60, 'sidebar_opacity': 100, 'group_image': ''},
-    'hp4': {'tile_opacity': 100, 'group_opacity': 100, 'sidebar_opacity': 100, 'group_image': ''},
-    'amazon': {'tile_opacity': 100, 'group_opacity': 85, 'sidebar_opacity': 100, 'group_image': ''},
-    'polaris': {'tile_opacity': 100, 'group_opacity': 55, 'sidebar_opacity': 96, 'group_image': ''},
-    'prisonbreak': {'tile_opacity': 100, 'group_opacity': 100, 'sidebar_opacity': 100, 'group_image': ''}, 'killerinstinct': {'tile_opacity': 100, 'group_opacity': 90, 'sidebar_opacity': 100, 'group_image': ''}, 'kitemple': {'tile_opacity': 100, 'group_opacity': 90, 'sidebar_opacity': 100, 'group_image': ''}, 'kiprimal': {'tile_opacity': 100, 'group_opacity': 90, 'sidebar_opacity': 100, 'group_image': ''}, 'kifireice': {'tile_opacity': 100, 'group_opacity': 90, 'sidebar_opacity': 100, 'group_image': ''}, 'starcraft': {'tile_opacity': 100, 'group_opacity': 90, 'sidebar_opacity': 100, 'group_image': ''}, 'mortalkombat2': {'tile_opacity': 100, 'group_opacity': 90, 'sidebar_opacity': 100, 'group_image': ''}, 'facadasexu': {'tile_opacity': 100, 'group_opacity': 90, 'sidebar_opacity': 100, 'group_image': ''}, 'infernalencore': {'tile_opacity': 100, 'group_opacity': 65, 'sidebar_opacity': 100, 'group_image': ''},
-    'midnightrun': {'tile_opacity': 100, 'group_opacity': 50, 'sidebar_opacity': 98, 'group_image': ''},
-    'mystery98': {'tile_opacity': 100, 'group_opacity': 100, 'sidebar_opacity': 100, 'group_image': ''}, 'platform95': {'tile_opacity': 100, 'group_opacity': 100, 'sidebar_opacity': 100, 'group_image': ''},
-    'mycelium': {'tile_opacity': 100, 'group_opacity': 32, 'sidebar_opacity': 94, 'group_image': ''},
-    'atomicafterglow': {'tile_opacity': 100, 'group_opacity': 45, 'sidebar_opacity': 100, 'group_image': ''},
-    'blackwood': {'tile_opacity': 100, 'group_opacity': 45, 'sidebar_opacity': 100, 'group_image': ''},
-    'midnighttransit': {'tile_opacity': 100, 'group_opacity': 40, 'sidebar_opacity': 100, 'group_image': ''},
-    'hyperfusionblue': {'tile_opacity': 100, 'group_opacity': 38, 'sidebar_opacity': 94, 'group_image': ''},
-    'gildedhollow': {'tile_opacity': 94, 'group_opacity': 35, 'sidebar_opacity': 82, 'group_image': ''},
-    'hollowgrove': {'tile_opacity': 82, 'group_opacity': 25, 'sidebar_opacity': 70, 'group_image': ''},
-    'shadowedge': {'tile_opacity': 100, 'group_opacity': 30, 'sidebar_opacity': 82, 'group_image': ''},
-    'raw': {'tile_opacity': 45, 'group_opacity': 0, 'sidebar_opacity': 45, 'group_image': ''},
-    'modern': {'tile_opacity': 100, 'group_opacity': 100, 'sidebar_opacity': 100, 'group_image': ''},
-    'breakpoint': {'tile_opacity': 94, 'group_opacity': 0, 'sidebar_opacity': 45, 'group_image': ''},
-    'binaryknife': {'tile_opacity': 94, 'group_opacity': 32, 'sidebar_opacity': 60, 'group_image': ''},
-    'tidalglass': {'tile_opacity': 86, 'group_opacity': 22, 'sidebar_opacity': 38, 'group_image': ''},
-    'candycloud': {'tile_opacity': 100, 'group_opacity': 30, 'sidebar_opacity': 64, 'group_image': ''},
-    'obsidianforge': {'tile_opacity': 100, 'group_opacity': 62, 'sidebar_opacity': 90, 'group_image': ''},
-    'porcelainink': {'tile_opacity': 24, 'group_opacity': 28, 'sidebar_opacity': 60, 'group_image': ''},
+    style: {'tile_opacity': 40, 'group_opacity': 50, 'sidebar_opacity': 40, 'group_image': ''}
+    for style in runtime.DESIGNS
 }
 
 

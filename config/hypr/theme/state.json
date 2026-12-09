@@ -16,30 +16,5 @@
     "names": true,
     "hotkeys": false
   },
-  "launcher_surfaces": {
-    "integra": {
-      "tile_opacity": 38,
-      "sidebar_opacity": 40
-    },
-    "kiprimal": {
-      "tile_opacity": 75,
-      "sidebar_opacity": 54
-    },
-    "infernalencore": {
-      "tile_opacity": 93,
-      "sidebar_opacity": 53
-    },
-    "blackwood": {
-      "tile_opacity": 57,
-      "sidebar_opacity": 57
-    },
-    "midnighttransit": {
-      "tile_opacity": 53,
-      "sidebar_opacity": 29
-    },
-    "modern": {
-      "tile_opacity": 51,
-      "sidebar_opacity": 51
-    }
-  }
+  "launcher_surfaces": {}
 }

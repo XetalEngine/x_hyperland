@@ -25,9 +25,21 @@
   <a href="#documentation">Documentation</a>
 </p>
 
+## Welcome to Hyper Fusion
+
+If you’ve used Windows your whole life, you already know your way around a computer. You know where to look for your downloads and what to try when you right-click a file. I built Hyper Fusion as a complete Arch Linux desktop where those instincts still count.
+
+The graphical installer walks you through choosing a drive, creating your account and picking your apps. When you sign in, you’ll find a Start menu, a taskbar and windows you can drag by their title bars. Open Fusion Files to find your photos. In Fusion Settings you can connect to Wi-Fi and arrange your monitors the way they sit on your desk. The Control Panel lets you see what hardware is connected and install software without memorizing terminal commands.
+
+I believe Linux should fit the person sitting at the keyboard. If gaming brought you here, you can try a favorite Windows game with Proton. If you already love tinkering with Linux, try tiling windows on one workspace and moving them freely on another. And if all you want to do today is open a browser, the rest can wait.
+
+Hyper Fusion is still in Alpha. Hardware support varies, and some apps and games take extra setup or don’t run yet. If something that felt obvious on Windows leaves you guessing here, I’d love to hear about it.
+
+— Xetal
+
 ## Languages:
 
-Choose your display language in **Fusion Settings → Language**. Both 0.0.0.375 ISO installers show all 18 languages on the first screen, before you select a drive. [Display languages and contributor guide](docs/LANGUAGES.md)
+Choose your display language in **Fusion Settings → Language**. Both the online and offline ISO installers show all 18 languages on the first screen, before you select a drive. [Display languages and contributor guide](docs/LANGUAGES.md)
 
 ### AI Translations:
 
@@ -791,6 +803,7 @@ UMU is prepared automatically when downloading Proton, and Steam is optional. Ex
 | **Session log protection** | Enabled by default. Clears oversized Hyprland and Hyper Fusion session logs above 64 MiB every minute to protect runtime space. **Control Panel → System Tweaks → Hyprland** also offers **Disable session logs to file**, effective at the next login. [Log guard →](docs/CONTROL-PANEL.md#hyprland-log-guard) |
 | **System ISO** | Create an Arch-based system clone, then restore through a graphical Hyper Fusion wizard with drive cards, review and progress, plus an automatic console fallback. Choose whether the ISO requires a fresh administrator account or preserves existing accounts. Try **Control Panel → System ISO → Preview installer…** with sample drives first. [Restore wizard →](docs/CONTROL-PANEL.md#system-iso) |
 | **[Ventoy USB](config/hypr/control_panel/ventoy/README.md)** | Turn a USB disk into a multiboot drive from Control Panel, then copy ISO files onto it with Fusion Files. Ventoy 1.1.18 is bundled and verified for offline use. Includes updates that preserve ISO files, MBR/GPT, Secure Boot support, protected-disk checks and exact-disk erase confirmation. |
+| **[ISO Burner](#iso-burner)** | Write an installer to a direct-boot USB drive or optical disc, or add a recovery partition to the GRUB menu. |
 | **RAM Cleaner** | Manual **Normal** and **Aggressive** cache cleanup with before/after readings. It keeps applications running and does not reclaim their active memory. Linux already reclaims cache when needed; this is an occasional troubleshooting tool. |
 | **Disk Visualizer** | A directory-size tree and treemap, folder navigation, allocated/apparent sizes, and confirmed file actions inside System Cleaner. |
 | **[Fusion Files](#fusion-files)** | Eleven **This PC** layouts, with **7D** as the fresh-install default; grouped drives, Wine/Proton/Steam prefixes, storage previews and individual control visibility. Tabs, five folder views, editable addresses, theme selection, configurable menus and bundled **7-Zip** complete the file manager. **Ctrl+F** searches names or contents; **Ctrl+Shift+F** filters the current folder. [Full guide →](docs/FILES.md) |
@@ -802,6 +815,16 @@ UMU is prepared automatically when downloading Proton, and Steam is optional. Ex
 | **Capture and sharing** | Alt+F9 screen recording with audio, 64 FPS MP4 saved to Videos by default, area/all-display screenshots, clipboard support and a custom Hyprland screen-share picker. Recording options live in Fusion Settings → Recorder. |
 | **Media downloader** | **Super+Ctrl+P** opens an MP3/MP4 popup with progress, cancellation and updates for its private yt-dlp copy. |
 | **Kitty** | Matching colors, animated cursor, a draggable scrollback scrollbar and a configurable Fastfetch welcome. |
+
+### ISO Burner
+
+Right-click an ISO in Fusion Files or on the desktop and choose **Burn ISO…**. The image opens in **Control Panel → ISO Burner** with its path already selected.
+
+[![Fusion Files context menu with Burn ISO highlighted just below 7-Zip](docs/screenshots/fusion-files-burn-iso-menu.png)](docs/screenshots/fusion-files-burn-iso-menu.png)
+
+Choose a destination and confirm the write. For this Windows USB, each stage has its own progress bar, from preparing the boot files to writing, syncing and verifying the USB. The operation log shows which files the writer is processing.
+
+[![ISO Burner preparing a direct-boot Windows USB, with separate progress bars for each stage and a timestamped operation log](docs/screenshots/iso-burner-progress.png)](docs/screenshots/iso-burner-progress.png)
 
 ### File transfers
 
