@@ -42,7 +42,7 @@ lesson('window-modes','start','First: choose how windows behave',
     note='Super is usually the Windows-logo key. Modes stay saved for each workspace. To restore a hidden KDE title bar, hold Super over the app, click its gear, tick the box again, then Apply.',
     tryit='Try the four modes, then return to KDE. Move a window with Super + left drag. Resize it with Super + right drag.',
     related='move-window window-controls window-gear workspace-force',tags='KDE individual four modes force tiling floating keys update title bar per app resize',
-    image='workspace-force.webp',sources='workspaces/README.md waybar/options/workspace_menu.h effects/window_close/window_settings.py keybindings.conf')
+    image='waybar-window-mode.png',sources='workspaces/README.md waybar/options/workspace_menu.h effects/window_close/window_settings.py keybindings.conf')
 
 lesson('move-window','windows','Move and resize windows with Super',
     'Hold Super and drag: the left mouse button moves; the right mouse button resizes.',
@@ -66,11 +66,11 @@ lesson('media-download','capture','Save a YouTube song or video',
 
 lesson('welcome','start','Welcome to Hyper Fusion',
     'Learn one small action at a time. Keep this guide open while you try it.',
-    'Taskbar → Apps · Super + D → welcome dashboard',[
+    'Super + D',[
     'Super is usually the Windows-logo key. Hold it while pressing the other key shown in a shortcut.',
     'Click Apps, type an app’s name, then click its result to open it.',
     'Start the guided tour with the four window modes. Click Next after each lesson.',
-    'Use the search box here whenever you forget a step. Press Super + D to reopen the welcome dashboard.'],
+    'Press Super + D to open Welcome.'],
     keys='Super + D',related='window-modes apps settings-map',image='desktop.webp',sources='keybindings.conf startup/README.md')
 
 lesson('apps','start','Find and launch your apps',
@@ -92,15 +92,13 @@ lesson('shortcuts-editor','start','Make a shortcut work your way',
     'Save the shortcut, then test it. Hotkeys can be reviewed and changed in Fusion Settings → Hotkeys. Super + Escape opens the configured system monitor by default.'],
     keys='Super + Escape',note='Administrator mode is for applications that actually need elevated access. A saved shortcut is not a promise of permanent password-free authorization.',related='hotkeys workspace-force',tags='sudo root taskman admin custom app properties pin',image='shortcut.webp',sources='launcher/shortcuts.py launcher/hotkey_dialog.py keybindings.conf')
 
-lesson('dashboard','start','Your welcome dashboard',
-    'System information, an animated console, desktop health checks, and project cubes share the Welcome workspace. The Tour and Send Feedback buttons are always easy to find here.',
-    'Super + D',[
-    'Press Super + D to show the dashboard on the active monitor. Press it again to return to your work. Its windows are reused, and closed dashboard panels can be recreated.',
-    'Take the Tour opens this local guide. Send Feedback opens the Echo instructions and a copyable report template. Neither button sends a message for you.',
-    'The fusion-check panel shows desktop health checks at login. Review any failures before relying on the affected feature.',
-    'Project cubes open their individual websites. The dashboard hides before opening a browser so it does not cover the destination.',
-    'Show this dashboard at login controls automatic display at the next login. Turning it off keeps Super + D available.'],
-    keys='Super + D',related='welcome settings-map',image='welcome.webp',sources='startup/README.md startup/projects.py')
+lesson('dashboard','start','Welcome to Hyper Fusion',
+    'Welcome opens on workspace 1 of your primary display.', 'Super + D',[
+    'Choose Read guide for a walkthrough, or Open Settings to try it.',
+    'Take the full tour',
+    'Need help? Message xetal.',
+    'Clear “Show this at login” to skip Welcome at sign-in. Super + D opens it anytime.'],
+    keys='Super + D',related='monitors window-modes minimize cube',image='welcome.webp',sources='startup/README.md startup/welcome.py')
 
 lesson('settings-map','start','Which settings window do I need?',
     'Fusion Settings handles how the desktop feels. Control Panel handles system tools. KVM Settings handles your virtual machines.',
@@ -126,7 +124,8 @@ lesson('window-gear','windows','Customize controls for one app—or a whole work
     'Choose the destination before applying: this live window, all windows of this app, or the workspace when its shared controls are enabled. A window-only override ends when that window closes.',
     'Choose modifier-only, always visible, nearby-pointer, or Off. Adjust button size, corner or edge, inset, and pointer distance. The gear stays discoverable with Super unless the workspace explicitly forces controls Off.',
     'Auto background follows the window beneath the buttons. Manual color and Pick from screen let you choose a different background. The live preview is temporary until Apply.',
-    'Use inherited settings removes the selected override after Apply. Closing the editor discards an unapplied preview. Workspace choices take priority over app and live-window choices.'],
+    'Use inherited settings removes the selected override after Apply. Closing the editor discards an unapplied preview. Workspace choices take priority over app and live-window choices.',
+    'Clear “Add a title bar above the app” for apps with their own controls. In any mode, check it to add a full title bar. Click Apply.'],
     level='Intermediate',note='For a workspace’s shared controls, right-click its number → Force modifier buttons → Settings…; this also works when the workspace is empty.',related='workspace-force window-rules',image='window-gear.webp',sources='effects/window_close/README.md workspaces/README.md')
 
 lesson('tile-float','windows','Tile, float, move, and resize',
@@ -573,6 +572,8 @@ def content():
 
 
 def build():
+    from tour.first_steps import build as build_first_steps
+    build_first_steps(content())
     target=Path(__file__).parent/'data.js'
     target.write_text('window.FUSION_TOUR = '+json.dumps(content(),ensure_ascii=False,separators=(',',':'))+';\n')
     print(f'{len(LESSONS)} lessons bundled in {target.name}')

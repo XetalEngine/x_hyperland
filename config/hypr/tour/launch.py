@@ -10,11 +10,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def guide_url(section='home', root=ROOT):
-    if section not in ('home', 'feedback', 'shortcuts'):
-        raise ValueError('Unknown guide section')
     sys.path.insert(0, str(ROOT))
     from language.fusion_language import current_language
     code = current_language()
+    if section in ('displays', 'window-modes', 'minimize', 'cube'):
+        path = root / 'tour' / 'first-steps' / (section + '.html')
+        edition = path.with_suffix('.' + code + '.html')
+        if code != 'en_US' and edition.is_file():
+            path = edition
+        if not path.is_file():
+            raise FileNotFoundError('The Welcome guide is missing: ' + str(path))
+        return path.as_uri()
+    if section not in ('home', 'feedback', 'shortcuts'):
+        raise ValueError('Unknown guide section')
     path = root / f'tour/index.{code}.html'
     if code == 'en_US' or not path.is_file():
         path = root / 'tour/index.html'

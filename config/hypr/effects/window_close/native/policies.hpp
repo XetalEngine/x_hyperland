@@ -24,7 +24,7 @@ bool allowsTitlebar(const Tags& tags) {
 struct Rule {
     std::string mode="super",anchor="top-right",background="auto",backgroundColor="#20242b";
     int size=18,x=8,y=8,proximity=80;
-    // Absent in legacy/standard rules. Only the KDE profile consumes this.
+    // An absent preference inherits the workspace mode’s title-bar default.
     std::optional<bool> titlebar;
 };
 inline Rule defaultRule(bool kde,int size,int inset){

@@ -1,4 +1,4 @@
-"""Session-local preference for the login dashboard; manual opening is separate."""
+"""Per-account login preference for the desktop Welcome window."""
 import json
 import os
 from pathlib import Path
@@ -7,7 +7,9 @@ import tempfile
 
 def settings_path():
     root = Path(os.environ.get('XETAL_HYPR_ROOT', Path(__file__).resolve().parents[1]))
-    return root / 'control_panel' / 'state' / 'startup-screen.json'
+    # The retired dashboard owned startup-screen.json. Upgraded accounts
+    # see Welcome until they make a choice in the new window or Control Panel.
+    return root / 'control_panel' / 'state' / 'desktop-welcome.json'
 
 
 def load(path=None):

@@ -92,6 +92,32 @@ class GuideTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 launch.guide_url(root=root)
 
+    def test_each_welcome_topic_has_an_offline_edition_in_every_desktop_language(self):
+        from html.parser import HTMLParser
+        from language.fusion_language import LANGUAGES
+        class References(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                self.links.extend(v for k,v in attrs if k in ('href','src'))
+
+        for code in LANGUAGES:
+            with patch('language.fusion_language.current_language', return_value=code):
+                for topic in ('displays', 'window-modes', 'minimize', 'cube'):
+                    url = urlsplit(launch.guide_url(topic))
+                    page = Path(unquote(url.path))
+                    self.assertEqual(url.scheme, 'file')
+                    self.assertEqual(page.name, topic+('' if code=='en_US' else '.'+code)+'.html')
+                    reader=References()
+                    reader.links=[]
+                    source=page.read_text()
+                    self.assertIn('lang="'+code.replace('_','-')+'"', source)
+                    if LANGUAGES[code].get('direction')=='rtl':
+                        self.assertIn('dir="rtl"', source)
+                    reader.feed(source)
+                    for link in reader.links:
+                        target=urlsplit(link)
+                        self.assertFalse(target.scheme)
+                        self.assertTrue((page.parent/target.path).is_file(), link)
+
     def test_first_steps_cover_the_requested_workflow_and_fresh_install_palette(self):
         data = content.content()
         self.assertEqual(data['route'], ['window-modes','recording','cube','move-window',

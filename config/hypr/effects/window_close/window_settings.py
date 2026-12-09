@@ -142,11 +142,8 @@ class RuleDialog(QDialog):
         form.addRow(tr_ui('Apply to'),self.scope)
         self.controls_form=form
         self.titlebar=QCheckBox(tr_ui('Add a title bar above the app'))
-        self.titlebar.setToolTip(tr_ui('KDE mode only. Reserves space above the content; the bar grows with your button size. '
-                                'This also works above Fusion apps’ built-in headers. '
-                                'Overlay controls are configured separately below.'))
-        form.addRow(tr_ui('KDE title bar'),self.titlebar)
-        form.setRowVisible(self.titlebar,False)
+        self.titlebar.setToolTip(tr_ui('Reserve space above the app for a draggable title bar and window buttons.'))
+        form.addRow(tr_ui('Title bar'),self.titlebar)
         self.mode=QComboBox()
         for key,label in rules.MODES.items():self.mode.addItem(label,key)
         form.addRow(tr_ui('Show controls'),self.mode)
@@ -207,7 +204,7 @@ class RuleDialog(QDialog):
         value=dict(mode=self.mode.currentData(),size=self.size.value(),anchor=self.anchor.currentData(),
                    x=self.x.value(),y=self.y.value(),proximity=self.proximity.value(),
                    background=self.background.currentData(),background_color=self.background_color)
-        if self.profile=='kde' and self.info.get('kde_titlebar_supported'):
+        if controller.supports_titlebar(self.info):
             value['titlebar']=self.titlebar.isChecked()
         return value
 
@@ -218,7 +215,7 @@ class RuleDialog(QDialog):
             self.mode.setCurrentIndex(self.mode.findData(value['mode']));self.anchor.setCurrentIndex(self.anchor.findData(value['anchor']))
             for key in ('size','x','y','proximity'):getattr(self,key).setValue(value[key])
             self.background.setCurrentIndex(self.background.findData(value['background']))
-            self.titlebar.setChecked(value.get('titlebar',True))
+            self.titlebar.setChecked(value.get('titlebar',self.profile=='kde'))
             self.background_color=value['background_color'];self.update_color_controls()
         finally:self.loading=False
         self.update_titlebar_controls();self.queue_preview()
@@ -232,11 +229,11 @@ class RuleDialog(QDialog):
 
     def update_titlebar_controls(self):
         kde=self.profile=='kde'
-        supported=bool(self.info.get('kde_titlebar_supported'))
-        self.controls_form.setRowVisible(self.titlebar,kde)
+        supported=controller.supports_titlebar(self.info)
+        self.controls_form.setRowVisible(self.titlebar,True)
         self.controls_form.setRowVisible(self.snap_controls,kde)
-        self.titlebar.setEnabled(kde and supported)
-        bar=kde and supported and self.titlebar.isChecked()
+        self.titlebar.setEnabled(supported)
+        bar=supported and self.titlebar.isChecked()
         self.background.setItemText(self.background.findData('auto'),
                                    tr_ui('Auto · use the current theme') if bar else rules.BACKGROUNDS['auto'])
         self.background_hint.setText(tr_ui('Auto uses the current theme’s title bar colors. Manual uses your chosen color.') if bar else
@@ -341,8 +338,8 @@ class RuleDialog(QDialog):
                               'Hold Super to reach the gear when the bar and controls are off. ')
                               + ('' if self.info.get('kde_titlebar_supported') else
                                  tr_ui('Log out and back in to enable the new title bar adapter.')) if kde else
-                              tr_ui('All five buttons stay visible on the window while you edit: settings, tile, minimize, restore and close. '
-                              'Move the sliders to preview changes; Apply saves them. Your chosen visibility takes effect when you close this editor.'))
+                              (tr_ui('The gear offers a live preview on the target window. You decide whether a change is temporary or remembered.')
+                               if controller.supports_titlebar(self.info) else tr_ui('Log out and back in to enable the new title bar adapter.')))
             width,height=self.info.get('size',[1000,700])
             self.x.setSliderMaximum(max(16,width-(4 if kde else 5)*self.info['rule']['size']-32))
             self.y.setSliderMaximum(max(16,height-self.info['rule']['size']-8))

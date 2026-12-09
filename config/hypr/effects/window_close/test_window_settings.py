@@ -180,8 +180,15 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(self.dialog.values()['mode'],'off')
         self.dialog.info.update(control_profile='standard',rule=self.window_rule)
         self.dialog.load()
-        self.assertFalse(self.dialog.controls_form.isRowVisible(self.dialog.titlebar))
+        self.assertTrue(self.dialog.controls_form.isRowVisible(self.dialog.titlebar))
+        self.assertFalse(self.dialog.titlebar.isEnabled())
         self.assertNotIn('titlebar',self.dialog.values())
+        self.dialog.info['titlebar_all_modes']=True
+        self.dialog.load()
+        self.assertTrue(self.dialog.titlebar.isEnabled())
+        self.assertFalse(self.dialog.titlebar.isChecked())
+        self.dialog.titlebar.setChecked(True)
+        self.assertTrue(self.dialog.values()['titlebar'])
         self.assertTrue(self.dialog.mode.isEnabled())
 
     def test_fresh_kde_app_can_edit_and_save_overlays_with_titlebar_checked(self):

@@ -97,7 +97,7 @@ def main():
                 assert app.index==2
                 expected={'keep':'Keep existing desktop and startup preferences',
                           'defaults':'Use current desktop and startup defaults',
-                          'fresh':'Welcome at login: on · includes fusion-check'}[mode]
+                          'fresh':'Welcome at login: on · desktop tour and settings'}[mode]
                 assert expected in g.lib.gtk_label_get_text(app.review).decode()
                 capture('review');app.previous()
                 if update:assert bool(g.toggle_button_get_active(app.keep_preferences))==selected

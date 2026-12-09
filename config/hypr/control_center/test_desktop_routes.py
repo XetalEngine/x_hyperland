@@ -7,7 +7,7 @@ import app
 
 class DesktopRoutesTests(unittest.TestCase):
     def test_theme_shortcuts_select_section_without_applying_settings(self):
-        for section in ('minimize','start-menu'):
+        for section in ('minimize','start-menu','cube'):
             theme = Mock()
             window = SimpleNamespace(pages={'theme': theme}, switch=Mock())
             with patch.object(app.QApplication, 'platformName', return_value='offscreen'):
@@ -24,6 +24,13 @@ class DesktopRoutesTests(unittest.TestCase):
         window.switch.assert_called_once_with('displays')
         displays.focus_refresh_rate.assert_called_once_with()
         displays.apply.assert_not_called()
+
+    def test_cube_shortcut_opens_the_cube_editor_inside_window_effects(self):
+        effects = Mock()
+        theme = SimpleNamespace(tabs=Mock(), appearance=effects)
+        app.ThemePage.open_section(theme, 'cube')
+        theme.tabs.setCurrentWidget.assert_called_once_with(effects)
+        effects.tabs.setCurrentWidget.assert_called_once_with(effects.cube)
 
     def test_legacy_remote_shortcut_opens_control_panel(self):
         with patch.object(app, 'launch') as launch:

@@ -14,7 +14,7 @@ Shortcuts (Super is the Windows key):
   Super + Q or Return     Terminal (its own Kitty config)
   Super + R or Space      Xetal application menu (search, categories, KDE favorites)
   Super + E               Dolphin with its separate dark Hyprland profile
-  Super + D               Show / hide the animated Xetal dashboard
+  Super + D               Show / hide Welcome
   Super + Tab             Cycle all apps; release Super to focus the selected app
   Super + Shift + Tab     Cycle apps in reverse
   Super + Shift + S       Send the focused app to the Stash scratch workspace
@@ -256,24 +256,12 @@ waybar/pins/pins.c, using Waybar's CFFI v2 interface. Rebuild after editing it:
 bash ~/.config/hypr/waybar/pins/build.sh
 The compiled module stays inside this profile and exits with Waybar.
 
-The Xetal dashboard waits five seconds after Hyprland login, then opens on the second connected display (or the only display),
-in four steps: Fastfetch, Matrix rain, clock/date, then the Xetal Engine banner
-and animated original ASCII cyber-cat. Super+D or Escape inside a console hides
-it; Super+D reuses existing consoles and recreates any that were closed.
-Click the companion or press Space in its console to switch between ASCII and
-the supplied Xetal mascot PNG, displayed static with its original transparency.
-The last selected view is saved immediately in startup/state/companion.json and
-restored next time. The original artwork is in startup/assets/xetal-mascot.png.
-The image fits the available space without cropping or changing its proportions.
-Dragging, scrolling and right-clicking do not cycle it. Mouse reporting and the
-image are cleaned up when the companion console exits.
-Super+D stays immediate; the delay applies only to the --login autostart. Exiting
-Hyprland during the delay cancels the sequence through its compositor connection.
-Animations pause while the dashboard is hidden. It uses a dedicated special
-workspace; applications launched from its app menu open on the regular workspace.
-startup/kitty.conf and startup/fastfetch.jsonc apply only to these consoles.
-Window positions are in startup/window-rules.conf; launch sequencing in startup/launch.py.
-Remove the startup-scene.sh exec-once line to disable automatic opening.
+Welcome opens in the center of the primary display's first numbered workspace.
+Read a guide or open the settings for refresh rate, window mode, minimizing
+and the desktop cube.
+Take the full tour opens the local desktop guide. For help, message xetal on Echo
+or Discord. Clear Show this at login to skip Welcome on future sign-ins.
+Super+D opens it again. Close or Escape dismisses it for the current session.
 
 Dolphin's separate config/data/cache/state live in dolphin/. KDE bookmarks were
 copied, not linked. The Plasma wallpaper action is disabled only in this profile.

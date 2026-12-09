@@ -1227,7 +1227,7 @@ class Window(QMainWindow):
         if request.get('preload'):return
         destination=request.get('tab','hotkeys')
         section=request.get('theme_section')
-        if section in ('minimize','start-menu'):destination='theme'
+        if section in ('minimize','start-menu','cube'):destination='theme'
         name='displays' if destination=='refresh-rate' else destination
         if name not in self.pages and name not in ('home','window-hints','remote-desktop'):return
         filename=request.get('wallpaper','')
@@ -1362,7 +1362,7 @@ def main():
     parser.add_argument('--preload', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--wallpaper', default='', help=argparse.SUPPRESS)
     parser.add_argument('--system-audio', action='store_true', help=argparse.SUPPRESS)
-    parser.add_argument('--theme-section', choices=['minimize','start-menu'], default='')
+    parser.add_argument('--theme-section', choices=['minimize','start-menu','cube'], default='')
     parser.add_argument('--calendar-date', default='', help=argparse.SUPPRESS)
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])

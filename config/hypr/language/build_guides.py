@@ -5,10 +5,13 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+import sys
 
 from fusion_language import LANGUAGES, DEFAULT, catalog
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tour.first_steps import build as build_first_steps
 FIELDS = {'title', 'summary', 'where', 'steps', 'tryit', 'note', 'description',
           'category', 'caption', 'tags', 'keywords'}
 
@@ -89,6 +92,8 @@ def build(code, *, collect=None):
                 for line in source.read_text().splitlines()]
         output(source.with_suffix('.'+code+'.vtt'), '\n'.join(cues).rstrip('\n')+'\n')
     raw = (tour/'data.js').read_text().removeprefix('window.FUSION_TOUR = ').rstrip(';\n')
+    if collect is None:
+        build_first_steps(json.loads(raw), translate, code, LANGUAGES[code].get('direction') == 'rtl')
     data = guide_data(json.loads(raw), translate)
     # Static labels used by the shared reader script. Identifiers, routes and
     # lesson levels stay stable for search, filtering and saved progress.

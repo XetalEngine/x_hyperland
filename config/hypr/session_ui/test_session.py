@@ -78,6 +78,8 @@ class SessionCacheTests(unittest.TestCase):
              {'tab': 'theme', 'wallpaper': '', 'preload': False, 'theme_section': 'minimize'}),
             (['settings', '--theme-section', 'start-menu'], settings,
              {'tab': 'theme', 'wallpaper': '', 'preload': False, 'theme_section': 'start-menu'}),
+            (['settings', '--theme-section', 'cube'], settings,
+             {'tab': 'theme', 'wallpaper': '', 'preload': False, 'theme_section': 'cube'}),
             (['panel', '--section', 'cleaner'], panel,
              {'section': 'cleaner', 'preload': False}),
             (['panel', '--section', 'deb', '--deb-file', "/tmp/package's $(literal).deb"], panel,

@@ -239,7 +239,10 @@ void syncTitlebars(){
         if(!w->mapped()||w->isHidden()||!WindowTypes::geometryManaged(w)||w->metadata().appID()=="fusion-window-buttons"||!w->layoutTarget())continue;
         const auto preview=previewFor(w);
         const auto rule=preview?preview->rule:ruleFor(w);
-        const bool enabled=kdeMode(w)&&rule.titlebar.value_or(true)&&!w->backend().traits().suggestsNoBorder&&
+        const auto policy=workspacePolicy(w);
+        const bool kde=policy.layout=="kde";
+        const bool controlsEnabled=kde||policy.controls=="on"||(settings.enabled&&policy.controls!="off");
+        const bool enabled=controlsEnabled&&rule.titlebar.value_or(kde)&&!w->backend().traits().suggestsNoBorder&&
             WindowButtons::allowsTitlebar(w->m_ruleApplicator->m_tagKeeper.getTags())&&
             w->m_ruleApplicator->decorate().valueOrDefault()&&
             Fullscreen::controller()->getFullscreenModes(w).internal!=Fullscreen::FSMODE_FULLSCREEN;

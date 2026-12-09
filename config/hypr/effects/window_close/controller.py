@@ -107,6 +107,11 @@ def window_info(window_id):
     return result
 
 
+def supports_titlebar(info):
+    return bool(info.get('titlebar_all_modes') or
+                (info.get('control_profile') == 'kde' and info.get('kde_titlebar_supported')))
+
+
 def rule_file(scope, profile='standard'):
     if profile not in ('standard', 'kde'): raise ValueError('Unknown window controls profile.')
     if scope == 'app': return rules.PATH.with_name('kde-rules.json') if profile=='kde' else rules.PATH, 'apps'
@@ -131,10 +136,8 @@ def save_rule(window_id, scope, rule, token, window_token=None, *, profile='stan
     if rule is not None:
         rule = rules.validate(rule)
         if rule['mode']=='auto' and profile!='kde': raise ValueError('Automatic controls are available in KDE mode.')
-        if 'titlebar' in rule:
-            if profile!='kde': raise ValueError('The extra title bar is available only in KDE mode.')
-            if not info.get('kde_titlebar_supported'):
-                raise ValueError('Log out and back in to load the updated KDE title bar adapter.')
+        if 'titlebar' in rule and not supports_titlebar(info):
+            raise ValueError('Log out and back in to load the updated title bar adapter.')
     changes = [(path,section,key,rule,token)]
     if scope == 'app' and window_token is not None:
         window_path,window_section = rule_file('window',profile) if profile!='standard' else rule_file('window')

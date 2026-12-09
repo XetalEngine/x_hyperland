@@ -413,7 +413,7 @@ void perform(PHLWINDOW w,Action action){
                 }
             return;
         }
-        if(!superHeld&&!kdeMode(w))return;
+        if(!superHeld&&!kdeMode(w)&&!titlebarActive(w))return;
         std::string path=(root()/"effects/window_close/window_settings.py").string(),quoted="'";
         for(char c:path)quoted+=c=='\''?"'\\''":std::string(1,c);
         quoted+="'";
@@ -613,12 +613,12 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
                 return std::format("{{\"id\":\"{}\",\"app\":{},\"address\":\"0x{:x}\",\"rule\":{},\"window_override\":{},\"app_override\":{},\"size\":[{},{}],\"preview\":{},\"preview_rule\":{},\"preview_boxes\":{},\"auto_background\":{},\"workspace\":{},\"workspace_controls\":\"{}\",\"workspace_layout\":\"{}\",\"control_profile\":\"{}\",\"decoration_hint\":\"{}\"}}",
                     id,WindowButtons::quoted(appId(w)),reinterpret_cast<uintptr_t>(w.get()),json_object_to_json_string_ext(rule.get(),JSON_C_TO_STRING_PLAIN),(kde?kdeWindowRules:windowRules).contains(id),(kde?kdeAppRules:appRules).contains(appId(w)),
                     box.w,box.h,bool(preview),json_object_to_json_string_ext(previewRule.get(),JSON_C_TO_STRING_PLAIN),boxes,sampled,workspaceId(w),controlsMode(w),workspacePolicy(w).layout,kde?"kde":"standard",
-                    WindowButtons::decorationName(decorations.get(w))).insert(1,"\"kde_titlebar_supported\":true,\"titlebar\":"+titlebarStatus(w)+",");
+                    WindowButtons::decorationName(decorations.get(w))).insert(1,"\"titlebar_all_modes\":true,\"kde_titlebar_supported\":true,\"titlebar\":"+titlebarStatus(w)+",");
             }
             return std::string("{\"error\":\"This window has closed.\"}");
         }});
         arm();
     }catch(...){cleanup();throw;}
-    return {"Xetal Window Close","Theme-aware controls, KDE title bars and snap layouts","XetalEngine","1.9"};
+    return {"Xetal Window Close","Theme-aware controls, title bars and snap layouts","XetalEngine","1.10"};
 }
 APICALL EXPORT void PLUGIN_EXIT(){cleanup();}

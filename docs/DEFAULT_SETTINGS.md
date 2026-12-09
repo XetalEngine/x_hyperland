@@ -40,7 +40,7 @@ category again and writes the archive to the location you choose.
 | Apps menu & taskbar | Favorites, shortcuts, pin order, custom app icons and launcher associations, floating launch sizes, taskbar layout/visibility and task switcher |
 | Audio & system sounds | Selected devices, channel volumes, mute, WirePlumber preferences, sound packs and event choices |
 | Fusion Files & default apps | Quick Access order, views, toolbar window buttons, appearance, window geometry, bookmarks, templates, saved searches, automount and file associations |
-| Control Panel & desktop tools | Panel window buttons, shown/hidden tools and other preferences, calculator, clipboard pins, Recorder video/audio/output/filename options, startup dashboard and updater preferences |
+| Control Panel & desktop tools | Panel window buttons, shown/hidden tools and other preferences, calculator, clipboard pins, Recorder video/audio/output/filename options, Welcome and updater preferences |
 | Terminal & shell | Terminal design, fetch, shell configuration and aliases |
 | RDP, VNC & phone | Connections, hosting settings, passwords, certificates, KDE Connect and wallet files |
 | KVM & Proton settings | Machine definitions, presets, last setup, tool paths and prefix configuration |

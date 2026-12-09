@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Theme-aware, perspective-rendered project cubes for the Super+D dashboard."""
+"""Legacy project shortcuts and archived dashboard artwork."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -365,11 +365,8 @@ def main():
         except Exception as error:
             print(str(error),file=sys.stderr);return 1
         return 0
-    app=QApplication(sys.argv[:1]);app.setApplicationName('Xetal Projects');app.setDesktopFileName('xetal-startup-projects')
-    live_theme=theme_runtime.install(app,STYLE)
-    window=Dashboard(catalog(),session_managed=True);live_theme.changed.connect(window.apply_theme)
-    visibility=SessionVisibility(window);app.aboutToQuit.connect(visibility.close)
-    window.show();return app.exec()
+    # Older startup entries may still invoke this file directly.
+    os.execv(sys.executable, [sys.executable, str(ROOT/'launch.py'), '--login'])
 
 
 if __name__=='__main__':sys.exit(main())

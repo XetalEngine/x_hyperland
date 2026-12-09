@@ -35,6 +35,23 @@ class LoginScreenTests(unittest.TestCase):
             with self.assertRaises(ValueError): login_settings.save(value)
         self.assertFalse(login_settings.enabled())
 
+    def test_upgrade_from_dashboard_opt_out_and_later_updates(self):
+        legacy = self.root/'control_panel/state/startup-screen.json'
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text('{"show_on_login":false}\n')
+        self.assertTrue(login_settings.enabled())
+        with patch.object(sys, 'argv', ['launch.py', '--login']), patch.object(
+                launch, 'wait_for_login', return_value=False) as wait:
+            launch.main()
+        wait.assert_called_once()
+        login_settings.save(False)
+        self.assertFalse(login_settings.enabled())
+        self.assertEqual(legacy.read_text(), '{"show_on_login":false}\n')
+        legacy.unlink()
+        self.assertFalse(login_settings.enabled())
+        login_settings.save(True)
+        self.assertTrue(login_settings.enabled())
+
     def test_disabled_login_never_touches_compositor_or_launches_panes(self):
         login_settings.save(False)
         with patch.object(sys, 'argv', ['launch.py', '--login']), patch.object(launch, 'ctl') as ctl, \
@@ -52,24 +69,36 @@ class LoginScreenTests(unittest.TestCase):
             launch.main()
             ctl.assert_not_called()
 
-    def test_manual_hotkey_still_toggles_existing_dashboard_when_disabled(self):
+    def test_manual_hotkey_closes_only_the_focused_welcome_even_if_login_disabled(self):
         login_settings.save(False)
         (self.root/'hypr/fixture').mkdir(parents=True)
-        monitor = {'name':'fixture', 'specialWorkspace': {'name': launch.WORKSPACE}}
-        with patch.object(sys, 'argv', ['launch.py', '--toggle']), \
-             patch.object(launch, 'ctl', side_effect=[[monitor], '', '']) as ctl:
+        welcome = {'class': launch.APP_ID, 'address': '0xa', 'mapped': True}
+        with patch.object(sys, 'argv', ['launch.py', '--toggle']), patch.object(
+                launch, 'ctl', side_effect=[[welcome], {'address':'0xa'}, 'ok']) as ctl:
             launch.main()
-            self.assertEqual(ctl.call_args.args, ('dispatch', 'togglespecialworkspace', 'xetal-startup'))
+            self.assertEqual(ctl.call_args.args, ('dispatch','closewindow','address:0xa'))
 
-    def test_manual_open_still_reuses_panes_when_disabled(self):
+    def test_manual_open_focuses_existing_welcome_without_launching_another(self):
         login_settings.save(False)
         (self.root/'hypr/fixture').mkdir(parents=True)
-        monitor = {'name':'fixture', 'focused':True, 'specialWorkspace': {}}
-        clients = [{'class':'xetal-startup-'+mode, 'mapped':True} for mode in ['info','matrix','clock','projects']]
-        with patch.object(sys, 'argv', ['launch.py']), \
-             patch.object(launch, 'ctl', side_effect=[[monitor], clients, '', '']) as ctl:
+        clients = [{'class':'browser','address':'0xb','mapped':True},
+                   {'class':launch.APP_ID,'address':'0xa','mapped':True}]
+        with patch.object(sys, 'argv', ['launch.py']), patch.object(launch, 'ctl', side_effect=[clients,'ok']) as ctl:
             launch.main()
-            self.assertEqual(ctl.call_args.args, ('dispatch', 'togglespecialworkspace', 'xetal-startup'))
+            self.assertEqual(ctl.call_args.args, ('dispatch','focuswindow','address:0xa'))
+
+    def test_first_workspace_is_the_primary_outputs_first_cube_face(self):
+        monitors = [{'name':'left','x':0,'focused':True}, {'name':'right','x':1600}]
+        workspaces = [{'id':1,'monitor':'left'}, {'id':5,'monitor':'right'}, {'id':9,'monitor':'right'},
+                      {'name':'special:stash','monitor':'right'}]
+        with patch('monitor_preferences.primary_name', return_value='right'), patch.object(
+                launch, 'display_number', side_effect=lambda n:{5:'2',9:'1'}[n]):
+            self.assertEqual(launch.first_workspace(monitors, workspaces), (monitors[1],9))
+
+    def test_named_workspaces_do_not_claim_the_first_number(self):
+        monitors = [{'name':'main','x':0}]
+        workspaces = [{'name':'special:stash','monitor':'main'}, {'name':'work','monitor':'main'}]
+        self.assertEqual(launch.first_workspace(monitors, workspaces), (monitors[0],1))
 
 
 if __name__ == '__main__': unittest.main()

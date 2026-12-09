@@ -132,7 +132,7 @@ class Wizard:
             g.toggle_button_set_active(self.keep_preferences, 1); g.box_pack_start(page, self.keep_preferences, 0, 0, 0)
             self.label(page, 'Uncheck to use the current desktop and startup defaults.\nYour existing profile will be backed up.', 'copy')
         else:
-            self.label(page, 'Welcome opens at login and shows your plugin checks.\nYou can turn off startup from Welcome after signing in.', 'copy')
+            self.label(page, 'Welcome opens on workspace 1 of your primary display.', 'copy')
         self.login_was_enabled = login_setup.enabled()
         self.label(page, 'Tested on Arch with SDDM only', 'login-tested')
         self.fusion_login = g.check_button_new_with_label(b'Use Fusion sign-in at boot instead of my current login screen')
@@ -251,7 +251,7 @@ class Wizard:
             selected = self.update and bool(self.g.toggle_button_get_active(self.keep_preferences))
             preferences = ('Keep existing desktop and startup preferences' if selected else
                            'Use current desktop and startup defaults') if self.update else (
-                           'Welcome at login: on · includes fusion-check')
+                           tr_ui('Welcome at login: on · desktop tour and settings'))
             text = ('Desktop folder\n'+str(Path.home()/'.config/hypr')+'\n\nHyprland '+self.target['hyprland']+
                     '  ·  Cube and Burn included\nUse all '+str(cpu_count())+' available CPU threads for compilation\n\n'+
                     preferences+'\n'+('Login: Fusion sign-in · installed desktop selector · system backups' if

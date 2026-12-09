@@ -329,7 +329,8 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         private = ('launcher/favorite-layout.json', 'launcher/floating-sizes.json',
                    'launcher/icons/private.png', 'calculator/state/preferences.ini',
                    *install.APP_INTERFACE_DEFAULTS, 'runtime/window_memory/state/windows.json',
-                   'control_panel/state/startup-screen.json', 'theme/effect-colors.json', 'theme/custom-presets.json')
+                   'control_panel/state/startup-screen.json', 'control_panel/state/desktop-welcome.json',
+                   'theme/effect-colors.json', 'theme/custom-presets.json')
         theme=source/'theme/state.json'
         theme.write_text(json.dumps(dict(json.loads(theme.read_text()),design='hollowgrove',mode='light',
                                         layout='sidebar',wallpaper_theme='hollowgrove',
@@ -594,6 +595,7 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         self.assertIn('exec-once = ~/.config/hypr/scripts/startup-scene.sh --login',(self.stage/'hyprland.conf').read_text())
         self.assertIn('startup-scene.sh --toggle',(self.stage/'keybindings.conf').read_text())
         self.assertFalse((self.stage/'control_panel/state/startup-screen.json').exists())
+        self.assertFalse((self.stage/'control_panel/state/desktop-welcome.json').exists())
 
     def test_backup_install_and_restore_keep_unrelated_desktops_and_latest_changes(self):
         self.target.mkdir();(self.target/'personal.conf').write_text('before')

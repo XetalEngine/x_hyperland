@@ -30,7 +30,7 @@ def validate(rule):
     if not isinstance(rule, dict) or rule.keys() - {'titlebar'} not in (DEFAULTS.keys(), LEGACY_KEYS):
         raise ValueError('Window button options are incomplete or contain unknown fields.')
     if 'titlebar' in rule and type(rule['titlebar']) is not bool:
-        raise ValueError('Invalid KDE title bar switch.')
+        raise ValueError('Invalid title bar switch.')
     rule = dict(DEFAULTS, **rule)  # Existing rules gain Auto without changing their saved geometry.
     if rule['mode'] not in KDE_MODES or rule['anchor'] not in ANCHORS:
         raise ValueError('Choose a supported display mode and position.')

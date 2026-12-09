@@ -9,9 +9,7 @@ For an existing desktop, **Keep my existing desktop and startup preferences** st
 Fresh installs and resets use **Midnight Transit** in dark mode, the **BMW S1000RR HP4** Waybar, **Prison Break** system icons, Enamel cursors and the Stack task switcher. File transfers use **Xetal Raw** with the gold accent `#9D803B`. **Midnight Concourse** is the default wallpaper. Connected monitors receive the Midnight Transit artwork in screen order. Updates keep existing appearance choices.
 XMusic uses its own window controls: the extra KDE-mode title bar starts disabled.
 It can be enabled for XMusic in **Window controls → Add a title bar above the app**.
-Fresh installs always open Welcome at login, including its live `fusion-check`
-panel. Disable **Show this dashboard at login** in Welcome after signing in if
-desired. Fresh Start menus show the desktop wallpaper across all themes. Window
+Fresh installs and upgrades from the original dashboard open Welcome on the first workspace of the primary monitor. Clear **Show this at login** in the new window to skip it on later sign-ins and upgrades. Fresh Start menus show the desktop wallpaper across all themes. Window
 defaults are 10 px corners, 2 px borders, `5 5 5 5` inner/outer gaps, border-drag
 resizing off, animations/blur/shadows on, and focused/unfocused opacity at 1.00.
 
@@ -32,7 +30,7 @@ The programmer calculator ships as Python source and SVG assets under `calculato
 
 Dolphin's bottom terminal opens by default and uses Konsole's embedded component, which Setup installs and checks. Kitty remains the standalone terminal, including Dolphin's external-terminal action. The embedded terminal uses a private profile whose colors follow the Hyprland Kitty theme when Dolphin is opened; shared KDE/Konsole preferences are not changed. F4 hides or shows the panel, and Dolphin remembers subsequent layout changes.
 
-Fresh profiles show **Places** on the left and hide the redundant **Folders** tree. Existing saved layouts are preserved; F7 hides or shows Folders. The dashboard's taskbar entry reads **Welcome**, without icons for its four companion windows. Super+D continues to open or hide all four together.
+Fresh profiles show **Places** on the left and hide the redundant **Folders** tree. Existing saved layouts are preserved; F7 hides or shows Folders. Super+D opens the Welcome window at any time.
 
 During installation, the forward button is disabled, gray and labeled **Installing…**. It becomes **Finish** after success, or **Retry** if setup stops.
 
@@ -217,7 +215,7 @@ An always-visible note above the checkbox states **Tested on Arch with SDDM only
 
 When selected, Setup shows a warning **below that checkbox**, including the changed paths, backup directory, recovery command and a request to **take a picture of the screen for safety**. The options page scrolls so the entire warning is accessible on small displays.
 
-Fusion runs its sign-in UI in a dedicated, unprivileged Hyprland greeter session. `greetd` authenticates the selected account with the distribution's PAM stack and then starts that account's selected desktop. The user's desktop, startup applications and optional Welcome dashboard do not run before authentication. There is no automatic login into a person's desktop behind the password field. Passwords are sent only to greetd's Unix socket and are never written to disk or logs.
+Fusion runs its sign-in UI in a dedicated, unprivileged Hyprland greeter session. `greetd` authenticates the selected account with the distribution's PAM stack and then starts that account's selected desktop. The user's desktop, startup applications and optional Welcome window do not run before authentication. There is no automatic login into a person's desktop behind the password field. Passwords are sent only to greetd's Unix socket and are never written to disk or logs.
 
 Installed sessions are discovered from `/usr/share/wayland-sessions/*.desktop` and `/usr/share/xsessions/*.desktop`. Hyprland, KDE Plasma, XFCE and other installed desktops retain their own session commands. Wayland sessions start directly; X11 sessions use `startx` on the authenticated user's console. The greeter remembers the selected desktop separately for each account. PAM also unlocks GNOME Keyring and an installed KDE Wallet PAM module with the login password.
 
@@ -265,7 +263,7 @@ sudo /usr/local/lib/xetal-fusion-login/system_setup.py --restore original
 sudo systemctl reboot
 ```
 
-The original backup remains available across later Fusion sign-in updates. A specific dated backup can also be supplied to `--restore`. Unchecking the option in a later foreground Setup restores the original login configuration. Neither choosing another desktop nor disabling the Welcome dashboard changes this opt-in setting.
+The original backup remains available across later Fusion sign-in updates. A specific dated backup can also be supplied to `--restore`. Unchecking the option in a later foreground Setup restores the original login configuration. Neither choosing another desktop nor disabling the Welcome window changes this opt-in setting.
 
 Foreground Setup migrates an already-enabled Fusion greeter when the compositor
 or its adapter changes, including when no new login-screen choice is supplied.

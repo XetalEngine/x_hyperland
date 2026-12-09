@@ -1,5 +1,8 @@
 # Workspace behavior
 
+A full, draggable title bar is available in all four window modes. In KDE it is on by default for most applications. In Individual, Force tiling and Force floating, hold **Super** over a window, click its gear, choose the app or window scope and check **Add a title bar above the app**. Click **Apply** to save. Clear it to use an app’s built-in controls. KDE preferences are stored separately from the other three modes.
+
+
 Right-click a numbered workspace in the taskbar. **Force window layout** offers
 Individual (normal behavior), Force tiling, Force floating, and KDE mode. **Force modifier buttons**
 offers Individual (existing app/window choices), On (always-visible shared

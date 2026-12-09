@@ -471,10 +471,10 @@ void PanelController::prepareTools() {
   numLockStatus->setObjectName("muted");
   numLockStatus->setWordWrap(true);
   startupLayout->addWidget(numLockStatus);
-  startupScreen = new QCheckBox(FusionI18n::text("Show the animated dashboard when I log in"), startup);
+  startupScreen = new QCheckBox(FusionI18n::text("Show this at login"), startup);
   startupScreen->setObjectName("startupScreenEnabled");
   startupLayout->addWidget(startupScreen);
-  startupStatus = new QLabel(FusionI18n::text("Super + D opens or hides the dashboard anytime."), startup);
+  startupStatus = new QLabel(FusionI18n::text("Press Super + D to open Welcome."), startup);
   startupStatus->setObjectName("muted");
   startupStatus->setWordWrap(true);
   startupLayout->addWidget(startupStatus);
@@ -498,7 +498,7 @@ void PanelController::prepareTools() {
       startupScreen->setChecked(!checked);
       startupStatus->setText("Could not save: " + result["error"].toString());
     } else {
-      startupStatus->setText(FusionI18n::text("Saved. Super + D opens or hides the dashboard anytime."));
+      startupStatus->setText(FusionI18n::text("Press Super + D to open Welcome."));
     }
   });
 }
@@ -520,7 +520,7 @@ void PanelController::loadStartupPreference() {
     startupStatus->setText("Could not read startup preference: " + result["error"].toString());
   else {
     startupScreen->setChecked(result["enabled"].toBool(true));
-    startupStatus->setText(FusionI18n::text("Super + D opens or hides the dashboard anytime."));
+    startupStatus->setText(FusionI18n::text("Press Super + D to open Welcome."));
   }
 }
 void PanelController::theme() {

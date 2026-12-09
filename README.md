@@ -159,7 +159,7 @@ Fusion Files is a native Qt/C++ file manager with KIO integration, a local strea
 - **Wallpapers & sound:** per-monitor pictures and muted looping videos, separate media folders, still fallbacks and fullscreen/battery pause choices. **Audio → System Audio** offers independent sound-pack selection, volume, event toggles and previews. The current collection has **33 theme sound sets and 264 MP3 cues**: startup, shutdown, error, exclamation, information, question, success and notification. [Sound collection](config/hypr/sounds/README.md).
 - **Recording & sharing:** Alt+F9 monitor recording integrates wf-recorder/FFmpeg with encoding selection, desktop audio, saving and notifications. Screen-share selection and portal readiness support other applications' capture workflows. [Recorder](#altf9-screen-recording).
 - **Remote access & phones:** saved outgoing RDP/VNC connections, wallet credentials and incoming monitor sharing with explicit address, port, frame-rate and input choices. KDE Connect supplies supported phone pairing, file/clipboard sharing and SMS integration. These services remain distinct from VM console viewers. [Remote desktop guide](config/hypr/control_panel/rdp/README.md).
-- **Daily tools:** Fusion Viewer, calculator, clipboard history/pins, calendar, quick panel, media controls, notifications, desktop menus, a startup dashboard and the desktop tour. XMusic is installed as the music player for its supported audio formats; its application source is a separate project, not part of this source-count bucket.
+- **Daily tools:** Fusion Viewer, calculator, clipboard history/pins, calendar, quick panel, media controls, notifications, desktop menus, the Welcome window and the desktop tour. XMusic is installed as the music player for its supported audio formats; its application source is a separate project, not part of this source-count bucket.
 
 #### Terminal, installation and keeping the desktop working
 
@@ -301,21 +301,23 @@ Each workspace remembers its own mode. **Left-click the mode indicator between K
 
 These policies manage application windows. Menus, tooltips and desktop panels keep their own behavior. [Workspace guide →](config/hypr/workspaces/README.md)
 
-### KDE title bars and Super overlays
+### Title bars and Super overlays
 
 **KDE mode extends the window above its content.** Its title bar is **30 pixels tall with the default 18-pixel buttons**, and grows with your chosen button size. Drag the bar without Super, or double-click its title area to maximize/restore. Maximization leaves space for the bar; true fullscreen hides it. Apps retain their own headers.
 
 **Super-key overlay controls appear over the existing window.** Hold Super over a window to reveal Fusion's controls without adding a permanent title bar. The gear editor offers modifier-only, Always, Nearby and Off visibility, plus button size, position, insets and background choices.
 
-| | KDE title bar | Super-key overlay controls |
+| | Full title bar | Super-key overlay controls |
 | --- | --- | --- |
 | **Placement** | A reserved strip above the app's content. | Buttons drawn over the app's existing surface. |
 | **Visibility** | Present while enabled; hidden in true fullscreen. | Modifier-only by default; Always, Nearby and Off are also available. |
 | **Actions** | Gear, minimize, maximize/restore and close. | Gear, tile, minimize, maximize/restore and close. Tile is omitted where floating is forced. |
 | **Moving windows** | Drag the title area without Super; the bar moves and wobbles with the window. | Super+left-drag remains available; overlays hide while the window moves or settles. |
-| **Saved choices** | Separate KDE settings for this app or this window. | Standard app/window settings, with optional workspace overrides. |
+| **Saved choices** | KDE and the other modes keep separate app and window choices. | Standard app/window settings, with optional workspace overrides. |
 
 To disable the added bar, open its **gear**, uncheck **Add a title bar above the app**, choose **Only this window** or **All windows of this app**, and **Apply**. Individual choices are remembered by application, window identity and occurrence; app choices cover all matching windows. Both are included in **Default Settings** archives. KDE returns to its overlay controls for that window/app. Hold Super to reach the gear again when those controls are hidden. KDE choices stay separate from the other modes.
+
+To add the full title bar in **Individual**, **Force tiling** or **Force floating**, hold **Super** over the app, click the gear, check **Add a title bar above the app** and click **Apply**. Choose the window scope for a one-time change or the app scope to remember it. Clear the same checkbox when you prefer the app’s built-in header.
 
 Outside KDE mode, the workspace's **Force modifier buttons** menu independently selects **Individual** (your app/window choices), **On** (shared, always-visible controls), or **Off** (hide all Fusion overlay buttons, including under Super). KDE temporarily uses its own settings and preserves that workspace choice for when you leave KDE mode.
 
@@ -639,9 +641,9 @@ Choose frame rate, quality, encoding, desktop/microphone/no audio, the filename 
 
 ### Welcome and startup
 
-**Super+D** opens or hides the four-window Welcome dashboard: system information, Matrix rain, live **fusion-check** results and six interactive project cubes. Plugin failures appear first with a red cross and their diagnostic details; successful checks have green ticks. The taskbar groups it as **Welcome**, without four duplicate app icons.
+Welcome opens in the center of workspace **1** on the primary display. Each topic has two buttons. **Read guide** opens an illustrated offline walkthrough and **Open Settings** takes you to that control. Follow the pictures from Start to your [monitor’s refresh rate](config/hypr/tour/first-steps/displays.html), find the [four window modes and title bars](config/hypr/tour/first-steps/window-modes.html), [choose a minimize style](config/hypr/tour/first-steps/minimize.html), or [turn the desktop cube and add a workspace](config/hypr/tour/first-steps/cube.html). The window also links to the full tour and to Echo and Discord for help from **xetal**.
 
-Fresh installs always enable Welcome so plugin failures are visible at the first login. Uncheck **Show this dashboard at login** right on the dashboard to disable all four startup windows. Re-enable it in **Control Panel → Startup Applications**; Super+D continues to work manually. **Num Lock starts on by default**, with a matching switch in Startup Applications and Fusion Settings → Input.
+Welcome opens at the first sign-in on a fresh install or after upgrading from the original dashboard, even if you turned that dashboard off. Uncheck **Show this at login** in the new window to skip it on later sign-ins and updates. **Super+D** opens it whenever you want, and **Control Panel → Startup Applications** has the same login preference. **Num Lock starts on by default**, with a matching switch in Startup Applications and Fusion Settings → Input.
 
 ## Default Settings
 
@@ -927,6 +929,6 @@ Made by **Xetal**, on [Hyprland](https://github.com/hyprwm/Hyprland), with Qt, G
 
 See the [repository license](LICENSE), [third-party notices](THIRD_PARTY_NOTICES.md), [asset manifest](assets-manifest.json) and [distro icon sources](docs/media/distros/README.md). Distribution names and logos identify project platform targets and do not imply endorsement.
 
-Screenshots may show separately installed applications. Echo, XMusic, Linux Studio, Xetal BV and other featured projects are available separately; their presence in the launcher or Welcome dashboard does not install them. Personal bookmarks, credentials, browser profiles and runtime caches are excluded from this repository.
+Screenshots may show separately installed applications. Echo, XMusic, Linux Studio, Xetal BV and other featured projects are available separately; their presence in the launcher or project gallery does not install them. Personal bookmarks, credentials, browser profiles and runtime caches are excluded from this repository.
 
 <p align="center"><strong>Hyper Fusion · Made for your workspace.</strong><br><a href="https://www.xetal.net/community/site/">Explore Xetal's other projects</a> · <a href="docs/GALLERY.md">See every panel</a></p>

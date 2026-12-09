@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Staggered, idempotent startup on one dedicated Hyprland special workspace."""
+"""Open one Welcome window on the primary display’s first numbered workspace."""
 import argparse
 import fcntl
 import json
@@ -15,7 +15,12 @@ import login_settings
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent/'scripts'))
 from session_logging import log_path
-WORKSPACE = 'special:xetal-startup'
+sys.path.insert(0, str(ROOT.parent))
+from monitor_preferences import select
+from workspaces.controller import display_number
+
+APP_ID = 'fusion-welcome'
+WELCOME_COMMAND = ['env', 'QT_QPA_PLATFORM=wayland', '/usr/bin/python3', str(ROOT/'welcome.py')]
 
 
 def wait_for_login(runtime, delay):
@@ -41,77 +46,65 @@ def ctl(*args, json_output=False):
     return json.loads(result.stdout) if json_output else result.stdout.strip()
 
 
-def command_for(mode, target):
-    if mode == 'projects':
-        return ['env', 'QT_QPA_PLATFORM=wayland', '/usr/bin/python3', str(ROOT/'projects.py')]
-    command=['kitty','--config',str(ROOT/'kitty.conf'),'--class','xetal-startup-'+mode,
-             '--title','Xetal / '+('Fusion check' if mode=='clock' else mode.title()),'/usr/bin/python3',str(ROOT/'scene.py'),mode]
-    if target['width']/target['scale']<2200:
-        command[3:3]=['-o','font_size=10.5']
-    return command
+def first_workspace(monitors, workspaces):
+    monitor = select(monitors, 'primary')
+    if not monitor:
+        raise RuntimeError('No active display for Welcome.')
+    # Named and special workspaces in 0.57 can omit the numeric id entirely.
+    numbered = [ws for ws in workspaces if isinstance(ws.get('id'), int) and ws['id'] > 0]
+    local = sorted(ws['id'] for ws in numbered if ws.get('monitor') == monitor['name'])
+    first = next((number for number in local if display_number(number) == '1'), None)
+    if first is None:
+        # Without Cube, Hyprland numbers workspaces globally. Use 1 if it
+        # belongs here or is free, otherwise use this output's first workspace.
+        occupied = any(ws['id'] == 1 and ws.get('monitor') != monitor['name'] for ws in numbered)
+        first = local[0] if occupied and local else 1
+    return monitor, first
+
+
+def mapped_welcome():
+    return next((client for client in ctl('clients', json_output=True)
+                 if client.get('mapped') and client.get('class') == APP_ID), None)
 
 
 def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--toggle',action='store_true')
-    parser.add_argument('--login',action='store_true',help='Wait 1.25 seconds before the login animation')
-    args=parser.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--toggle', action='store_true')
+    parser.add_argument('--login', action='store_true')
+    args = parser.parse_args()
     if args.login and not login_settings.enabled():
         return
-    sig=os.environ.get('HYPRLAND_INSTANCE_SIGNATURE','')
-    if not sig:
+    signature = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE')
+    if not signature:
         return
-    runtime=Path(os.environ['XDG_RUNTIME_DIR'])/'hypr'/sig
-    if args.login and not wait_for_login(runtime, 1.25):
+    runtime = Path(os.environ['XDG_RUNTIME_DIR'])/'hypr'/signature
+    if args.login and (not wait_for_login(runtime, 1.25) or not login_settings.enabled()):
         return
-    if args.login and not login_settings.enabled():
-        return
-    with (runtime/'xetal-startup.lock').open('w') as lock:
-        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except BlockingIOError:return
-        monitors=ctl('monitors',json_output=True)
-        visible=next((m for m in monitors if m.get('specialWorkspace',{}).get('name')==WORKSPACE),None)
-        if visible and args.toggle:
-            ctl('dispatch','focusmonitor',visible['name'])
-            ctl('dispatch','togglespecialworkspace','xetal-startup')
+    with (runtime/'xetal-startup.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.login and not login_settings.enabled():
             return
-        target=(monitors[min(1,len(monitors)-1)] if args.login else next((m for m in monitors if m.get('focused')),monitors[0]))
-        clients=ctl('clients',json_output=True)
-        modes=['info','matrix','clock','projects']
-        existing={c['class']:c for c in clients if c.get('mapped') and c['class'].startswith('xetal-startup-')}
-        ctl('dispatch','focusmonitor',target['name'])
-        # Existing consoles are reused; closed ones are recreated in sequence.
-        if not visible and existing:
-            ctl('dispatch','togglespecialworkspace','xetal-startup')
-            visible=True
-        with log_path(runtime, 'startup-scene.log').open('a') as log:
-            for mode in modes:
-                cls='xetal-startup-'+mode
-                if cls in existing:
-                    continue
-                command=command_for(mode,target)
-                # Spawn via compositor to inherit its actual Wayland session environment.
-                destination = log_path(runtime, f'startup-{mode}.log')
-                ctl('dispatch','exec',shlex.join(command)+' >> '+shlex.quote(str(destination))+' 2>&1')
-                found=False
-                for _ in range(50):
-                    time.sleep(.08)
-                    if any(c['class']==cls and c.get('mapped') for c in ctl('clients',json_output=True)):
-                        found=True;break
-                if not found:
-                    log.write(f'{time.time():.3f} failed to map {cls}\n');log.flush()
-                    raise RuntimeError('A startup console did not open.' +
-                                       (' File logging is disabled.' if destination == Path(os.devnull) else ' See '+str(destination)))
-                log.write(f'{time.time():.3f} mapped {cls}\n');log.flush()
-                if not visible:
-                    ctl('dispatch','togglespecialworkspace','xetal-startup')
-                    visible=True
-                time.sleep(.125)
-            # Upgrade an already-open dashboard only after its replacement maps.
-            # These are our generated mascot consoles, not user terminal shells.
-            for client in clients:
-                if client.get('class')=='xetal-startup-hero' and client.get('mapped'):
-                    ctl('dispatch','closewindow','address:'+client['address'])
+        existing = mapped_welcome()
+        if existing:
+            address = 'address:'+existing['address']
+            if args.toggle and ctl('activewindow', json_output=True).get('address') == existing['address']:
+                ctl('dispatch', 'closewindow', address)
+            elif not args.login:
+                ctl('dispatch', 'focuswindow', address)
+            return
+        monitor, number = first_workspace(ctl('monitors', json_output=True), ctl('workspaces', json_output=True))
+        ctl('dispatch', 'focusmonitor', monitor['name'])
+        ctl('dispatch', 'workspace', str(number))
+        destination = log_path(runtime, 'welcome.log')
+        command = shlex.join([*WELCOME_COMMAND, monitor['name']]) + ' >> ' + shlex.quote(str(destination)) + ' 2>&1'
+        # Keep the placement even if the user changes focus before Qt maps.
+        ctl('dispatch', 'exec', f'[workspace {number}] ' + command)
+        for _ in range(80):
+            time.sleep(.075)
+            if mapped_welcome():
+                return
+        raise RuntimeError('The Welcome window did not open.')
 
 
-if __name__=='__main__':main()
+if __name__ == '__main__':
+    main()

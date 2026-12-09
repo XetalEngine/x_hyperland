@@ -1,9 +1,6 @@
 # Hyper Fusion tour
 
-The welcome dashboard’s **Take the Tour** and **Send Feedback** buttons open
-`index.html` in the user’s default browser. Everything needed for the guide is
-bundled here. No server, CDN, telemetry, login, or desktop command bridge is used.
-The Echo download link is the only external destination, and opens on request.
+Welcome opens the full tour and four standalone guides for [refresh rate](first-steps/displays.html), [window modes](first-steps/window-modes.html), [minimizing](first-steps/minimize.html) and the [desktop cube](first-steps/cube.html) in the default browser. The guides include local screenshots and a reading edition for every desktop language. All four work with JavaScript disabled.
 
 The guide includes 54 lessons in eight chapters, an eleven-step guided first visit, full-text
 search, level/video filters, screenshots, ten captioned short demonstrations,
@@ -12,9 +9,9 @@ Control Panel tool directory. Reading progress and the light/dark reading choice
 use browser-local storage and tolerate storage being disabled. The feedback
 template stays in memory until copied; it never submits or sends a message.
 
-The Minimize lesson includes a picture gallery for all 35 dock
+The Minimize lesson includes a picture gallery for all 36 dock
 choices, including Follow desktop theme, plus both Inside Waybar effects and
-Classic edge stack: 38 pictures in total. Style names are searchable. The Waybar pictures and instructions show
+Classic edge stack: 39 pictures in total. Style names are searchable. The Waybar pictures and instructions show
 open apps remaining in place, Fireballs only for minimized apps, optional titles,
 and the + and window-mode controls before apps. No effect and titles are the
 Waybar defaults. Plain icons retain smooth minimize/restore motion, and the
@@ -73,8 +70,4 @@ app with a disposable profile and sample drives, saved directly as PNG.
 
 ## Integration
 
-`launch.py` accepts only the home, feedback, or shortcut entry points and passes
-an encoded local file URL to `xdg-open` as a separate argument. The
-fresh-install palette is bundled with the guide. Opening the guide hides
-the welcome workspace through its existing helper, so the browser opens in the
-normal desktop. No system associations or shared desktop settings are changed.
+`launch.py` opens the selected local reading edition in the default browser. Its entry points are the tour home, feedback, shortcuts and the four Welcome guides. The short guides are ordinary HTML pages with local styles and images. From the repository root, run `python3 config/hypr/tour/build_content.py` and then `python3 config/hypr/language/build_guides.py` to regenerate the English and translated editions.

@@ -1,5 +1,8 @@
 # Window buttons
 
+A full, draggable title bar is available in all four window modes. In KDE it is on by default for most applications. In Individual, Force tiling and Force floating, hold **Super** over a window, click its gear, choose the app or window scope and check **Add a title bar above the app**. Click **Apply** to save. Clear it to use an app’s built-in controls. KDE preferences are stored separately from the other three modes.
+
+
 **Theme → Window effects → Window Behavior** has **title-bar protection**, on
 by default. When a floating window's header goes above its monitor or behind
 Waybar, the native adapter moves it back into the monitor's usable area after

@@ -66,8 +66,14 @@ class RuleTests(unittest.TestCase):
                 self.assertFalse(controller.rule_file('window')[0].exists())
                 self.assertEqual(standard.read_bytes(),before)
                 with patch.object(controller,'window_info',return_value=dict(info,control_profile='standard')):
-                    with self.assertRaisesRegex(ValueError,'only in KDE'):
+                    with self.assertRaisesRegex(ValueError,'Log out'):
                         controller.save_rule('12','window',dict(rules.DEFAULTS,titlebar=True),'',profile='standard')
+                with patch.object(controller,'window_info',return_value=dict(info,control_profile='standard',titlebar_all_modes=True)):
+                    std_path, section = controller.rule_file('window')
+                    _, std_token = rules.load(std_path, section)
+                    enabled, _ = controller.save_rule('12','window',dict(rules.DEFAULTS,titlebar=True),std_token)
+                    self.assertTrue(enabled['windows']['12']['titlebar'])
+                    self.assertFalse(rules.load(path,'windows')[0]['windows']['12']['titlebar'])
                 with patch.object(controller,'window_info',return_value=dict(info,kde_titlebar_supported=False)):
                     with self.assertRaisesRegex(ValueError,'Log out'):
                         controller.save_rule('12','window',disabled,'',profile='kde')

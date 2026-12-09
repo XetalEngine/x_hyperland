@@ -48,7 +48,7 @@ def main():
         parser = argparse.ArgumentParser(add_help=False)
         parser.add_argument('--tab', default='hotkeys'); parser.add_argument('--wallpaper', default='')
         parser.add_argument('--system-audio', action='store_true')
-        parser.add_argument('--theme-section', choices=['minimize', 'start-menu'], default='')
+        parser.add_argument('--theme-section', choices=['minimize', 'start-menu', 'cube'], default='')
         parser.add_argument('--calendar-date', default='')
         parser.add_argument('--window-hints', action='store_true'); parser.add_argument('--preload', action='store_true'); parser.add_argument('--preview')
         args, unknown = parser.parse_known_args(arguments)

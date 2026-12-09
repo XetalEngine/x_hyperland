@@ -15,8 +15,14 @@ import launch
 
 
 class CatalogTests(unittest.TestCase):
+    def test_retired_gallery_entry_uses_current_welcome_login(self):
+        import projects
+        with patch.object(sys, 'argv', ['projects.py']), patch.object(projects.os, 'execv') as run:
+            projects.main()
+        run.assert_called_once_with(sys.executable, [sys.executable, str(launch.ROOT/'launch.py'), '--login'])
+
     def test_minimal_login_environment_gives_dashboard_a_real_interpreter(self):
-        command=launch.command_for('projects',{'width':1280,'scale':1})
+        command=launch.WELCOME_COMMAND
         environment=dict(os.environ);environment.pop('PATH',None)
         result=subprocess.run([*command[:3],'-c','import sys; print(sys.executable)'],env=environment,
                               capture_output=True,text=True,check=True)
@@ -75,26 +81,6 @@ class CatalogTests(unittest.TestCase):
         with patch.object(model.subprocess,'run',side_effect=responses) as run:
             with self.assertRaisesRegex(RuntimeError,'Could not close all Welcome'):model.close_companions()
         self.assertEqual(run.call_count,4)
-
-    def test_dashboard_upgrade_reuses_three_consoles(self):
-        monitors=[{'name':'test','focused':True,'width':1280,'scale':1,'specialWorkspace':{'name':launch.WORKSPACE}}]
-        clients=[{'class':'xetal-startup-'+m,'mapped':True,'address':str(i)} for i,m in enumerate(('info','matrix','clock','hero'))]
-        calls=[]
-        def ctl(*args,**kwargs):
-            calls.append(args)
-            if args[0]=='monitors':return monitors
-            if args[0]=='clients':return clients
-            if args[:2]==('dispatch','exec'):clients.append({'class':'xetal-startup-projects','mapped':True,'address':'new'})
-            return 'ok'
-        with tempfile.TemporaryDirectory() as directory:
-            (Path(directory)/'hypr/test').mkdir(parents=True)
-            with patch.dict(os.environ,{'XDG_RUNTIME_DIR':directory,'HYPRLAND_INSTANCE_SIGNATURE':'test'}),patch.object(sys,'argv',['launch.py']),patch.object(launch,'ctl',side_effect=ctl),patch.object(launch.time,'sleep'):
-                launch.main()
-        executed=[c for c in calls if c[:2]==('dispatch','exec')]
-        self.assertEqual(len(executed),1);self.assertIn('projects.py',executed[0][2])
-        self.assertIn(('dispatch','closewindow','address:3'),calls)
-        self.assertNotIn(('dispatch','togglespecialworkspace','xetal-startup'),calls)
-
 
 class GalleryTests(unittest.TestCase):
     @classmethod

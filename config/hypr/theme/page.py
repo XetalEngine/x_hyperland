@@ -403,9 +403,10 @@ class ThemePage(QWidget):
         self.launcher_style.currentIndexChanged.connect(self.changed)
         self.tabs.currentChanged.connect(lambda _:self.tabs.currentWidget().refresh());self.changed()
     def open_section(self, section):
-        if section=='minimize':
+        if section in ('minimize', 'cube'):
             self.tabs.setCurrentWidget(self.appearance)
-            self.appearance.tabs.setCurrentWidget(self.appearance.minimize)
+            page = self.appearance.cube if section == 'cube' else self.appearance.minimize
+            self.appearance.tabs.setCurrentWidget(page)
         elif section=='start-menu':
             self.tabs.setCurrentWidget(self.start_menu_page)
 

@@ -204,7 +204,7 @@ class DisplayLanguageTests(unittest.TestCase):
             localized = json.loads(path.read_text())
             self.assertEqual(localized['clock']['locale'], 'pt_BR.UTF-8')
             self.assertIn('%H:%M', localized['clock']['format'])
-            self.assertEqual(localized['hyprland/workspaces']['format-icons']['xetal-startup'], 'Boas-vindas')
+            self.assertNotIn('xetal-startup', localized['hyprland/workspaces']['format-icons'])
             self.assertEqual(localized['hyprland/workspaces']['format-icons']['magic'], 'My workspace')
             with patch('language.waybar.installed_locale', return_value=None):
                 fallback = json.loads(session_config(source, directory, 'pt_BR').read_text())

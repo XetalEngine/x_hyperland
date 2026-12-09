@@ -46,7 +46,6 @@
   "hyprland/workspaces": {
     "format": "{icon} {windows}",
     "format-icons": {
-      "xetal-startup": "Welcome",
       "magic": "Stash"
     },
     "all-outputs": false,
