@@ -81,9 +81,11 @@ updates preserve it and `launcher/bar-pins.json`. All displays refresh together.
 Popup dismissal handles lost grabs, unmapping, Escape and output crossings;
 callbacks finish before the menu is destroyed, and later right-clicks can reopen.
 
-CPU, RAM, temperature and disk indicators start hidden. Right-click the taskbar
-and open **Options → System** to enable individual indicators; **Show all items**
-explicitly enables everything. The power popup also contains system metrics.
+On a fresh install, the taskbar sits at the top and **Mixer** is the only visible
+audio control. CPU usage, RAM usage, temperature, disk usage, **Keep awake** and
+the **Keys button** also start hidden. All other items in **Options** start
+enabled. Right-click the taskbar to change individual items or choose **Show all
+items**. The power popup also shows system metrics.
 
 **Network & Bluetooth** is one icon with no label. It follows the active Wi-Fi
 or Ethernet connection, preferring the physical default route when both are
@@ -142,6 +144,11 @@ Run these commands from the repository root. The pointer suites require
 and never clicks the real desktop's add/remove controls.
 
 ## Audio shortcuts
+
+Right-click Waybar and open **Options → Audio** to show or hide **Output volume**,
+**Volume slider** and **Mixer** independently. **Now playing** and **Microphone**
+have their own checkboxes in the same section. If you previously hid
+**Volume & slider**, all three output controls start hidden after an upgrade.
 
 The **Mixer** button beside the output volume slider opens the app mixer popup.
 The volume percentage opens the full Audio settings window. These bar shortcuts

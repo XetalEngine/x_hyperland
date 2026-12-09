@@ -12,7 +12,7 @@ KEEP = frozenset({
     'theme/custom-presets.json', 'theme/hyprlock-raw.conf', 'theme/startup-raw.conf',
     'theme/icons.json',
     'wallpaper/selection.json', 'wallpaper/hyprpaper.conf', 'wallpaper/profiles.json',
-    'waybar/style.css', 'waybar/updates.css', 'swaync/style.css', 'theme/current.colors',
+    'waybar/options.json', 'waybar/style.css', 'waybar/updates.css', 'swaync/style.css', 'theme/current.colors',
     'theme/kitty-colors.conf', 'dolphin/config/kdeglobals',
     'dolphin/data/user-places.xbel', 'dolphin/config/user-dirs.dirs',
     'dolphin/data/konsole/Xetal-Dolphin.profile', 'dolphin/data/konsole/Xetal-Dolphin.colorscheme',
@@ -45,7 +45,7 @@ PREFERENCES = frozenset({
     'startup/fastfetch.jsonc', 'startup/kitty.conf', 'startup/projects.json', 'startup/window-rules.conf',
     'swaync/config.json', 'switcher/preferences.json', 'terminal_fetch/settings.json',
     'terminal_fetch/preferences.json', 'terminal_fetch/kitty-settings.conf',
-    'theme/state.json', 'wallpaper/default.json', 'waybar/config.json', 'waybar/options.json',
+    'theme/state.json', 'wallpaper/default.json', 'waybar/config.json',
 })
 
 

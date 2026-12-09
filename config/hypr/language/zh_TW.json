@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "將你喜歡的元件混合在一起。",
   "Mix your favorite pieces": "將你喜歡的音樂片段混合在一起。",
   "Mixed routing": "混合路由方式",
+  "Mixer": "混音器",
   "Modal": "模態介面",
   "Mode": "模式",
   "Model / product:": "模型/產品：",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "視覺設定已儲存。現有的Compiz偏好設定也被保留。",
   "Volume": "音量",
   "Volume & slider": "音量與滑塊",
+  "Volume slider": "音量滑桿",
   "Votes": "投票",
   "W A L L P A P E R": "WALLPAPER",
   "W A L L P A P E R   G A L L E R Y": "WALLPAPER GALLERY",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 SMBIOS / DMI 表格",
   "🪪 System Properties": "🪪 系統屬性",
   "󰌌  Keys": "󰌌  按鍵",
-  "󰕾  Mixer": "󰕾 混音器",
+  "󰕾  Mixer": "󰕾  混音器",
   "󰣇  Apps": "󰣇  應用"
 }

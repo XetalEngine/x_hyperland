@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "ผสมชิ้นส่วนที่คุณรัก",
   "Mix your favorite pieces": "ผสมชิ้นส่วนโปรดของคุณ",
   "Mixed routing": "การผสมผสานเส้นทาง",
+  "Mixer": "มิกเซอร์เสียง",
   "Modal": "โมเดล",
   "Mode": "แฟชั่น",
   "Model / product:": "รุ่น / ผลิตภัณฑ์:",
@@ -4775,7 +4776,7 @@
   "Our recommended package helper for HyperFusion.": "ผู้ช่วยแพคเกจที่แนะนําของเราสําหรับ HyperFusion",
   "Outer gaps": "ช่องว่างด้านนอก",
   "Output device": "อุปกรณ์เอาท์พุท",
-  "Output volume": "ปริมาณการส่งออก",
+  "Output volume": "ระดับเสียงขาออก",
   "Output:": "ผลผลิต :",
   "Output: %1": "ผลผลิต: %1",
   "Output: ~/iso/xiso/output": "ผลผลิต: ~/iso/xiso/output",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "การตั้งค่าภาพจะถูกบันทึกไว้ ตัวเลือก Compiz ที่มีอยู่จะถูกเก็บรักษา",
   "Volume": "ระดับเสียง",
   "Volume & slider": "ปริมาณ & Slider",
+  "Volume slider": "แถบเลื่อนระดับเสียง",
   "Votes": "การลงคะแนน",
   "W A L L P A P E R": "ภาพพื้นหลัง",
   "W A L L P A P E R   G A L L E R Y": "คลังภาพพื้นหลัง",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 SMBIOS / ตาราง DMI",
   "🪪 System Properties": "🪪 คุณสมบัติของระบบ",
   "󰌌  Keys": "󰌌  Keys",
-  "󰕾  Mixer": "เครื่องผสม",
+  "󰕾  Mixer": "󰕾  มิกเซอร์เสียง",
   "󰣇  Apps": "แอปพลิเคชัน"
 }

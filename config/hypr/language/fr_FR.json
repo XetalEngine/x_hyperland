@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "Mélangez les morceaux que vous aimez",
   "Mix your favorite pieces": "Mélangez vos morceaux préférés",
   "Mixed routing": "Routage mixte",
+  "Mixer": "Mélangeur",
   "Modal": "Modal",
   "Mode": "Mode",
   "Model / product:": "Modèle / produit:",
@@ -4775,7 +4776,7 @@
   "Our recommended package helper for HyperFusion.": "Notre paquet d'aide recommandé pour HyperFusion.",
   "Outer gaps": "Lacunes extérieures",
   "Output device": "Dispositif de sortie",
-  "Output volume": "Volume des produits",
+  "Output volume": "Volume de sortie",
   "Output:": "Produit:",
   "Output: %1": "Sortie: %1",
   "Output: ~/iso/xiso/output": "Sortie: ~/iso/xiso/output",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "Les préférences Compiz existantes sont conservées.",
   "Volume": "Volume",
   "Volume & slider": "Volume & curseur",
+  "Volume slider": "Curseur de volume",
   "Votes": "Votes",
   "W A L L P A P E R": "FOND D’ÉCRAN",
   "W A L L P A P E R   G A L L E R Y": "GALERIE DE FONDS D’ÉCRAN",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 SMBIOS / Tableaux DMI",
   "🪪 System Properties": "🪪 Propriétés du système",
   "󰌌  Keys": "Clés",
-  "󰕾  Mixer": "Mélangeur",
+  "󰕾  Mixer": "󰕾  Mélangeur",
   "󰣇  Apps": "󰣇  Applications"
 }

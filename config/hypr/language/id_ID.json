@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "Campurkan potongan-potongan yang Anda cintai",
   "Mix your favorite pieces": "Campurkan potongan-potongan favorit Anda",
   "Mixed routing": "Router campuran",
+  "Mixer": "Mixer",
   "Modal": "Modal",
   "Mode": "Mode yang",
   "Model / product:": "Model / Produk :",
@@ -4775,7 +4776,7 @@
   "Our recommended package helper for HyperFusion.": "Kami merekomendasikan paket pembantu untuk HyperFusion.",
   "Outer gaps": "Kebocoran luar",
   "Output device": "Perangkat output",
-  "Output volume": "volume output",
+  "Output volume": "Volume keluaran",
   "Output:": "Hasil dari :",
   "Output: %1": "Jumlah : %1",
   "Output: ~/iso/xiso/output": "Jumlah : ~/iso/xiso/output",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "Pengaturan visual disimpan. preferensi Compiz yang ada disimpan.",
   "Volume": "Volume",
   "Volume & slider": "Volume dan Slider",
+  "Volume slider": "Penggeser volume",
   "Votes": "suara",
   "W A L L P A P E R": "GAMBAR LATAR",
   "W A L L P A P E R   G A L L E R Y": "GALERI GAMBAR LATAR",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 SMBIOS / tabel DMI",
   "🪪 System Properties": "🪪 Properti Sistem",
   "󰌌  Keys": "Kunci yang",
-  "󰕾  Mixer": "Mixer yang",
+  "󰕾  Mixer": "󰕾  Mixer",
   "󰣇  Apps": "Aplikasi"
 }

@@ -20,21 +20,26 @@
 const size_t wbcffi_version = 2;
 
 typedef struct { const char *id, *name, *widget, *instance, *group; } Item;
+static const Item audio_group = {"group/audio", NULL, "audio", NULL, NULL};
+static const char *const output_controls[] = {"pulseaudio", "pulseaudio/slider", "custom/audio-mixer", NULL};
 static const Item items[] = {
     {"cpu", "CPU usage", "cpu", NULL, "System"},
     {"memory", "RAM usage", "memory", NULL, "System"},
     {"custom/temperature", "Temperature", "custom-temperature", NULL, "System"},
     {"disk", "Disk usage", "disk", NULL, "System"},
     {"custom/network", "Network & Bluetooth", "custom-network", NULL, "Network"},
-    {"mpris", "Now playing", "mpris", NULL, "Sound & tools"},
-    {"group/audio", "Volume & slider", "audio", NULL, "Sound & tools"},
-    {"pulseaudio#microphone", "Microphone", "pulseaudio", "microphone", "Sound & tools"},
-    {"idle_inhibitor", "Keep awake", "idle_inhibitor", NULL, "Sound & tools"},
-    {"custom/clipboard", "Clipboard history", "custom-clipboard", NULL, "Sound & tools"},
-    {"custom/notifications", "Notifications", "custom-notifications", NULL, "Sound & tools"},
-    {"tray", "System tray", "tray", NULL, "Sound & tools"},
-    {"clock", "Date & time", "clock", NULL, "Sound & tools"},
-    {"custom/power", "Power button", "custom-power", NULL, "Sound & tools"},
+    {"mpris", "Now playing", "mpris", NULL, "Audio"},
+    /* Both PulseAudio labels use #pulseaudio. Match the microphone instance first. */
+    {"pulseaudio#microphone", "Microphone", "pulseaudio", "microphone", "Audio"},
+    {"pulseaudio", "Output volume", "pulseaudio", NULL, "Audio"},
+    {"pulseaudio/slider", "Volume slider", "pulseaudio-slider", NULL, "Audio"},
+    {"custom/audio-mixer", "Mixer", "custom-audio-mixer", NULL, "Audio"},
+    {"idle_inhibitor", "Keep awake", "idle_inhibitor", NULL, "Utilities"},
+    {"custom/clipboard", "Clipboard history", "custom-clipboard", NULL, "Utilities"},
+    {"custom/notifications", "Notifications", "custom-notifications", NULL, "Utilities"},
+    {"tray", "System tray", "tray", NULL, "Utilities"},
+    {"clock", "Date & time", "clock", NULL, "Utilities"},
+    {"custom/power", "Power button", "custom-power", NULL, "Utilities"},
     {"custom/launcher", "Apps button", "custom-launcher", NULL, "Apps & workspaces"},
     {"hyprland/workspaces", "Workspaces & app icons", "workspaces", NULL, "Apps & workspaces"},
     {"cffi/new-workspace", "New workspace (+)", "new-workspace", NULL, "Apps & workspaces"},
@@ -83,7 +88,11 @@ static GHashTable *read_options(const char *path, gboolean *bottom, GError **err
     GError *failure = NULL;
     if (!g_file_get_contents(path, &data, NULL, &failure)) {
         if (g_error_matches(failure, G_FILE_ERROR, G_FILE_ERROR_NOENT)) {
-            const char *defaults[] = {"cpu", "memory", "custom/temperature", "disk"};
+            const char *defaults[] = {
+                "cpu", "memory", "custom/temperature", "disk",
+                "mpris", "pulseaudio#microphone", "pulseaudio", "pulseaudio/slider",
+                "idle_inhibitor", "custom/keys"
+            };
             for (guint i = 0; i < G_N_ELEMENTS(defaults); i++) g_hash_table_add(hidden, g_strdup(defaults[i]));
             g_error_free(failure); return hidden;
         }
@@ -114,7 +123,13 @@ static GHashTable *read_options(const char *path, gboolean *bottom, GError **err
         }
     }
     g_object_unref(parser); g_free(data);
-    if (valid) return hidden;
+    if (valid) {
+        if (g_hash_table_remove(hidden, audio_group.id)) {
+            for (guint i = 0; output_controls[i]; i++)
+                g_hash_table_add(hidden, g_strdup(output_controls[i]));
+        }
+        return hidden;
+    }
     g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
                         "The saved bar options are invalid. Use Show all items to reset them.");
     g_hash_table_unref(hidden); return NULL;
@@ -164,12 +179,7 @@ static gboolean write_change(Change *change, GError **error) {
     return success;
 }
 
-static void apply_hidden(Options *o) {
-    for (GSList *it = o->slots; it; it = it->next) {
-        Slot *slot = it->data;
-        gtk_widget_set_visible(slot->wrapper, !g_hash_table_contains(o->hidden, slot->item->id));
-    }
-}
+static void discover(Options *o, GtkWidget *widget);
 
 static void apply_position(Options *o) {
     if (!o->top || !gtk_layer_is_layer_window(GTK_WINDOW(o->top))) return;
@@ -193,7 +203,8 @@ static void reload_options(Options *o) {
     GHashTable *hidden = read_options(o->path, &bottom, &error);
     if (hidden) {
         g_hash_table_unref(o->hidden); o->hidden = hidden; o->bottom = bottom;
-        apply_hidden(o); apply_position(o);
+        if (o->top) discover(o, o->top);
+        apply_position(o);
     }
     if (error) { g_warning("Xetal bar options: %s", error->message); g_error_free(error); }
 }
@@ -343,6 +354,12 @@ static gboolean matches(GtkWidget *widget, const Item *item) {
     g_list_free(children); return result;
 }
 
+static const Item *module_item(GtkWidget *module) {
+    for (guint i = 0; i < G_N_ELEMENTS(items); i++)
+        if (matches(module, &items[i])) return &items[i];
+    return NULL;
+}
+
 static int position(GtkWidget *parent, GtkWidget *child) {
     /* get_children() reverses pack-end children; reorder_child() needs the
      * actual packing position, not that visual traversal index. */
@@ -357,7 +374,7 @@ static void pack(GtkWidget *parent, GtkWidget *child, Slot *slot, int index) {
     gtk_box_reorder_child(GTK_BOX(parent), child, index);
 }
 
-static void wrap(Options *o, GtkWidget *parent, GtkWidget *module, const Item *item) {
+static Slot *wrap(Options *o, GtkWidget *parent, GtkWidget *module, const Item *item) {
     Slot *slot = g_new0(Slot, 1); slot->item = item;
     slot->parent = g_object_ref(parent); slot->module = g_object_ref(module);
     gtk_box_query_child_packing(GTK_BOX(parent), module, &slot->expand, &slot->fill, &slot->padding, &slot->pack);
@@ -368,8 +385,8 @@ static void wrap(Options *o, GtkWidget *parent, GtkWidget *module, const Item *i
     gtk_container_remove(GTK_CONTAINER(parent), module);
     gtk_container_add(GTK_CONTAINER(slot->wrapper), module);
     pack(parent, slot->wrapper, slot, index);
-    gtk_widget_set_visible(slot->wrapper, !g_hash_table_contains(o->hidden, item->id));
     o->slots = g_slist_prepend(o->slots, slot);
+    return slot;
 }
 
 static void slot_free(Slot *slot) {
@@ -385,21 +402,42 @@ static void slot_free(Slot *slot) {
     g_object_unref(slot->wrapper); g_object_unref(slot->module); g_object_unref(slot->parent); g_free(slot);
 }
 
+/* Waybar packs each module in an event box. Its audio group contains another
+ * packing box. Keep that themed box and collapse it with its last visible child. */
+static gboolean discover_modules(Options *o, GtkWidget *box) {
+    gboolean any_visible = FALSE;
+    GList *children = gtk_container_get_children(GTK_CONTAINER(box));
+    for (GList *it = children; it; it = it->next) {
+        GtkWidget *child = it->data;
+        Slot *slot = g_object_get_data(G_OBJECT(child), "xetal-bar-slot");
+        GtkWidget *module = slot ? slot->module : child;
+        GtkWidget *content = GTK_IS_BIN(module) ? gtk_bin_get_child(GTK_BIN(module)) : module;
+        gboolean group = GTK_IS_BOX(content) && !strcmp(gtk_widget_get_name(content), audio_group.widget);
+        if (!slot) {
+            const Item *item = group ? &audio_group : module_item(module);
+            if (item) slot = wrap(o, box, module, item);
+        }
+        if (slot) {
+            gboolean visible = group ? discover_modules(o, content) : !g_hash_table_contains(o->hidden, slot->item->id);
+            child = slot->wrapper;
+            gtk_widget_set_visible(child, visible);
+        }
+        if (gtk_widget_get_visible(child)) any_visible = TRUE;
+    }
+    g_list_free(children);
+    return any_visible;
+}
+
 static void discover(Options *o, GtkWidget *widget) {
     if (!GTK_IS_CONTAINER(widget)) return;
     GtkStyleContext *style = gtk_widget_get_style_context(widget);
-    gboolean region = GTK_IS_BOX(widget) && (gtk_style_context_has_class(style, "modules-left")
-        || gtk_style_context_has_class(style, "modules-center") || gtk_style_context_has_class(style, "modules-right"));
-    GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
-    for (GList *it = children; it; it = it->next) {
-        GtkWidget *child = it->data;
-        if (region) {
-            if (g_object_get_data(G_OBJECT(child), "xetal-bar-slot")) continue;
-            for (guint i = 0; i < G_N_ELEMENTS(items); i++) {
-                if (matches(child, &items[i])) { wrap(o, widget, child, &items[i]); break; }
-            }
-        } else discover(o, child);
+    if (GTK_IS_BOX(widget) && (gtk_style_context_has_class(style, "modules-left")
+            || gtk_style_context_has_class(style, "modules-center") || gtk_style_context_has_class(style, "modules-right"))) {
+        discover_modules(o, widget);
+        return;
     }
+    GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
+    for (GList *it = children; it; it = it->next) discover(o, it->data);
     g_list_free(children);
 }
 
@@ -468,10 +506,11 @@ static void pressed(GtkGestureMultiPress *gesture, gint count, gdouble x, gdoubl
         GtkWidget *button = workspace_at(o->top, o->top, x, y);
         if (button) append_workspace_options(o, menu, button);
     }
-    if (!strcmp(id, "group/audio") || !strcmp(id, "pulseaudio#microphone") || !strcmp(id, "mpris")
+    gboolean output = !strcmp(id, audio_group.id) || g_strv_contains(output_controls, id);
+    if (output || !strcmp(id, "pulseaudio#microphone") || !strcmp(id, "mpris")
             || !strcmp(id, "custom/notifications") || !strcmp(id, "cpu") || !strcmp(id, "custom/launcher") || !strcmp(id, "custom/power")) {
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-        if (!strcmp(id, "group/audio")) add_action(menu, "Mute / unmute output", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle");
+        if (output) add_action(menu, "Mute / unmute output", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle");
         if (!strcmp(id, "pulseaudio#microphone")) add_action(menu, "Mute / unmute microphone", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle");
         if (!strcmp(id, "mpris")) add_action(menu, "Next track", "playerctl next");
         if (!strcmp(id, "custom/notifications")) add_action(menu, "Toggle Do Not Disturb", "swaync-client -d");

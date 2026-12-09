@@ -127,6 +127,15 @@ class FilePolicyTests(unittest.TestCase):
         self.assertEqual((self.live/favorites).read_text(), personal)
         for name, data in saved.items(): self.assertEqual((self.live/name).read_text(), data)
 
+    def test_fresh_waybar_defaults_preserve_saved_visibility_and_position(self):
+        name = 'waybar/options.json'
+        old = b'{"version":1,"hidden":["cpu","memory","custom/temperature","disk"]}'
+        base = {'sha256': engine.sha(old), 'text': old.decode()}
+        incoming = (Path(__file__).resolve().parents[1]/name).read_bytes()
+        for saved in (old, b'{"version":1,"position":"bottom","hidden":[]}'):
+            with self.subTest(saved=saved):
+                self.assertEqual(engine.merge_file(name, base, saved, incoming), saved)
+
     def test_fresh_menu_background_default_preserves_existing_off_choice(self):
         name = 'theme/state.json'
         self.write(self.live, name, '{"launcher_wallpaper":false,"launcher_background":"","border":1}')

@@ -1,4 +1,9 @@
 {
   "version": 1,
-  "hidden": ["cpu", "memory", "custom/temperature", "disk"]
+  "position": "top",
+  "hidden": [
+    "cpu", "memory", "custom/temperature", "disk",
+    "mpris", "pulseaudio#microphone", "pulseaudio", "pulseaudio/slider",
+    "idle_inhibitor", "custom/keys"
+  ]
 }

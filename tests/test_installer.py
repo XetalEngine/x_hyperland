@@ -158,7 +158,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(set(document['categories']), catalog.USER_IDS)
         files = {r['path']:r for r in document['files'] if r['scope'] == 'profile'}
         for name in ('control_center/displays.conf', 'control_center/input.conf', 'effects/window_close/behavior-settings.json',
-                     'theme/state.json', 'wallpaper/selection.json', 'launcher/bar-pins.json', 'effects/window_close/kde-rules.json',
+                     'theme/state.json', 'wallpaper/selection.json', 'launcher/bar-pins.json', 'waybar/options.json', 'effects/window_close/kde-rules.json',
                      *install.APP_INTERFACE_DEFAULTS):
             saved, actual = blobs[files[name]['sha256']], (self.stage/name).read_bytes()
             self.assertEqual(json.loads(saved) if name.endswith('.json') else saved,
@@ -523,8 +523,15 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         self.assertEqual(bar['cffi/bar-options']['module_path'],str(self.target/'waybar/options/options.so'))
         self.assertEqual(bar['cffi/workspace-mode']['module_path'],str(self.target/'waybar/workspaces/mode.so'))
         self.assertEqual(bar['cffi/running-apps']['module_path'],str(self.target/'waybar/workspaces/taskbar.so'))
-        self.assertEqual(json.loads((self.stage/'waybar/options.json').read_text()),
-                         {'version':1,'hidden':['cpu','memory','custom/temperature','disk']})
+        self.assertEqual(bar['position'], 'top')
+        options = json.loads((self.stage/'waybar/options.json').read_text())
+        self.assertEqual(options['version'], 1)
+        self.assertEqual(options['position'], 'top')
+        self.assertCountEqual(options['hidden'], [
+            'cpu', 'memory', 'custom/temperature', 'disk',
+            'mpris', 'pulseaudio#microphone', 'pulseaudio', 'pulseaudio/slider',
+            'idle_inhibitor', 'custom/keys',
+        ])
         self.assertIn('custom/network',bar['modules-right'])
         self.assertTrue(set(bar['modules-right']).isdisjoint({'custom/internet','custom/lan','custom/wifi','custom/vpn','bluetooth'}))
         self.assertIn('quick-panel.sh network',bar['custom/network']['on-click'])

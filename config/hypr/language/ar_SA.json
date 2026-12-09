@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "امزج القطع التي تحبها",
   "Mix your favorite pieces": "امزج قطعك المفضلة",
   "Mixed routing": "التوجيه المختلط",
+  "Mixer": "مازج الصوت",
   "Modal": "مودال",
   "Mode": "الوضع",
   "Model / product:": "نموذج / المنتج:",
@@ -4775,7 +4776,7 @@
   "Our recommended package helper for HyperFusion.": "لدينا مساعد حزمة الموصى بها ل HyperFusion.",
   "Outer gaps": "الفجوات الخارجية",
   "Output device": "جهاز الإخراج",
-  "Output volume": "حجم الإخراج",
+  "Output volume": "مستوى صوت الإخراج",
   "Output:": "الإخراج:",
   "Output: %1": "الإخراج: %1",
   "Output: ~/iso/xiso/output": "الإخراج: ~/iso/xiso/output",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "الإعدادات المرئية محفوظة. تفضيلات Compiz الحالية محفوظة.",
   "Volume": "مستوى الصوت",
   "Volume & slider": "حجم الصوت & شريط التمرير",
+  "Volume slider": "منزلق مستوى الصوت",
   "Votes": "عدد الأصوات",
   "W A L L P A P E R": "خلفية سطح المكتب",
   "W A L L P A P E R   G A L L E R Y": "معرض الخلفيات",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪SMBIOS / جداول DMI",
   "🪪 System Properties": "خصائص النظام 🪪",
   "󰌌  Keys": "مفاتيح",
-  "󰕾  Mixer": "خلاط",
+  "󰕾  Mixer": "󰕾  مازج الصوت",
   "󰣇  Apps": "󰣇  التطبيقات"
 }

@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "Mischen Sie die Stücke, die Sie lieben",
   "Mix your favorite pieces": "Mischen Sie Ihre Lieblingsstücke",
   "Mixed routing": "Gemischtes Routing",
+  "Mixer": "Mixer",
   "Modal": "Veränderlich",
   "Mode": "Modus",
   "Model / product:": "Modell / Produkt:",
@@ -4775,7 +4776,7 @@
   "Our recommended package helper for HyperFusion.": "Unser empfohlener Pakethelfer für HyperFusion.",
   "Outer gaps": "Äußere Lücken",
   "Output device": "Ausgabegerät",
-  "Output volume": "Ausgabevolumen",
+  "Output volume": "Ausgabelautstärke",
   "Output:": "Ausgabe:",
   "Output: %1": "Erzeugung: %1",
   "Output: ~/iso/xiso/output": "Erzeugung: ~/iso/xiso/output",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "Optisch gespeicherte Einstellungen. Bestehende Compiz-Einstellungen bleiben erhalten.",
   "Volume": "Volumen",
   "Volume & slider": "Lautstärke & Schieberegler",
+  "Volume slider": "Lautstärkeregler",
   "Votes": "Stimmen",
   "W A L L P A P E R": "W A L L P A P E R",
   "W A L L P A P E R   G A L L E R Y": "W A L L P A P E R G A L L L E R I C H E N",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 SMBIOS-/DMI-Tabellen",
   "🪪 System Properties": "🪪 Systemeigenschaften",
   "󰌌  Keys": "Schlüssel",
-  "󰕾  Mixer": "Mischer",
+  "󰕾  Mixer": "󰕾  Mixer",
   "󰣇  Apps": ". Apps"
 }

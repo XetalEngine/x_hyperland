@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "Смешайте любимые детали",
   "Mix your favorite pieces": "Смешайте ваши любимые куски",
   "Mixed routing": "Смешанная маршрутизация",
+  "Mixer": "Микшер",
   "Modal": "Модаль",
   "Mode": "Режим",
   "Model / product:": "Модель/продукт:",
@@ -4775,7 +4776,7 @@
   "Our recommended package helper for HyperFusion.": "Наш рекомендуемый помощник пакета для HyperFusion.",
   "Outer gaps": "Внешние пробелы",
   "Output device": "Выходное устройство",
-  "Output volume": "Объем выпуска",
+  "Output volume": "Громкость вывода",
   "Output:": "Результат:",
   "Output: %1": "Выход: %1",
   "Output: ~/iso/xiso/output": "Вывод: ~/iso/xiso/output",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "Визуальные настройки сохранены. Существующие предпочтения Compiz сохраняются.",
   "Volume": "Громкость",
   "Volume & slider": "Объем и ползунок",
+  "Volume slider": "Ползунок громкости",
   "Votes": "Количество голосов",
   "W A L L P A P E R": "ОБОИ",
   "W A L L P A P E R   G A L L E R Y": "ГАЛЕРЕЯ ОБОЕВ",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 Таблицы SMBIOS/DMI",
   "🪪 System Properties": "🪪 Свойства системы",
   "󰌌  Keys": "Ключи",
-  "󰕾  Mixer": "Смеситель",
+  "󰕾  Mixer": "󰕾  Микшер",
   "󰣇  Apps": "Приложения"
 }

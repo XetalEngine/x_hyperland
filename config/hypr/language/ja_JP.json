@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "愛するものを混ぜて",
   "Mix your favorite pieces": "お気に入りの曲をミックス",
   "Mixed routing": "混合ルーティング",
+  "Mixer": "ミキサー",
   "Modal": "モーダル",
   "Mode": "モード",
   "Model / product:": "モデル:",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "視覚的設定を保存しました。既存の Compiz 設定は保持されます。",
   "Volume": "音量",
   "Volume & slider": "音量スライダー(V)",
+  "Volume slider": "音量スライダー",
   "Votes": "投票",
   "W A L L P A P E R": "壁紙",
   "W A L L P A P E R   G A L L E R Y": "壁紙ギャラリー",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪SMBIOS/DMI表",
   "🪪 System Properties": "🪪 システムプロパティ",
   "󰌌  Keys": "鍵盤楽器",
-  "󰕾  Mixer": "ミキサー",
+  "󰕾  Mixer": "󰕾  ミキサー",
   "󰣇  Apps": "アプリケーション"
 }

@@ -13,11 +13,16 @@ static void change(const char *id, gboolean show, gboolean reset_all) {
 static void state_tests(void) {
     GError *error = NULL; gboolean bottom;
     GHashTable *hidden = read_options(state, &bottom, &error);
-    g_assert_no_error(error); g_assert_cmpuint(g_hash_table_size(hidden), ==, 4);
-    g_assert_true(g_hash_table_contains(hidden, "cpu"));
-    g_assert_true(g_hash_table_contains(hidden, "memory"));
-    g_assert_true(g_hash_table_contains(hidden, "custom/temperature"));
-    g_assert_true(g_hash_table_contains(hidden, "disk")); g_hash_table_unref(hidden);
+    g_assert_no_error(error); g_assert_false(bottom);
+    const char *expected_hidden[] = {
+        "cpu", "memory", "custom/temperature", "disk",
+        "mpris", "pulseaudio#microphone", "pulseaudio", "pulseaudio/slider",
+        "idle_inhibitor", "custom/keys"
+    };
+    g_assert_cmpuint(g_hash_table_size(hidden), ==, G_N_ELEMENTS(expected_hidden));
+    for (guint i = 0; i < G_N_ELEMENTS(expected_hidden); i++)
+        g_assert_true(g_hash_table_contains(hidden, expected_hidden[i]));
+    g_hash_table_unref(hidden);
     change("cpu", FALSE, FALSE); change("custom/network", FALSE, FALSE);
     change("future/module", FALSE, FALSE); change("cpu", TRUE, FALSE);
     hidden = read_options(state, &bottom, &error); g_assert_no_error(error);
@@ -34,6 +39,26 @@ static void state_tests(void) {
     change(NULL, TRUE, TRUE);
     hidden = read_options(state, &bottom, &error);
     g_assert_true(bottom); g_assert_cmpuint(g_hash_table_size(hidden), ==, 0); g_hash_table_unref(hidden);
+
+    const char *legacy_audio = "{\"version\":1,\"position\":\"bottom\",\"hidden\":[\"group/audio\",\"future/module\"]}";
+    g_assert_true(g_file_set_contents(state, legacy_audio, -1, NULL));
+    hidden = read_options(state, &bottom, &error);
+    g_assert_no_error(error); g_assert_true(bottom);
+    g_assert_false(g_hash_table_contains(hidden, "group/audio"));
+    for (guint i = 0; output_controls[i]; i++) g_assert_true(g_hash_table_contains(hidden, output_controls[i]));
+    g_hash_table_unref(hidden);
+    g_autofree char *original = NULL;
+    g_assert_true(g_file_get_contents(state, &original, NULL, NULL));
+    g_assert_cmpstr(original, ==, legacy_audio);
+    change("custom/audio-mixer", TRUE, FALSE);
+    hidden = read_options(state, &bottom, &error);
+    g_assert_no_error(error); g_assert_true(bottom);
+    g_assert_true(g_hash_table_contains(hidden, "pulseaudio"));
+    g_assert_true(g_hash_table_contains(hidden, "pulseaudio/slider"));
+    g_assert_true(g_hash_table_contains(hidden, "future/module"));
+    g_assert_false(g_hash_table_contains(hidden, "custom/audio-mixer"));
+    g_hash_table_unref(hidden);
+    change(NULL, TRUE, TRUE);
     edge.edge = "top"; g_assert_true(write_change(&edge, &error));
     hidden = read_options(state, &bottom, &error); g_assert_false(bottom); g_hash_table_unref(hidden);
     struct stat st; g_assert_cmpint(g_stat(state, &st), ==, 0); g_assert_cmpint(st.st_mode & 0777, ==, 0600);
@@ -128,6 +153,66 @@ static GtkWidget *option(GtkWidget *menu, const char *id) {
     }
     g_list_free(children); g_assert_nonnull(found); return found;
 }
+
+static void add_audio_module(GtkWidget *parent, GtkWidget *widget, const char *name) {
+    GtkWidget *event = gtk_event_box_new();
+    gtk_widget_set_name(widget, name);
+    gtk_container_add(GTK_CONTAINER(event), widget);
+    gtk_box_pack_start(GTK_BOX(parent), event, FALSE, FALSE, 0);
+}
+
+static void audio_visibility_tests(void) {
+    change(NULL, TRUE, TRUE);
+    Bar bar = bar_new();
+    GtkWidget *group = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    GtkWidget *mic = gtk_label_new("Mic");
+    gtk_style_context_add_class(gtk_widget_get_style_context(mic), "microphone");
+    add_audio_module(bar.region, group, "audio");
+    add_audio_module(group, gtk_label_new("50%"), "pulseaudio");
+    add_audio_module(group, gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 100, 1), "pulseaudio-slider");
+    add_audio_module(group, gtk_label_new("Mixer"), "custom-audio-mixer");
+    add_audio_module(bar.region, mic, "pulseaudio");
+    gtk_widget_show_all(bar.region);
+    refresh(bar.options);
+
+    GtkWidget *menu = g_object_ref_sink(submenu(bar.options));
+    const char *section = NULL;
+    GList *rows = gtk_container_get_children(GTK_CONTAINER(menu));
+    for (GList *it = rows; it; it = it->next) {
+        GtkWidget *row = it->data;
+        if (gtk_style_context_has_class(gtk_widget_get_style_context(row), "section"))
+            section = gtk_menu_item_get_label(GTK_MENU_ITEM(row));
+        const char *id = g_object_get_data(G_OBJECT(row), "module-id");
+        if (id && g_strv_contains(output_controls, id)) g_assert_cmpstr(section, ==, "Audio");
+    }
+    g_list_free(rows);
+    const char *labels[] = {"Output volume", "Volume slider", "Mixer"};
+    for (guint i = 0; output_controls[i]; i++) {
+        GtkCheckMenuItem *item = GTK_CHECK_MENU_ITEM(option(menu, output_controls[i]));
+        g_assert_cmpstr(gtk_menu_item_get_label(GTK_MENU_ITEM(item)), ==, labels[i]);
+        g_assert_true(gtk_check_menu_item_get_active(item));
+        gtk_check_menu_item_set_active(item, FALSE);
+        for (int n = 0; n < 100 && bar.options->saving; n++) pump(10);
+        for (guint j = 0; output_controls[j]; j++)
+            g_assert_cmpint(gtk_widget_get_visible(slot(bar.options, output_controls[j])->wrapper), ==, j > i);
+        g_assert_cmpint(gtk_widget_get_visible(slot(bar.options, "group/audio")->wrapper), ==, output_controls[i + 1] != NULL);
+        g_assert_true(gtk_widget_get_visible(slot(bar.options, "pulseaudio#microphone")->wrapper));
+    }
+    gtk_widget_destroy(menu); g_object_unref(menu);
+    menu = g_object_ref_sink(submenu(bar.options));
+    GtkCheckMenuItem *mixer = GTK_CHECK_MENU_ITEM(option(menu, "custom/audio-mixer"));
+    g_assert_false(gtk_check_menu_item_get_active(mixer));
+    gtk_check_menu_item_set_active(mixer, TRUE);
+    for (int n = 0; n < 100 && bar.options->saving; n++) pump(10);
+    g_assert_true(gtk_widget_get_visible(slot(bar.options, "group/audio")->wrapper));
+    g_assert_true(gtk_widget_get_visible(slot(bar.options, "custom/audio-mixer")->wrapper));
+    g_assert_false(gtk_widget_get_visible(slot(bar.options, "pulseaudio/slider")->wrapper));
+    g_assert_false(gtk_widget_get_visible(slot(bar.options, "pulseaudio")->wrapper));
+    gtk_widget_destroy(menu); g_object_unref(menu);
+    wbcffi_deinit(bar.options); gtk_widget_destroy(bar.window);
+    g_print("PASS: volume, slider and Mixer toggle independently and the empty audio group collapses.\n");
+}
+
 static void update_visibility_tests(void) {
     change(NULL, TRUE, TRUE);
     Bar bar=bar_new();
@@ -346,7 +431,7 @@ int main(int argc, char **argv) {
     if (!state_only) gtk_init(&argc, &argv);
     directory = g_dir_make_tmp("xetal-bar-options-test-XXXXXX", NULL); g_assert_nonnull(directory);
     state = g_build_filename(directory, "options.json", NULL);
-    state_tests(); if (!state_only) { gui_tests(); workspace_gui_tests(); update_visibility_tests(); pin_visibility_tests(); }
+    state_tests(); if (!state_only) { gui_tests(); workspace_gui_tests(); update_visibility_tests(); pin_visibility_tests(); audio_visibility_tests(); }
     char *lock = g_strconcat(state, ".lock", NULL); g_unlink(lock); g_free(lock);
     g_unlink(state); g_rmdir(directory); g_free(state); g_free(directory); return 0;
 }

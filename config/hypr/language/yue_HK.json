@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "將你喜歡的部件混合在一起",
   "Mix your favorite pieces": "混搭你最喜歡的歌曲/作品",
   "Mixed routing": "混合路由",
+  "Mixer": "混音器",
   "Modal": "模式",
   "Mode": "模式",
   "Model / product:": "模型 / 產品",
@@ -4775,7 +4776,7 @@
   "Our recommended package helper for HyperFusion.": "我們推薦的HyperFusion用套件助手。",
   "Outer gaps": "外部空間",
   "Output device": "輸出裝置",
-  "Output volume": "輸出量",
+  "Output volume": "輸出音量",
   "Output:": "輸出：",
   "Output: %1": "%1",
   "Output: ~/iso/xiso/output": "~/iso/xiso/output",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "視覺設定已儲存。現有的Compiz偏好設定也會被保留下來。",
   "Volume": "卷數",
   "Volume & slider": "卷數及滑動器",
+  "Volume slider": "音量滑桿",
   "Votes": "投票",
   "W A L L P A P E R": "步行器",
   "W A L L P A P E R   G A L L E R Y": "WALLP GALLERY",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 SMBIOS / DMI 表格",
   "🪪 System Properties": "🪪 系統屬性",
   "󰌌  Keys": "󰌌  按鍵",
-  "󰕾  Mixer": "混音器",
+  "󰕾  Mixer": "󰕾  混音器",
   "󰣇  Apps": "󰣇  應用程式"
 }

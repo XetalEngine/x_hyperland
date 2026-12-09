@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "آپ کے پسندیدہ ٹکڑے مکس کریں",
   "Mix your favorite pieces": "آپ کے پسندیدہ ٹکڑے مکس کریں",
   "Mixed routing": "ترکیب روٹنگ",
+  "Mixer": "مکسر",
   "Modal": "ماڈل",
   "Mode": "ماڈل",
   "Model / product:": "نمونہ / مصنوعات:",
@@ -4775,7 +4776,7 @@
   "Our recommended package helper for HyperFusion.": "HyperFusion کے لئے ہماری سفارش کردہ پیکج کی مددگار.",
   "Outer gaps": "باہر کی غفلت",
   "Output device": "آلات کی پیداوار",
-  "Output volume": "زمرہ:Volume",
+  "Output volume": "آؤٹ پٹ کی آواز",
   "Output:": "نکالنے کے لئے:",
   "Output: %1": "نکالنے کے لئے: %1",
   "Output: ~/iso/xiso/output": "نکالنے کے لئے: ~/iso/xiso/output",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "موجودہ Compiz ترجیحات محفوظ ہیں.",
   "Volume": "آواز کی سطح",
   "Volume & slider": "Volume & Slider کے بارے میں",
+  "Volume slider": "آواز کا سلائیڈر",
   "Votes": "ووٹنگ",
   "W A L L P A P E R": "وال پیپر",
   "W A L L P A P E R   G A L L E R Y": "وال پیپر گیلری",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 SMBIOS / DMI میزیں",
   "🪪 System Properties": "🪪 نظام کی خصوصیات",
   "󰌌  Keys": "کلیدیں",
-  "󰕾  Mixer": "مائیکرو",
+  "󰕾  Mixer": "󰕾  مکسر",
   "󰣇  Apps": "Apps کے"
 }

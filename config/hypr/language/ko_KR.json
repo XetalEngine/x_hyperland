@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "당신이 사랑하는 조각을 믹스",
   "Mix your favorite pieces": "좋아하는 조각을 믹스하세요",
   "Mixed routing": "혼합 라우팅",
+  "Mixer": "믹서",
   "Modal": "모달",
   "Mode": "모드",
   "Model / product:": "모델/제품:",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "시각적 설정이 저장되었습니다. 기존 Compiz 환경설정은 유지됩니다.",
   "Volume": "음량",
   "Volume & slider": "볼륨 슬라이더( V)",
+  "Volume slider": "음량 슬라이더",
   "Votes": "투표",
   "W A L L P A P E R": "배경 화면",
   "W A L L P A P E R   G A L L E R Y": "배경 화면 갤러리",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 SMBIOS / DMI 테이블",
   "🪪 System Properties": "🪪 시스템 속성",
   "󰌌  Keys": "키보드",
-  "󰕾  Mixer": "󰕾 믹서",
+  "󰕾  Mixer": "󰕾  믹서",
   "󰣇  Apps": "󰣇 앱스"
 }

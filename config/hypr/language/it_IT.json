@@ -4141,6 +4141,7 @@
   "Mix the pieces you love": "Mescola i pezzi che ami",
   "Mix your favorite pieces": "Mescola i tuoi pezzi preferiti",
   "Mixed routing": "Routing misto",
+  "Mixer": "Mixer",
   "Modal": "Modalità",
   "Mode": "Modalità",
   "Model / product:": "Modello / prodotto:",
@@ -7405,6 +7406,7 @@
   "Visual settings saved. Existing Compiz preferences are preserved.": "Impostazioni visive salvate. Le preferenze esistenti di Compiz vengono conservate.",
   "Volume": "Volume",
   "Volume & slider": "Volume & cursore",
+  "Volume slider": "Cursore del volume",
   "Votes": "Voti",
   "W A L L P A P E R": "SFONDO",
   "W A L L P A P E R   G A L L E R Y": "GALLERIA DI SFONDI",
@@ -8585,6 +8587,6 @@
   "🪪 SMBIOS / DMI tables": "🪪 Tabelle SMBIOS / DMI",
   "🪪 System Properties": "🪪 Proprietà di sistema",
   "󰌌  Keys": "Chiavi",
-  "󰕾  Mixer": "Miscelatore",
+  "󰕾  Mixer": "󰕾  Mixer",
   "󰣇  Apps": "󰣇  App"
 }
