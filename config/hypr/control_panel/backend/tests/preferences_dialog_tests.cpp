@@ -37,6 +37,7 @@ private slots:
         QSettings settings(path, QSettings::IniFormat);
         settings.setValue("tabs/backupTab", false);
         settings.setValue("preferences/windowSizeEnabled", false);
+        settings.setValue("preferences/homeView", "classic");
         settings.setValue("theme/background", "#1d1f24");
         settings.setValue("window/geometry", QByteArray("keep-geometry"));
         settings.setValue("unrelated/setting", "keep-this");
@@ -51,6 +52,7 @@ private slots:
         QSettings reopened(path, QSettings::IniFormat);
         const auto restored = AppPreferences::read(reopened);
         QCOMPARE(restored, values);
+        QCOMPARE(reopened.value("preferences/homeView").toString(), QString("classic"));
         QCOMPARE(reopened.value("window/geometry").toByteArray(), QByteArray("keep-geometry"));
         QCOMPARE(reopened.value("unrelated/setting").toString(), QString("keep-this"));
     }
@@ -83,7 +85,7 @@ private slots:
         int writes = 0;
         PreferencesDialog dialog(saved, [&](const auto &) { ++writes; return true; });
         control<QCheckBox>(dialog, "debugIsoCreatorCheck")->setChecked(true);
-        control<QComboBox>(dialog, "language_code")->setCurrentIndex(2);
+        control<QCheckBox>(dialog, "preferences_windowSizeEnabled")->setChecked(false);
         control<QPushButton>(dialog, "preferencesCancel")->click();
         QCOMPARE(dialog.result(), int(QDialog::Rejected));
         QCOMPARE(writes, 0);

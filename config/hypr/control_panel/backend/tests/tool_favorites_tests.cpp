@@ -26,7 +26,16 @@ print(json.dumps(dict(favorites=[])))
     QTRY_VERIFY(QFile::exists(fixture.filePath("reading"))); delete reader;
     QCOMPARE(changes.count(),0);
   }
+  void starClickKeyboardAndExternalUnpin_data() {
+    QTest::addColumn<bool>("classic");
+    QTest::addColumn<bool>("rtl");
+    QTest::newRow("grouped") << false << false;
+    QTest::newRow("classic") << true << false;
+    QTest::newRow("classic-rtl") << true << true;
+  }
   void starClickKeyboardAndExternalUnpin() {
+    QFETCH(bool, classic);
+    QFETCH(bool, rtl);
     QTemporaryDir fixture;
     QVERIFY(fixture.isValid());
     QDir().mkpath(fixture.filePath("control_panel"));
@@ -52,6 +61,8 @@ print(json.dumps({'favorites':saved}))
     ToolButton tile({{"id", "network"}, {"title", "Network"},
                      {"description", "Wi-Fi, interfaces, bridges and ports"},
                      {"icon", "network-workgroup"}}, nullptr);
+    tile.setLayoutDirection(rtl ? Qt::RightToLeft : Qt::LeftToRight);
+    tile.setClassic(classic);
     connect(&favorites, &ToolFavorites::changed, &tile, [&] {
       tile.setFavoriteState(favorites.contains("network"), favorites.available(),
                             favorites.pending("network"), favorites.error());
@@ -65,6 +76,7 @@ print(json.dumps({'favorites':saved}))
     auto *star = tile.favoriteButton();
     QTRY_VERIFY(star->isEnabled());
     QVERIFY(tile.rect().contains(star->geometry()));
+    QCOMPARE(star->geometry().center().x() < tile.width() / 2, rtl);
     QTest::mouseClick(star, Qt::LeftButton);
     QVERIFY(!star->isEnabled());
     QTest::mouseClick(star, Qt::LeftButton); // An in-flight save cannot toggle twice.

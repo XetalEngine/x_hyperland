@@ -46,6 +46,7 @@ public:
   }
 };
 class MainWindow;
+class QAction;
 class QStackedWidget;
 class QLabel;
 class QLineEdit;
@@ -92,6 +93,8 @@ private:
   QLabel *numLockStatus;
   QLabel *crumb, *count;
   QLabel *homeEmpty;
+  QAction *classicView;
+  QGridLayout *classicGrid;
   QWidget *windowControls;
   QVariantMap layoutPreferences;
   QLineEdit *search;

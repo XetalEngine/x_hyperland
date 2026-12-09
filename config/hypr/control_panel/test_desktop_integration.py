@@ -122,6 +122,36 @@ raise SystemExit(startup.session())
                 self.assertEqual(inventory['section'], section)
                 self.assertEqual(inventory['navigationErrors'], [])
 
+    @unittest.skipUnless((ROOT/'.build/xetal-control-panel').is_file(), 'Build the native panel to test the home layout')
+    def test_home_layout_restores_classic_and_respects_hidden_tools(self):
+        profile = self.root/'profile'
+        panel = profile/'control_panel'
+        settings = panel/'state/XetalHyperland/ControlPanel.conf'
+        settings.parent.mkdir(parents=True)
+        shutil.copy2(ROOT/'tools.json', panel)
+        env = dict(self.env, XETAL_HYPR_ROOT=str(profile), HOME=str(self.root), CACHYOSTOOLS_LANG='en_US')
+        for saved, width, columns in ((None, 1360, 4), ('classic', 1360, 4), ('classic', 760, 2),
+                                      ('unknown', 1360, 4)):
+            with self.subTest(saved=saved, width=width):
+                mode = 'classic' if saved == 'classic' else 'grouped'
+                settings.write_text('[tools]\nvisible\\iso=false\n' +
+                                    (f'[preferences]\nhomeView={saved}\n' if saved else ''))
+                capture = self.root/'layout'
+                subprocess.run([str(ROOT/'.build/xetal-control-panel'), '--section', 'home',
+                                '--smoke-dir', str(capture), '--smoke-size', f'{width}x800'],
+                               env=env, capture_output=True, text=True, check=True, timeout=30)
+                inventory = json.loads((capture/'inventory.json').read_text())
+                self.assertEqual(inventory['homeView'], mode)
+                self.assertEqual(inventory['navigationErrors'], [])
+                visible = [tool for tool in inventory['tools'] if 'homePosition' in tool]
+                self.assertEqual({tool['id'] for tool in visible},
+                                 {tool['id'] for tool in inventory['tools']} - {'iso'})
+                reading_order = sorted(visible, key=lambda tool: tuple(reversed(tool['homePosition'])))
+                expected = sorted(visible, key=lambda tool: tool['title'].casefold()) if mode == 'classic' else visible
+                self.assertEqual(reading_order, expected)
+                first_row = reading_order[0]['homePosition'][1]
+                self.assertEqual(sum(tool['homePosition'][1] == first_row for tool in visible), columns)
+
     @unittest.skipUnless((ROOT/'.build/xetal-control-panel').is_file(), 'Build the native panel to test instance reuse')
     def test_native_panel_reuses_its_instance_and_keeps_settings_private(self):
         # Hold a dashboard probe open across window destruction. Its completion

@@ -24,7 +24,8 @@ class ToolFavoritesTests(unittest.TestCase):
         (self.root/'control_panel').mkdir(parents=True)
         (self.root/'session_ui').mkdir()
         shutil.copy2(favorites.ROOT/'control_panel/tools.json', self.root/'control_panel/tools.json')
-        shutil.copy2(favorites.ROOT/'session_ui/client.py', self.root/'session_ui/client.py')
+        for name in ('client.py', 'ipc.py'):
+            shutil.copy2(favorites.ROOT/'session_ui'/name, self.root/'session_ui'/name)
         self.local = self.fixture/'favorites.json'
         self.local.write_text(json.dumps({'add': ['first.desktop', 'last.desktop'],
                                          'hide': ['hidden.desktop'], 'future': {'keep': True}}))
@@ -53,12 +54,14 @@ class ToolFavoritesTests(unittest.TestCase):
                     self.assertTrue(info.get_nodisplay())
                     argv = shortcuts.Entry(favorites.desktop_id(ident), info).argv()
                     self.assertEqual(argv[1:], [str(self.root/'session_ui/client.py'), 'panel', '--section', ident])
-                    subprocess.run(argv, env=env, check=True, timeout=4)
-                    peer, _ = server.accept()
-                    with peer:
-                        peer.settimeout(2)
-                        request = json.loads(peer.recv(4096))
-                        self.assertEqual(request, {'section': ident, 'preload': False})
+                    with subprocess.Popen(argv, env=env) as client:
+                        peer, _ = server.accept()
+                        with peer:
+                            peer.settimeout(2)
+                            request = json.loads(peer.recv(4096))
+                            peer.sendall(b'ok\n')
+                        self.assertEqual(client.wait(timeout=4), 0)
+                    self.assertEqual(request, {'section': ident, 'preload': False})
 
     def test_pin_is_idempotent_and_unpin_keeps_other_favorites_and_shortcuts(self):
         ident = favorites.desktop_id('network')

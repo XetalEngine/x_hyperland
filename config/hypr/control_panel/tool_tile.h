@@ -3,6 +3,7 @@
 #include <cmath>
 
 class FavoriteButton final : public QAbstractButton {
+  bool showOnHover = false;
 public:
   explicit FavoriteButton(QWidget *parent) : QAbstractButton(parent) {
     setObjectName("panelFavorite");
@@ -12,9 +13,12 @@ public:
     setCursor(Qt::PointingHandCursor);
     setEnabled(false);
   }
+  void setShowOnHover(bool enabled) { showOnHover = enabled; update(); }
 
 protected:
   void paintEvent(QPaintEvent *) override {
+    if (showOnHover && !isChecked() && !hasFocus() && !underMouse() &&
+        !parentWidget()->hasFocus() && !parentWidget()->underMouse()) return;
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const auto accent = palette().color(QPalette::Link);
@@ -46,7 +50,22 @@ protected:
 
 class ToolButton final : public QPushButton {
   QString title, detail, iconName;
+  bool classic = false;
   FavoriteButton *favorite;
+
+  QFont classicLabelFont() const {
+    auto label = font();
+    if (label.pixelSize() > 0) label.setPixelSize(label.pixelSize() + 3);
+    else label.setPointSizeF(label.pointSizeF() + 2);
+    label.setWeight(QFont::Medium);
+    return label;
+  }
+
+  void positionFavorite() {
+    QRect area(width() - favorite->width() - (classic ? 4 : 12), (height() - favorite->height()) / 2,
+               favorite->width(), favorite->height());
+    favorite->move(classic ? QStyle::visualRect(layoutDirection(), rect(), area).topLeft() : area.topLeft());
+  }
 
 public:
   ToolButton(const QJsonObject &data, QWidget *parent)
@@ -66,6 +85,22 @@ public:
     setFavoriteState(false, false, false);
   }
   FavoriteButton *favoriteButton() const { return favorite; }
+  void setClassic(bool enabled) {
+    if (classic == enabled) return;
+    classic = enabled;
+    setMinimumHeight(classic ? 0 : 72);
+    favorite->setShowOnHover(classic);
+    positionFavorite();
+    updateGeometry();
+    update();
+  }
+  QSize sizeHint() const override {
+    return classic ? QSize(240, qMax(64, QFontMetrics(classicLabelFont()).lineSpacing() * 2 + 12))
+                   : QPushButton::sizeHint();
+  }
+  QSize minimumSizeHint() const override {
+    return classic ? QSize(104, sizeHint().height()) : QPushButton::minimumSizeHint();
+  }
   void setFavoriteState(bool checked, bool available, bool pending, const QString &error = {}) {
     if (!pending) favorite->setChecked(checked);
     favorite->setEnabled(available && !pending);
@@ -83,25 +118,42 @@ protected:
   }
   void resizeEvent(QResizeEvent *event) override {
     QPushButton::resizeEvent(event);
-    favorite->move(width() - favorite->width() - 12, (height() - favorite->height())/2);
+    positionFavorite();
+  }
+  bool event(QEvent *event) override {
+    if ((event->type() == QEvent::Enter || event->type() == QEvent::Leave ||
+         event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut) && classic)
+      favorite->update();
+    return QPushButton::event(event);
   }
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    auto fill = palette().color(QPalette::AlternateBase);
-    auto border = palette().color(QPalette::Midlight);
     const bool onStar = favorite->geometry().contains(mapFromGlobal(QCursor::pos()));
     const bool highlighted = (underMouse() && !onStar) || hasFocus() || isDown();
-    if (highlighted) {
-      fill = palette().color(QPalette::Highlight);
-      border = palette().color(QPalette::Link);
+    if (!classic || highlighted) {
+      p.setBrush(palette().color(highlighted ? QPalette::Highlight : QPalette::AlternateBase));
+      p.setPen(QPen(palette().color(highlighted ? QPalette::Link : QPalette::Midlight), hasFocus() ? 1.5 : 1));
+      const auto corner = qApp->property("xetalPanelCardRadius");
+      const auto radius = corner.isValid() ? corner.toInt() : 10;
+      p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), radius, radius);
     }
-    p.setBrush(fill);
-    p.setPen(QPen(border, hasFocus() ? 1.5 : 1));
-    const auto corner = qApp->property("xetalPanelCardRadius");
-    const auto radius = corner.isValid() ? corner.toInt() : 10;
-    p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), radius, radius);
-    QIcon::fromTheme(iconName, icon()).paint(&p, QRect(13, 14, 42, 42));
+    const auto toolIcon = QIcon::fromTheme(iconName, icon());
+    if (classic) {
+      const auto direction = layoutDirection();
+      const QRect iconArea(8, (height() - 36) / 2, 36, 36);
+      const QRect labelArea(56, 2, width() - 56 - favorite->width() - 10, height() - 4);
+      toolIcon.paint(&p, QStyle::visualRect(direction, rect(), iconArea));
+      p.setFont(classicLabelFont());
+      p.setPen(palette().color(highlighted ? QPalette::HighlightedText : QPalette::Link));
+      QTextOption label;
+      label.setTextDirection(direction);
+      label.setAlignment(QStyle::visualAlignment(direction, Qt::AlignLeft) | Qt::AlignVCenter);
+      label.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+      p.drawText(QStyle::visualRect(direction, rect(), labelArea), title, label);
+      return;
+    }
+    toolIcon.paint(&p, QRect(13, 14, 42, 42));
     auto f = font();
     f.setBold(true);
     p.setFont(f);

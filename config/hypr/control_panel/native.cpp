@@ -20,12 +20,14 @@
 #include "../theme/window_chrome.hpp"
 #include "backend/mainwindow.h"
 #include "backend/preferencesdialog.h"
+#include <QCollator>
 #include <QFileSystemWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QWindow>
 #include <QtWidgets>
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -111,6 +113,35 @@ PanelController::PanelController(MainWindow *window)
   crumb->setAttribute(Qt::WA_TransparentForMouseEvents);
   top->addWidget(crumb);
   top->addStretch();
+  auto *view = new QToolButton(header);
+  view->setObjectName("panelViewButton");
+  view->setText(FusionI18n::text("View"));
+  view->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  view->setPopupMode(QToolButton::InstantPopup);
+  view->setFocusPolicy(Qt::StrongFocus);
+  auto *viewMenu = new QMenu(view);
+  view->setMenu(viewMenu);
+  auto *viewModes = new QActionGroup(view);
+  auto addView = [&](const QString &title, const QString &iconName, QStyle::StandardPixmap fallback) {
+    auto *action = viewMenu->addAction(QIcon::fromTheme(iconName, view->style()->standardIcon(fallback)),
+                                       FusionI18n::text(title));
+    action->setCheckable(true);
+    viewModes->addAction(action);
+    return action;
+  };
+  auto *groupedView = addView("Grouped", "view-list-tree", QStyle::SP_FileDialogDetailedView);
+  classicView = addView("Classic", "view-list-icons", QStyle::SP_FileDialogListView);
+  auto *initialView = QSettings("XetalHyperland", "ControlPanel").value("preferences/homeView") == "classic"
+                          ? classicView : groupedView;
+  initialView->setChecked(true);
+  view->setIcon(initialView->icon());
+  connect(viewModes, &QActionGroup::triggered, this, [this, view](QAction *action) {
+    view->setIcon(action->icon());
+    QSettings("XetalHyperland", "ControlPanel").setValue("preferences/homeView", action == classicView ? "classic" : "grouped");
+    arrange();
+    homeScroll->verticalScrollBar()->setValue(0);
+  });
+  top->addWidget(view);
   search = new QLineEdit(header);
   search->setPlaceholderText(FusionI18n::text("Search settings and tools…"));
   search->setClearButtonEnabled(true);
@@ -126,6 +157,7 @@ PanelController::PanelController(MainWindow *window)
   top->addWidget(windowControls);
   layout->addWidget(header);
   stack = new QStackedWidget(rootWidget);
+  connect(stack, &QStackedWidget::currentChanged, view, [view](int index) { view->setVisible(index == 0); });
   layout->addWidget(stack, 1);
   homeScroll = new QScrollArea(stack);
   homeScroll->setFrameShape(QFrame::NoFrame);
@@ -160,6 +192,12 @@ PanelController::PanelController(MainWindow *window)
     groups.append(group);
     homeLayout->addWidget(box);
   }
+  auto *classicTools = new QWidget(home);
+  classicGrid = new QGridLayout(classicTools);
+  classicGrid->setContentsMargins(4, 0, 4, 0);
+  classicGrid->setHorizontalSpacing(14);
+  classicGrid->setVerticalSpacing(4);
+  homeLayout->addWidget(classicTools);
   connect(favorites, &ToolFavorites::changed, this, [this] {
     for (const auto &group : groups)
       for (const auto &tool : group.tools) {
@@ -493,30 +531,56 @@ void PanelController::theme() {
   themeProcess->closeWriteChannel();
 }
 void PanelController::arrange() {
-  const int columns = qBound(2, (homeScroll->widget()->width() - 28) / 300, 4);
+  const bool classic = classicView->isChecked();
+  const int width = homeScroll->viewport()->width() - 28;
+  const int columns = classic ? qBound(1, width / 258, 4) : qBound(2, width / 300, 4);
+  auto clearGrid = [](QGridLayout *grid) {
+    while (auto *item = grid->takeAt(0)) delete item;
+  };
+  ToolButton *previous = nullptr;
+  auto place = [&](QGridLayout *grid, const QList<ToolButton *> &buttons) {
+    for (int index = 0; index < buttons.size(); ++index) {
+      auto *button = buttons[index];
+      grid->addWidget(button, index / columns, index % columns);
+      button->show();
+      if (previous) QWidget::setTabOrder(previous->favoriteButton(), button);
+      QWidget::setTabOrder(button, button->favoriteButton());
+      previous = button;
+    }
+    for (int column = 0; column < 4; ++column)
+      grid->setColumnStretch(column, column < columns ? 1 : 0);
+  };
+  clearGrid(classicGrid);
+  QList<ToolButton *> classicTools;
   int shown = 0, total = 0;
-  auto query = search->text().trimmed();
+  const auto query = search->text().trimmed();
   for (auto &group : groups) {
-    while (auto *item = group.grid->takeAt(0))
-      delete item;
-    int index = 0;
-    for (auto &tool : group.tools) {
+    clearGrid(group.grid);
+    QList<ToolButton *> matches;
+    for (const auto &tool : group.tools) {
       total++;
       const bool enabled = layoutPreferences.value(AppPreferences::toolKey(tool.data["id"].toString()), true).toBool();
-      bool visible = enabled && (tool.data["title"].toString() + " " +
-                                 tool.data["description"].toString() + " " +
-                                 tool.data["keywords"].toString())
-                                    .contains(query, Qt::CaseInsensitive);
-      tool.button->setVisible(visible);
-      if (visible) {
-        group.grid->addWidget(tool.button, index / columns, index % columns);
-        index++;
-        shown++;
-      }
+      const auto searchable = tool.data["title"].toString() + " " + tool.data["description"].toString() +
+                              " " + tool.data["keywords"].toString();
+      if (enabled && searchable.contains(query, Qt::CaseInsensitive)) {
+        tool.button->setClassic(classic);
+        matches.append(tool.button);
+      } else
+        tool.button->hide();
     }
-    group.box->setVisible(index > 0);
-    for (int column = 0; column < 4; column++)
-      group.grid->setColumnStretch(column, column < columns ? 1 : 0);
+    shown += matches.size();
+    group.box->setVisible(!classic && !matches.isEmpty());
+    if (classic) classicTools.append(matches);
+    else place(group.grid, matches);
+  }
+  classicGrid->parentWidget()->setVisible(classic && !classicTools.isEmpty());
+  if (classic) {
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::stable_sort(classicTools.begin(), classicTools.end(), [&](ToolButton *left, ToolButton *right) {
+      return collator.compare(left->text(), right->text()) < 0;
+    });
+    place(classicGrid, classicTools);
   }
   count->setText(shown == total && query.isEmpty()
                      ? FusionI18n::text("%1 tools · CachyOsTools engine").arg(total)
@@ -616,6 +680,10 @@ QJsonObject PanelController::inventory() const {
       item.insert("missing", missing);
       item.insert("hasIcon", QIcon::hasThemeIcon(item["icon"].toString()));
       item.insert("shown", !tool.button->isHidden());
+      if (tool.button->isVisibleTo(homeScroll) && stack->currentWidget() == homeScroll) {
+        const auto pos = tool.button->mapTo(homeScroll->widget(), QPoint());
+        item.insert("homePosition", QJsonArray{pos.x(), pos.y()});
+      }
       tools.append(item);
     }
   QJsonObject views, tabs, cells;
@@ -641,6 +709,7 @@ QJsonObject PanelController::inventory() const {
   }
   return {
       {"tools", tools},
+      {"homeView", classicView->isChecked() ? "classic" : "grouped"},
       {"views", views}, {"tabs", tabs}, {"cellActions", cells},
       {"section", current}, {"startupScreen", startupScreen->isChecked()},
       {"windowControlsShown", !windowControls->isHidden()},
