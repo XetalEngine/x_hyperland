@@ -126,6 +126,7 @@ QList<QVariantMap> menuDefaults() {
       {"terminal", "Open terminal here", "utilities-terminal"},
       {"compress", "Compress…", "package-x-generic"},
       {"extract", "Extract archive…", "archive-extract"},
+      {"burnIso", "Burn ISO…", "media-optical"},
       {"cut", "Cut", "edit-cut"},
       {"copy", "Copy", "edit-copy"},
       {"paste", "Paste", "edit-paste"},
@@ -330,6 +331,13 @@ QList<QVariantMap> Preferences::menu(const QString &scope) const {
       if (entry["id"] == "newFolder" && entry["name"] == "New folder…") entry["name"] = "New";
       if (entry["id"] == "trash" && entry["name"] == "Move to Trash") entry["name"] = "Delete";
     }
+  }
+  if (std::none_of(entries.cbegin(), entries.cend(), [](const auto &e) { return e["id"] == "burnIso"; })) {
+    auto anchor = std::find_if(entries.begin(), entries.end(), [](const auto &e) {
+      return e["id"] == "compress" || e["id"] == "extract";
+    });
+    if (anchor != entries.end()) ++anchor;
+    entries.insert(anchor, {{"id", "burnIso"}, {"name", "Burn ISO…"}, {"icon", "media-optical"}, {"enabled", true}});
   }
   return entries;
 }

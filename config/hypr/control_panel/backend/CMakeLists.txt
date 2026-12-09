@@ -44,6 +44,8 @@ set(PROJECT_SOURCES
     ../ram_cleaner.h
     ../ventoy_page.cpp
     ../ventoy_page.h
+    ../iso_burner_page.cpp
+    ../iso_burner_page.h
     ../default_apps.cpp
     ../default_apps.h
     ../deb_page.cpp
@@ -248,6 +250,16 @@ option(BUILD_WHEEL_GUARD_TESTS "Build settings wheel interaction tests" OFF)
 option(BUILD_DISK_VISUALIZER_TESTS "Build disk map layout and UI tests" OFF)
 option(BUILD_RAM_CLEANER_TESTS "Build isolated RAM cleaner interaction tests" OFF)
 option(BUILD_VENTOY_TESTS "Build isolated Ventoy USB interaction tests" OFF)
+option(BUILD_ISO_BURNER_TESTS "Build ISO Burner progress and log tests" OFF)
+if(BUILD_ISO_BURNER_TESTS)
+    enable_testing()
+    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)
+    add_executable(iso_burner_tests tests/iso_burner_tests.cpp ../iso_burner_page.cpp ../iso_burner_page.h)
+    target_include_directories(iso_burner_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    target_link_libraries(iso_burner_tests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Test)
+    add_test(NAME iso_burner COMMAND iso_burner_tests)
+    set_tests_properties(iso_burner PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=")
+endif()
 if(BUILD_VENTOY_TESTS)
     enable_testing()
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)

@@ -82,6 +82,8 @@ class SessionCacheTests(unittest.TestCase):
              {'section': 'cleaner', 'preload': False}),
             (['panel', '--section', 'deb', '--deb-file', "/tmp/package's $(literal).deb"], panel,
              {'section': 'deb', 'preload': False, 'deb_file': "/tmp/package's $(literal).deb"}),
+            (['panel', '--section', 'iso-burner', '--iso-file', "/tmp/Win #1's.ISO"], panel,
+             {'section': 'iso-burner', 'preload': False, 'iso_file': "/tmp/Win #1's.ISO"}),
         ]
         for arguments, server, expected in cases:
             with self.subTest(arguments=arguments):

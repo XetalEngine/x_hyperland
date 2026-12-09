@@ -5,6 +5,7 @@
 #include "native.h"
 #include "disk_visualizer.h"
 #include "deb_page.h"
+#include "iso_burner_page.h"
 #include "wheel_guard.h"
 #include "proton/controller.h"
 #include "../theme/icon_theme.hpp"
@@ -96,6 +97,7 @@ int main(int argc, char **argv) {
   parser.addOption({"preload", "Keep the panel ready without opening a window"});
   parser.addOption({"section", "Open a tool", "id"});
   parser.addOption({"deb-file", "Select a Debian package in Install .deb", "path"});
+  parser.addOption({"iso-file", "Select an image in ISO Burner", "path"});
   parser.addOption({"smoke-size", "Override test window size (WIDTHxHEIGHT)", "size"});
   parser.addOption({"smoke-disk-path", "Scan a disk fixture without sudo (only with --smoke-dir)", "path"});
   parser.addOption({"smoke-dir",
@@ -130,7 +132,7 @@ int main(int argc, char **argv) {
         return 1;
       existing.write(
           QJsonDocument(QJsonObject{{"section", parser.value("section")}, {"preload", parser.isSet("preload")},
-                                   {"deb_file", parser.value("deb-file")}})
+                                   {"deb_file", parser.value("deb-file")}, {"iso_file", parser.value("iso-file")}})
               .toJson(QJsonDocument::Compact) +
           "\n");
       if (!existing.waitForBytesWritten(1000))
@@ -145,8 +147,11 @@ int main(int argc, char **argv) {
   MainWindow window;
   window.setProperty("panelPreview", smoke);
   PanelController controller(&window);
-  auto openTool = [&](const QString &section, const QString &package) {
-    if (!package.isEmpty()) {
+  auto openTool = [&](const QString &section, const QString &package, const QString &iso) {
+    if (!iso.isEmpty()) {
+      controller.open("iso-burner");
+      if (auto *page = window.findChild<IsoBurnerPage *>()) page->selectImage(iso);
+    } else if (!package.isEmpty()) {
       controller.open("deb");
       if (auto *page = dynamic_cast<DebInstallerPage *>(window.findChild<QWidget *>("debInstallTab")))
         page->selectPackage(package);
@@ -158,7 +163,7 @@ int main(int argc, char **argv) {
   }
   if (!parser.isSet("preload")) window.show();
   if (!parser.isSet("preload"))
-    openTool(parser.value("section"), parser.value("deb-file"));
+    openTool(parser.value("section"), parser.value("deb-file"), parser.value("iso-file"));
   if (smoke && parser.isSet("smoke-disk-path")) {
     controller.open("cleaner");
     if (auto *disk = window.findChild<DiskVisualizer *>()) {
@@ -182,7 +187,7 @@ int main(int argc, char **argv) {
           });
         } else if (!request["preload"].toBool()) {
           const auto section = request["section"].toString();
-          openTool(section, request["deb_file"].toString());
+          openTool(section, request["deb_file"].toString(), request["iso_file"].toString());
           if (window.isMinimized()) window.showNormal(); else window.show();
           window.raise();
           window.activateWindow();

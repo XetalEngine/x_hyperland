@@ -25,9 +25,11 @@ def main():
     if kind == 'panel':
         parser.add_argument('--section', default='')
         parser.add_argument('--deb-file', default='')
+        parser.add_argument('--iso-file', default='')
         args, unknown = parser.parse_known_args(arguments)
         request = {'section': args.section, 'preload': args.preload}
         if args.deb_file: request['deb_file'] = args.deb_file
+        if args.iso_file: request['iso_file'] = args.iso_file
         if not args.preview and not unknown and contact('.xpanel.sock', request): return 0
         command = [sys.executable, str(ROOT / 'control_panel/launch.py'), *arguments]
     elif kind == 'kvm':

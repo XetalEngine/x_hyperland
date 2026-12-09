@@ -272,6 +272,10 @@ QString DesktopActions::Menu(const QStringList &sources) {
     if (!entry.value("enabled", true).toBool()) continue;
     const auto id = entry["id"].toString();
     if (trash && id != "open" && id != "properties") continue;
+    if (id == "burnIso") {
+      Fusion::addIsoAction(fileMenu, items, entry["name"].toString(), this, [this](const QString &s) { error(s); });
+      continue;
+    }
     if (id == "newFolder" || (id == "paste" && (files.size() != 1 || !directories))) continue;
     if (id == "execute" && (files.size() != 1 || Fusion::executionCommand(files.first()).isEmpty())) continue;
     if ((id == "openTab" || id == "pin") && !directories) continue;

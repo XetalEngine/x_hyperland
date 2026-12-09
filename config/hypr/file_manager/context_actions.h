@@ -16,6 +16,8 @@ private:
 void customizeMenu(Preferences &preferences, QWidget *parent = nullptr, const QString &scope = "menu");
 void menuSection(QMenu *menu, const QString &id);
 bool isArchive(const KFileItem &item);
+void addIsoAction(QMenu *menu, const KFileItemList &items, const QString &label, QObject *owner,
+                  const std::function<void(const QString &)> &message);
 bool launchArchive(const QString &operation, const QList<QUrl> &files, const QUrl &directory,
     const std::function<void(const QString &)> &message);
 void addArchiveActions(QMenu *menu, const KFileItemList &items, bool compress, bool extract,

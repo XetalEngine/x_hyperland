@@ -1,12 +1,15 @@
 """Permission regression checks; never touch host sudoers or launch a real VM."""
+import errno
 import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -84,6 +87,70 @@ class BrokerContract(unittest.TestCase):
         with patch.object(policy,'device_identity',return_value=dict(record,identity={'serial':'new'})), patch.object(policy.os,'open') as opened:
             with self.assertRaisesRegex(RuntimeError,'disk changed'):policy.device_file(record)
             opened.assert_not_called()
+
+    def test_usb_without_scsi_identifiers_uses_the_drive_serial_and_parent_disk_sequence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            usb = Path(temporary)/'1-3'
+            disk = usb/'block/sdb'
+            part = disk/'sdb1'
+            part.mkdir(parents=True)
+            (usb/'idVendor').write_text('1234')
+            (usb/'idProduct').write_text('5678')
+            (usb/'serial').write_text('flash-serial\n')
+            (part/'partition').write_text('1')
+            (disk/'diskseq').write_text('11\n')
+            (disk/'device').mkdir()
+            vpd = {disk/'device/wwid', disk/'device/serial'}
+            for path in vpd:
+                path.touch()
+            original_read = Path.read_text
+            def read(path):
+                if path in vpd:
+                    raise OSError(errno.ENXIO, 'No such device or address')
+                return original_read(path)
+            with patch.object(Path, 'read_text', read):
+                expected = {str(usb/'serial'): 'flash-serial', str(disk/'diskseq'): '11'}
+                self.assertEqual(policy.disk_identifiers(disk), expected)
+                self.assertEqual(policy.disk_identifiers(part), expected)
+                (disk/'diskseq').write_text('12\n')
+                self.assertNotEqual(policy.disk_identifiers(part), expected)
+
+    def test_serialless_usb_uses_the_current_attachment_and_never_an_upstream_hub_serial(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            hub = Path(temporary)/'hub'
+            usb = hub/'flash'
+            disk = usb/'block/sdb'
+            disk.mkdir(parents=True)
+            for parent in (hub, usb):
+                (parent/'idVendor').write_text('1234')
+                (parent/'idProduct').write_text('5678')
+            (hub/'serial').write_text('hub-serial')
+            (disk/'diskseq').write_text('7\n')
+            identity = policy.disk_identifiers(disk)
+            self.assertEqual(identity[str(disk/'diskseq')], '7')
+            self.assertTrue(identity['/proc/sys/kernel/random/boot_id'])
+            self.assertNotIn(str(hub/'serial'), identity)
+            (disk/'diskseq').unlink()
+            with self.assertRaisesRegex(ValueError, 'Cannot identify sdb'):
+                policy.disk_identifiers(disk)
+            (disk/'wwid').write_text('scsi-drive-id')
+            self.assertEqual(policy.disk_identifiers(disk), {str(disk/'wwid'): 'scsi-drive-id'})
+
+    def test_opened_disk_must_match_the_approved_attachment(self):
+        number = os.makedev(8, 16)
+        record = dict(path='/dev/sdb', canonical='/dev/sdb', rdev=number,
+                      identity={'/sys/class/block/sdb/diskseq': '11'})
+        info = SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=number)
+        with (patch.object(policy, 'device_identity', return_value=record),
+              patch.object(os, 'open', return_value=81), patch.object(os, 'fstat', return_value=info),
+              patch.object(os, 'close') as close, patch.object(policy.fcntl, 'ioctl') as ioctl):
+            ioctl.return_value = (11).to_bytes(8, sys.byteorder)
+            self.assertEqual(policy.device_file(record, writable=False), 81)
+            close.assert_not_called()
+            ioctl.return_value = (12).to_bytes(8, sys.byteorder)
+            with self.assertRaisesRegex(RuntimeError, 'disk changed'):
+                policy.device_file(record, writable=False)
+            close.assert_called_once_with(81)
 
     def test_forget_only_removes_own_rule_and_record(self):
         with tempfile.TemporaryDirectory() as temporary:

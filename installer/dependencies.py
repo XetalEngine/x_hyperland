@@ -52,7 +52,7 @@ PACKAGES = {
         yt-dlp ffmpeg vlc vlc-plugin-ffmpeg deno sudo bubblewrap xorg-xhost xorg-xcursorgen hyprcursor openssl virt-viewer virt-firmware gnutls
         base-devel autoconf automake libtool make perl gettext gawk expect socat pacman-contrib pkgfile archlinux-appstream-data
         libtasn1 gmp libseccomp fuse3 libei tpm2-tools dmidecode pciutils usbutils
-        mtools dosfstools util-linux parted xz kmod python-cryptography keyutils libsecret freerdp curl libarchive cabextract'''.split(),
+        mtools dosfstools syslinux util-linux parted e2fsprogs libisoburn wimlib xz kmod python-cryptography keyutils libsecret freerdp curl libarchive cabextract'''.split(),
     'fedora': '''git gvfs gvfs-smb samba-client hyprpaper hyprlock waybar kitty dolphin konsole konsole-part kf6-kio-devel kf6-kwallet-devel kf6-kwindowsystem-devel kio-extras kio-admin udisks2 SwayNotificationCenter grim slurp wf-recorder wl-clipboard xorg-x11-server-Xwayland
         xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs
         python3 python3-psutil python3-pyqt6 python3-gobject python3-pillow gcc gcc-c++ cmake libxcb-devel pkgconf-pkg-config procps-ng glslang-devel
@@ -64,7 +64,7 @@ PACKAGES = {
         yt-dlp+default ffmpeg-free nodejs sudo bubblewrap xhost xcursorgen hyprcursor openssl virt-viewer python3-virt-firmware gnutls-utils
         autoconf automake libtool make perl gettext gawk expect socat openssl-devel
         libtasn1-devel gmp-devel glib2-devel gnutls-devel libseccomp-devel fuse3-devel libei-devel libeis-devel
-        tpm2-tools dmidecode pciutils usbutils mtools dosfstools util-linux parted xz kmod python3-cryptography keyutils-libs libsecret freerdp-devel libcurl-devel libarchive-devel cabextract'''.split(),
+        tpm2-tools dmidecode pciutils usbutils mtools dosfstools syslinux syslinux-nonlinux util-linux parted e2fsprogs xorriso wimlib-utils xz kmod python3-cryptography keyutils-libs libsecret freerdp-devel libcurl-devel libarchive-devel cabextract'''.split(),
     'debian': '''git gvfs gvfs-backends gvfs-fuse samba-common-bin hyprpaper hyprlock waybar kitty dolphin konsole konsole-kpart libkf6kio-dev libkf6wallet-dev libkf6windowsystem-dev kio-extras kio-admin udisks2 sway-notification-center grim slurp wf-recorder wl-clipboard xwayland
         xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs
         python3 python3-psutil python3-pyqt6 python3-pyqt6.qtsvg python3-gi python3-pil gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-rsvg-2.0 build-essential cmake libxcb1-dev libxcb-res0-dev libxcb-xkb-dev pkg-config glslang-dev libsdl3-0
@@ -75,7 +75,7 @@ PACKAGES = {
         yt-dlp ffmpeg nodejs sudo bubblewrap pkexec x11-xserver-utils x11-apps hyprcursor-util openssl virt-viewer python3-virt-firmware gnutls-bin
         autoconf automake libtool libtool-bin make perl gettext gawk expect socat libssl-dev
         libtasn1-6-dev libgmp-dev libglib2.0-dev libgnutls28-dev libseccomp-dev libfuse3-dev libei-dev libeis-dev
-        tpm2-tools dmidecode pciutils usbutils mtools dosfstools util-linux bsdextrautils parted xz-utils kmod python3-cryptography libkeyutils1 libsecret-tools freerdp3-dev libcurl4-openssl-dev libarchive-dev cabextract'''.split(),
+        tpm2-tools dmidecode pciutils usbutils mtools dosfstools syslinux syslinux-common util-linux fdisk bsdextrautils parted e2fsprogs xorriso wimtools xz-utils kmod python3-cryptography libkeyutils1 libsecret-tools freerdp3-dev libcurl4-openssl-dev libarchive-dev cabextract'''.split(),
 }
 # Include the GUI packages, not just the service-only plugin packages. Without
 # them nm-connection-editor silently omits VPN from its connection-type picker.

@@ -270,10 +270,11 @@ private slots:
   }
   void itemAndBackgroundMenusAreRelevant() {
     const auto base = folder+"/relevant-menu"; QDir().mkpath(base+"/Directory"); write(base+"/file.txt");
+    write(base+"/Installer.ISO");
     FilesWindow window(QUrl::fromLocalFile(base), false, temporary.path()+"/relevant.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false); window.show(); auto *tab = window.browser();
-    QTRY_COMPARE(tab->proxy->rowCount(), 2);
-    for (const auto &selection : QStringList{"file.txt", "Directory", ""}) {
+    QTRY_COMPARE(tab->proxy->rowCount(), 3);
+    for (const auto &selection : QStringList{"file.txt", "Installer.ISO", "Directory", ""}) {
       tab->view()->clearSelection(); if (!selection.isEmpty()) tab->selectUrl(QUrl::fromLocalFile(base+"/"+selection));
       QApplication::clipboard()->setText("plain text");
       QStringList ids; bool pasteDisabled = false, pasteActivated = false, newEntries = false;
@@ -289,7 +290,9 @@ private slots:
       emit tab->contextRequested(window.mapToGlobal(QPoint(40,80)));
       QCOMPARE(ids.contains("newFolder"), selection.isEmpty());
       QCOMPARE(newEntries, selection.isEmpty());
-      QCOMPARE(ids.contains("paste"), selection != "file.txt");
+      QCOMPARE(ids.contains("paste"), selection.isEmpty() || selection == "Directory");
+      QCOMPARE(ids.contains("burnIso"), selection == "Installer.ISO");
+      if (selection == "Installer.ISO") QCOMPARE(ids.indexOf("burnIso"), ids.indexOf("archive") + 1);
       if (ids.contains("paste")) QVERIFY(pasteDisabled && pasteActivated);
       if (!selection.isEmpty()) { QVERIFY(ids.indexOf("archive") < ids.indexOf("cut")); QCOMPARE(ids.indexOf("rename")+1, ids.indexOf("properties")); QVERIFY(ids.indexOf("trash") < ids.indexOf("rename")); }
       QCOMPARE(ids.last(), QString("properties"));

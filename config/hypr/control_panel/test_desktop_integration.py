@@ -112,12 +112,15 @@ raise SystemExit(startup.session())
         settings.write_text('[preferences]\nstartupTab=iso\n')
         shutil.copy2(ROOT/'tools.json', panel)
         env = dict(self.env, XETAL_HYPR_ROOT=str(profile), HOME=str(self.root))
-        for arguments, section in (([], 'iso'), (['--section', 'home'], '')):
+        for arguments, section in (([], 'iso'), (['--section', 'home'], ''),
+                                   (['--iso-file', str(self.root/"Installer's ISO.iso")], 'iso-burner')):
             with self.subTest(arguments=arguments):
                 capture = self.root/('home' if arguments else 'startup')
                 subprocess.run([str(ROOT/'.build/xetal-control-panel'), '--smoke-dir', str(capture), *arguments],
                                env=env, capture_output=True, text=True, check=True, timeout=30)
-                self.assertEqual(json.loads((capture/'inventory.json').read_text())['section'], section)
+                inventory = json.loads((capture/'inventory.json').read_text())
+                self.assertEqual(inventory['section'], section)
+                self.assertEqual(inventory['navigationErrors'], [])
 
     @unittest.skipUnless((ROOT/'.build/xetal-control-panel').is_file(), 'Build the native panel to test instance reuse')
     def test_native_panel_reuses_its_instance_and_keeps_settings_private(self):

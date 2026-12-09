@@ -36,7 +36,7 @@ bool Fusion::launchArchive(const QString &operation, const QList<QUrl> &files, c
 }
 void Fusion::menuSection(QMenu *menu, const QString &id) {
   int group = 0;
-  if (id == "compress" || id == "extract") group = 1;
+  if (id == "compress" || id == "extract" || id == "burnIso") group = 1;
   else if (QStringList{"cut", "copy", "paste", "copyPath"}.contains(id)) group = 2;
   else if (id == "newFolder") group = 3;
   else if (QStringList{"trash", "delete", "rename"}.contains(id)) group = 4;
@@ -45,6 +45,22 @@ void Fusion::menuSection(QMenu *menu, const QString &id) {
   if (!menu->actions().isEmpty() && previous.isValid() && previous.toInt() != group)
     menu->addSeparator();
   menu->setProperty("fusionMenuSection", group);
+}
+void Fusion::addIsoAction(QMenu *menu, const KFileItemList &items, const QString &label, QObject *owner,
+                          const std::function<void(const QString &)> &message) {
+  if (items.size() != 1) return;
+  const auto url = ordinaryFileUrl(items.first().url());
+  const QFileInfo file(url.toLocalFile());
+  if (!url.isLocalFile() || !file.isFile() || file.suffix().compare("iso", Qt::CaseInsensitive) != 0) return;
+  menuSection(menu, "burnIso");
+  auto *action = menu->addAction(menuIcon("media-optical"), FusionI18n::text(label));
+  action->setObjectName("burnIso");
+  action->setProperty("desktopAction", "burnIso");
+  action->setProperty("iconName", "media-optical");
+  QObject::connect(action, &QAction::triggered, owner, [path = file.absoluteFilePath(), message] {
+    if (!QProcess::startDetached(root() + "/scripts/control-panel.sh", {"--section", "iso-burner", "--iso-file", path}))
+      message(FusionI18n::text("Could not open ISO Burner."));
+  });
 }
 void Fusion::addArchiveActions(QMenu *menu, const KFileItemList &items, bool compress, bool extract,
     QObject *owner, const QUrl &directory, const std::function<void(const QString &)> &message,

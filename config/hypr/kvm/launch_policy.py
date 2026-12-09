@@ -6,6 +6,7 @@ entry names only the protected broker, with no command-line arguments allowed.
 Runtime requests cannot supply a script, executable, configuration or path.
 """
 from contextlib import contextmanager
+import errno
 import fcntl
 import hashlib
 import json
@@ -27,6 +28,47 @@ MAX_REQUEST = 4 * 1024 * 1024
 SECURE_PATH = '/usr/sbin:/usr/bin:/sbin:/bin'
 
 
+def disk_identifiers(sysfs):
+    disk = sysfs.parent if (sysfs/'partition').is_file() else sysfs
+    identity = {}
+
+    def read_identifier(file):
+        try:
+            value = file.read_text().strip()
+        except OSError as error:
+            # Some USB drives expose the SCSI attribute but cannot supply its value.
+            if error.errno not in (errno.ENOENT, errno.ENXIO, errno.ENODATA, errno.EOPNOTSUPP):
+                raise
+        else:
+            if value:
+                identity[str(file)] = value
+
+    for base in dict.fromkeys((sysfs, disk)):
+        for name in ('wwid', 'device/wwid', 'device/serial', 'uuid'):
+            read_identifier(base/name)
+    if not identity:
+        for parent in disk.parents:
+            if (parent/'idVendor').is_file() and (parent/'idProduct').is_file():
+                read_identifier(parent/'serial')
+                break  # Stop at the device before reaching an upstream hub.
+
+    sequence_file = disk/'diskseq'
+    try:
+        sequence = sequence_file.read_text().strip()
+    except FileNotFoundError:
+        if not identity:
+            raise ValueError(f'Cannot identify {sysfs.name} for remembered VM access. Reconnect the drive and select it again.') from None
+    else:
+        if not sequence.isdecimal() or int(sequence) <= 0:
+            raise ValueError(f'Invalid disk sequence for {sysfs.name}. Reconnect the drive and select it again.')
+        if not identity:
+            # A sequence alone identifies an attachment only within this host boot.
+            boot_id = Path('/proc/sys/kernel/random/boot_id')
+            identity[str(boot_id)] = boot_id.read_text().strip()
+        identity[str(sequence_file)] = sequence
+    return identity
+
+
 def device_identity(path):
     """Identify an explicitly selected disk, including its hardware identity."""
     canonical = Path(path).resolve(strict=True)
@@ -34,15 +76,8 @@ def device_identity(path):
     if not stat.S_ISBLK(info.st_mode) or not canonical.is_relative_to('/dev'):
         raise ValueError('The approved VM disk is not a block device: '+str(path))
     sysfs = (Path('/sys/dev/block')/f'{os.major(info.st_rdev)}:{os.minor(info.st_rdev)}').resolve(strict=True)
-    identity = {}
-    # Partitions inherit the parent drive's identity. Major/minor alone can be
-    # reused after hotplug, so retain sysfs location and any available WWID.
-    for base in (sysfs, sysfs.parent):
-        for name in ('wwid', 'device/wwid', 'device/serial', 'uuid', 'diskseq'):
-            file = base/name
-            if file.is_file(): identity[str(file)] = file.read_text().strip()
     return dict(path=str(path), canonical=str(canonical), rdev=info.st_rdev,
-                sysfs=str(sysfs), identity=identity)
+                sysfs=str(sysfs), identity=disk_identifiers(sysfs))
 
 
 def device_file(record, *, writable=True, direct=False):
@@ -51,8 +86,19 @@ def device_file(record, *, writable=True, direct=False):
     flags = (os.O_RDWR if writable else os.O_RDONLY) | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
     if direct: flags |= os.O_DIRECT
     fd = os.open(record['canonical'], flags)
-    if os.fstat(fd).st_rdev != record['rdev'] or not stat.S_ISBLK(os.fstat(fd).st_mode):
-        os.close(fd); raise RuntimeError('The VM disk changed while opening it.')
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISBLK(info.st_mode) or info.st_rdev != record['rdev']:
+            raise RuntimeError('The VM disk changed while opening it.')
+        # Linux can reuse the same device number between the identity lookup and open.
+        sequence = next((v for k, v in record['identity'].items() if k.endswith('/diskseq')), None)
+        if sequence is not None:
+            actual = int.from_bytes(fcntl.ioctl(fd, 0x80081280, bytes(8)), sys.byteorder)  # BLKGETDISKSEQ
+            if actual != int(sequence):
+                raise RuntimeError('The VM disk changed while opening it.')
+    except BaseException:
+        os.close(fd)
+        raise
     return fd
 
 

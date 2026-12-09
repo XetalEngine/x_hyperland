@@ -78,6 +78,9 @@ with (root/'calls.jsonl').open('a') as log:
         files_handler = root/'scripts/files.sh'
         files_handler.write_text(handler.read_text().replace("'calls.jsonl'", "'desktop-calls.jsonl'"))
         files_handler.chmod(0o700)
+        burner_handler = root/'scripts/control-panel.sh'
+        burner_handler.write_text(handler.read_text().replace("'calls.jsonl'", "'burner-calls.jsonl'"))
+        burner_handler.chmod(0o700)
         env = dict(os.environ, HOME=str(root), QT_QPA_PLATFORM='offscreen', QT_QPA_PLATFORMTHEME='',
                    XETAL_FILES_ROOT=str(root), HYPRLAND_INSTANCE_SIGNATURE='fixture',
                    PATH=str(root/'commands')+os.pathsep+os.environ['PATH'],
@@ -141,6 +144,22 @@ with (root/'calls.jsonl').open('a') as log:
             assert any(row.get('local') == 'paste' for row in folder_menu)
             assert not any(row.get('local') == 'newFolder' for row in folder_menu)
             assert not desktop('MenuAction','(s)', (old,)), 'Stale menus must not act on a new selection'
+            iso = source/"Installer's #1.ISO"
+            iso.touch()
+            def selected_menu(*paths):
+                return json.loads(desktop('Menu', '(as)', ([path.as_uri() for path in paths],), '(s)'))
+            iso_menu = selected_menu(iso)
+            names = [row.get('local') or row['name'] for row in iso_menu if not row.get('separator')]
+            assert names[names.index('7-Zip')+1] == 'burnIso' and names.index('burnIso') < names.index('cut'), names
+            burn = next(row for row in iso_menu if row.get('name') == 'Burn ISO…')
+            assert desktop('MenuAction','(s)', (burn['action'],))
+            calls = root/'burner-calls.jsonl'
+            wait_for(calls.exists, 'ISO Burner did not open from the desktop.')
+            assert json.loads(calls.read_text())['arguments'] == ['--section','iso-burner','--iso-file',str(iso)]
+            directory = source/'directory.iso'
+            directory.mkdir()
+            for selection in [(directory,), (source/filename,), (iso, source/filename)]:
+                assert not any(row.get('name') == 'Burn ISO…' for row in selected_menu(*selection))
             def properties_processes():
                 matches = []
                 for entry in Path('/proc').iterdir():

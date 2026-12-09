@@ -1588,6 +1588,10 @@ void FilesWindow::fileMenu(const QPoint &point) {
     if (!entry.value("enabled", true).toBool())
       continue;
     const QString id = entry["id"].toString();
+    if (id == "burnIso") {
+      Fusion::addIsoAction(&menu, items, entry["name"].toString(), this, [this](const QString &s) { message(s); });
+      continue;
+    }
     if (id == "execute" &&
         (items.size() != 1 || Fusion::executionCommand(items.first().url()).isEmpty()))
       continue;

@@ -16,6 +16,7 @@
 #include "proton/page.h"
 #include "rdp/page.h"
 #include "ventoy_page.h"
+#include "iso_burner_page.h"
 #include "../theme/window_chrome.hpp"
 #include "backend/mainwindow.h"
 #include "backend/preferencesdialog.h"
@@ -317,6 +318,7 @@ void PanelController::prepareTools() {
   rootTabs->addTab(new XetalProton::Page(rootTabs), FusionI18n::text("Proton"));
   rootTabs->addTab(new FusionRdp::Page(HyperPanel::root(), rootTabs), FusionI18n::text("RDP"));
   rootTabs->addTab(new VentoyPage(HyperPanel::root(), rootTabs), FusionI18n::text("Ventoy USB"));
+  rootTabs->addTab(new IsoBurnerPage(HyperPanel::root(), rootTabs), FusionI18n::text("ISO Burner"));
   rootTabs->addTab(new GrubEditor(HyperPanel::root() + "/control_panel/grub_editor.py", rootTabs), FusionI18n::text("GRUB Boot Editor"));
   if (auto *page = owner->findChild<QWidget *>("networkTab")) {
     page->setProperty("fusionNetworkReplaced", true);
