@@ -105,18 +105,15 @@ individual window geometry and controls, apps and system configuration.
 values. Administrator-protected settings have an explicit inspection action;
 private values stay hidden in the list while remaining part of the archive.
 
-| Choose what to load | Understand reset availability |
+| Choose what to load | Restore desktop preferences |
 | :---: | :---: |
-| [![Load with only themes, windows and audio selected](screenshots/default-settings-load.png)](screenshots/default-settings-load.png) | [![Reset Defaults explaining the original system baseline requirement](screenshots/default-settings-reset.png)](screenshots/default-settings-reset.png) |
+| [![Load with only themes, windows and audio selected](screenshots/default-settings-load.png)](screenshots/default-settings-load.png) | [![Reset Defaults with Back navigation and the preferences it restores](screenshots/default-settings-reset.png)](screenshots/default-settings-reset.png) |
 
-Load can restore selected categories while preserving the rest. Full Reset
-requires the original system/package baseline; the screenshot shows the disabled
-state on an older installation without that record. The updated installer records
-it for future installations.
+Load restores the categories you select. Reset Defaults restores Fusion’s desktop
+preferences at the next sign-in. The recovery copy can be opened from the Load tab.
 
-*Unedited native Qt captures in Polaris with example settings, taken headlessly
-on November 24, 2026. No settings were applied for these pictures. End-to-end
-factory-reset, boot, real package and hardware checks remain outstanding.*
+*Native Qt captures in Polaris with example settings. Save and Load were captured
+on November 24, 2026. Reset Defaults is shown with the new Back button.*
 
 [README showcase →](../README.md#default-settings) · [Categories, recovery and verification →](DEFAULT_SETTINGS.md)
 

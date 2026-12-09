@@ -18,6 +18,9 @@ from . import catalog
 
 FORMAT = 'hyperfusion-settings'
 VERSION = 1
+# Older readers must reject a scoped recovery archive. Treating it as a
+# category backup would delete unrelated files absent from its inventory.
+DESKTOP_PREFERENCES_VERSION = 2
 MAX_FILE = 2 * 1024**3
 MAX_TOTAL = 8 * 1024**3
 MAX_ENTRIES = 100000
@@ -85,15 +88,20 @@ def read_stable(path):
     raise RuntimeError('Settings changed while saving: ' + str(path) + '. Try Save again.')
 
 
-def collect(roots, groups, scopes=('profile', 'home')):
+def collect(roots, groups, scopes=('profile', 'home'), *, desktop_preferences=False):
     groups = set(catalog.selected(groups)); records = []; blobs = {}; seen = set()
+    allowed = catalog.desktop_preference_paths() if desktop_preferences else None
     for scope in scopes:
         root = roots[scope].absolute()
-        for base in catalog.scan_roots(scope, root):
+        bases = (sorted(root/name for name in allowed.get(scope, ()) if catalog.category(scope, name) in groups)
+                 if allowed is not None else catalog.scan_roots(scope, root))
+        for base in bases:
             # A symlink ancestor is not silently followed by explicit scan paths.
             relative = base.relative_to(root)
             if any((root / Path(*relative.parts[:n])).is_symlink() for n in range(1, len(relative.parts))):
                 raise ValueError('Settings directory is a symbolic link: ' + str(base))
+            if allowed is not None and base.is_dir() and not base.is_symlink():
+                raise ValueError('A desktop preference file has become a directory: ' + str(base))
             for path in walk(base):
                 name = path.relative_to(root).as_posix(); key = scope, name
                 group = catalog.category(scope, name)
@@ -157,8 +165,9 @@ def referenced_artwork(records, blobs, roots):
     return result
 
 
-def manifest(groups, records, **metadata):
-    return dict(format=FORMAT, version=VERSION, created=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+def manifest(groups, records, *, desktop_preferences=False, **metadata):
+    version = DESKTOP_PREFERENCES_VERSION if desktop_preferences else VERSION
+    return dict(format=FORMAT, version=version, created=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                 categories=catalog.selected(groups), files=records, **metadata)
 
 
@@ -200,14 +209,20 @@ def read(path):
 
 
 def validate(document, blobs):
-    if not isinstance(document, dict) or document.get('format') != FORMAT or document.get('version') != VERSION:
+    if (not isinstance(document, dict) or document.get('format') != FORMAT
+            or document.get('version') not in (VERSION, DESKTOP_PREFERENCES_VERSION)):
         raise ValueError('This is not a supported Hyper Fusion settings archive.')
     groups = catalog.selected(document.get('categories', [])); seen = set()
+    allowed = catalog.desktop_preference_paths() if document['version'] == DESKTOP_PREFERENCES_VERSION else None
+    if allowed is not None and set(groups) - catalog.USER_IDS:
+        raise ValueError('A desktop preferences archive contains a system category.')
     files = document.get('files')
     if not isinstance(files, list): raise ValueError('Missing settings inventory.')
     for r in files:
         if not isinstance(r, dict): raise ValueError('Invalid settings record.')
         name = catalog.safe_name(r.get('path')); scope = r.get('scope'); key = scope, name
+        if allowed is not None and name not in allowed.get(scope, ()):
+            raise ValueError('File outside Fusion desktop preferences: ' + name)
         if key in seen: raise ValueError('Duplicate settings destination.')
         seen.add(key)
         if r.get('category') not in groups: raise ValueError('File outside selected categories.')
@@ -285,12 +300,15 @@ def recover_transaction(directory, roots):
     if journal.get('status') not in ('applying', 'rollback-failed'): return False
     if journal.get('roots') != {k:str(v) for k,v in roots.items()}: raise ValueError('Interrupted settings transaction has different target roots.')
     document, blobs = read(directory/'before.hfsettings')
+    allowed = catalog.desktop_preference_paths() if document['version'] == DESKTOP_PREFERENCES_VERSION else None
     previous = {(r['scope'], r['path']):r for r in document['files']}
     planned = journal.get('paths')
     if not isinstance(planned, list): raise ValueError('Interrupted settings journal is incomplete.')
     for key in reversed(planned):
         if not isinstance(key, list) or len(key) != 2: raise ValueError('Invalid recovery destination.')
         scope, name = key; safe = catalog.category(scope, name) if scope != 'asset' else 'asset'
+        if allowed is not None and name not in allowed.get(scope, ()):
+            raise ValueError('Recovery path outside Fusion desktop preferences.')
         if not safe: raise ValueError('Unregistered recovery destination.')
         entry = previous.get((scope, name)); target = destination(roots, entry or {'scope':scope, 'path':name})
         if entry is None: target.unlink(missing_ok=True)
@@ -350,7 +368,8 @@ def restore_files(document, blobs, roots, groups, journal_dir, scopes=('profile'
     validate(document, blobs); groups = set(catalog.selected(groups))
     if groups - set(document['categories']): raise ValueError('The archive does not contain every selected category.')
     recover_transaction(journal_dir, roots)
-    existing, old_blobs = collect(roots, list(groups), scopes)
+    desktop_preferences = document['version'] == DESKTOP_PREFERENCES_VERSION
+    existing, old_blobs = collect(roots, list(groups), scopes, desktop_preferences=desktop_preferences)
     desired = [relocated(r, document, roots) for r in document['files'] if r['category'] in groups and (r['scope'] in scopes or (r['scope'] == 'asset' and 'profile' in scopes))]
     incoming = {(r['scope'], r['path']): r for r in desired}
     operations = {**{(r['scope'], r['path']): None for r in existing}, **incoming}
@@ -374,7 +393,8 @@ def restore_files(document, blobs, roots, groups, journal_dir, scopes=('profile'
             data = read_stable(path); sha = digest(data); old_blobs[sha] = data
             previous[key] = {**r, 'sha256': sha, 'size': len(data), 'mode': stat.S_IMODE(path.stat().st_mode)}
     journal_dir = Path(journal_dir); journal_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    recovery = manifest(list(groups), list(previous.values()), home=str(roots['home']), profile=str(roots['profile']))
+    recovery = manifest(list(groups), list(previous.values()), home=str(roots['home']), profile=str(roots['profile']),
+                        desktop_preferences=desktop_preferences)
     write(journal_dir/'before.hfsettings', recovery, old_blobs)
     atomic(journal_dir/'journal.json', encode({'status': 'applying', 'paths': [list(k) for k in operations], 'roots': {k:str(v) for k,v in roots.items()}}))
     replacements = {r['source']: str(destination(roots, r)) for r in desired if r['scope'] == 'asset'}

@@ -18,8 +18,7 @@ from . import archive, catalog, packages, system, windows
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = Path.home()/'.local/state/hyperfusion-settings'
-FACTORY = ROOT/'settings_profiles/factory.hfsettings'
-SYSTEM_FACTORY = Path('/usr/local/share/hyperfusion/settings-factory.json')
+FACTORY = Path('settings_profiles/factory.hfsettings')
 
 
 @contextmanager
@@ -100,9 +99,14 @@ def user_snapshot(groups, roots=None, live=True):
     return records, blobs
 
 
-def snapshot(groups, roots=None, live=True, privileged=root_operation):
+def snapshot(groups, roots=None, live=True, privileged=root_operation, *, desktop_preferences=False):
     groups = catalog.selected(groups); roots = roots or catalog.roots()
-    records, blobs = user_snapshot(groups, roots, live)
+    if desktop_preferences:
+        if set(groups) - catalog.USER_IDS:
+            raise ValueError('Desktop preferences must belong to the current user.')
+        records, blobs = archive.collect(roots, groups, desktop_preferences=True)
+    else:
+        records, blobs = user_snapshot(groups, roots, live)
     metadata = {'home': str(roots['home']), 'profile': str(roots['profile']), 'architecture': platform.machine()}
     version = roots['profile']/'VERSION'
     if version.is_file(): metadata['desktop_version'] = version.read_text().strip()
@@ -111,7 +115,7 @@ def snapshot(groups, roots=None, live=True, privileged=root_operation):
         records += doc['files']; blobs.update(objects)
         for key in ('machine', 'packages', 'hardware'):
             if key in doc: metadata[key] = doc[key]
-    return archive.manifest(groups, records, **metadata), blobs
+    return archive.manifest(groups, records, desktop_preferences=desktop_preferences, **metadata), blobs
 
 
 def preview(groups, roots=None):
@@ -130,25 +134,27 @@ def save(path, groups, roots=None, live=True, state=None, privileged=root_operat
 
 
 def factory_status(root=None):
-    root = Path(root or ROOT); desktop = (root/'settings_profiles/factory.hfsettings').is_file()
-    system_ready = SYSTEM_FACTORY.is_file()
-    return {'desktop': desktop, 'system': system_ready,
-            'detail': ('Fresh-install desktop and system defaults are available.' if desktop and system_ready else
-                       'This installation has no original system/package baseline. A complete factory reset is unavailable; existing settings will not be guessed.' if desktop else
+    desktop = (Path(root or ROOT)/FACTORY).is_file()
+    return {'desktop': desktop,
+            'detail': ('Only Fusion desktop preferences are included. Your applications, saved connections and personal files are kept.' if desktop else
                        'The installer has not supplied desktop factory defaults yet.')}
 
 
-def factory_snapshot(privileged=root_operation, root=None):
+def factory_snapshot(root=None):
+    """Project the installed release's factory archive onto Fusion's own preferences."""
     root = Path(root or ROOT)
     status = factory_status(root)
-    if not status['desktop'] or not status['system']: raise RuntimeError(status['detail'])
-    document, blobs = archive.read(root/'settings_profiles/factory.hfsettings')
-    sysdoc, sysblobs = privileged('read-factory', catalog.SYSTEM_IDS)
-    document['categories'] = catalog.selected([*document['categories'], *sysdoc['categories']])
-    document['files'] += sysdoc['files']; blobs.update(sysblobs)
-    for key in ('machine', 'packages', 'hardware', 'architecture'):
-        if key in sysdoc: document[key] = sysdoc[key]
-    return document, blobs
+    if not status['desktop']: raise RuntimeError(status['detail'])
+    source, blobs = archive.read(root/FACTORY)
+    allowed = catalog.desktop_preference_paths()
+    records = [row for row in source['files'] if row['path'] in allowed.get(row['scope'], ())]
+    required = {'hyprland.conf', 'keybindings.conf', 'control_center/input.conf', 'theme/state.json', 'waybar/config.json'}
+    if source.get('factory') is not True or not required.issubset(row['path'] for row in records if row['kind'] == 'file'):
+        raise ValueError('The installed desktop defaults are incomplete.')
+    groups = {catalog.category(scope, name) for scope, names in allowed.items() for name in names}
+    document = archive.manifest(groups, records, desktop_preferences=True, factory=True, render_theme=True,
+                                home=source['home'], profile=source['profile'])
+    return document, {row['sha256']: blobs[row['sha256']] for row in records if row['kind'] == 'file'}
 
 
 def validate_load(document, blobs, groups, roots=None):
@@ -192,7 +198,8 @@ def verify_desktop(document, blobs, groups, roots):
         overrides[roots['profile']/row['path']] = text
     if not overrides: return
     with tempfile.TemporaryDirectory(prefix='fusion-settings-check-') as folder:
-        candidate = hypr_compat.candidate(roots['profile'], folder, overrides=overrides)
+        candidate = hypr_compat.candidate(roots['profile'], folder,
+                                          main_text=overrides.get(roots['profile']/'hyprland.conf'), overrides=overrides)
         result = subprocess.run(['Hyprland', '--verify-config', '--config', str(candidate)], capture_output=True, text=True, timeout=45)
         if result.returncode or 'config ok' not in result.stdout:
             raise ValueError('The saved desktop configuration did not pass validation. No settings were changed.\n' + (result.stdout + result.stderr)[-3000:])
@@ -218,7 +225,8 @@ def load(document, blobs, groups, *, roots=None, state=None, privileged=root_ope
         validate_load(document, blobs, groups, roots)
         if (state/'pending.json').exists(): raise RuntimeError('A settings change is already waiting for your next sign-in. Cancel it or sign out before loading another.')
         transaction = state/'recovery'/uuid.uuid4().hex; transaction.mkdir(parents=True, mode=0o700)
-        old, old_blobs = snapshot(groups, roots, live, privileged)
+        old, old_blobs = snapshot(groups, roots, live, privileged,
+                                  desktop_preferences=document['version'] == archive.DESKTOP_PREFERENCES_VERSION)
         archive.write(transaction/'before.hfsettings', old, old_blobs)
         archive.write(transaction/'requested.hfsettings', document, blobs)
         report = {'status': 'starting', 'categories': groups, 'recovery': str(transaction/'before.hfsettings')}
@@ -263,7 +271,8 @@ def activate(roots=None, state=None, render=True):
         try:
             validate_load(document, blobs, groups, roots)
             archive.restore_files(document, blobs, roots, groups, folder/'desktop')
-            if document.get('factory') and document.get('render_theme') and render:
+            if (document.get('factory') and document.get('render_theme') and render
+                    and (document['version'] == archive.VERSION or set(groups) == set(document['categories']))):
                 subprocess.run(['/usr/bin/python3', str(roots['profile']/'theme/render_defaults.py'),
                                 '--asset-root', str(roots['profile']/'theme')], check=True, timeout=120)
             archive.atomic(state/'last-result.json', archive.encode({'status': 'complete', 'recovery': str(folder/'before.hfsettings')}))

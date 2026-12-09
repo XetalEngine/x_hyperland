@@ -24,7 +24,7 @@ class PageTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.state = Path(self.temp.name)
         self.enterContext(patch.object(backend, 'STATE', self.state))
-        self.enterContext(patch.object(backend, 'factory_status', return_value={'desktop':True,'system':True,'detail':'Fixture defaults available.'}))
+        self.enterContext(patch.object(backend, 'factory_status', return_value={'desktop':True,'detail':'Fixture defaults available.'}))
         self.pending = []
         self.page = DefaultSettingsPage(lambda fn,ok,fail:self.pending.append((fn,ok,fail)))
         self.page.inventory_started = True
@@ -66,14 +66,23 @@ class PageTests(unittest.TestCase):
         self.assertFalse(self.page.busy);self.assertTrue(self.page.tabs.isEnabled())
         self.assertEqual(self.page.status.text(),'Fixture authentication cancelled')
 
-    def test_reset_is_one_action_and_selects_every_category(self):
-        with patch.object(backend,'factory_snapshot',return_value=(self.doc,self.blobs)), patch.object(backend,'load',return_value={'status':'pending-sign-in','recovery':'fixture'}) as load:
-            self.page.reset();fn,done,fail=self.pending.pop();result=fn();done(result)
-            self.assertEqual(set(load.call_args.args[2]),set(catalog.BY_ID))
+    def test_reset_button_uses_only_the_desktop_factory_selection(self):
+        result = {'status':'pending-sign-in', 'categories':['audio'], 'recovery':'fixture'}
+        with patch.object(backend,'factory_snapshot',return_value=(self.doc,self.blobs)), patch.object(backend,'load',return_value=result) as load:
+            self.page.tabs.setCurrentWidget(self.page.reset_tab)
+            self.assertTrue(self.page.status.isHidden())
+            self.page.reset_button.click();fn,done,fail=self.pending.pop();done(fn())
+            load.assert_called_once_with(self.doc,self.blobs,['audio'])
             self.assertIn('next sign-in',self.page.status.text())
+            self.assertFalse(self.page.status.isHidden())
 
-    def test_missing_factory_baseline_is_visible_and_reset_disabled(self):
-        with patch.object(backend,'factory_status',return_value={'desktop':True,'system':False,'detail':'Original system baseline unavailable.'}):
+    def test_reset_needs_desktop_defaults_and_waits_for_existing_pending_change(self):
+        self.assertTrue(self.page.reset_button.isEnabled())
+        (self.state/'pending.json').write_text('{}')
+        self.page.refresh(); self.assertFalse(self.page.reset_button.isEnabled())
+        self.assertTrue(self.page.cancel_button.isEnabled())
+        (self.state/'pending.json').unlink()
+        with patch.object(backend,'factory_status',return_value={'desktop':False,'detail':'Desktop defaults unavailable.'}):
             self.page.refresh();self.assertFalse(self.page.reset_button.isEnabled())
             self.assertIn('unavailable',self.page.factory_label.text())
 

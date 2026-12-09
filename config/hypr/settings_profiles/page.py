@@ -138,14 +138,16 @@ class DefaultSettingsPage(QWidget):
         load_box.addWidget(caption(tr_ui('A recovery archive is saved first. Desktop settings apply at your next sign-in; system changes may require a restart. Missing apps use available Pacman/AUR versions. AUR review opens in a terminal.'), 'muted'))
         reset_box = QVBoxLayout(self.reset_tab); reset_box.setContentsMargins(26, 24, 26, 24); reset_box.setSpacing(18)
         reset_box.addWidget(caption(tr_ui('Return to your fresh-install setup.'), 'brand'))
-        reset_box.addWidget(caption(tr_ui('Reset every category in one action: themes, sounds, hotkeys, window sizes and positions, individual title bars, workspaces, app preferences, CPU and power settings, GRUB, firewall, services and installed applications.')))
+        reset_box.addWidget(caption(tr_ui('Restore the theme, wallpaper, Waybar, hotkeys, mouse and keyboard settings, workspaces and window effects such as Cube.')))
         self.factory_label = caption('', 'status'); reset_box.addWidget(self.factory_label)
-        reset_box.addWidget(caption(tr_ui('Your user account, documents, disks and operating system remain. A complete recovery archive is saved before changes start. Desktop preferences apply at the next sign-in; restart afterward for system and boot changes.'), 'muted'))
+        reset_box.addWidget(caption(tr_ui('Fusion saves a recovery copy first. Sign out and back in to apply the defaults.'), 'muted'))
         reset_box.addStretch()
         self.reset_button = QPushButton(tr_ui('Reset to defaults')); self.reset_button.setObjectName('danger'); self.reset_button.setMinimumHeight(46)
         reset_box.addWidget(self.reset_button)
         self.progress = QProgressBar(); self.progress.setRange(0, 0); self.progress.setVisible(False); layout.addWidget(self.progress)
         self.status = caption(tr_ui('Select the categories you want to keep.'), 'status'); layout.addWidget(self.status)
+        self.status_tab = self.save_tab
+        self.tabs.currentChanged.connect(self.update_status_visibility)
         recovery = QHBoxLayout(); self.open_recovery = QPushButton(tr_ui('Open recovery folder')); self.cancel_button = QPushButton(tr_ui('Cancel pending desktop load'))
         recovery.addWidget(self.open_recovery); recovery.addWidget(self.cancel_button); recovery.addStretch(); layout.addLayout(recovery)
         self.refresh_button.clicked.connect(self.refresh_inventory)
@@ -155,6 +157,7 @@ class DefaultSettingsPage(QWidget):
         self.load_button.clicked.connect(self.load)
         self.review_button.clicked.connect(self.review)
         self.reset_button.clicked.connect(self.reset)
+        self.tabs.currentChanged.connect(self.refresh_visible_inventory)
         self.open_recovery.clicked.connect(self.recovery)
         self.cancel_button.clicked.connect(lambda: self.work(backend.cancel_pending, lambda message:self.status.setText(message), 'Cancelling the pending desktop change…'))
         self.refresh()
@@ -176,22 +179,31 @@ class DefaultSettingsPage(QWidget):
 
     def refresh(self):
         if self.busy: return
-        state = backend.factory_status(); self.factory_label.setText(tr_ui(state['detail']))
-        self.reset_button.setEnabled(state['desktop'] and state['system'])
-        self.cancel_button.setEnabled((backend.STATE/'pending.json').exists())
+        state = backend.factory_status()
+        pending = (backend.STATE/'pending.json').exists()
+        self.factory_label.setText(tr_ui('Your desktop settings are ready for your next sign-in.') if pending else tr_ui(state['detail']))
+        self.reset_button.setEnabled(state['desktop'] and not pending)
+        self.cancel_button.setEnabled(pending)
         result = backend.STATE/'last-result.json'
-        if result.exists():
+        if result.exists() and not pending:
             try:
                 data = json.loads(result.read_text())
+                self.status_tab = None; self.update_status_visibility()
                 self.status.setText((tr_ui('Settings loaded. ') if data.get('status') == 'complete' else tr_ui('Load stopped: ') + data.get('error', '') + ' ') + tr_ui('Recovery: ') + data.get('recovery', ''))
             except (OSError, ValueError): pass
         self.changed()
-        if not self.inventory_started and self.isVisible():
-            self.inventory_started = True
+        self.refresh_visible_inventory()
+
+    def refresh_visible_inventory(self):
+        if not self.busy and not self.inventory_started and self.isVisible() and self.tabs.currentWidget() is self.save_tab:
             self.refresh_inventory()
+
+    def update_status_visibility(self):
+        self.status.setVisible(self.status_tab is None or self.status_tab is self.tabs.currentWidget())
 
     def work(self, action, success, text):
         if self.busy: return
+        self.status_tab = None; self.update_status_visibility()
         self.busy = True; self.status.setText(text); self.progress.show(); self.tabs.setEnabled(False)
         self.open_recovery.setEnabled(False); self.cancel_button.setEnabled(False)
         def finish():
@@ -208,6 +220,7 @@ class DefaultSettingsPage(QWidget):
 
     def show_inventory(self, data):
         self.save_inventory.populate(*data)
+        self.status_tab = self.save_tab; self.update_status_visibility()
         self.status.setText(tr_ui('Desktop values listed. Use Inspect system values for the administrator-protected inventory; Save always reads every selected category again.'))
 
     def system_inventory(self):
@@ -251,14 +264,16 @@ class DefaultSettingsPage(QWidget):
         self.work(lambda: backend.load(document, blobs, groups), self.loaded_result, 'Creating a recovery archive, then restoring the selected settings…')
 
     def reset(self):
-        # This is the requested single action, with an automatic recovery backup.
         def action():
             document, blobs = backend.factory_snapshot()
-            return backend.load(document, blobs, list(catalog.BY_ID))
-        self.work(action, self.loaded_result, 'Saving recovery settings, then resetting every category to installation defaults…')
+            return backend.load(document, blobs, document['categories'])
+        self.work(action, self.loaded_result, tr_ui('Saving a recovery copy and preparing your desktop defaults…'))
 
     def loaded_result(self, result):
-        message = 'Ready for your next sign-in. Restart afterward for system changes.' if result['status'] == 'pending-sign-in' else 'System settings restored. Restart to finish applying them.'
+        if not set(result['categories']) & catalog.SYSTEM_IDS:
+            message = tr_ui('Your desktop settings are ready for your next sign-in.')
+        else:
+            message = 'Ready for your next sign-in. Restart afterward for system changes.' if result['status'] == 'pending-sign-in' else 'System settings restored. Restart to finish applying them.'
         self.status.setText(message + tr_ui('\nRecovery archive: ') + result['recovery'])
 
     def recovery(self):

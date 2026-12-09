@@ -318,10 +318,85 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(json.loads(blobs[names['launcher/bar-apps.json']['sha256']]),{'version':1,'icons':{},'classes':{}})
         self.assertEqual(set(doc['categories']), catalog.USER_IDS)
 
-    def test_legacy_install_does_not_invent_factory_settings(self):
-        with patch.object(backend, 'SYSTEM_FACTORY', self.base/'absent'):
-            self.assertFalse(backend.factory_status(self.profile)['system'])
-            with self.assertRaises(RuntimeError): backend.factory_snapshot(root=self.profile)
+    def test_reset_uses_installed_desktop_defaults_and_can_undo_only_those_preferences(self):
+        factory.build(REPO/'config/hypr', self.profile/backend.FACTORY, self.home)
+        personal = [
+            self.put('system', 'etc/NetworkManager/system-connections/home.nmconnection', b'personal'),
+            self.put('home', '.local/share/keyrings/login.keyring', b'personal'),
+            self.put('home', '.config/example/preferences.json', b'personal'),
+            self.put('home', '.bashrc', b'personal'),
+            self.put('home', 'Documents/notes.txt', b'personal'),
+            self.put('profile', 'control_panel/state/rdp/connections.json', b'personal'),
+            self.put('profile', 'theme/custom-presets.json', b'personal'),
+            self.put('profile', 'VERSION', b'personal'),
+        ]
+        changed = {
+            'theme/state.json': b'{"design":"ghostspectre"}',
+            'waybar/options.json': b'{"position":"bottom"}',
+            'effects/cube/settings.json': b'{"sides":10}',
+            'keybindings.conf': b'bind = SUPER, F8, exec, kitty\n',
+            'control_center/input.conf': b'input {\n sensitivity = 0.9\n}\n',
+        }
+        for name, data in changed.items(): self.put('profile', name, data)
+        override = self.put('profile', 'control_center/state/ram-cache/settings.off', b'')
+        document, blobs = backend.factory_snapshot(self.profile)
+        expected = {row['path']:blobs[row['sha256']] for row in document['files']}
+        self.assertTrue(backend.factory_status(self.profile)['desktop'])
+        self.assertFalse(set(document['categories']) & catalog.SYSTEM_IDS)
+        self.assertNotIn('.bashrc', expected)
+        def forbidden(*args):
+            self.fail('A preferences reset invoked a system or package operation')
+        def queue(doc, objects):
+            return backend.load(doc, objects, doc['categories'], roots=self.roots, state=self.state,
+                                privileged=forbidden, package_runner=forbidden)
+        # The isolated end-to-end fixture here has no compositor runtime.
+        with patch.object(backend, 'verify_desktop'):
+            result = queue(document, blobs)
+            self.assertTrue(override.exists())
+            self.assertEqual((self.profile/'theme/state.json').read_bytes(), changed['theme/state.json'])
+            self.assertTrue(backend.activate(self.roots, self.state, render=False))
+            for name in changed: self.assertEqual((self.profile/name).read_bytes(), expected[name], name)
+            self.assertFalse(override.exists())
+            recovery, previous = archive.read(result['recovery'])
+            self.assertEqual(recovery['version'], archive.DESKTOP_PREFERENCES_VERSION)
+            self.assertNotIn(b'personal', previous.values())
+            personal.append(self.put('profile', 'control_center/state/unrelated.json', b'personal'))
+            queue(recovery, previous)
+            self.assertTrue(backend.activate(self.roots, self.state, render=False))
+        for name, data in changed.items(): self.assertEqual((self.profile/name).read_bytes(), data)
+        self.assertTrue(override.exists())
+        for path in personal: self.assertEqual(path.read_bytes(), b'personal', path)
+
+    def test_missing_or_incomplete_desktop_defaults_cannot_start_a_reset(self):
+        self.assertFalse(backend.factory_status(self.profile)['desktop'])
+        with self.assertRaises(RuntimeError): backend.factory_snapshot(self.profile)
+        doc = archive.manifest(catalog.USER_IDS, [], factory=True)
+        archive.write(self.profile/backend.FACTORY, doc, {})
+        with self.assertRaisesRegex(ValueError, 'incomplete'): backend.factory_snapshot(self.profile)
+        self.assertFalse(self.state.exists())
+
+    def test_scoped_recovery_refuses_private_files_and_system_categories(self):
+        self.put('profile', 'control_panel/state/rdp/connections.json', b'private')
+        doc, blobs = self.snapshot(['remote'])
+        doc['version'] = archive.DESKTOP_PREFERENCES_VERSION
+        with self.assertRaisesRegex(ValueError, 'outside Fusion'): archive.validate(doc, blobs)
+        doc = archive.manifest(['packages'], [], desktop_preferences=True)
+        with self.assertRaisesRegex(ValueError, 'system category'): archive.validate(doc, {})
+
+    def test_render_failure_rolls_back_only_the_desktop_preferences(self):
+        settings = self.put('profile', 'theme/state.json', {'design':'ghostspectre'})
+        saved = settings.read_bytes()
+        preset = self.put('profile', 'theme/custom-presets.json', b'personal')
+        factory.build(REPO/'config/hypr', self.profile/backend.FACTORY, self.home)
+        doc, blobs = backend.factory_snapshot(self.profile)
+        backend.load(doc, blobs, doc['categories'], roots=self.roots, state=self.state)
+        with patch.object(backend.subprocess, 'run', side_effect=RuntimeError('Fixture renderer failed')):
+            with self.assertRaisesRegex(RuntimeError, 'renderer failed'):
+                backend.activate(self.roots, self.state)
+        self.assertEqual(settings.read_bytes(), saved)
+        self.assertEqual(preset.read_bytes(), b'personal')
+        self.assertFalse((self.state/'pending.json').exists())
+        self.assertFalse((self.profile/'waybar/options.json').exists())
 
     def test_audio_uses_names_not_recycled_numeric_ids(self):
         value = {'version':1, 'default_sink':'speaker', 'default_source':'mic', 'devices':[

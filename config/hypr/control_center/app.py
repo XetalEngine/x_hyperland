@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import (
     QLabel, QPushButton, QToolButton, QBoxLayout, QLineEdit, QComboBox, QCheckBox, QTabWidget, QTabBar,
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
     QFormLayout, QGroupBox, QMessageBox, QTextEdit, QSlider, QCalendarWidget,
-    QProgressBar, QListWidget, QFrame, QGraphicsOpacityEffect, QScrollArea, QFileDialog, QSizePolicy,
+    QProgressBar, QListWidget, QFrame, QGraphicsOpacityEffect, QScrollArea, QFileDialog, QSizePolicy, QStyle,
 )
 import keys
 sys.path.insert(0,str(keys.ROOT))
@@ -1062,6 +1062,7 @@ class Window(QMainWindow):
         self.setWindowTitle(tr_ui('Fusion Settings — Hyper Fusion'))
         self.setMinimumSize(1040, 650)
         self.initial_size_pending = True
+        self.defaults_return_page = None
         self.navigation_width = 0
         self.interface_path = keys.ROOT / 'control_center/state/interface.json'
         self.interface_preferences = read_preferences(self.interface_path)
@@ -1069,6 +1070,9 @@ class Window(QMainWindow):
         layout = QVBoxLayout(root)
         layout.setContentsMargins(18, 16, 18, 14)
         header = QHBoxLayout()
+        self.defaults_back = button(tr_ui('Back'), self.leave_default_settings)
+        self.defaults_back.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowBack))
+        header.addWidget(self.defaults_back)
         titles = QVBoxLayout()
         self.eyebrow=label(tr_ui('XETAL  /  SESSION TOOLS'), 'eyebrow');titles.addWidget(self.eyebrow)
         self.brand=label(tr_ui('Fusion Settings'), 'brand');titles.addWidget(self.brand)
@@ -1139,14 +1143,23 @@ class Window(QMainWindow):
             self.toggle_hints()
             return
         if name in self.pages:
+            first = self.initial_size_pending
+            self.initial_size_pending = False
             self.tabs.setCurrentWidget(self.pages[name])
             self.changed()
-            if self.initial_size_pending:
-                self.initial_size_pending = False
+            if first:
                 self.size_for_first_open()
         self.show()
         self.raise_()
         self.activateWindow()
+
+    def leave_default_settings(self):
+        for page in (self.defaults_return_page, self.home, *self.pages.values()):
+            index = self.tabs.indexOf(page) if page is not None else -1
+            if page is not self.pages['default-settings'] and index >= 0 and self.tabs.isTabVisible(index):
+                self.tabs.setCurrentIndex(index)
+                return
+        self.close()
 
     def open_interface_settings(self):
         entries = [(name, page_title(name),
@@ -1190,6 +1203,8 @@ class Window(QMainWindow):
         if getattr(self,'changing_design',False):return
         page = self.tabs.currentWidget()
         if page is None:return
+        if not self.initial_size_pending and page is not self.pages['default-settings'] and page in self.pages.values():
+            self.defaults_return_page = page
         self.update_navigation()
         self.refresh_timer.start(0)
         if self.fade:
@@ -1236,6 +1251,7 @@ class Window(QMainWindow):
 
     def update_navigation(self):
         modern=theme_runtime.layout()!='classic';current=self.tabs.currentWidget()
+        self.defaults_back.setVisible(current is self.pages['default-settings'])
         name=next((name for name,page in self.pages.items() if page is current),'')
         if modern:self.brand.setText(page_title(name) if name else tr_ui('Fusion Settings'))
         for key,control in self.rail_buttons.items():

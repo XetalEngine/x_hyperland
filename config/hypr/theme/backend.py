@@ -43,7 +43,12 @@ def compositor_defaults(colors, design):
 
 def read_wallpapers(root=None):
     root=root or WALLPAPER
-    state=json.loads((root/'selection.json').read_text())
+    try:
+        state=json.loads((root/'selection.json').read_text())
+    except FileNotFoundError:
+        # The portable fresh-install wallpaper applies to every output until
+        # the user chooses a wallpaper for a specific monitor.
+        state={}
     if not isinstance(state,dict): raise ValueError('The wallpaper settings need repair; nothing was overwritten.')
     # Include changes made outside the picker instead of showing stale previews.
     try:

@@ -163,6 +163,38 @@ def category(scope, name):
     return {'profile': profile_category, 'home': home_category, 'system': system_category}.get(scope, lambda _: None)(name)
 
 
+def desktop_preference_paths():
+    """Exact settings files Reset owns, including overrides absent on a fresh install."""
+    from session_ui.ram_cache import APPS
+    from updates.file_policy import KEEP, PREFERENCES
+
+    # These components keep their editable desktop preferences in the updater
+    # registry. Other components also store creations, credentials or bookmarks,
+    # so select their active preferences individually.
+    components = ('cursors/', 'effects/', 'file_jobs/',
+                  'sounds/', 'swaync/', 'switcher/', 'terminal_fetch/', 'visuals/', 'waybar/', 'workspaces/')
+    profile = {name for name in KEEP | PREFERENCES if name.startswith(components)}
+    profile.update({
+        'hyprland.conf', 'hyprlock.conf', 'keybindings.conf', 'kitty.conf',
+        'control_center/appearance.conf', 'control_center/displays.conf', 'control_center/input.conf',
+        'control_center/theme.conf', 'control_center/workspaces.conf',
+        'control_center/state/interface.json', 'control_center/state/language', 'control_center/state/system-monitor.json',
+        'desktop/config/mimeapps.list', 'desktop_menu/config.json', 'desktop_menu/icons.json',
+        'dolphin/config/kdeglobals', 'launcher/favorites.json', 'launcher/favorite-layout.json',
+        'launcher/floating-sizes.json', 'launcher/bar-pins.json', 'launcher/bar-apps.json', 'launcher/window.json',
+        'recording/settings.json', 'runtime/window_memory/state/windows.json', 'settings_profiles/audio.json',
+        'startup/kitty.conf', 'startup/fastfetch.jsonc', 'startup/window-rules.conf',
+        'theme/state.json', 'theme/state/preset-gallery.json', 'theme/current.colors', 'theme/icons.json',
+        'theme/kitty-colors.conf', 'theme/hyprlock-raw.conf', 'theme/startup-raw.conf',
+        'wallpaper/default.json', 'wallpaper/selection.json', 'wallpaper/profiles.json', 'wallpaper/hyprpaper.conf',
+        'wallpaper/state/browser.json', 'wallpaper/state/videos.json',
+    })
+    for app in (*APPS, 'artwork'):
+        profile.update(f'control_center/state/ram-cache/{app}.{suffix}' for suffix in ('on', 'off'))
+    return {'profile': frozenset(profile),
+            'home': frozenset({'.local/state/hyperfusion/power.json', '.local/state/hyperfusion/monitor-picture.json'})}
+
+
 def scan_roots(scope, root):
     if scope == 'profile':
         from updates.file_policy import KEEP, PREFERENCES

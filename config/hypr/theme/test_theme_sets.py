@@ -49,6 +49,13 @@ class ThemeSetTests(unittest.TestCase):
     def apply(self,design):
         return backend.apply_mode('dark',backend.theme_token(),design)
 
+    def test_theme_switch_after_reset_without_per_monitor_overrides(self):
+        selection = self.root/'wallpaper/selection.json'
+        selection.unlink()
+        self.assertEqual(backend.read_wallpapers(self.root/'wallpaper'), {})
+        self.apply('binaryknife')
+        self.assertEqual(set(json.loads(selection.read_text())), {'DP-1', 'DP-2', 'DP-3'})
+
     def test_binaryknife_assigns_three_displays_in_physical_order(self):
         self.apply('binaryknife')
         selection=json.loads((self.root/'wallpaper/selection.json').read_text())

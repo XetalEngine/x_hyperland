@@ -6,9 +6,9 @@ import sys
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'installer'))
-import settings_factory
-import runtime_install
+with patch.object(sys, 'path', [str(Path(__file__).resolve().parents[1]/'installer'), *sys.path]):
+    import settings_factory
+    import runtime_install
 
 
 class FactoryLifecycleTests(unittest.TestCase):

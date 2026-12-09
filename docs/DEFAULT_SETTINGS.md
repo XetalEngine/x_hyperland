@@ -103,10 +103,10 @@ restore.*
 
 ## Applying changes
 
-Before Load or Reset changes anything, it saves a recovery archive under
-`~/.local/state/hyperfusion-settings/recovery/`. Unselected categories keep their
-current settings. A selected category also restores the absence of settings:
-personal overrides absent from the archive are removed.
+Load and Reset save a recovery archive under
+`~/.local/state/hyperfusion-settings/recovery/`. A regular backup restores the
+selected categories, including the absence of personal overrides. A recovery
+copy made by Reset covers only the Fusion desktop preferences it changed.
 
 System operations request fresh administrator authentication, including when sudo
 was recently used elsewhere. GRUB is regenerated and checked for this computer;
@@ -134,28 +134,19 @@ titlebar settings.
 
 ## Reset Defaults
 
-**Reset to defaults** is one action covering every category, with an automatic
-recovery archive first. Desktop defaults come from the same installer constants
-and pristine profile used for a fresh installation. The first installation also
-records the original system configuration and package set. Updates do not replace
-that system baseline with personal settings.
+**Reset to defaults** restores the desktop preferences shipped with the installed
+release. It covers themes and wallpapers, hotkeys, keyboard and mouse settings,
+Waybar, workspaces, window effects such as Cube and the desktop sound settings.
+The button also works on installations that predate the system and package
+snapshot. **Back** at the top left returns to the previous Settings page.
 
-**Older installations without an original system baseline cannot perform a
-complete factory reset.** The page explains this and disables the full reset;
-it never substitutes today's settings or guesses which applications to remove.
-Save and selective Load remain available. Fresh foreground Setup records the
-baseline; the ISO installer records it after its GRUB, account, driver and package
-steps are complete. Existing finished ISOs are not modified by this feature.
+Fusion saves a recovery copy of the affected preferences, then applies the
+defaults at your next sign-in. You can choose **Cancel pending desktop load**
+before signing out or open the recovery copy in **Load** afterward. Reset
+operates on Fusion preferences only. Installed applications, Wi-Fi passwords,
+saved connections, custom theme presets and personal files are preserved.
 
-[![Reset Defaults showing the missing original system baseline and disabled reset action](screenshots/default-settings-reset.png)](screenshots/default-settings-reset.png)
-
-*The missing-baseline state shown here is expected on older installations.
-The updated installer records the baseline for future installations; opening this
-page does not redefine personal settings as factory defaults.*
-
-Settings recovery preserves the user accounts and their passwords, machine
-identity, disk contents, personal documents and VM disks. It is not a disk-image
-restore. The package planner refuses to remove required desktop/boot packages.
+[![Reset Defaults with the Back button and the desktop preferences it restores](screenshots/default-settings-reset.png)](screenshots/default-settings-reset.png)
 
 ## Verification status
 
@@ -169,7 +160,7 @@ verified in a complete installed desktop.
 | Window memory and controls | **79 passing tests** across the window-memory and window-controls suites, including individual title bars, window identity, geometry and IPC failure handling. |
 | Administrator helper | The real file capture/restore worker passed in a disposable user/mount namespace. Its service-reload command was stubbed; the host system was unchanged. |
 | Current desktop inventory | A read-only snapshot of the running desktop passed archive and compositor-configuration validation. It was not loaded onto the host. |
-| Still awaiting end-to-end verification | A complete factory reset and reboot on a fresh VM, actual Pacman/Yay installation and removal, a successful GRUB restore followed by boot, and hardware CPU-governor changes. |
+| Still awaiting end-to-end verification | A full VM sign-in after reset, actual Pacman/Yay installation and removal during Load, a successful GRUB restore followed by boot, and hardware CPU-governor changes. |
 
 Checks use temporary homes and system roots, an offscreen Qt window, and isolated
 fixtures. The maintainer's desktop was never reset. The screenshots illustrate

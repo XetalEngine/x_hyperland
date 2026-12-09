@@ -16,6 +16,33 @@ QT = QApplication.instance() or QApplication([])
 
 
 class InterfaceTests(unittest.TestCase):
+    def test_default_settings_back_uses_the_page_of_origin_and_handles_direct_launch(self):
+        with patch.object(app, 'async_run', lambda *args: None), patch.object(app.theme_runtime, 'layout', return_value='sidebar'):
+            window = app.Window(visible=False)
+            try:
+                window.apply_interface_preferences(dict(show_window_controls=False, hidden_pages=[]))
+                window.switch('default-settings')
+                page = window.pages['default-settings']
+                page.tabs.setCurrentWidget(page.reset_tab)
+                self.assertFalse(window.defaults_back.isHidden())
+                window.defaults_back.click()
+                self.assertIs(window.tabs.currentWidget(), window.home)
+                self.assertTrue(window.defaults_back.isHidden())
+                window.switch('input')
+                window.switch('default-settings')
+                window.switch('default-settings')
+                window.defaults_back.click()
+                self.assertIs(window.tabs.currentWidget(), window.pages['input'])
+                with patch.object(app.theme_runtime, 'layout', return_value='classic'):
+                    window.apply_design()
+                    window.tabs.setCurrentWidget(page)
+                    window.apply_interface_preferences(dict(show_window_controls=False, hidden_pages=['input']))
+                    window.defaults_back.click()
+                    self.assertIs(window.tabs.currentWidget(), window.pages['hotkeys'])
+            finally:
+                window.refresh_timer.stop(); window.deleteLater()
+                QT.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
     def test_all_layouts_hide_restore_and_keep_direct_page_access(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
