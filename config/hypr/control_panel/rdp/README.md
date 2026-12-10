@@ -76,6 +76,12 @@ automatic startup.
    such as TigerVNC. Use the displayed address and verify the certificate's
    SHA-256 fingerprint. **Stop sharing** disconnects viewers.
 
+For choppy RDP scrolling, check the output pane while a viewer is connected.
+The `H.264 encoder initialized` line shows the stream size and encoder.
+`backend="openh264"` uses the CPU. `backend="vaapi"` uses a hardware encoder.
+On an older host, start at **30 fps**. Save the frame limit, then stop and start
+sharing to apply it. Try 60 fps if scrolling and typing are smooth at 30.
+
 The status distinguishes **Starting**, **Listening · waiting for a connection**,
 active connection counts and **Sharing is off**. Counts reflect the server's
 TCP connections, including authentication negotiation; they are not a list of

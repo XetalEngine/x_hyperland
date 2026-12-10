@@ -287,13 +287,19 @@ pub(super) fn capture_loop_ext(
 
         // Wait for current frame to complete (poll-based for responsive shutdown)
         while !state.frame_ready && !state.frame_failed {
-            poll_dispatch(event_queue, state, POLL_TIMEOUT_MS)?;
+            let timeout = frame_pacer.poll_timeout_ms(
+                Instant::now(),
+                deferred.is_some(),
+                proc.pacing_fps(),
+                POLL_TIMEOUT_MS,
+            );
+            poll_dispatch(event_queue, state, timeout)?;
             if state.should_stop() {
                 break;
             }
             // Flush a pacer-skipped frame once the pacing window opens; on a
             // static screen no further capture completes to deliver it.
-            if let Some(pending) = deferred.as_ref() {
+            if let Some(pending) = deferred.as_ref().filter(|_| !state.frame_ready) {
                 if frame_pacer.should_send(
                     Instant::now(),
                     proc.sent_first_frame,

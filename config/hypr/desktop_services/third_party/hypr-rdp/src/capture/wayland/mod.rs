@@ -453,7 +453,7 @@ const POLL_TIMEOUT_MS: i32 = 100;
 
 /// Poll-based Wayland event dispatch with timeout.
 ///
-/// Dispatches any already-queued events, then polls the Wayland fd for new events
+/// Dispatches already-queued events, or polls the Wayland fd for new events
 /// up to `timeout_ms`. This allows the capture thread to check shutdown conditions
 /// periodically instead of blocking indefinitely in `blocking_dispatch`.
 fn poll_dispatch(
@@ -461,10 +461,13 @@ fn poll_dispatch(
     state: &mut AppState,
     timeout_ms: i32,
 ) -> Result<()> {
-    // Dispatch any already-queued events
-    event_queue
+    if event_queue
         .dispatch_pending(state)
-        .context("dispatch_pending failed")?;
+        .context("dispatch_pending failed")?
+        > 0
+    {
+        return Ok(());
+    }
 
     // Try to read more events from the Wayland socket
     if let Some(guard) = event_queue.prepare_read() {

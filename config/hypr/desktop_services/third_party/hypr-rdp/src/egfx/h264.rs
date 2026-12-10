@@ -119,6 +119,9 @@ impl H264Encoder {
 
         let api = OpenH264API::from_source();
         let threads = openh264_thread_count();
+        let parallel_slices = threads > 1
+            && matches!(options.usage_type, UsageType::ScreenContentRealTime)
+            && u64::from(width) * u64::from(height) >= 1280 * 720;
         let openh264_rate_control = h264_rate_control_mode(rate_control, options);
         tracing::info!(
             bitrate,
@@ -133,7 +136,8 @@ impl H264Encoder {
             background_detection = options.background_detection,
             long_term_reference = options.long_term_reference,
             frame_skip = options.frame_skip,
-            threads,
+            requested_threads = threads,
+            parallel_slices,
             "OpenH264 encoder settings"
         );
         let mut config = EncoderConfig::new()
@@ -148,6 +152,11 @@ impl H264Encoder {
             .vui(VuiConfig::bt709_full());
         if threads > 1 {
             config = config.num_threads(threads);
+        }
+        // OpenH264 limits workers to the slice count. Its default single
+        // slice serializes even a full desktop on a multicore host.
+        if parallel_slices {
+            config = config.max_slice_len(32 * 1024);
         }
         config = match rate_control {
             H264RateControl::Vbr => config
@@ -1037,6 +1046,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn desktop_software_slices_decode_as_one_picture() {
+        use openh264::decoder::Decoder;
+        let (width, height) = (1280, 720);
+        let mut encoder = H264Encoder::new(width, height, 10_000_000, 60, 23, H264RateControl::Vbr)
+            .expect("desktop encoder");
+        let frame = gradient_bgra(width as usize, height as usize, width as usize * 4, 0);
+        let packet = encoder
+            .encode(&frame, width as usize * 4)
+            .expect("encode IDR");
+        if openh264_thread_count() > 1 {
+            assert!(
+                annex_b_nal_types(&packet)
+                    .iter()
+                    .filter(|&&nal| nal == 5)
+                    .count()
+                    > 1
+            );
+        }
+        let mut decoder = Decoder::new().expect("decoder");
+        let picture = decoder
+            .decode(&packet)
+            .expect("valid bitstream")
+            .expect("IDR picture");
+        assert_eq!(picture.dimensions(), (width as usize, height as usize));
     }
 
     #[test]

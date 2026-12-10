@@ -338,7 +338,6 @@ impl FrameStats {
 /// frame-time quantization.
 pub(super) struct FramePacer {
     base_interval: Duration,
-    frame_interval: Duration,
     next_send_at: Option<Instant>,
     last_send_at: Option<Instant>,
 }
@@ -354,10 +353,35 @@ impl FramePacer {
         let frame_interval = Self::interval_for(target_fps);
         Self {
             base_interval: frame_interval,
-            frame_interval,
             next_send_at: Some(now),
             last_send_at: None,
         }
+    }
+
+    fn deadline(&self, now: Instant, interval: Duration) -> Instant {
+        if interval > self.base_interval {
+            self.last_send_at.map_or(now, |last| last + interval)
+        } else {
+            self.next_send_at.unwrap_or(now)
+        }
+    }
+
+    pub(super) fn poll_timeout_ms(
+        &self,
+        now: Instant,
+        deferred: bool,
+        target_fps: u32,
+        max_ms: i32,
+    ) -> i32 {
+        if !deferred {
+            return max_ms;
+        }
+        let interval = Self::interval_for(target_fps);
+        let earliest = now + interval.mul_f64(Self::SEND_EARLY_FRACTION);
+        let wait = self
+            .deadline(now, interval)
+            .saturating_duration_since(earliest);
+        wait.as_nanos().div_ceil(1_000_000).min(max_ms as u128) as i32
     }
 
     pub(super) fn should_send(
@@ -367,10 +391,10 @@ impl FramePacer {
         has_damage: bool,
         target_fps: u32,
     ) -> bool {
-        self.frame_interval = Self::interval_for(target_fps);
+        let interval = Self::interval_for(target_fps);
 
         if !sent_first_frame {
-            self.next_send_at = Some(now + self.frame_interval);
+            self.next_send_at = Some(now + interval);
             self.last_send_at = Some(now);
             return true;
         }
@@ -379,30 +403,19 @@ impl FramePacer {
             return false;
         }
 
-        if self.frame_interval > self.base_interval {
-            let next_send_at = self
-                .last_send_at
-                .map(|last| last + self.frame_interval)
-                .unwrap_or(now);
-            let send_early = self.frame_interval.mul_f64(Self::SEND_EARLY_FRACTION);
-            if now + send_early < next_send_at {
-                return false;
-            }
-
-            self.last_send_at = Some(now);
-            self.next_send_at = Some(now + self.frame_interval);
-            return true;
-        }
-
-        let next_send_at = self.next_send_at.unwrap_or(now);
-        let send_early = self.frame_interval.mul_f64(Self::SEND_EARLY_FRACTION);
+        let next_send_at = self.deadline(now, interval);
+        let send_early = interval.mul_f64(Self::SEND_EARLY_FRACTION);
         if now + send_early < next_send_at {
             return false;
         }
 
-        let mut next = next_send_at + self.frame_interval;
+        let mut next = if interval > self.base_interval {
+            now
+        } else {
+            next_send_at
+        } + interval;
         while next <= now {
-            next += self.frame_interval;
+            next += interval;
         }
         self.next_send_at = Some(next);
         self.last_send_at = Some(now);
@@ -1298,6 +1311,28 @@ mod tests {
         assert!(pacer.should_send(start + Duration::from_millis(32), true, true, 30));
         assert!(!pacer.should_send(start + Duration::from_millis(48), true, true, 30));
         assert!(pacer.should_send(start + Duration::from_millis(64), true, true, 30));
+    }
+
+    #[test]
+    fn deferred_frame_poll_wakes_at_the_send_deadline_even_if_capture_goes_idle() {
+        let start = Instant::now();
+        let mut pacer = FramePacer::new(60, start);
+        assert!(pacer.should_send(start, false, true, 60));
+        let captured = start + Duration::from_micros(4200);
+        assert!(!pacer.should_send(captured, true, true, 60));
+        assert_eq!(pacer.poll_timeout_ms(captured, false, 60, 100), 100);
+        assert_eq!(pacer.poll_timeout_ms(captured, true, 60, 100), 11);
+        let wake = captured + Duration::from_millis(11);
+        assert_eq!(pacer.poll_timeout_ms(wake, true, 60, 100), 0);
+        assert!(pacer.should_send(wake, true, true, 60));
+
+        // A newly throttled client gets its own deadline, still bounded by
+        // the shutdown poll. Waking early must not send an extra frame.
+        assert_eq!(pacer.poll_timeout_ms(wake, true, 5, 100), 100);
+        let check = wake + Duration::from_millis(100);
+        assert!(!pacer.should_send(check, true, true, 5));
+        assert_eq!(pacer.poll_timeout_ms(check, true, 5, 100), 80);
+        assert!(pacer.should_send(check + Duration::from_millis(80), true, true, 5));
     }
 
     #[test]

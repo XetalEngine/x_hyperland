@@ -70,7 +70,10 @@ pub(super) fn prepare_presentation_frame<'a>(
         .and_then(|len| usize::try_from(len).ok())
         .context("presentation frame size overflow")?;
     let mut output = vec![0; len];
-    fill_black_bars(&mut output, pixel_format);
+    let visible = geometry.visible_rect();
+    if visible.width != presentation.width || visible.height != presentation.height {
+        fill_black_bars(&mut output, pixel_format);
+    }
     copy_scaled_visible_rect(source_data, source_stride, &mut output, stride, geometry)?;
 
     Ok(PreparedPresentationFrame {
@@ -182,59 +185,62 @@ fn copy_scaled_visible_rect(
         );
     }
 
-    let source_w = u64::from(source.width);
-    let source_h = u64::from(source.height);
-    let visible_w = u64::from(visible.width);
-    let visible_h = u64::from(visible.height);
-
-    // Area-average box filter: every output pixel averages the source region
-    // it covers, so downscaling anti-aliases instead of dropping pixels the
-    // way nearest sampling does (visible as jagged text on 4K -> window-size
-    // presentations). For upscaling the box degenerates to a single source
-    // pixel, matching the previous behavior.
-    for py in visible.y..visible.bottom() {
-        let rel_y = u64::from(py - visible.y);
-        let sy0 = (rel_y * source_h) / visible_h;
-        let sy1 = (((rel_y + 1) * source_h) / visible_h)
-            .max(sy0 + 1)
-            .min(source_h);
-        let (sy0, sy1) = (sy0 as usize, sy1 as usize);
-        for px in visible.x..visible.right() {
-            let rel_x = u64::from(px - visible.x);
-            let sx0 = (rel_x * source_w) / visible_w;
-            let sx1 = (((rel_x + 1) * source_w) / visible_w)
-                .max(sx0 + 1)
-                .min(source_w);
-            let (sx0, sx1) = (sx0 as usize, sx1 as usize);
-
-            let mut sum = [0u64; 4];
-            for sy in sy0..sy1 {
-                let row = sy * source_stride;
-                for sx in sx0..sx1 {
-                    let s = row + sx * 4;
-                    sum[0] += u64::from(source_data[s]);
-                    sum[1] += u64::from(source_data[s + 1]);
-                    sum[2] += u64::from(source_data[s + 2]);
-                    sum[3] += u64::from(source_data[s + 3]);
+    // Every destination row uses the same horizontal box boundaries.
+    let columns: Vec<_> = (0..visible.width)
+        .map(|x| {
+            let span = source_span(x, source.width, visible.width);
+            span.start * 4..span.end * 4
+        })
+        .collect();
+    let left = visible.x as usize * 4;
+    let right = visible.right() as usize * 4;
+    for y in 0..visible.height {
+        let rows = source_span(y, source.height, visible.height);
+        let offset = (visible.y + y) as usize * output_stride;
+        let pixels = output[offset + left..offset + right].as_chunks_mut::<4>().0;
+        if source.width <= visible.width.saturating_mul(2) && rows.len() <= 2 {
+            // At typical desktop scales each box covers one or two samples
+            // per axis. Repeating the edge of a one-sample box gives the
+            // exact same rounded average without a division per channel.
+            let top = &source_data[rows.start * source_stride..][..source_row_bytes];
+            let bottom = &source_data[(rows.end - 1) * source_stride..][..source_row_bytes];
+            for (pixel, col) in pixels.iter_mut().zip(&columns) {
+                let first = col.start;
+                let last = col.end - 4;
+                for (c, value) in pixel.iter_mut().enumerate() {
+                    let sum = u16::from(top[first + c])
+                        + u16::from(top[last + c])
+                        + u16::from(bottom[first + c])
+                        + u16::from(bottom[last + c]);
+                    *value = ((sum + 2) / 4) as u8;
                 }
             }
-            let count = ((sy1 - sy0) * (sx1 - sx0)) as u64;
-
-            let output_offset = usize::try_from(py)
-                .ok()
-                .and_then(|row| row.checked_mul(output_stride))
-                .and_then(|row| row.checked_add(usize::try_from(px).ok()?.checked_mul(4)?))
-                .context("output pixel offset overflow")?;
-
-            let half = count / 2;
-            output[output_offset] = ((sum[0] + half) / count) as u8;
-            output[output_offset + 1] = ((sum[1] + half) / count) as u8;
-            output[output_offset + 2] = ((sum[2] + half) / count) as u8;
-            output[output_offset + 3] = ((sum[3] + half) / count) as u8;
+        } else {
+            for (pixel, col) in pixels.iter_mut().zip(&columns) {
+                let mut sum = [0u64; 4];
+                for sy in rows.clone() {
+                    let start = sy * source_stride;
+                    for sample in source_data[start + col.start..start + col.end]
+                        .as_chunks::<4>()
+                        .0
+                    {
+                        for (total, channel) in sum.iter_mut().zip(sample) {
+                            *total += u64::from(*channel);
+                        }
+                    }
+                }
+                let count = rows.len() as u64 * (col.len() / 4) as u64;
+                *pixel = sum.map(|total| ((total + count / 2) / count) as u8);
+            }
         }
     }
-
     Ok(())
+}
+
+fn source_span(position: u32, source: u32, visible: u32) -> std::ops::Range<usize> {
+    let boundary = |i: u32| (u64::from(i) * u64::from(source) / u64::from(visible)) as usize;
+    let start = boundary(position);
+    start..boundary(position + 1).max(start + 1)
 }
 
 #[cfg(test)]
@@ -405,6 +411,54 @@ mod tests {
         ];
         assert_eq!(&prepared.data[0..16], &expected_row);
         assert_eq!(&prepared.data[16..32], &expected_row);
+    }
+
+    #[test]
+    fn capture_scale_matches_box_average_for_padded_rows_and_letterboxes() {
+        for (sw, sh, pw, ph) in [(11, 7, 8, 5), (14, 10, 7, 5), (19, 17, 4, 6), (5, 3, 13, 9)] {
+            let stride = sw * 4 + 9;
+            let src: Vec<u8> = (0..stride * sh)
+                .map(|n| ((n * 127) ^ (n / 3)) as u8)
+                .collect();
+            let layout = snapshot((sw, sh), (pw, ph));
+            let visible = layout.presentation_geometry.visible_rect();
+            let result =
+                prepare_presentation_frame(&src, sw, sh, stride, PixelFormat::BgrA32, &[], &layout)
+                    .unwrap();
+            for y in 0..ph {
+                for x in 0..pw {
+                    let expected = if (visible.x..visible.right()).contains(&x)
+                        && (visible.y..visible.bottom()).contains(&y)
+                    {
+                        let u = x - visible.x;
+                        let v = y - visible.y;
+                        let left = u * sw / visible.width;
+                        let top = v * sh / visible.height;
+                        let right = ((u + 1) * sw / visible.width).max(left + 1);
+                        let bottom = ((v + 1) * sh / visible.height).max(top + 1);
+                        let count = (right - left) * (bottom - top);
+                        let mut sum = [0u32; 4];
+                        for sy in top..bottom {
+                            for sx in left..right {
+                                let offset = (sy * stride + sx * 4) as usize;
+                                for (i, total) in sum.iter_mut().enumerate() {
+                                    *total += u32::from(src[offset + i]);
+                                }
+                            }
+                        }
+                        sum.map(|value| ((value + count / 2) / count) as u8)
+                    } else {
+                        [0, 0, 0, 255]
+                    };
+                    let offset = ((y * pw + x) * 4) as usize;
+                    assert_eq!(
+                        &result.data[offset..offset + 4],
+                        &expected,
+                        "pixel ({x}, {y}) for {sw}x{sh} to {pw}x{ph}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
