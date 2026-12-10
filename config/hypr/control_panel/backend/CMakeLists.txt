@@ -93,6 +93,7 @@ set(PROJECT_SOURCES
         drive_tree.cpp
         drivelabel.h
         drivelabel.cpp
+        drive_format.cpp
         mainwindow_d.h
         systembackup.h
         systemrestore.h

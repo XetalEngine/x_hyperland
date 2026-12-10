@@ -133,6 +133,12 @@ private slots:
             }
         }
     }
+    void kernelLabelReferences() {
+        QVERIFY(DriveLabel::kernelUsesLabel("quiet root=LABEL=Fusion rw", "Fusion"));
+        QVERIFY(DriveLabel::kernelUsesLabel("root=LABEL=\"My Disk\" rw", "My Disk"));
+        QVERIFY(DriveLabel::kernelUsesLabel("resume=/dev/disk/by-label/My\\x20Disk", "My Disk"));
+        QVERIFY(!DriveLabel::kernelUsesLabel("root=UUID=fake title=LABEL=Fusion", "Fusion"));
+    }
     void removeLabelAndNoOp() {
         auto disk = std::make_shared<FakeStorage>();
         DriveLabelService service(nullptr, transport(disk));

@@ -1623,26 +1623,30 @@ print(json.dumps(rows))
     usb.transport = "usb"; // USB SSDs often report RM=0.
     usb.uuid = "test-only";
     QVERIFY(QFileInfo::exists(usb.device));
-    FilesWindow window(QUrl::fromLocalFile(source), false,
-                       temporary.path() + "/usb-copy.ini");
+    const QString preferences = temporary.filePath("usb-copy.ini");
+    QSettings(preferences, QSettings::IniFormat).setValue("computer/viewMode", "tiles");
+    FilesWindow window(QUrl::fromLocalFile(source), false, preferences);
     window.setAttribute(Qt::WA_DeleteOnClose, false);
     window.drives->volumes = {usb};
     emit window.drives->changed();
     window.show();
+    QTRY_VERIFY(window.isVisible());
     auto *tab = window.browser();
     QTRY_COMPARE(tab->proxy->rowCount(), 3);
-    tab->selectUrl(QUrl::fromLocalFile(source + "/copy # 100%.txt"));
     focus(tab);
+    tab->selectUrl(QUrl::fromLocalFile(source + "/copy # 100%.txt"));
+    QCOMPARE(tab->selectedItems().size(), 1);
     QTest::keyClick(tab->view(), Qt::Key_C, Qt::ControlModifier);
     QCOMPARE(QApplication::clipboard()->mimeData()->urls().size(), 1);
     window.openLocation(Fusion::computerUrl());
     auto *usbRow = driveCard(tab, usb.device);
     QVERIFY(usbRow);
     auto selectDrive = [&] {
-      tab->findChild<DriveShelf *>()->selectDevice(usb.device);
       window.activateWindow();
       usbRow->setFocus();
       QTest::qWait(30);
+      tab->findChild<DriveShelf *>()->selectDevice(usb.device);
+      QCOMPARE(tab->selectedVolume().device, usb.device);
     };
     selectDrive();
     QTest::keyClick(usbRow, Qt::Key_V, Qt::ControlModifier);
@@ -1651,8 +1655,9 @@ print(json.dumps(rows))
     QVERIFY(QFileInfo::exists(source + "/copy # 100%.txt"));
     window.openLocation(QUrl::fromLocalFile(source));
     QTRY_COMPARE(tab->proxy->rowCount(), 3);
-    tab->selectUrl(QUrl::fromLocalFile(source + "/move.txt"));
     focus(tab);
+    tab->selectUrl(QUrl::fromLocalFile(source + "/move.txt"));
+    QCOMPARE(tab->selectedItems().size(), 1);
     QTest::keyClick(tab->view(), Qt::Key_X, Qt::ControlModifier);
     window.openLocation(Fusion::computerUrl());
     selectDrive();

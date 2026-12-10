@@ -1,22 +1,24 @@
 #include "drive_tree.h"
-#include "drivelabel.h"
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QCollator>
 #include <QDir>
 #include <QFileInfo>
 #include <QHeaderView>
 #include <QLocale>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStyle>
+#include <functional>
 
 namespace {
 QString devicePath(const QString &name) {
     return name.isEmpty() || name.startsWith("/dev/") ? name : "/dev/" + name;
 }
 QString identity(const DriveInfo &d) {
-    return d.diskId.isEmpty() ? d.device : d.diskId;
+    return d.type == "disk" && !d.diskId.isEmpty() ? d.diskId : d.device;
 }
 class DriveItem : public QTreeWidgetItem {
 public:
@@ -69,8 +71,7 @@ DriveTree::DriveTree(QWidget *parent) : QTreeWidget(parent) {
 
 QList<DriveInfo> DriveTree::parse(const QString &output, const QString &byIdDirectory) {
     QList<DriveInfo> result;
-    QSet<QString> seen;
-    const QRegularExpression pair("(\\w+)=\"([^\"]*)\"");
+    QHash<QString, int> seen;
     QMap<QString, QString> ids;
     for (const auto &file : QDir(byIdDirectory).entryInfoList(QDir::Files | QDir::System | QDir::NoDotAndDotDot, QDir::Name)) {
         const auto alias = file.fileName();
@@ -78,28 +79,32 @@ QList<DriveInfo> DriveTree::parse(const QString &output, const QString &byIdDire
         const auto target = file.canonicalFilePath();
         if (!target.isEmpty() && !ids.contains(target)) ids[target] = alias;
     }
-    for (const auto &line : output.split('\n', Qt::SkipEmptyParts)) {
-        QMap<QString, QString> fields;
-        auto matches = pair.globalMatch(line);
-        while (matches.hasNext()) {
-            const auto m = matches.next();
-            fields[m.captured(1)] = DriveLabel::decodeLsblkValue(m.captured(2));
-        }
-        DriveInfo d;
-        d.device = devicePath(fields.value("PATH", fields.value("NAME")));
-        if (d.device.isEmpty() || seen.contains(d.device)) continue;
-        seen.insert(d.device);
-        d.type = fields.value("TYPE");
-        d.parent = devicePath(fields.value("PKNAME"));
-        d.sizeBytes = fields.value("SIZE").toULongLong();
-        d.size = QLocale().formattedDataSize(d.sizeBytes, 1, QLocale::DataSizeIecFormat);
-        d.mountPoint = fields.value("MOUNTPOINT");
-        d.isMounted = !d.mountPoint.isEmpty();
-        d.label = fields.value("LABEL"); d.filesystem = fields.value("FSTYPE");
-        d.uuid = fields.value("UUID"); d.model = fields.value("MODEL"); d.serial = fields.value("SERIAL");
-        d.diskId = ids.value(d.type == "disk" ? d.device : d.parent);
-        result.append(d);
-    }
+    std::function<void(const QJsonObject &, const QString &)> visit =
+        [&](const QJsonObject &node, const QString &parent) {
+            const QString device = devicePath(node["path"].toString(node["name"].toString()));
+            if (device.isEmpty()) return;
+            if (!seen.contains(device)) {
+                DriveInfo d;
+                d.device = device;
+                d.parent = parent;
+                d.type = node["type"].toString();
+                d.sizeBytes = node["size"].toVariant().toULongLong();
+                d.size = QLocale().formattedDataSize(d.sizeBytes, 1, QLocale::DataSizeIecFormat);
+                d.mountPoint = node["mountpoint"].toString();
+                d.isMounted = !d.mountPoint.isEmpty();
+                d.label = node["label"].toString(); d.filesystem = node["fstype"].toString();
+                d.uuid = node["uuid"].toString(); d.model = node["model"].toString(); d.serial = node["serial"].toString();
+                d.deviceSequence = node["disk-seq"].toVariant().toString();
+                d.diskId = ids.value(d.type == "disk" ? d.device : d.parent);
+                seen[device] = result.size();
+                result.append(d);
+            }
+            auto &parents = result[seen[device]].parents;
+            if (!parent.isEmpty() && !parents.contains(parent)) parents << parent;
+            for (const auto &child : node["children"].toArray()) visit(child.toObject(), device);
+        };
+    for (const auto &root : QJsonDocument::fromJson(output.toUtf8()).object()["blockdevices"].toArray())
+        visit(root.toObject(), {});
     return result;
 }
 
@@ -112,34 +117,37 @@ void DriveTree::setDrives(const QList<DriveInfo> &drives, quint64 minimumBytes) 
     const QSignalBlocker selectionBlock(selectionModel());
     m_loading = true; setSortingEnabled(false); clear(); m_items.clear();
     QHash<QString, QList<DriveInfo>> children;
-    QHash<QString, QString> parents;
+    QHash<QString, QStringList> parents, activeMounts;
     for (const auto &d : drives) {
-        parents[d.device] = d.parent;
+        parents[d.device] = d.parents;
         if (!d.parent.isEmpty()) children[d.parent].append(d);
     }
-    auto inUse = [&](const QString &device) {
-        QStringList mounts;
-        for (const auto &d : drives) {
-            if (!d.isMounted) continue;
-            QString path = d.device; QSet<QString> visited;
-            while (!path.isEmpty() && !visited.contains(path)) {
-                if (path == device) { mounts.append(d.device + ": " + d.mountPoint); break; }
-                visited.insert(path); path = parents.value(path);
-            }
+    // A mounted LV or array protects every backing disk, including a second
+    // parent that is not the branch used to display it.
+    for (const auto &d : drives) {
+        if (!d.isMounted) continue;
+        QStringList pending{d.device};
+        QSet<QString> visited;
+        while (!pending.isEmpty()) {
+            const auto path = pending.takeLast();
+            if (visited.contains(path)) continue;
+            visited.insert(path);
+            activeMounts[path] << d.device + ": " + d.mountPoint;
+            pending.append(parents.value(path));
         }
-        return mounts;
-    };
+    }
     auto add = [&](const DriveInfo &d, QTreeWidgetItem *parent) {
         auto *item = new DriveItem;
         if (parent) parent->addChild(item); else addTopLevelItem(item);
-        const auto mounts = inUse(d.device);
+        const auto mounts = activeMounts.value(d.device);
         item->setData(0, DeviceRole, d.device); item->setData(0, TypeRole, d.type);
         item->setData(0, BytesRole, QVariant::fromValue(d.sizeBytes));
         item->setData(0, InUseRole, !mounts.isEmpty()); item->setData(0, MountRole, d.mountPoint);
         item->setData(0, IdentityRole, identity(d));
         item->setText(0, QFileInfo(d.device).fileName()); item->setText(1, d.device);
         item->setText(2, d.size); item->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
-        item->setText(3, d.type == "disk" ? tr("Disk") : tr("Partition"));
+        item->setText(3, d.type == "disk" ? tr("Disk") : d.type == "part" ? tr("Partition")
+            : d.type == "lvm" ? tr("LVM logical volume") : d.type == "crypt" ? tr("Unlocked volume") : d.type);
         item->setText(4, d.label.isEmpty() ? QString::fromUtf8("—") : d.label);
         item->setText(5, d.mountPoint.isEmpty() ? QString::fromUtf8("—") : d.mountPoint);
         item->setText(6, d.isMounted ? tr("Mounted") : mounts.isEmpty() ? tr("Not mounted") : (mounts.size() == 1 ? tr("1 mounted volume") : tr("%1 mounted volumes").arg(mounts.size())));
@@ -154,26 +162,29 @@ void DriveTree::setDrives(const QList<DriveInfo> &drives, quint64 minimumBytes) 
         m_items[d.device] = item;
         return item;
     };
-    int diskCount = 0, partitionCount = 0, hidden = 0;
+    int diskCount = 0, partitionCount = 0, otherCount = 0, hidden = 0;
     QSet<QString> existing;
-    for (const auto &d : drives) {
-        if (d.type != "disk") continue;
-        existing.insert(identity(d));
-        if (d.sizeBytes < minimumBytes) { ++hidden; continue; }
-        auto *root = add(d, nullptr); ++diskCount;
-        for (const auto &child : children.value(d.device)) {
-            if (child.type != "part") continue;
-            if (child.sizeBytes < minimumBytes) { ++hidden; continue; }
-            add(child, root); ++partitionCount;
-        }
-        root->setExpanded(m_expanded.contains(identity(d)));
-    }
+    std::function<void(const DriveInfo &, QTreeWidgetItem *)> addBranch =
+        [&](const DriveInfo &d, QTreeWidgetItem *parent) {
+            if (m_items.contains(d.device)) return;
+            existing.insert(identity(d));
+            if (d.sizeBytes < minimumBytes) { ++hidden; return; }
+            auto *item = add(d, parent);
+            if (d.type == "disk") ++diskCount;
+            else if (d.type == "part") ++partitionCount;
+            else ++otherCount;
+            for (const auto &child : children.value(d.device)) addBranch(child, item);
+            item->setExpanded(m_expanded.contains(identity(d)));
+        };
+    for (const auto &d : drives)
+        if (d.parent.isEmpty() || !parents.contains(d.parent)) addBranch(d, nullptr);
     m_expanded.intersect(existing);
     setSortingEnabled(sorting);
     if (!selected.isEmpty() && !selectDevice(selected) && !selectedParent.isEmpty()) selectDevice(selectedParent);
     verticalScrollBar()->setValue(scroll);
     m_summary = (diskCount == 1 ? tr("1 disk") : tr("%1 disks").arg(diskCount)) + " · "
         + (partitionCount == 1 ? tr("1 partition") : tr("%1 partitions").arg(partitionCount));
+    if (otherCount) m_summary += " · " + tr("%1 other volumes").arg(otherCount);
     if (hidden) m_summary += " · " + tr("%1 below minimum").arg(hidden);
     m_loading = false;
 }

@@ -103,10 +103,10 @@ bool AutoMountPolicy::observe(const QList<Volume> &volumes, QString *error) {
     return true;
   }, error);
 }
-AutoMountPolicy::Choice AutoMountPolicy::choice(const QString &drive, const QList<Volume> &volumes) const {
+AutoMountPolicy::Choice AutoMountPolicy::choice(const QString &drive, const QList<Volume> &volumes, const QString &uuid) const {
   Choice result; int enabled = 0;
   for (const auto &v : volumes)
-    if (v.driveKey() == drive && eligible(v, volumes) && known(v)) {
+    if (v.driveKey() == drive && (uuid.isEmpty() || v.uuid == uuid) && eligible(v, volumes) && known(v)) {
       ++result.volumes;
       enabled += entries[v.uuid].toObject()["enabled"].toBool();
     }
@@ -114,11 +114,11 @@ AutoMountPolicy::Choice AutoMountPolicy::choice(const QString &drive, const QLis
   result.state = !enabled ? Qt::Unchecked : enabled == result.volumes ? Qt::Checked : Qt::PartiallyChecked;
   return result;
 }
-bool AutoMountPolicy::setEnabled(const QString &drive, const QList<Volume> &volumes, bool enabled, QString *error) {
+bool AutoMountPolicy::setEnabled(const QString &drive, const QList<Volume> &volumes, bool enabled, QString *error, const QString &uuid) {
   bool eligibleFound = false;
   const bool saved = edit([&](QJsonObject &next) {
     for (const auto &v : volumes) {
-      if (v.driveKey() != drive || !eligible(v, volumes) || !known(v)) continue;
+      if (v.driveKey() != drive || (!uuid.isEmpty() && v.uuid != uuid) || !eligible(v, volumes) || !known(v)) continue;
       auto entry = next[v.uuid].toObject();
       entry["enabled"] = enabled;
       entry["revision"] = entry["revision"].toDouble() + 1;

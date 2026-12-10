@@ -402,6 +402,21 @@ void DriveShelf::refresh() {
       group.frame->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
       group.layout = new QVBoxLayout(group.frame); group.layout->setContentsMargins(0, 0, 0, 0); group.layout->setSpacing(8);
       group.heading = new QWidget(group.frame); group.heading->setObjectName("physicalDriveHeading");
+      if (!inventory[key].first().prefix()) {
+        group.heading->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(group.heading, &QWidget::customContextMenuRequested, this, [this, key](const QPoint &point) {
+          const auto it = std::find_if(drives->volumes.cbegin(), drives->volumes.cend(),
+              [&](const Volume &v) { return v.driveKey() == key; });
+          if (it == drives->volumes.cend()) return;
+          const Volume member = *it;
+          const QPoint global = groups[key].heading->mapToGlobal(point);
+          if (member.device == key) { emit volumeContextRequested(member, global); return; }
+          QMenu menu(this);
+          auto *format = menu.addAction(FusionI18n::text("Format entire drive…"));
+          if (menu.exec(global) == format)
+            drives->format(key, member.driveSize, member.driveUuid, member.connection, this);
+        });
+      }
       auto *header = new QHBoxLayout(group.heading); header->setContentsMargins(2, 0, 2, 0); header->setSpacing(6);
       group.art = new QLabel; group.art->setFixedSize(24, 24); header->addWidget(group.art);
       auto *identity = new QVBoxLayout; identity->setContentsMargins(0, 0, 0, 0); identity->setSpacing(2);

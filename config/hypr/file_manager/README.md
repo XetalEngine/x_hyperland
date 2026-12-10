@@ -390,7 +390,14 @@ file system and available connection/location details. Mounted volumes show
 a compact used/free/reserved chart; unmounted or locked volumes show known
 metadata without mounting or unlocking them. Prefixes show their folder location.
 Details refresh with the selected drive and clear when it disconnects. The pane
-scrolls at narrow sizes, and **Full properties…** opens the existing dialog.
+scrolls at narrow sizes. In **Full properties…**, edit **Label** or **Auto mount** and
+click **Apply**. Clearing the label removes it. Closing with edits offers **Apply**,
+**Discard** and **Cancel**. The label field also works on mounted ext and Btrfs volumes.
+
+Right-click a volume and choose **Format…** to format that device, including an
+LVM logical volume. In a grouped view, right-click the physical drive heading
+and choose **Format entire drive…** to erase its partition table as well.
+The confirmation identifies the exact device and any mount it will release.
 
 
 ## Deleting files
@@ -537,6 +544,8 @@ actions and modifiers across GTK/Qt focus changes, so badges remain accurate.
 The **Auto mount** checkbox in a physical drive's header becomes available after
 at least one of its volumes has been mounted successfully. The current system
 drive is excluded. This applies to internal disks and USB/removable drives.
+To configure one volume, open its **Properties**, change **Auto mount** and click
+**Apply**. On a new volume, **Mount once** makes the first verified mount.
 
 Enabling the checkbox remembers the eligible volumes already mounted successfully
 on that drive, using their filesystem UUIDs. Partitions that have never mounted

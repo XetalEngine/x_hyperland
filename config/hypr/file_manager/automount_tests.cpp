@@ -1,5 +1,8 @@
 #include "automount.h"
 #include "browser.h"
+#include "drive_properties.h"
+#include "../control_panel/backend/drive_format.h"
+#include <QDBusObjectPath>
 #include <QtTest>
 
 class AutoMountTests : public QObject {
@@ -43,6 +46,164 @@ private slots:
     QVERIFY(another.choice(v.driveKey(), {v}).available);
     QCOMPARE(another.choice(v.driveKey(), {v}).state, Qt::Checked);
     QCOMPARE(QFile::permissions(settings) & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther), QFile::Permissions{});
+  }
+  void propertiesApplyLabelAndAutoMountToOneVolume() {
+    Drives drives(nullptr, false, false, settings, session);
+    auto v = disk();
+    v.size = 65536; v.mount = "/media/Projects"; v.verifiedMount = true;
+    v.type = "lvm"; v.device = "/dev/mapper/fixture-projects"; v.setLabel("Projects");
+    auto sibling = disk("other-uuid", "/dev/fusion-b2");
+    sibling.mount = "/media/Other"; sibling.verifiedMount = true;
+    drives.volumes = {v, sibling};
+    drives.updateAutoMounts();
+    QString storedLabel = v.label;
+    QString commandError;
+    int writes = 0;
+    auto transport = [&](const QDBusMessage &msg, DriveLabelService::Reply reply) {
+      if (msg.member() == "ResolveDevice") {
+        reply(msg.createReply({QVariant::fromValue(QList<QDBusObjectPath>{QDBusObjectPath("/disk")})}));
+      } else if (msg.member() == "GetAll") {
+        QVariantMap properties;
+        if (msg.arguments().first().toString().endsWith(".Block")) {
+          properties = {{"Device", v.device.toUtf8()}, {"DeviceNumber", qulonglong(44)}, {"Size", v.size},
+                        {"IdUUID", v.uuid}, {"IdLabel", storedLabel}, {"IdUsage", "filesystem"},
+                        {"IdType", v.filesystem}, {"ReadOnly", false}, {"Drive", QVariant::fromValue(QDBusObjectPath("/diskdrive"))}};
+        } else properties["MountPoints"] = QVariant::fromValue(QList<QByteArray>{v.mount.toUtf8()});
+        reply(msg.createReply(QVariantList{properties}));
+      } else if (msg.member() == "SetLabel") {
+        ++writes;
+        if (!commandError.isEmpty()) reply(msg.createErrorReply("org.freedesktop.UDisks2.Error.Failed", commandError));
+        else { storedLabel = msg.arguments().first().toString(); reply(msg.createReply()); }
+      } else QFAIL("Unexpected storage request");
+    };
+    DriveProperties props(v, &drives, nullptr, transport);
+    DriveProperties mirror(v, &drives, nullptr, transport);
+    props.show();
+    auto *edit = props.findChild<QLineEdit *>("volumeLabelEdit");
+    auto *box = props.findChild<QCheckBox *>("volumeAutoMount");
+    auto *apply = props.findChild<QPushButton *>("applyDriveProperties");
+    QVERIFY(edit->isEnabled()); QVERIFY(box->isEnabled()); QVERIFY(!apply->isEnabled());
+    QCOMPARE(edit->text(), v.label);
+    edit->setText("New projects"); box->click();
+    emit drives.changed();
+    QCOMPARE(edit->text(), QString("New projects")); QVERIFY(box->isChecked());
+    QCOMPARE(writes, 0); QCOMPARE(drives.autoMountChoice(v.driveKey(), v.uuid).state, Qt::Unchecked);
+    auto answer = [&](QMessageBox::StandardButton button) {
+      QTimer::singleShot(0, &props, [&, button] {
+        auto *prompt = props.findChild<QMessageBox *>();
+        QVERIFY(prompt); prompt->button(button)->click();
+      });
+    };
+    answer(QMessageBox::Cancel); props.close();
+    QVERIFY(props.isVisible()); QCOMPARE(writes, 0);
+    commandError = "Authorization was canceled";
+    apply->click();
+    QCOMPARE(writes, 1); QCOMPARE(storedLabel, v.label); QVERIFY(props.isVisible());
+    QCOMPARE(drives.autoMountChoice(v.driveKey(), v.uuid).state, Qt::Unchecked);
+    QVERIFY(props.findChild<QLabel *>("volumeEditStatus")->text().contains(commandError));
+    commandError.clear(); apply->click();
+    QCOMPARE(writes, 2); QCOMPARE(storedLabel, QString("New projects")); QVERIFY(!apply->isEnabled());
+    QCOMPARE(drives.volumes.first().name, storedLabel);
+    QCOMPARE(mirror.findChild<QLineEdit *>("volumeLabelEdit")->text(), storedLabel);
+    QVERIFY(mirror.findChild<QCheckBox *>("volumeAutoMount")->isChecked());
+    QCOMPARE(drives.autoMountChoice(v.driveKey(), sibling.uuid).state, Qt::Unchecked);
+    QCOMPARE(drives.autoMountChoice(v.driveKey()).state, Qt::PartiallyChecked);
+    edit->setText("This exceeds the ext4 byte limit");
+    QVERIFY(!apply->isEnabled()); answer(QMessageBox::Discard); QTest::keyClick(&props, Qt::Key_Escape);
+    QVERIFY(!props.isVisible()); QCOMPARE(writes, 2);
+    props.show(); edit->clear(); answer(QMessageBox::Apply); props.close();
+    QVERIFY(!props.isVisible()); QCOMPARE(writes, 3); QVERIFY(storedLabel.isEmpty());
+    QVERIFY(drives.volumes.first().name != v.name);
+  }
+  void propertiesFirstMountAndFormatMenu() {
+    Drives drives(nullptr, false, false, settings, session);
+    auto v = disk(); v.type = "lvm";
+    drives.volumes = {v};
+    DriveProperties props(v, &drives);
+    props.show();
+    auto *first = props.findChild<QPushButton *>("firstAutoMount");
+    QVERIFY(first->isVisible());
+    QVERIFY(!props.findChild<QCheckBox *>("volumeAutoMount")->isEnabled());
+    auto offersFormat = [&](const Volume &volume) {
+      bool found = false;
+      QTimer::singleShot(0, [&] {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (menu) {
+          for (auto *action : menu->actions()) found |= action->text() == "Format…";
+          menu->close();
+        }
+      });
+      drives.menu(volume, QPoint(15, 15), &props);
+      return found;
+    };
+    QVERIFY(offersFormat(v));
+    Fusion::Preferences preferences(temp.filePath("format-header.ini"));
+    preferences.settings.setValue("computer/viewMode", "tiles");
+    DriveShelf shelf(&preferences, &drives);
+    shelf.show();
+    auto *heading = shelf.findChild<QWidget *>("physicalDriveHeading");
+    QVERIFY(heading); QCOMPARE(heading->contextMenuPolicy(), Qt::CustomContextMenu);
+    bool wholeDrive = false;
+    QTimer::singleShot(0, [&] {
+      if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+        for (auto *action : menu->actions()) wholeDrive |= action->text() == "Format entire drive…";
+        menu->close();
+      }
+    });
+    emit heading->customContextMenuRequested(QPoint(8, 8));
+    QVERIFY(wholeDrive);
+    v.type = "steam-prefix";
+    QVERIFY(!offersFormat(v));
+    drives.volumes.clear(); emit drives.changed();
+    QVERIFY(!first->isVisible()); QVERIFY(!props.findChild<QLineEdit *>("volumeLabelEdit")->isEnabled());
+  }
+  void formatDialogConfirmsTheReviewedDevice() {
+    QTemporaryDir profile;
+    QVERIFY(QDir(profile.path()).mkdir("control_panel"));
+    const auto helper = profile.filePath("control_panel/drive_format.py");
+    write(helper, R"PY(import json, sys
+from pathlib import Path
+request = json.load(sys.stdin)
+with Path(__file__).with_suffix(".log").open("a") as log:
+    print(json.dumps(request), file=log)
+if request["action"] == "inspect":
+    print(json.dumps(dict(request, identity=["/fixture", [["253:7"]]], mounts=[], blocked="", filesystem="vfat",
+        formats={"ext4":{"title":"ext4","available":True}, "vfat":{"title":"FAT32","available":True},
+                 "xfs":{"title":"XFS","available":False,"utility":"mkfs.xfs"}})))
+else:
+    print("{}")
+)PY");
+    const QString target = "/dev/mapper/test-data";
+    DriveFormatDialog dialog(nullptr, profile.path(), target, 65536, "original", "78");
+    dialog.show();
+    auto *confirm = dialog.findChild<QPushButton *>("confirmFormat");
+    auto *formats = dialog.findChild<QComboBox *>("formatFilesystem");
+    QTRY_VERIFY(confirm->isEnabled());
+    QCOMPARE(formats->currentData().toString(), QString("vfat"));
+    QVERIFY(!formats->model()->flags(formats->model()->index(formats->findData("xfs"), 0)).testFlag(Qt::ItemIsEnabled));
+    auto answer = [&](bool erase) {
+      QTimer::singleShot(0, &dialog, [&, erase] {
+        auto *prompt = dialog.findChild<QMessageBox *>();
+        QVERIFY(prompt); QVERIFY(prompt->text().contains(target));
+        if (!erase) { prompt->button(QMessageBox::Cancel)->click(); return; }
+        for (auto *button : prompt->buttons())
+          if (prompt->buttonRole(button) == QMessageBox::DestructiveRole) { button->click(); return; }
+        QFAIL("Missing final format confirmation");
+      });
+      confirm->click();
+    };
+    answer(false); QVERIFY(dialog.isVisible()); QVERIFY(confirm->isEnabled());
+    formats->setCurrentIndex(formats->findData("ext4")); answer(true);
+    QTRY_COMPARE(dialog.result(), int(QDialog::Accepted));
+    QFile log(profile.filePath("control_panel/drive_format.log")); QVERIFY(log.open(QIODevice::ReadOnly));
+    const auto inspect = QJsonDocument::fromJson(log.readLine()).object();
+    QCOMPARE(inspect["sequence"].toString(), QString("78"));
+    QCOMPARE(inspect["uuid"].toString(), QString("original"));
+    const auto request = QJsonDocument::fromJson(log.readLine()).object();
+    QCOMPARE(request["action"].toString(), QString("format"));
+    QCOMPARE(request["device"].toString(), target); QCOMPARE(request["filesystem"].toString(), QString("ext4"));
+    QCOMPARE(request["identity"].toArray().first().toString(), QString("/fixture"));
+    QVERIFY(log.atEnd());
   }
   void systemDiskAndUntriedPartitionsExcluded() {
     auto volumes = Drives::parse(R"({"blockdevices":[
@@ -133,6 +294,7 @@ private slots:
     Drives drives(nullptr, false, false, settings, session);
     drives.volumes = {a, b, system}; drives.updateAutoMounts();
     Fusion::Preferences preferences(temp.filePath("view.ini"));
+    preferences.settings.setValue("computer/viewMode", "tiles");
     Browser browser(&preferences, &drives); browser.resize(1200, 1000); browser.show();
     QCheckBox *dataCheck = nullptr, *systemCheck = nullptr;
     for (auto *group : browser.findChildren<QFrame *>("physicalDriveGroup")) {

@@ -24,6 +24,8 @@ QString missingDependency(const QString &filesystem);
 QString validate(const QString &filesystem, const QString &label);
 QString unavailable(const Volume &volume);
 bool sameVolume(const Volume &a, const Volume &b);
+QStringList configuredLabelReferences(const QString &label);
+bool kernelUsesLabel(const QString &cmdline, const QString &label);
 bool fstabUsesLabel(const QString &fstab, const QString &label);
 QString decodeLsblkValue(const QString &value);
 }

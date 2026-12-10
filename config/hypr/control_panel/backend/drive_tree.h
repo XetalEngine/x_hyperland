@@ -9,6 +9,8 @@ struct DriveInfo {
     QString device, size, type, mountPoint, label, diskId, filesystem, uuid, model, serial, parent;
     quint64 sizeBytes = 0;
     bool isMounted = false;
+    QString deviceSequence;
+    QStringList parents;
 };
 
 // No device operations belong here: this widget only presents lsblk metadata.

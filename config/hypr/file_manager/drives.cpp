@@ -2,6 +2,7 @@
 #include "drives.h"
 #include "menu_icons.h"
 #include "../control_panel/backend/volume_commands.h"
+#include "../control_panel/backend/drive_format.h"
 #include "core.h"
 #include "drive_properties.h"
 #include "prefix_drives.h"
@@ -17,7 +18,7 @@ QList<Volume> Drives::parse(const QByteArray &data) {
   struct PhysicalDisk {
     QString device, model, transport;
     quint64 size = 0;
-    QString connection;
+    QString connection, uuid;
   };
   std::function<void(QJsonObject, bool, PhysicalDisk)> visit =
       [&](QJsonObject item, bool parentRemovable, PhysicalDisk disk) {
@@ -33,7 +34,7 @@ QList<Volume> Drives::parse(const QByteArray &data) {
           disk = {device, item["model"].toString().trimmed(),
                   item["tran"].toString(),
                   item["size"].toVariant().toULongLong(),
-                  item["disk-seq"].toVariant().toString()};
+                  item["disk-seq"].toVariant().toString(), item["uuid"].toString()};
         }
         QStringList mounts;
         for (auto mount : item["mountpoints"].toArray())
@@ -48,15 +49,11 @@ QList<Volume> Drives::parse(const QByteArray &data) {
             (children.isEmpty() || !filesystem.isEmpty())) {
           Volume volume;
           volume.device = device;
-          volume.name = item["label"].toString();
-          if (volume.name.isEmpty())
-            volume.name = mounts.contains("/")
-                              ? "Linux system"
-                              : QFileInfo(volume.device).fileName();
           volume.filesystem = filesystem;
           volume.partitionType = item["parttype"].toString();
           volume.partitionLabel = item["partlabel"].toString();
           volume.mount = mounts.contains("/") ? "/" : mounts.value(0);
+          volume.setLabel(item["label"].toString());
           volume.type = type;
           volume.uuid = item["uuid"].toString();
           volume.size = item["size"].toVariant().toULongLong();
@@ -74,6 +71,8 @@ QList<Volume> Drives::parse(const QByteArray &data) {
           volume.driveSize = disk.size;
           volume.system = system;
           volume.connection = disk.connection;
+          volume.driveUuid = disk.uuid;
+          volume.deviceSequence = item["disk-seq"].toVariant().toString();
           if (!seen.contains(volume.device) &&
               volume.device.startsWith("/dev/")) {
             seen.insert(volume.device, result.size());
@@ -212,13 +211,29 @@ void Drives::updateAutoMounts() {
   QString error;
   if (!autoMountPolicy.observe(volumes, &error)) emit message(error);
 }
-AutoMountPolicy::Choice Drives::autoMountChoice(const QString &drive) const {
-  return autoMountPolicy.choice(drive, volumes);
+AutoMountPolicy::Choice Drives::autoMountChoice(const QString &drive, const QString &uuid) const {
+  return autoMountPolicy.choice(drive, volumes, uuid);
 }
-void Drives::setAutoMount(const QString &drive, bool enabled) {
+bool Drives::setAutoMount(const QString &drive, bool enabled, const QString &uuid, QString *failure) {
   QString error;
-  if (!autoMountPolicy.setEnabled(drive, volumes, enabled, &error)) emit message(error);
+  const bool saved = autoMountPolicy.setEnabled(drive, volumes, enabled, &error, uuid);
+  if (!saved) {
+    if (failure) *failure = error;
+    emit message(error);
+  }
   emit changed();
+  return saved;
+}
+
+void Drives::volumeRelabeled(const Volume &previous, const QString &label) {
+  for (auto &v : volumes) {
+    if (v.device == previous.device && v.uuid == previous.uuid && v.deviceSequence == previous.deviceSequence) {
+      v.setLabel(label);
+      break;
+    }
+  }
+  emit changed();
+  refresh();
 }
 void Drives::mountAutomatically() {
   if (busy()) return;
@@ -313,7 +328,7 @@ void Drives::operate(const Volume &snapshot, const QString &action,
   emit message("Working on “" + volume.name + "”…");
   operation.start("udisksctl", args);
 }
-void Drives::menu(const Volume &volume, const QPoint &position,
+void Drives::menu(Volume volume, const QPoint &position,
                   QWidget *parent) {
   QMenu menu(parent);
   menu.setObjectName("volumeContextMenu");
@@ -350,6 +365,7 @@ void Drives::menu(const Volume &volume, const QPoint &position,
     eject->setToolTip(FusionI18n::text("Unmount this drive's volumes before removing it."));
   }
   menu.addSeparator();
+  auto *formatAction = menu.addAction(Fusion::menuIcon("drive-harddisk"), FusionI18n::text("Format…"));
   auto *copy = menu.addAction(Fusion::menuIcon("edit-copy-path"), FusionI18n::text("Copy device path"));
   auto *properties =
       menu.addAction(Fusion::menuIcon("document-properties"), FusionI18n::text("Properties…"));
@@ -364,11 +380,19 @@ void Drives::menu(const Volume &volume, const QPoint &position,
     operate(volume, "force", parent);
   else if (eject && chosen == eject)
     operate(volume, "eject", parent);
+  else if (chosen == formatAction)
+    format(volume.device, volume.size, volume.uuid, volume.deviceSequence, parent);
   else if (chosen == copy)
     QApplication::clipboard()->setText(volume.device);
   else if (chosen == properties)
     showProperties(volume, parent);
 }
+void Drives::format(QString device, quint64 size, const QString &uuid, const QString &sequence, QWidget *parent) {
+  DriveFormatDialog dialog(parent, Fusion::root(), device, size, uuid, sequence);
+  if (dialog.exec() == QDialog::Accepted) emit message(tr("Formatted %1.").arg(device));
+  refresh();
+}
+
 QUrl Drives::mountedLocation(const Volume &snapshot) {
   const auto found =
       std::find_if(volumes.cbegin(), volumes.cend(), [&](const Volume &v) {

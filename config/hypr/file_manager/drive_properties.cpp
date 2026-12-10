@@ -305,8 +305,9 @@ void DrivePreview::changeEvent(QEvent *event) {
 }
 
 DriveProperties::DriveProperties(const Volume &initial, Drives *drives,
-                                 QWidget *parent)
-    : QDialog(parent), volume(initial) {
+                                 QWidget *parent, DriveLabelService::Transport transport)
+    : QDialog(parent), volume(initial), manager(drives) {
+  labelService = new DriveLabelService(this, std::move(transport));
   setObjectName("driveProperties");
   setWindowTitle(FusionI18n::text("Drive properties"));
   setWindowIcon(Fusion::icon(volume.usb() ? "drive-removable-media-usb"
@@ -410,12 +411,27 @@ DriveProperties::DriveProperties(const Volume &initial, Drives *drives,
     info->addRow(label(caption, "muted"), value);
     return value;
   };
+  labelEdit = new QLineEdit;
+  labelEdit->setObjectName("volumeLabelEdit");
+  labelEdit->setClearButtonEnabled(true);
+  labelEdit->setPlaceholderText(tr("Leave empty to remove the label"));
+  info->addRow(tr("&Label"), labelEdit);
   filesystem = field("File system", "volumeFilesystem");
   device = field("Device", "volumeDevice");
   physical = field("Physical drive", "volumePhysical");
   mount = field("Location", "volumeLocation");
   access = field("Access", "volumeAccess");
   uuid = field("UUID", "volumeUuid");
+  auto *mountOptions = new QHBoxLayout;
+  automatic = new QCheckBox(FusionI18n::text("Auto mount"));
+  automatic->setObjectName("volumeAutoMount");
+  firstMount = new QPushButton(tr("Mount once"));
+  firstMount->setObjectName("firstAutoMount");
+  mountOptions->addWidget(automatic); mountOptions->addWidget(firstMount); mountOptions->addStretch();
+  info->addRow(mountOptions);
+  editStatus = label({}, "volumeEditStatus");
+  info->addRow(editStatus);
+  connect(firstMount, &QPushButton::clicked, this, [this] { manager->operate(volume, "mount", this); });
   layout->addWidget(details);
   auto *cleaner = new QPushButton;
   cleaner->setObjectName("systemCleaner");
@@ -449,7 +465,10 @@ DriveProperties::DriveProperties(const Volume &initial, Drives *drives,
           FusionI18n::text("Could not open Control Panel. Please try again from the Apps menu."));
   });
   layout->addWidget(cleaner);
-  auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+  auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close | QDialogButtonBox::Apply);
+  apply = buttons->button(QDialogButtonBox::Apply);
+  apply->setObjectName("applyDriveProperties");
+  connect(apply, &QPushButton::clicked, this, [this] { applyChanges(false); });
   open = buttons->addButton("Open folder", QDialogButtonBox::ActionRole);
   open->setObjectName("openVolume");
   auto *copy = buttons->addButton("Copy details", QDialogButtonBox::ActionRole);
@@ -459,11 +478,33 @@ DriveProperties::DriveProperties(const Volume &initial, Drives *drives,
   connect(open, &QPushButton::clicked, this,
           [this, drives] { drives->operate(volume, "open", this); });
   layout->addWidget(buttons);
+  auto edited = [this] {
+    failure.clear();
+    updateEditors();
+  };
+  connect(labelEdit, &QLineEdit::textChanged, this, edited);
+  connect(automatic, &QCheckBox::toggled, this, edited);
+  connect(labelService, &DriveLabelService::inspected, this, [this](const DriveLabel::Volume &actual) {
+    if (!connected || actual.uuid != volume.uuid || actual.size != volume.size
+        || actual.filesystem != volume.filesystem || actual.label != savedLabel) {
+      applyFailed(tr("The volume or its label changed. Reopen Properties to review it."));
+      return;
+    }
+    labelService->save(actual, labelEdit->text());
+  });
+  connect(labelService, &DriveLabelService::failed, this, &DriveProperties::applyFailed);
+  connect(labelService, &DriveLabelService::refreshRequested, manager, &Drives::refresh);
+  connect(labelService, &DriveLabelService::saved, this, [this](const QString &newLabel) {
+    savedLabel = newLabel;
+    volume.setLabel(newLabel);
+    manager->volumeRelabeled(volume, newLabel);
+    finishApply();
+  });
   connect(drives, &Drives::changed, this, [this, drives] {
     const auto found = std::find_if(
         drives->volumes.cbegin(), drives->volumes.cend(),
         [this](const Volume &v) {
-          return v.device == volume.device && v.uuid == volume.uuid;
+          return v.device == volume.device && v.uuid == volume.uuid && v.deviceSequence == volume.deviceSequence;
         });
     connected = found != drives->volumes.cend();
     if (connected)
@@ -516,6 +557,122 @@ void DriveProperties::refresh() {
   access->setText(volume.readOnly ? "Read only" : "Read/write");
   uuid->setText(volume.uuid.isEmpty() ? "—" : volume.uuid);
   open->setVisible(connected && volume.mounted());
+  const bool eligible = connected && AutoMountPolicy::eligible(volume, manager->volumes);
+  const auto choice = eligible ? manager->autoMountChoice(volume.driveKey(), volume.uuid) : AutoMountPolicy::Choice{};
+  autoAvailable = choice.available;
+  if (connected) {
+    const QSignalBlocker blockLabel(labelEdit), blockAuto(automatic);
+    if (!saving && (labelEdit->text() == savedLabel || labelEdit->text() == volume.label)) {
+      savedLabel = volume.label;
+      labelEdit->setText(savedLabel);
+    }
+    const bool editedAuto = automatic->isChecked() != savedAuto;
+    if (autoAvailable) {
+      savedAuto = choice.state == Qt::Checked;
+      if (!editedAuto) automatic->setChecked(savedAuto);
+    } else if (!editedAuto) {
+      savedAuto = false;
+      automatic->setChecked(false);
+    }
+  }
+  DriveLabel::Volume current;
+  current.filesystem = volume.filesystem;
+  current.readOnly = volume.readOnly;
+  if (volume.mounted()) current.mountPoints << volume.mount;
+  labelBlock = DriveLabel::unavailable(current);
+  if (labelBlock.isEmpty()) labelBlock = DriveLabel::missingDependency(volume.filesystem);
+  labelEdit->setToolTip(labelBlock.isEmpty() ? DriveLabel::rules(volume.filesystem) : labelBlock);
+  automatic->setToolTip(autoAvailable ? tr("Mount this volume automatically on connection or login.")
+      : eligible ? tr("Mount this volume successfully once to enable Auto mount.")
+      : tr("Auto mount is unavailable for this volume."));
+  firstMount->setVisible(eligible && !autoAvailable && !volume.mounted());
+  firstMount->setToolTip(tr("Mount this volume once to make Auto mount available."));
+  updateEditors();
+}
+
+bool DriveProperties::dirty() const {
+  return labelEdit->text() != savedLabel || automatic->isChecked() != savedAuto;
+}
+
+void DriveProperties::updateEditors() {
+  const bool labelChanged = labelEdit->text() != savedLabel;
+  QString problem;
+  if (!connected) problem = tr("Reconnect this volume to apply changes.");
+  else if (labelChanged) {
+    if (volume.label != savedLabel) problem = tr("The label changed elsewhere. Reopen Properties to review it.");
+    else if (!labelBlock.isEmpty()) problem = labelBlock;
+    else problem = DriveLabel::validate(volume.filesystem, labelEdit->text());
+  }
+  if (problem.isEmpty() && automatic->isChecked() != savedAuto && !autoAvailable)
+    problem = tr("Auto mount is unavailable for this volume.");
+  labelEdit->setEnabled(connected && !saving && labelBlock.isEmpty());
+  automatic->setEnabled(connected && !saving && autoAvailable);
+  firstMount->setEnabled(!saving && !manager->busy());
+  apply->setEnabled(!saving && dirty() && problem.isEmpty());
+  QString note = saving ? tr("Applying changes…") : !failure.isEmpty() ? failure : dirty() ? problem : QString();
+  if (note.isEmpty() && connected && volume.mounted() && !labelBlock.isEmpty() && DriveLabel::supported(volume.filesystem))
+    note = labelBlock;
+  editStatus->setText(note);
+  editStatus->setVisible(!note.isEmpty());
+}
+
+void DriveProperties::applyChanges(bool closeWhenSaved) {
+  if (!apply->isEnabled()) return;
+  const bool rename = labelEdit->text() != savedLabel;
+  const auto references = rename ? DriveLabel::configuredLabelReferences(savedLabel) : QStringList{};
+  if (!references.isEmpty()) {
+    QMessageBox warning(QMessageBox::Warning, tr("This label is used to mount a volume"),
+        tr("The label “%1” is used in %2. If you rename this volume, update that setting before the next mount or boot.").arg(savedLabel, references.join(", ")),
+        QMessageBox::Cancel, this);
+    warning.setTextFormat(Qt::PlainText);
+    auto *renameButton = warning.addButton(tr("Change label"), QMessageBox::AcceptRole);
+    warning.setDefaultButton(QMessageBox::Cancel);
+    warning.exec();
+    if (warning.clickedButton() != renameButton) return;
+  }
+  closeAfterSave = closeWhenSaved;
+  saving = true;
+  failure.clear();
+  updateEditors();
+  if (rename) labelService->inspect(volume.device);
+  else finishApply();
+}
+
+void DriveProperties::finishApply() {
+  if (automatic->isChecked() != savedAuto) {
+    QString error;
+    if (!connected || !autoAvailable) {
+      applyFailed(tr("Auto mount could not be saved. Reconnect this volume and try again."));
+      return;
+    }
+    if (!manager->setAutoMount(volume.driveKey(), automatic->isChecked(), volume.uuid, &error)) {
+      applyFailed(error);
+      return;
+    }
+  }
+  saving = false;
+  refresh();
+  if (closeAfterSave) QDialog::accept();
+}
+
+void DriveProperties::applyFailed(const QString &message) {
+  saving = closeAfterSave = false;
+  failure = message;
+  updateEditors();
+  manager->refresh();
+}
+
+void DriveProperties::reject() {
+  if (saving) return;
+  if (!dirty()) { QDialog::reject(); return; }
+  QMessageBox prompt(QMessageBox::Warning, tr("Unapplied drive changes"),
+      tr("Your changes to this drive haven’t been applied. Apply them before closing?"),
+      QMessageBox::Apply | QMessageBox::Discard | QMessageBox::Cancel, this);
+  prompt.setDefaultButton(QMessageBox::Cancel);
+  prompt.button(QMessageBox::Apply)->setEnabled(apply->isEnabled());
+  const auto choice = prompt.exec();
+  if (choice == QMessageBox::Discard) QDialog::reject();
+  else if (choice == QMessageBox::Apply) applyChanges(true);
 }
 
 QString DriveProperties::summary() const {
@@ -526,6 +683,7 @@ QString DriveProperties::summary() const {
                     "Free: " + free->text() + " (" + freeBytes->text() + ")",
                     "Capacity: " + capacity->text() + " (" +
                         capacityBytes->text() + ")",
+                    "Label: " + volume.label,
                     "File system: " + filesystem->text(),
                     "Device: " + device->text(),
                     "Physical drive: " + physical->text(),

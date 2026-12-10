@@ -1,5 +1,6 @@
 #pragma once
 #include "drives.h"
+#include "../control_panel/backend/drivelabel.h"
 
 class StorageChart;
 
@@ -24,8 +25,9 @@ private:
 class DriveProperties : public QDialog {
   Q_OBJECT
 public:
-  DriveProperties(const Volume &volume, Drives *drives,
-                  QWidget *parent = nullptr);
+  DriveProperties(const Volume &volume, Drives *drives, QWidget *parent = nullptr,
+                 DriveLabelService::Transport transport = {});
+  void reject() override;
 
 private:
   Volume volume;
@@ -36,7 +38,19 @@ private:
   QLabel *capacity, *capacityBytes;
   QLabel *device, *physical, *filesystem, *mount, *access, *uuid;
   QWidget *reservedRow;
-  QPushButton *open;
+  QPushButton *open, *firstMount, *apply;
+  QLineEdit *labelEdit;
+  QLabel *editStatus;
+  DriveLabelService *labelService;
+  QString savedLabel, labelBlock, failure;
+  bool savedAuto = false, autoAvailable = false, saving = false, closeAfterSave = false;
+  bool dirty() const;
+  void updateEditors();
+  void applyChanges(bool closeWhenSaved);
+  void finishApply();
+  void applyFailed(const QString &message);
+  QCheckBox *automatic;
+  Drives *manager;
   void refresh();
   QString summary() const;
 };

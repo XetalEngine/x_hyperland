@@ -9,20 +9,20 @@
 class DriveTreeTests : public QObject {
     Q_OBJECT
     QList<DriveInfo> fixture() {
-        return DriveTree::parse(
-          "NAME=\"/dev/mmcblk0p1\" PKNAME=\"/dev/mmcblk0\" TYPE=\"part\" SIZE=\"104857600\" MOUNTPOINT=\"/boot\"\n"
-          "NAME=\"/dev/mmcblk0\" TYPE=\"disk\" SIZE=\"8589934592\"\n"
-          "NAME=\"/dev/nvme0n1\" TYPE=\"disk\" SIZE=\"1099511627776\" MODEL=\"Test SSD\"\n"
-          "NAME=\"/dev/nvme0n1p1\" PKNAME=\"/dev/nvme0n1\" TYPE=\"part\" SIZE=\"1073741824\" LABEL=\"Guest\\x20Files\"\n"
-          "NAME=\"/dev/nvme0n1p2\" PKNAME=\"/dev/nvme0n1\" TYPE=\"part\" SIZE=\"10737418240\"\n"
-          "NAME=\"/dev/dm-0\" PKNAME=\"/dev/nvme0n1p2\" TYPE=\"crypt\" SIZE=\"10737418240\" MOUNTPOINT=\"/\"\n"
-          "NAME=\"/dev/sdz1\" PKNAME=\"/dev/sdz\" TYPE=\"part\" SIZE=\"1073741824\"\n", "/does-not-exist");
+        return DriveTree::parse(R"({"blockdevices":[
+          {"path":"/dev/mmcblk0","type":"disk","size":8589934592,"children":[
+            {"path":"/dev/mmcblk0p1","type":"part","size":104857600,"mountpoint":"/boot"}]},
+          {"path":"/dev/nvme0n1","type":"disk","size":1099511627776,"model":"Test SSD","children":[
+            {"path":"/dev/nvme0n1p1","type":"part","size":1073741824,"label":"Guest Files"},
+            {"path":"/dev/nvme0n1p2","type":"part","size":10737418240,"children":[
+              {"path":"/dev/dm-0","type":"crypt","size":10737418240,"mountpoint":"/"}]}]},
+          {"path":"/dev/sdz1","type":"part","size":1073741824}]})", "/does-not-exist");
     }
 private slots:
     void hierarchyAndFiltering() {
         DriveTree tree; auto drives = fixture(); tree.setDrives(drives, 500*1024*1024);
-        QCOMPARE(tree.topLevelItemCount(), 2);
-        QVERIFY(!tree.deviceItem("/dev/sdz1"));
+        QCOMPARE(tree.topLevelItemCount(), 3);
+        QVERIFY(tree.deviceItem("/dev/sdz1"));
         auto *mmc = tree.deviceItem("/dev/mmcblk0");
         QCOMPARE(mmc->childCount(), 0);
         QVERIFY(tree.selectDevice("/dev/mmcblk0")); QVERIFY(tree.selectedInUse());
@@ -32,6 +32,24 @@ private slots:
         QCOMPARE(tree.deviceItem("/dev/nvme0n1p1")->text(4), QString("Guest Files"));
         QVERIFY(tree.selectDevice("/dev/nvme0n1p2")); QVERIFY(tree.selectedInUse());
         QVERIFY(tree.selectedMount().isEmpty());
+    }
+    void logicalVolumeOnTwoPhysicalVolumes() {
+        auto drives = DriveTree::parse(R"({"blockdevices":[
+            {"path":"/dev/sdx","type":"disk","children":[{"path":"/dev/sdx1","type":"part","children":[
+             {"path":"/dev/mapper/vg-data","type":"lvm","disk-seq":471,"mountpoint":"/mnt/data"}]}]},
+            {"path":"/dev/sdy","type":"disk","children":[{"path":"/dev/sdy1","type":"part","children":[
+             {"path":"/dev/mapper/vg-data","type":"lvm","disk-seq":471,"mountpoint":"/mnt/data"}]}]}]})", "/does-not-exist");
+        DriveTree tree;
+        tree.setDrives(drives, 0);
+        for (const auto &path : {"/dev/sdx", "/dev/sdy", "/dev/sdx1", "/dev/sdy1"}) {
+            QVERIFY(tree.selectDevice(path)); QVERIFY(tree.selectedInUse());
+        }
+        QVERIFY(tree.selectDevice("/dev/mapper/vg-data"));
+        QCOMPARE(tree.selectedType(), QString("lvm"));
+        QCOMPARE(tree.selectedDevice(), QString("/dev/mapper/vg-data"));
+        QCOMPARE(tree.currentItem()->text(3), QString("LVM logical volume"));
+        QCOMPARE(std::count_if(drives.cbegin(), drives.cend(), [](const DriveInfo &d) { return d.type == "lvm"; }), 1);
+        QCOMPARE(std::find_if(drives.cbegin(), drives.cend(), [](const DriveInfo &d) { return d.type == "lvm"; })->deviceSequence, QString("471"));
     }
     void sortingRefreshAndCollapseKeepActionTarget() {
         DriveTree tree; auto drives = fixture(); tree.setDrives(drives, 0);
@@ -48,7 +66,8 @@ private slots:
     }
     void byteSorting() {
         DriveTree tree; tree.setDrives(fixture(), 0); tree.sortItems(2, Qt::AscendingOrder);
-        QCOMPARE(tree.topLevelItem(0)->data(0, DriveTree::DeviceRole).toString(), QString("/dev/mmcblk0"));
+        QCOMPARE(tree.topLevelItem(0)->data(0, DriveTree::DeviceRole).toString(), QString("/dev/sdz1"));
+        QCOMPARE(tree.topLevelItem(1)->data(0, DriveTree::DeviceRole).toString(), QString("/dev/mmcblk0"));
     }
     void keyboardAndMouseExpansion() {
         DriveTree tree; tree.setDrives(fixture(), 0); tree.resize(1200,500); tree.show();

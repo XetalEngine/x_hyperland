@@ -10,12 +10,14 @@
 #include <QDBusReply>
 #include <QDialogButtonBox>
 #include <QFile>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
 #include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -112,13 +114,35 @@ QString validate(const QString &fs, const QString &label) {
 QString unavailable(const Volume &v) {
     if (!supported(v.filesystem)) return text("This is not a supported filesystem. Select a formatted volume or partition.");
     if (v.readOnly) return text("This volume is read-only. Its label cannot be changed.");
-    if (!v.mountPoints.isEmpty()) return text("Unmount this volume first using the Drives tab. Mounted at: %1").arg(v.mountPoints.join(", "));
+    const bool online = v.filesystem == "ext2" || v.filesystem == "ext3" || v.filesystem == "ext4" || v.filesystem == "btrfs";
+    if (!online && !v.mountPoints.isEmpty())
+        return text("Unmount this %1 volume to change its label.").arg(v.filesystem.toUpper());
     return {};
 }
 
 bool sameVolume(const Volume &a, const Volume &b) {
     return a.device == b.device && a.objectPath == b.objectPath && a.deviceNumber == b.deviceNumber
         && a.uuid == b.uuid && a.filesystem == b.filesystem && a.size == b.size && a.drive == b.drive;
+}
+
+bool kernelUsesLabel(const QString &cmdline, const QString &label) {
+    for (const auto &arg : QProcess::splitCommand(cmdline.trimmed())) {
+        if (!arg.startsWith("root=") && !arg.startsWith("resume=")) continue;
+        auto source = arg.mid(arg.indexOf('=') + 1);
+        source.replace(' ', "\\040");
+        if (fstabUsesLabel(source, label)) return true;
+    }
+    return false;
+}
+
+QStringList configuredLabelReferences(const QString &label) {
+    QStringList references;
+    if (label.isEmpty()) return references;
+    if (fstabUsesLabel(readFstab(), label)) references << QStringLiteral("/etc/fstab");
+    QFile cmdline("/proc/cmdline");
+    if (cmdline.open(QIODevice::ReadOnly) && kernelUsesLabel(QString::fromUtf8(cmdline.readAll()), label))
+        references << text("the kernel boot parameters");
+    return references;
 }
 
 bool fstabUsesLabel(const QString &fstab, const QString &label) {
@@ -225,6 +249,12 @@ void DriveLabelService::read(const QString &device, ReadReply done) {
             v.size = properties.value("Size").toULongLong();
             v.drive = qdbus_cast<QDBusObjectPath>(properties.value("Drive")).path();
             v.readOnly = properties.value("ReadOnly").toBool();
+            // lsblk can return /dev/mapper/vg-lv while UDisks reports /dev/dm-N.
+            if (v.device != device) {
+                const QString selected = QFileInfo(device).canonicalFilePath();
+                if (!selected.isEmpty() && selected == QFileInfo(v.device).canonicalFilePath())
+                    v.device = device;
+            }
             if (v.device != device || !v.deviceNumber || !v.size) {
                 done({}, text("The selected device no longer matches the volume. Refresh the drive list.")); return;
             }
@@ -340,11 +370,12 @@ DriveLabelDialog::DriveLabelDialog(const QString &device, QWidget *parent, Drive
     m_rules->setWordWrap(true);
     m_rules->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     layout->addWidget(m_rules);
-    m_mountWarning = new QLabel(tr("This label is used in /etc/fstab. Renaming it will require updating that mount entry before the next mount or boot."), this);
+    m_mountWarning = new QLabel(this);
+    m_mountWarning->setTextFormat(Qt::PlainText);
     m_mountWarning->setWordWrap(true);
     m_mountWarning->hide();
     layout->addWidget(m_mountWarning);
-    m_fstabAcknowledged = new QCheckBox(tr("I will update the mount entry to use the new label or UUID."), this);
+    m_fstabAcknowledged = new QCheckBox(tr("I will update the listed settings to use the new label or UUID."), this);
     m_fstabAcknowledged->hide();
     layout->addWidget(m_fstabAcknowledged);
     layout->addStretch();
@@ -372,9 +403,10 @@ DriveLabelDialog::DriveLabelDialog(const QString &device, QWidget *parent, Drive
         m_dependencyError = DriveLabel::missingDependency(v.filesystem);
         m_label->setText(v.label);
         m_loaded = true;
-        const bool reference = DriveLabel::fstabUsesLabel(readFstab(), v.label);
-        m_mountWarning->setVisible(reference);
-        m_fstabAcknowledged->setVisible(reference);
+        const auto references = DriveLabel::configuredLabelReferences(v.label);
+        m_mountWarning->setText(tr("This label is used in %1. Update it before the next mount or boot.").arg(references.join(", ")));
+        m_mountWarning->setVisible(!references.isEmpty());
+        m_fstabAcknowledged->setVisible(!references.isEmpty());
         updateState();
         m_label->setFocus();
         m_label->selectAll();
@@ -418,7 +450,9 @@ void DriveLabelDialog::updateState() {
 void DriveLabelDialog::save() {
     if (!m_save->isEnabled() || m_saving) return;
     // Recheck fstab as well: it may have been edited while the dialog was open.
-    if (DriveLabel::fstabUsesLabel(readFstab(), m_volume.label) && !m_fstabAcknowledged->isChecked()) {
+    const auto references = DriveLabel::configuredLabelReferences(m_volume.label);
+    if (!references.isEmpty() && !m_fstabAcknowledged->isChecked()) {
+        m_mountWarning->setText(tr("This label is used in %1. Update it before the next mount or boot.").arg(references.join(", ")));
         m_mountWarning->show();
         m_fstabAcknowledged->show();
         updateState();

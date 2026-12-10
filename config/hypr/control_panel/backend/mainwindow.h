@@ -490,6 +490,7 @@ private:
     QProcess *currentProcess;
     
     void setupDriveTable();
+    void formatDrive(const DriveInfo &drive);
     void showDriveContextMenu(const QPoint &position);
     void openDriveInDolphin(const QString &device);
     void populateDriveTable();

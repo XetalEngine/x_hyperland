@@ -280,7 +280,12 @@ Open **Preferences → Preferences…** or press **Ctrl+,**. The searchable side
 
 In **Drives**, select a volume and click **Set Label** beside **Load Labels**. Add a name, change the existing name, or leave the field empty to remove it. The dialog displays the target device, filesystem, current label, and naming limits. Supported filesystems are NTFS, FAT, exFAT, ext2/3/4, XFS, and Btrfs. Windows-compatible filesystem labels also appear in Windows.
 
-Unmount the volume first. Read-only devices, locked encrypted volumes, and devices without a supported filesystem are refused. The app checks the device identity and mount state again before calling UDisks' label-only operation, then verifies the resulting label. It never forces a rename, formats a drive, changes its UUID, or repairs a dirty filesystem. If Windows hibernation or Fast Startup locks an NTFS volume, fully shut down Windows first. A label referenced by `/etc/fstab` requires acknowledgment that its mount entry must be updated; UUID-based entries remain valid.
+Mounted ext2/3/4 and Btrfs volumes can be renamed in place. Unmount FAT, exFAT, NTFS or XFS first. Read-only devices, locked encrypted volumes, and devices without a supported filesystem are refused. The app checks the device identity and mount state again before calling UDisks' label-only operation, then verifies the resulting label. It never forces a rename, formats a drive, changes its UUID, or repairs a dirty filesystem. If Windows hibernation or Fast Startup locks an NTFS volume, fully shut down Windows first. If the current boot parameters or `/etc/fstab` refer to the label, both dialogs identify the reference before you apply the change.
+
+Right-click a disk, partition or LVM logical volume and choose **Format…**. Review
+the device name and filesystem before confirming. Selecting an entire disk
+includes its partition table. Mounted system volumes and devices with active
+storage dependents are protected.
 
 UDisks handles administrator authentication through the desktop's Polkit agent. Install the relevant filesystem package using **PKG Install** if the dialog reports a missing utility: `ntfs-3g`, `dosfstools`, `exfatprogs`, `e2fsprogs`, `xfsprogs`, or `btrfs-progs`. No packages are installed automatically.
 

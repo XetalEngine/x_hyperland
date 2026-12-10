@@ -1,6 +1,7 @@
 #ifndef DRIVE_H
 #define DRIVE_H
 #include "volume_commands.h"
+#include "drive_format.h"
 #include "file_manager.h"
 
 #include <QDialog>
@@ -127,10 +128,13 @@ void MainWindow::showDriveContextMenu(const QPoint &position)
     auto *unmount = menu.addAction(QIcon::fromTheme("media-eject", QIcon(ejectIcon)), tr("Unmount"));
     mount->setEnabled(ui->mountButton->isEnabled());
     unmount->setEnabled(ui->unmountButton->isEnabled());
+    menu.addSeparator();
+    auto *format = menu.addAction(QIcon::fromTheme("drive-harddisk"), tr("Format…"));
     menu.setDefaultAction(open->isEnabled() ? open : mount);
 
     const auto *chosen = menu.exec(ui->drivesTable->viewport()->mapToGlobal(position));
     if (!chosen) return;
+    if (chosen == format) { formatDrive(drive); return; }
     if (chosen == open) {
         openDriveInDolphin(device);
         return;
@@ -181,7 +185,7 @@ void MainWindow::refreshDrives()
     logMessage("🔄 Refreshing drive list...");
 
     QStringList lsblkArgs;
-    lsblkArgs << "-o" << "NAME,PATH,PKNAME,SIZE,TYPE,LABEL,MOUNTPOINT,MODEL,SERIAL,UUID,FSTYPE" << "--bytes" << "--paths" << "--pairs";
+    lsblkArgs << "-o" << "NAME,PATH,SIZE,TYPE,LABEL,MOUNTPOINT,MODEL,SERIAL,UUID,FSTYPE,DISK-SEQ" << "--bytes" << "--paths" << "--json" << "--tree";
 
     // Unprivileged lsblk depends on udev's cached metadata, which can be missing
     // labels after boot. Root lsblk reads filesystem superblocks directly, so use
@@ -308,82 +312,19 @@ void MainWindow::on_ejectButton_clicked() {
 }
 
 void MainWindow::on_formatButton_clicked() {
-    QString selectedDrive = getSelectedDrive();
-    if (selectedDrive.isEmpty()) {
-        QMessageBox::warning(this, tr("No Drive Selected"), tr("Please select a drive or partition to format."));
-        return;
-    }
-    
-    const QString driveType = ui->drivesTable->selectedType();
-    // Include mounted descendants, even when collapsed or filtered out.
-    const bool isMounted = ui->drivesTable->selectedInUse();
-    
-    if (isMounted) {
-        QMessageBox::warning(this, tr("Drive Mounted"), tr("Please unmount the drive before formatting."));
-        return;
-    }
-    
-    QDialog *dialog = new QDialog(this);
-    dialog->setWindowTitle(tr("Format Drive"));
-    dialog->setMinimumWidth(400);
-    
-    QVBoxLayout *layout = new QVBoxLayout(dialog);
-    
-    QLabel *warningLabel = new QLabel(QString("⚠️ WARNING: This will permanently erase all data on:\n%1\n\nThis action cannot be undone!").arg(selectedDrive), dialog);
-    warningLabel->setStyleSheet("color: red; font-weight: bold; padding: 10px;");
-    warningLabel->setWordWrap(true);
-    layout->addWidget(warningLabel);
-    
-    QLabel *filesystemLabel = new QLabel(tr("Filesystem:"), dialog);
-    layout->addWidget(filesystemLabel);
-    
-    QComboBox *filesystemCombo = new QComboBox(dialog);
-    filesystemCombo->addItems(QStringList() << "ext4" << "ext3" << "ext2" << "btrfs" << "xfs" << "ntfs" << "fat32" << "exfat");
-    filesystemCombo->setCurrentText("ext4");
-    layout->addWidget(filesystemCombo);
-    
-    QCheckBox *quickFormatCheck = new QCheckBox("Quick Format (skip bad blocks check)", dialog);
-    quickFormatCheck->setChecked(true);
-    layout->addWidget(quickFormatCheck);
-    
-    QHBoxLayout *buttonLayout = new QHBoxLayout();
-    QPushButton *formatButton = new QPushButton(tr("Format"), dialog);
-    formatButton->setStyleSheet("background-color: #dc3545; color: white; font-weight: bold;");
-    QPushButton *cancelButton = new QPushButton(tr("Cancel"), dialog);
-    buttonLayout->addWidget(formatButton);
-    buttonLayout->addWidget(cancelButton);
-    layout->addLayout(buttonLayout);
-    
-    connect(formatButton, &QPushButton::clicked, [this, dialog, selectedDrive, filesystemCombo, quickFormatCheck, driveType]() {
-        QString fs = filesystemCombo->currentText();
-        QString mkfsCmd;
-        
-        if (fs == "ext4") mkfsCmd = "mkfs.ext4";
-        else if (fs == "ext3") mkfsCmd = "mkfs.ext3";
-        else if (fs == "ext2") mkfsCmd = "mkfs.ext2";
-        else if (fs == "btrfs") mkfsCmd = "mkfs.btrfs";
-        else if (fs == "xfs") mkfsCmd = "mkfs.xfs";
-        else if (fs == "ntfs") mkfsCmd = "mkfs.ntfs";
-        else if (fs == "fat32") mkfsCmd = "mkfs.vfat -F 32";
-        else if (fs == "exfat") mkfsCmd = "mkfs.exfat";
-        
-        QString command = QString("sudo %1 %2 %3").arg(mkfsCmd).arg(quickFormatCheck->isChecked() ? "-F" : "").arg(selectedDrive);
-        command = command.trimmed();
-        
-        logMessage(QString("🔧 Formatting %1 as %2...").arg(selectedDrive, fs));
-        logMessage("⏳ Waiting for sudo password in terminal...");
-        runSudoCommandInTerminal(command);
-        
-        dialog->accept();
-        QTimer::singleShot(3000, this, [this]() {
-            refreshDrives();
-        });
-    });
-    
-    connect(cancelButton, &QPushButton::clicked, dialog, &QDialog::reject);
-    
-    dialog->exec();
-    dialog->deleteLater();
+    const QString device = getSelectedDrive();
+    const auto found = std::find_if(drivesList.cbegin(), drivesList.cend(),
+        [&device](const DriveInfo &d) { return d.device == device; });
+    if (found == drivesList.cend()) return;
+    formatDrive(*found);
+}
+
+void MainWindow::formatDrive(const DriveInfo &drive) {
+    // Take a snapshot before entering the dialog's nested event loop.
+    const QString device = drive.device;
+    DriveFormatDialog dialog(this, HyperPanel::root(), device, drive.sizeBytes, drive.uuid, drive.deviceSequence);
+    if (dialog.exec() == QDialog::Accepted) logMessage(tr("Formatted %1.").arg(device.toHtmlEscaped()));
+    refreshDrives();
 }
 
 void MainWindow::on_smartInfoButton_clicked() {
@@ -466,7 +407,10 @@ void MainWindow::updateButtonStates()
     const bool disk = selected && drive->type == "disk";
     const bool children = std::any_of(drivesList.cbegin(), drivesList.cend(),
         [&device](const DriveInfo &item) { return item.parent == device; });
-    const bool volume = selected && (drive->type == "part" || (disk && !children && !drive->filesystem.isEmpty()));
+    const bool volume = selected && !children && !drive->filesystem.isEmpty()
+        && drive->filesystem != "swap" && drive->filesystem != "crypto_LUKS"
+        && drive->filesystem.compare("BitLocker", Qt::CaseInsensitive) != 0
+        && !drive->filesystem.endsWith("_member", Qt::CaseInsensitive);
     const bool mounted = selected && drive->isMounted;
     const bool browsable = mounted && drive->mountPoint.startsWith('/');
     const bool inUse = ui->drivesTable->selectedInUse();
@@ -475,7 +419,7 @@ void MainWindow::updateButtonStates()
     ui->unmountButton->setEnabled(volume && mounted);
     ui->openDriveButton->setEnabled(browsable);
     ui->ejectButton->setEnabled(disk && !inUse);
-    ui->formatButton->setEnabled(selected && !inUse);
+    ui->formatButton->setEnabled(selected);
     ui->smartInfoButton->setEnabled(disk);
     ui->driveHealthButton->setEnabled(disk);
     ui->burnIsoButton->setEnabled(disk && !inUse);
