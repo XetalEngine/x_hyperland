@@ -427,7 +427,9 @@ DriveProperties::DriveProperties(const Volume &initial, Drives *drives,
   automatic->setObjectName("volumeAutoMount");
   firstMount = new QPushButton(tr("Mount once"));
   firstMount->setObjectName("firstAutoMount");
-  mountOptions->addWidget(automatic); mountOptions->addWidget(firstMount); mountOptions->addStretch();
+  mountOptions->addWidget(automatic);
+  mountOptions->addStretch();
+  mountOptions->addWidget(firstMount);
   info->addRow(mountOptions);
   editStatus = label({}, "volumeEditStatus");
   info->addRow(editStatus);

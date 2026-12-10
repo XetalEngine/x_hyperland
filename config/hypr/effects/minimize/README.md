@@ -108,7 +108,7 @@ and rollback if the live renderer rejects a change.
 
 Older settings files retain **Classic edge stack** when upgraded. Existing size,
 timing, color and enabled preferences are preserved. Fresh installations default
-to the animated dock. Select Animated dock and Apply to opt in on an older profile.
+to the animated dock. Select **Animated dock** to use it on an older profile.
 
 The same native handler fixes **Super+F / Super+B** ordering for floating windows
 above a maximized/fullscreen window and remembers the order across workspace

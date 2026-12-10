@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 import copy
 import json
 import subprocess
@@ -133,7 +134,7 @@ class TransferDetails(QScrollArea):
         super().showEvent(event); self.arrange()
 
 
-class FileTransferPage(QWidget):
+class FileTransferPage(LiveSettingsPage):
     def __init__(self, async_run):
         super().__init__()
         self.async_run = async_run; self.busy = self.loading = self.dirty = False
@@ -289,6 +290,7 @@ class FileTransferPage(QWidget):
         self.color.setEnabled(not self.busy); self.update_color()
         for card in self.cards.values(): card.setEnabled(not self.busy)
         self.update_preview()
+        self.live_edit_changed()
 
     def update_color(self):
         custom = self.draft['profiles'][self.design()]['accent']

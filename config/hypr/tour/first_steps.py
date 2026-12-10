@@ -80,10 +80,12 @@ def build(data, translate=lambda s: s, code='en_US', rtl=False, *, write=True):
                 paragraph(apps['steps'][1])+paragraph(lessons['shortcuts-editor']['steps'][2])+
                 shot('start-menu-properties.webp', 'Always start this shortcut floating (or hold control before clicking the app)'), 'properties')+
         section('Mix & match', route('Fusion Settings', 'Theme', 'Mix & match')+
-                paragraph('Choose a Waybar style and a Full, Partial or Centered taskbar. Click Apply adjustments.')+
+                paragraph(lessons['waybar']['steps'][0])+
                 shot('start-menu-waybar.webp', 'Taskbar variation'), 'waybar')+
         section('Start Menu', route('Fusion Settings', 'Theme', 'Start Menu')+
-                paragraph('Choose your menu style, background and shortcut labels. Adjust the opacity of the icons, group strips and left menu, then click Apply theme.')+
+                paragraph('Mix any Start menu with your desktop theme. Follow desktop theme keeps them matched.')+
+                '<p>'+' · '.join(t(label) for label in ('Shortcut labels', 'Icon backgrounds', 'Group strips', 'Left menu'))+'</p>'+
+                paragraph('Changes save automatically.')+
                 shot('start-menu-style.webp', 'Start menu style')))
     media = lessons['media-download']
     wallpaper = lessons['wallpaper']
@@ -155,7 +157,7 @@ def build(data, translate=lambda s: s, code='en_US', rtl=False, *, write=True):
                          shot('waybar-mode-detail.png', 'Workspaces', 'workspace-plus'))+
                  section('Enable Desktop Cube', '<p class="path">'+' › '.join(t(label) for label in
                          ('Fusion Settings', 'Theme', 'Window effects', 'Desktop Cube + 3D'))+'</p><p>'+
-                         t('If the gesture is off, check Enable Desktop Cube, then click Apply Cube.')+'</p>')),
+                         t(cube['steps'][-1])+'</p>')),
     }
     for name, (title, where, introduction, body) in pages.items():
         html = f'''<!doctype html>

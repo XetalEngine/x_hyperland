@@ -122,8 +122,16 @@ private slots:
     DriveProperties props(v, &drives);
     props.show();
     auto *first = props.findChild<QPushButton *>("firstAutoMount");
+    auto *automatic = props.findChild<QCheckBox *>("volumeAutoMount");
+    auto *details = props.findChild<QFrame *>("volumeDetails")->layout();
     QVERIFY(first->isVisible());
-    QVERIFY(!props.findChild<QCheckBox *>("volumeAutoMount")->isEnabled());
+    QVERIFY(!automatic->isEnabled());
+    for (int width : {560, 800}) {
+      props.resize(width, props.height());
+      QTRY_COMPARE(first->geometry().right(), details->contentsRect().right());
+      QCOMPARE(automatic->geometry().left(), details->contentsRect().left());
+      QVERIFY(automatic->geometry().right() < first->geometry().left());
+    }
     auto offersFormat = [&](const Volume &volume) {
       bool found = false;
       QTimer::singleShot(0, [&] {

@@ -91,6 +91,13 @@ def prepare(home, commit, automatic=True, allow_runtime=False, checkpoint=lambda
             print('Preparing release files and preserving personal settings…', flush=True)
             install.render(upstream, home, install.connected_monitors(), preserve_theme=True)
             expected = engine.merge_profile(live, upstream, stage, commit)
+            # A retained .conf is read directly by the 0.56 compositor.
+            main_config = stage/'hyprland.conf'
+            if main_config.is_file():
+                original = main_config.read_text()
+                with_default = install.hypr_compat.with_donation_default(original)
+                if with_default != original:
+                    main_config.write_text(with_default)
             # These paths are not source-controlled and are created by the initial installer.
             for directory in ('dolphin/cache', 'dolphin/state', 'apps', 'assets/font-cache'):
                 (stage/directory).mkdir(parents=True, exist_ok=True)

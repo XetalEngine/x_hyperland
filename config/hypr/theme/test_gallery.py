@@ -24,11 +24,7 @@ class GalleryTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory(); self.addCleanup(self.directory.cleanup)
         state = Path(self.directory.name)/'state.json'; state.write_text(json.dumps({'design': 'shadowedge', 'mode': 'dark'}))
         patched = patch.object(runtime, 'STATE', state); patched.start(); self.addCleanup(patched.stop)
-        self.owner = Mock(); self.owner.design = QComboBox(); self.owner.mode = QComboBox()
-        for name, title in runtime.DESIGNS.items(): self.owner.design.addItem(title, name)
-        for name, title in runtime.MODES.items(): self.owner.mode.addItem(title, name)
-        self.owner.design.setCurrentIndex(self.owner.design.findData('shadowedge'))
-        self.owner.mode.setCurrentIndex(self.owner.mode.findData('dark'))
+        self.owner = Mock(design='shadowedge', mode='dark')
         self.page = DesignPage(self.owner); self.page.refresh(); self.page.resize(1040, 740); self.page.show()
         self.page.search.setFocus(); QT.processEvents(); self.addCleanup(self.dispose)
 

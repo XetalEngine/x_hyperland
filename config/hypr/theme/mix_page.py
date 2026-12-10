@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 from PyQt6.QtCore import QTimer,QFileSystemWatcher
 from PyQt6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QFormLayout,
     QGroupBox,QComboBox,QCheckBox,QPushButton,QLabel,QScrollArea,QMessageBox)
@@ -18,7 +19,7 @@ def note(text):
     widget=QLabel(tr_ui(text));widget.setWordWrap(True);widget.setObjectName('muted');return widget
 
 
-class MixMatchPage(QWidget):
+class MixMatchPage(LiveSettingsPage):
     def __init__(self,owner):
         super().__init__();self.owner=owner;self.busy=self.dirty=self.loading=False
         self.baseline={};self.draft={};self.token=None;self.conflicts=[];self.fields={};self.last_trail='follow'
@@ -70,6 +71,9 @@ class MixMatchPage(QWidget):
         scroll.setWidget(self.body);root.addWidget(scroll,1)
         self.status=note(tr_ui('This is a quick editor, not a separate preset.'));root.addWidget(self.status)
         row=QHBoxLayout();self.keep=QPushButton(tr_ui('Keep my choices'));self.keep.clicked.connect(self.keep_choices);row.addWidget(self.keep)
+        self.use_saved = QPushButton(tr_ui('Use saved values'))
+        self.use_saved.clicked.connect(self.use_saved_choices)
+        row.addWidget(self.use_saved)
         row.addStretch();self.reload=QPushButton(tr_ui('Reload'));self.reload.clicked.connect(lambda:self.refresh(True));row.addWidget(self.reload)
         self.discard=QPushButton(tr_ui('Discard'));self.discard.clicked.connect(lambda:self.fill(self.baseline));row.addWidget(self.discard)
         self.apply=QPushButton(tr_ui('Apply adjustments'));self.apply.setObjectName('primary');self.apply.clicked.connect(self.save);row.addWidget(self.apply);root.addLayout(row)
@@ -113,8 +117,10 @@ class MixMatchPage(QWidget):
         self.apply.setEnabled(self.dirty and not self.busy and not self.conflicts)
         self.discard.setEnabled(self.dirty and not self.busy);self.reload.setEnabled(not self.busy)
         self.keep.setVisible(bool(self.conflicts));self.keep.setEnabled(not self.busy)
+        self.use_saved.setVisible(bool(self.conflicts));self.use_saved.setEnabled(not self.busy)
+        self.live_edit_changed()
     def refresh(self,force=False):
-        if self.busy or (hasattr(self.owner,'mix_page') and self.owner.busy):
+        if self.busy or (hasattr(self.owner,'mix_page') and self.owner.working):
             # Preset application refreshes other pages asynchronously. A file
             # notification or tab change during that work must be retried.
             if self.isVisible():self.refresh_timer.start()
@@ -127,22 +133,30 @@ class MixMatchPage(QWidget):
             if not force:conflicts=list(dict.fromkeys([*conflicts,*(k for k in self.conflicts if edited[k]!=saved[k])]))
             self.baseline,self.token=saved,token;self.conflicts=conflicts;self.fill(edited)
             self.show_active_trail()
-            self.status.setText(tr_ui('Also changed elsewhere: ')+', '.join(quick_mix.FIELDS[k][0] for k in conflicts)+tr_ui('. Reload or keep your choices.') if conflicts else tr_ui('Showing the current settings. Apply adjustments updates the same settings used by the detailed tabs.'))
+            self.status.setText(tr_ui('Also changed elsewhere: ')+', '.join(quick_mix.FIELDS[k][0] for k in conflicts) if conflicts else tr_ui('Changes save automatically.'))
         except (ValueError,OSError) as exc:self.failed(str(exc))
     def show_active_trail(self):
         from cursors import effects,model
         trail=self.baseline['trail'];design=runtime.design()
         self.active_trail.setText(tr_ui('Active trail: ')+model.TRAILS[effects.resolve(trail,design)]+(tr_ui(' · follows ')+runtime.DESIGNS[design] if trail=='follow' else ''))
-    def keep_choices(self):self.conflicts=[];self.changed();self.status.setText(tr_ui('Your choices are ready to apply.'))
+    def use_saved_choices(self):
+        for field in self.conflicts:
+            self.draft[field] = self.baseline[field]
+        self.conflicts = []
+        self.fill(self.draft)
+        self.status.setText(tr_ui('Changes save automatically.'))
+    def keep_choices(self):self.conflicts=[];self.changed();self.status.setText(tr_ui('Changes save automatically.'))
     def save(self):
-        if self.owner.busy:return
-        if self.owner.other_pending_mix_edits():
-            self.status.setText(tr_ui('Apply or discard pending edits in the other Theme tabs first. Your quick adjustments are kept.'));return
+        if self.owner.working:return
+        if self.owner.sounds_page.dirty and self.draft['sounds'] != self.baseline['sounds']:
+            self.fill(dict(self.draft, sounds=self.baseline['sounds']))
+            self.status.setText(tr_ui('Apply or discard pending Theme or System Audio edits before applying a preset.'))
+            if not self.dirty:return
         self.refresh()
         if not self.dirty or self.conflicts:return
         values,baseline,token=dict(self.draft),dict(self.baseline),self.token
         self.busy=True;self.changed();self.owner.changed();self.status.setText(tr_ui('Applying adjustments…'))
-        self.owner.async_run(lambda:quick_mix.apply(values,baseline,token),self.saved,self.failed)
+        self.owner.component_job(lambda:quick_mix.apply(values,baseline,token),self.saved,self.failed)
     def saved(self,result):
         self.baseline,self.token,selected=result;self.busy=False;self.conflicts=[];self.fill(self.baseline)
         self.show_active_trail()

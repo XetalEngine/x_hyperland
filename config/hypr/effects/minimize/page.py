@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QIcon, QPixmap
 from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel,
@@ -12,7 +13,7 @@ from . import model, controller
 from .gallery import DesignList, PreviewDetails, PreviewPanel
 
 
-class MinimizePage(QWidget):
+class MinimizePage(LiveSettingsPage):
     def __init__(self, async_run):
         super().__init__()
         self.async_run = async_run
@@ -102,7 +103,7 @@ class MinimizePage(QWidget):
         root.addLayout(workspace, 1)
         note = QLabel(tr_ui('Your apps stay open. Turning this off restores all minimized windows to their workspaces.'))
         note.setWordWrap(True); note.setObjectName('muted'); root.addWidget(note)
-        self.status = QLabel(error or tr_ui('Choose a design to preview it. Apply Minimize updates your dock; Try minimizer opens a real test window.'))
+        self.status = QLabel(error or tr_ui('Changes save automatically.'))
         self.status.setWordWrap(True); self.status.setObjectName('muted'); root.addWidget(self.status)
         row = QHBoxLayout()
         self.defaults = QPushButton(tr_ui('Defaults')); self.defaults.clicked.connect(self.use_defaults); row.addWidget(self.defaults)
@@ -211,6 +212,7 @@ class MinimizePage(QWidget):
         self.discard.setEnabled(self.dirty and not self.busy)
         self.preview.setEnabled(not self.busy and not self.dirty and self.baseline['enabled'] and self.token is not None)
         self.dock_preview.configure(self.values())
+        self.live_edit_changed()
 
     def desktop_changed(self):
         self.dock_style.refresh(); self.dock_preview.configure(self.values()); self.details.arrange()

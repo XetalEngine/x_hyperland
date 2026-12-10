@@ -292,6 +292,25 @@ private slots:
             QVERIFY(page.grab().save(qEnvironmentVariable("RDP_TEST_SCREENSHOTS")+"/rdp-page.png"));
         }
     }
+    void savedPcListFitsItsContentsAsTheWindowGrows() {
+        QTemporaryDir temp;
+        auto pc = profile(); pc.username = "Administrator";
+        pc.host = "engineering-workstation.management.corporate-network.office.example.test";
+        QString error;
+        QVERIFY(ProfileStore(temp.path()+"/control_panel/state/rdp/connections.json").save(pc, &error));
+        Page page(temp.path());
+        auto *list = page.findChild<QListWidget *>("rdpConnections");
+        auto *host = page.findChild<QLineEdit *>("rdpHost");
+        page.resize(800, 840); page.show(); QTest::qWait(20);
+        const int narrow = list->width();
+        page.resize(1550, 840);
+        QTRY_VERIFY(list->width() > narrow);
+        QTRY_COMPARE(list->horizontalScrollBar()->maximum(), 0);
+        QVERIFY(host->width() > 320);
+        page.resize(800, 840);
+        QTRY_VERIFY(list->width() <= narrow + 1);
+        QVERIFY(host->width() >= host->minimumSizeHint().width());
+    }
     void hostingTabsPreserveOutgoingDraftAndSavedPcs() {
         QTemporaryDir temp; QVERIFY(hostingFixture(temp.path()));
         auto pc = profile(); QString error;

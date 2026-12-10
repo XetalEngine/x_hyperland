@@ -12,6 +12,8 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QStyle>
+#include <QTimer>
 #include <QToolButton>
 #include <QUuid>
 #include <QVBoxLayout>
@@ -34,8 +36,8 @@ Page::Page(const QString &root, QWidget *parent, SessionOpener openSession)
     modes->addTab(new HostingPage(root, modes), FusionI18n::text("Share this desktop · RDP / VNC in"));
     auto *intro = new QLabel(FusionI18n::text("Connect to your PCs. Save a connection and pick up where you left off."), this);
     intro->setWordWrap(true); layout->addWidget(intro);
-    auto *splitter = new QSplitter(Qt::Horizontal, this); layout->addWidget(splitter, 1);
-    auto *sidebar = new QWidget(splitter); sidebar->setMinimumWidth(200); sidebar->setMaximumWidth(360);
+    splitter = new QSplitter(Qt::Horizontal, outgoing); splitter->setChildrenCollapsible(false); layout->addWidget(splitter, 1);
+    auto *sidebar = new QWidget(splitter); sidebar->setMinimumWidth(200);
     auto *listLayout = new QVBoxLayout(sidebar); listLayout->setContentsMargins(0,0,12,0);
     filter = new QLineEdit(sidebar); filter->setObjectName("rdpSearch"); filter->setPlaceholderText(FusionI18n::text("Find a saved PC…")); filter->setClearButtonEnabled(true);
     listLayout->addWidget(filter);
@@ -135,13 +137,17 @@ Page::Page(const QString &root, QWidget *parent, SessionOpener openSession)
     save = new QPushButton(FusionI18n::text("Save connection"), editor); save->setObjectName("rdpSave");
     connectButton = new QPushButton(FusionI18n::text("Connect"), editor); connectButton->setObjectName("rdpConnect");
     actions->addWidget(save); actions->addWidget(connectButton); editorLayout->addLayout(actions); editorLayout->addStretch();
-    splitter->addWidget(sidebar); splitter->addWidget(editor); splitter->setStretchFactor(1,1); splitter->setSizes({240,800});
+    splitter->addWidget(sidebar); splitter->addWidget(editor); splitter->setStretchFactor(1,1);
+    connect(splitter, &QSplitter::splitterMoved, this, [this] { sidebarAdjusted = true; });
+    splitter->installEventFilter(this);
+    connections->installEventFilter(this);
     connect(create, &QPushButton::clicked, this, &Page::newConnection);
     connect(save, &QPushButton::clicked, this, [this] { persist(false); });
     connect(connectButton, &QPushButton::clicked, this, [this] { persist(true); });
     connect(remove, &QPushButton::clicked, this, &Page::removeConnection);
     connect(filter, &QLineEdit::textChanged, this, [this](const QString &text) {
         for (int i=0; i<connections->count(); ++i) connections->item(i)->setHidden(!connections->item(i)->text().contains(text, Qt::CaseInsensitive));
+        fitConnectionList();
     });
     connect(connections, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item, QListWidgetItem *previous) {
         if (loading || !item || busy) return;
@@ -169,6 +175,25 @@ Page::Page(const QString &root, QWidget *parent, SessionOpener openSession)
     refresh(); newConnection();
 }
 void Page::showHosting() { modes->setCurrentIndex(1); }
+bool Page::eventFilter(QObject *object, QEvent *event) {
+    if ((object == splitter && (event->type() == QEvent::Show || event->type() == QEvent::Resize)) ||
+        (object == connections && (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)))
+        QTimer::singleShot(0, this, &Page::fitConnectionList);
+    return QWidget::eventFilter(object, event);
+}
+void Page::fitConnectionList() {
+    if (sidebarAdjusted || !splitter->isVisible()) return;
+    const int available = splitter->contentsRect().width() - splitter->handleWidth();
+    auto *sidebar = splitter->widget(0);
+    const int editorWidth = qMax(editorWidget->minimumWidth(), editorWidget->minimumSizeHint().width());
+    const int limit = qMax(sidebar->minimumWidth(), available - editorWidth);
+    const auto margins = sidebar->layout()->contentsMargins();
+    const int chrome = margins.left() + margins.right() + 2 * (connections->frameWidth() + connections->spacing())
+                       + connections->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, connections);
+    const int desired = qBound(sidebar->minimumWidth(), qMax(sidebar->minimumSizeHint().width(), connections->sizeHintForColumn(0) + chrome),
+                               limit);
+    if (splitter->sizes().value(0) != desired) splitter->setSizes({desired, available - desired});
+}
 void Page::protocolChanged(bool resetPort) {
     const bool rdp = protocol->currentData().toString() == "rdp";
     if (resetPort && port->value() == (rdp ? 5900 : 3389)) port->setValue(rdp ? 3389 : 5900);
@@ -217,6 +242,7 @@ void Page::refresh(const QString &select) {
         item->setHidden(!item->text().contains(filter->text(), Qt::CaseInsensitive));
         if (p.id == select) connections->setCurrentItem(item);
     }
+    fitConnectionList();
     remove->setEnabled(!busy && connections->currentItem());
 }
 void Page::load(const Profile &p) {

@@ -18,20 +18,29 @@ def label(text, name=''):
 
 
 class ComponentDialog(QDialog):
-    def __init__(self, name, target, parent=None, selected=None):
+    def __init__(self, name, mode, available, parent=None):
         super().__init__(parent);self.setWindowTitle(tr_ui('Apply ')+name);self.resize(540,610)
         root=QVBoxLayout(self);root.setContentsMargins(22,20,22,20)
         root.addWidget(label(tr_ui('What would you like to apply?'),'brand'))
         root.addWidget(label(tr_ui('Choose the parts of ')+name+tr_ui(' to use. Everything left unchecked keeps its current appearance.'),'muted'))
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(label(tr_ui('Colors')))
+        self.mode = QComboBox()
+        self.mode.setAccessibleName(tr_ui('Colors'))
+        for value, title in runtime.MODES.items():
+            self.mode.addItem(tr_ui(title), value)
+        self.mode.setCurrentIndex(self.mode.findData(mode))
+        mode_row.addWidget(self.mode, 1)
+        root.addLayout(mode_row)
         scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setFrameShape(QFrame.Shape.NoFrame)
         options=QWidget();choices=QVBoxLayout(options);choices.setContentsMargins(0,0,8,0)
         scroll.setWidget(options);root.addWidget(scroll,1)
         self.checks={}
         for key,(title,description) in presets.COMPONENTS.items():
-            box=QCheckBox(title.replace('&','&&'));box.setToolTip(description)
-            box.setChecked(key != 'icons' if selected is None else key in selected)
-            if key in ('transfer','switcher','terminal','icons') and key not in target:box.setEnabled(False);box.setChecked(False)
-            choices.addWidget(box);note=label(description,'muted');note.setContentsMargins(25,0,0,3);choices.addWidget(note)
+            box=QCheckBox(tr_ui(title).replace('&','&&'));box.setToolTip(tr_ui(description))
+            box.setChecked(key != 'icons')
+            if key in ('transfer','switcher','terminal','icons') and key not in available:box.setEnabled(False);box.setChecked(False)
+            choices.addWidget(box);note=label(tr_ui(description),'muted');note.setContentsMargins(25,0,0,3);choices.addWidget(note)
             self.checks[key]=box
         choices.addStretch()
         row=QHBoxLayout()
@@ -45,6 +54,8 @@ class ComponentDialog(QDialog):
         buttons.rejected.connect(self.reject);root.addWidget(buttons)
         for box in self.checks.values():box.toggled.connect(lambda:self.apply.setEnabled(bool(self.selection())))
         self.apply.setEnabled(bool(self.selection()))
+        self.mode.setEnabled(self.checks['colors'].isChecked())
+        self.checks['colors'].toggled.connect(self.mode.setEnabled)
     def selection(self):return {key for key,box in self.checks.items() if box.isChecked()}
     def select(self,enabled):
         for box in self.checks.values():
@@ -97,12 +108,11 @@ class LayoutPage(QWidget):
         for key,title in selection_marker.STYLES.items():self.marker.addItem(tr_ui(title),key)
         self.marker.setCurrentIndex(self.marker.findData(runtime.selection_marker()))
         row.addWidget(self.marker,1);root.addLayout(row)
-        root.addWidget(label(tr_ui('An optional accent edge beside the selected folder. Off is the default in every theme. Apply theme to keep your choice.'),'muted'))
+        root.addWidget(label(tr_ui('Selection marker adds an optional edge in Fusion Files. Off keeps the usual selection highlight.'),'muted'))
         preview=QHBoxLayout();self.marker_preview=selection_marker.preview();preview.addWidget(self.marker_preview)
         explanation=QVBoxLayout()
         explanation.addWidget(label(tr_ui('Fusion Files sidebar preview'),'section'))
         explanation.addWidget(label(tr_ui('Select a sample folder to preview the highlight and accent edge. These rows do not open folders or change your files.'),'muted'))
-        explanation.addWidget(label(tr_ui('Choose a marker above, then Apply theme to use it in Fusion Files.'),'muted'))
         explanation.addStretch();preview.addLayout(explanation,1);preview.setSpacing(22)
         root.addLayout(preview);root.addStretch()
         self.marker.currentIndexChanged.connect(lambda:(self.refresh(),owner.changed()))
@@ -118,7 +128,7 @@ class CustomPage(QWidget):
         super().__init__();self.owner=owner;root=QVBoxLayout(self)
         row=QHBoxLayout();row.addWidget(label(tr_ui('Your custom presets'),'section'));row.addStretch()
         save=QPushButton(tr_ui('＋ Save current mix…'));save.clicked.connect(self.save_current);row.addWidget(save);root.addLayout(row)
-        root.addWidget(label(tr_ui('Save the appearance currently applied to your desktop, including each screen’s wallpaper. Apply pending edits before saving.'),'muted'))
+        root.addWidget(label(tr_ui('Save a named configuration you can load again later'),'muted'))
         self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setFrameShape(QFrame.Shape.NoFrame);root.addWidget(self.scroll,1)
         self.note=label('','muted');root.addWidget(self.note)
     def refresh(self):
@@ -144,7 +154,7 @@ class CustomPage(QWidget):
         if old:old.deleteLater()
         self.note.setText(tr_ui('{value} saved preset').format(value=len(items))+(tr_ui('s') if len(items)!=1 else ''))
     def save_current(self):
-        if self.owner.dirty:self.note.setText(tr_ui('Apply your pending changes first, then save this mix.'));return
+        if self.owner.busy or self.owner.dirty:self.note.setText(tr_ui('Saving preferences'));return
         name,ok=QInputDialog.getText(self,tr_ui('Save custom preset'),tr_ui('Preset name:'))
         if not ok:return
         try:

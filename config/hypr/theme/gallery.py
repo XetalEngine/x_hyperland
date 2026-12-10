@@ -474,5 +474,5 @@ class DesignPage(QWidget):
             if saved!=self.options:self.stop_flight();self.options=saved;self.refresh_dock();self.filter(False)
         except (OSError,ValueError) as error:self.message(str(error))
         for name,card in self.cards.items():
-            selected=name==self.owner.design.currentData();card.mode=self.owner.mode.currentData() if selected else runtime.designs.DEFAULT_MODES[name]
+            selected=name==self.owner.design;card.mode=self.owner.mode if selected else runtime.designs.DEFAULT_MODES[name]
             card.setChecked(selected);card.update();card.wallpapers.update()

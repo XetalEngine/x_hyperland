@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 from copy import deepcopy
 from PyQt6.QtCore import Qt, QSize, QRectF
 from PyQt6.QtGui import QIcon, QPainter, QColor, QPen, QFont
@@ -61,7 +62,7 @@ class IconPreview(QFrame):
             path=model.preview_path(value,name,design,runtime.mode());picture.setPixmap(QIcon(path).pixmap(60,60));picture.setToolTip(art.CATALOG[name][0])
 
 
-class IconsPage(QWidget):
+class IconsPage(LiveSettingsPage):
     def __init__(self,async_run):
         super().__init__();self.async_run=async_run;self.busy=self.dirty=self.loading=False
         self.load_error=''
@@ -74,13 +75,13 @@ class IconsPage(QWidget):
         description=QLabel(tr_ui('Give your folders and Fusion tools their own character. Mix any icon design with any desktop theme.'));description.setWordWrap(True);root.addWidget(description)
         self.tabs=QTabWidget();root.addWidget(self.tabs,1)
         self.make_system();self.make_other();self.make_individual()
-        self.status=QLabel(tr_ui('Choose a set to preview it, then Apply icons.'));self.status.setWordWrap(True);self.status.setObjectName('muted');root.addWidget(self.status)
+        self.status=QLabel(tr_ui('Changes save automatically.'));self.status.setWordWrap(True);self.status.setObjectName('muted');root.addWidget(self.status)
         actions=QHBoxLayout();actions.addWidget(button(tr_ui('Defaults'),lambda:self.fill(model.DEFAULTS)));actions.addStretch()
         self.reload_button=button(tr_ui('Reload'),lambda:self.refresh(True));actions.addWidget(self.reload_button)
         self.discard_button=button(tr_ui('Discard'),lambda:self.fill(self.baseline));actions.addWidget(self.discard_button)
         self.apply_button=button(tr_ui('Apply icons'),self.save);self.apply_button.setObjectName('primary');actions.addWidget(self.apply_button);root.addLayout(actions)
         self.fill(self.baseline)
-        if self.load_error:self.status.setText(self.load_error+tr_ui(' Choose icons and apply to replace the saved choices.'))
+        if self.load_error:self.status.setText(self.load_error)
 
     def make_system(self):
         page=QWidget();box=QVBoxLayout(page);row=QHBoxLayout();box.addLayout(row,1)
@@ -242,14 +243,15 @@ class IconsPage(QWidget):
         self.async_run(lambda:model.import_pack(path),self.imported,self.failed)
 
     def imported(self,key):
-        self.busy=False;self.draft['other']='theme:'+key;self.rebuild_sets();self.changed();self.status.setText(tr_ui('Icon set imported. Preview it here, then Apply icons.'));self.tabs.setCurrentIndex(1)
+        self.busy=False;self.draft['other']='theme:'+key;self.rebuild_sets();self.changed();self.status.setText(tr_ui('Changes save automatically.'));self.tabs.setCurrentIndex(1)
 
     def changed(self):
-        self.dirty=self.draft!=self.baseline or bool(self.load_error);self.tabs.setEnabled(not self.busy);self.reload_button.setEnabled(not self.busy)
+        self.dirty=self.draft!=self.baseline or (bool(self.load_error) and not hasattr(self,'_notify_edit'));self.tabs.setEnabled(not self.busy);self.reload_button.setEnabled(not self.busy)
         self.discard_button.setEnabled(self.dirty and not self.busy);self.apply_button.setEnabled(self.dirty and not self.busy);self.preview.show_choice(self.draft)
         theme=model.resolve_other(self.draft['other'],runtime.mode());entry=self.available.get(theme,{});self.other_title.setText(entry.get('name',theme))
         self.other_details.setText(entry.get('comment','Application icons and fallback symbols.'))
         for name,label in self.other_images.items():label.setPixmap(QIcon(model.lookup(theme,name,tuple(model.search_paths()))).pixmap(64,64))
+        self.live_edit_changed()
 
     def refresh(self,force=False):
         if self.busy or self.dirty and not force:return

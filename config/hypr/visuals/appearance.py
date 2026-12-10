@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 from copy import deepcopy
 from PyQt6.QtCore import Qt, QRectF, QPointF
 from PyQt6.QtGui import QColor, QPainter, QPen, QPalette
@@ -72,7 +73,7 @@ class WindowPreview(QWidget):
             if self.boxes and self.boxes[index].contains(event.position()):self.active=index;self.update();break
 
 
-class AppearancePage(QWidget):
+class AppearancePage(LiveSettingsPage):
     def __init__(self,async_run):
         super().__init__();self.async_run=async_run;self.busy=self.dirty=self.loading=False
         self.baseline={};self.baseline_focus=deepcopy(model.FOCUS);self.config=deepcopy(model.DEFAULTS);self.token=None;self.fields={};self.columns=0
@@ -162,6 +163,7 @@ class AppearancePage(QWidget):
         self.glow.setEnabled(self.coordinate.isChecked());self.glow_size.setEnabled(self.coordinate.isChecked() and self.glow.isChecked())
         self.exceptions.setEnabled(self.coordinate.isChecked())
         self.fields['decoration:shadow:range'].setEnabled(self.fields['decoration:shadow:enabled'].isChecked())
+        self.live_edit_changed()
 
     def refresh(self,force=False):
         if self.busy or (self.dirty and not force):return
@@ -171,7 +173,7 @@ class AppearancePage(QWidget):
     def loaded(self,result):
         values,(self.config,self.token)=result;self.baseline=values;self.busy=False
         self.fill(values,self.config['focus']);self.baseline=self.values();self.baseline_focus=self.focus_values();self.edited()
-        self.status.setText(tr_ui('Preview updates as you edit. Apply saves your choices across themes and future logins.'))
+        self.status.setText(tr_ui('Changes save automatically.') if hasattr(self,'_notify_edit') else tr_ui('Preview updates as you edit. Apply saves your choices across themes and future logins.'))
 
     def save(self):
         if self.busy or not self.dirty:return
@@ -193,4 +195,10 @@ class AppearancePage(QWidget):
         self.async_run(work,self.saved,self.failed)
 
     def saved(self,result):self.loaded(result);self.status.setText(tr_ui('Saved. Your appearance and focus preferences are kept when you apply a theme.'))
-    def failed(self,message):self.busy=False;self.edited();self.status.setText(str(message))
+    def failed(self, message):
+        self.busy = False
+        if hasattr(self, '_notify_edit') and self.baseline:
+            self.reset()
+        else:
+            self.edited()
+        self.status.setText(str(message))

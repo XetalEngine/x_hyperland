@@ -511,7 +511,7 @@ Colors follow you through Apps, the taskbar, Fusion Settings, Control Panel, KVM
 
 Fresh installations start with **Midnight Transit · Dark**, the BMW S1000RR HP4 Waybar, and Xetal Raw file transfers with a gold accent (`#9D803B`). The cube includes Gilded Hollow's **Lantern Crossing** ceiling and **The Gilded Hollow** floor, a moving image sky, 65% wall opacity and raised windows. Cube, 3D-window and Wobbly defaults use the tuned desktop settings; upgrades retain existing preferences.
 
-**Fusion Settings → Theme** lets you mix the pieces: any Start menu with any palette, Classic/Modern/Gallery/Studio navigation, an account picture or animated GIF, menu backgrounds and transparency, custom cursors, task switchers and transfer animations. **Apply theme** lets you choose which components change. Save your combination as a named **Custom** preset and restore it selectively later.
+**Fusion Settings → Theme** lets you mix the pieces: any Start menu with any palette, Classic/Modern/Gallery/Studio navigation, an account picture or animated GIF, menu backgrounds and transparency, custom cursors, task switchers and transfer animations. Click a preset to choose its color mode and components. Individual settings apply as you edit them. Save your combination as a named **Custom** preset and restore it selectively later.
 
 **Mix & match** brings the independent styles together in one quick editor. Its applied choices persist and stay synchronized with the detailed tabs, without creating another preset. Fusion Files' optional **Selection marker** starts **Off** in every theme; choose a Glass curve or Ink line in **Design** or **Mix & match**. Mouse effects include a separate **General effects** gallery and an **Enable mouse trail** switch.
 
@@ -595,7 +595,7 @@ today’s note creates a fresh reminder. Notes survive desktop preference resets
 
 **Start → Themes → Presets** lets you choose a theme, then select which components to apply. Reselect a preset to restore its chosen components; unchecked components keep their current appearance. If an apply fails, a dialog explains the error and your choices remain available to retry in the same window.
 
-You can select another preset while the desktop is changing. Click **Apply theme** and its component chooser opens as soon as the current change finishes.
+In **Wallpapers**, select a monitor or **All displays** before choosing an image, wallpaper set or fit. Each choice applies to the selected displays.
 
 Right-click the wallpaper for your desktop menu. Its editor supports commands, icons, headings, submenus, hotkeys, multiple columns and live styling previews. Save/load presets to reuse a layout.
 
@@ -673,7 +673,7 @@ Headless archive, UI, window and isolated administrator-helper checks passed. A 
 
 ## Compiz spirit. Hyprland desktop.
 
-**Theme → Window effects → Window appearance** combines shape, spacing, opacity, shadows and Focus. Click between active/inactive sample windows in the preview, then apply or discard your changes. Focus preferences and app exceptions survive theme preset changes and future logins; themes supply the accent colors. The experimental **Visuals**, **Glass & materials**, **Quality & previews** and **Workspace tools** pages, including the new large taskbar-hover preview option, are hidden for now. [Window appearance guide →](docs/VISUALS-057.md)
+**Theme → Window effects → Window appearance** combines shape, spacing, opacity, shadows and Focus. Click the sample windows to preview their active and inactive appearance. Edits apply automatically. Focus preferences and app exceptions survive theme preset changes and future logins; themes supply the accent colors. The experimental **Visuals**, **Glass & materials**, **Quality & previews** and **Workspace tools** pages, including the new large taskbar-hover preview option, are hidden for now. [Window appearance guide →](docs/VISUALS-057.md)
 
 | Burn close animation | Desktop Cube |
 | :---: | :---: |

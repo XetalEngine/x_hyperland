@@ -108,6 +108,17 @@ class DisplayLanguageTests(unittest.TestCase):
             self.assertEqual(environment['LANGUAGE'], 'yue_HK:yue:zh_HK:zh_TW')
             self.assertEqual(lang.system_language(environment), 'yue_HK')
 
+    def test_brazilian_portuguese_save_apply_and_record(self):
+        messages = lang.catalog('pt_BR')
+        for source, expected in {
+            'Save': 'Salvar', 'Save settings': 'Salvar configurações', 'Save connection': 'Salvar conexão',
+            'Saving sharing settings…': 'Salvando configurações de compartilhamento…',
+            'Apply': 'Aplicar', 'Apply theme': 'Aplicar tema', 'Review && apply…': 'Revisar e aplicar…',
+            'Burn ISO…': 'Gravar ISO…', 'Start recording': 'Iniciar gravação',
+        }.items():
+            with self.subTest(action=source):
+                self.assertEqual(messages[source], expected)
+
     def test_catalog_fields_and_marked_python_text(self):
         table = lang.catalog('pt_BR')
         field = re.compile(r'\{(?:[\w]+)(?:[:!][^{}\n]*)?\}|%L?\d+|%n\b')

@@ -59,6 +59,7 @@ def encode(value): return (json.dumps(value, indent=2, ensure_ascii=False) + '\n
 def current(root=None):
     root = root or runtime.ROOT.parent
     state = copy.deepcopy(runtime.state()); state['layout'] = runtime.layout()
+    state['launcher_surfaces'] = runtime.launcher_surfaces(state)
     state.setdefault('design',runtime.design());state.setdefault('mode',runtime.mode())
     value = {'version': 1, 'theme': state, 'wallpaper_theme': state.get('wallpaper_theme',state['design'])}
     for key, reader in [('transfer', transfer.load), ('switcher', switcher.load), ('burn', burn.load), ('cube', cube.load), ('minimize', minimize.load), ('wobbly', wobbly.load), ('cursors', cursors.load)]:

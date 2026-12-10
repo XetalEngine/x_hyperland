@@ -1269,6 +1269,8 @@ class Window(QMainWindow):
         if current:self.tabs.setCurrentWidget(current)
         choice=theme_runtime.layout();ribbon=choice=='ribbon';sidebar=choice=='sidebar'
         self.content_layout.setDirection(QBoxLayout.Direction.TopToBottom if ribbon else QBoxLayout.Direction.LeftToRight)
+        # The side rail already reserves a gutter for its scrollbar.
+        self.content_layout.setSpacing(16 if ribbon else 0)
         self.rail_layout.setDirection(QBoxLayout.Direction.LeftToRight if ribbon else QBoxLayout.Direction.TopToBottom)
         self.modern_rail.setMinimumSize(0,0);self.modern_rail.setMaximumSize(16777215,16777215)
         if ribbon:self.modern_rail.setFixedHeight(78)

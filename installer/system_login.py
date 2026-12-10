@@ -161,10 +161,14 @@ def converter_path():
     return source if source.is_file() else Path(__file__).with_name('hypr_compat.py')
 
 
-def lua_configuration(legacy):
+def greeter_compat():
     spec = importlib.util.spec_from_file_location('fusion_greeter_compat', converter_path())
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-    return module.Renderer(CONFIG, {CONFIG/'hyprland.conf': legacy}).render()
+    return module
+
+
+def lua_configuration(legacy):
+    return greeter_compat().Renderer(CONFIG, {CONFIG/'hyprland.conf': legacy}).render()
 
 
 def greeter_files(source):
@@ -214,6 +218,7 @@ def runtime_identity(source):
         interface.update(relative.as_posix().encode() + b'\0' + hashlib.sha256(original.read_bytes()).digest())
     return {'version': match[1], 'commit': match[2], 'adapter_sha256': hashlib.sha256(data).hexdigest(),
             'interface_sha256': interface.hexdigest(),
+            'config_sha256': hashlib.sha256(configuration()[CONFIG/'hyprland.conf'].encode()).hexdigest(),
             'configuration': 'lua' if tuple(map(int, match[1].split('.')[:2])) >= (0, 57) else 'conf'}
 
 
@@ -243,6 +248,7 @@ user = "fusion-greeter"
 # Same narrowly scoped startup reminder adapter as the pinned desktop runtime.
 plugin = /usr/local/lib/xetal-fusion-login/xetal-startup-notices.so
 ecosystem:no_update_news = true
+ecosystem:no_donation_nag = true
 monitor = , preferred, auto, auto
 exec-once = /usr/local/lib/xetal-fusion-login/greeter-session.sh
 env = QT_QPA_PLATFORM,wayland
@@ -347,7 +353,7 @@ def refresh_runtime(source):
     if active is None or original.count(active) != 1:
         raise RuntimeError('The greeter startup command was customized; cannot select its runtime configuration.')
     legacy = (CONFIG/'hyprland.conf').read_text()
-    rendered = lua_configuration(legacy) if modern else legacy
+    rendered = lua_configuration(legacy) if modern else greeter_compat().with_donation_default(legacy)
     backups = BASE/'backups'; backups.mkdir(exist_ok=True, mode=0o700)
     destination = Path(tempfile.mkdtemp(prefix=datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-runtime-'), dir=backups))
     backup = Backup(destination)

@@ -3,13 +3,14 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 from PyQt6.QtCore import Qt, QTimer, QTime
 from PyQt6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QFormLayout,QGroupBox,
     QScrollArea,QLabel,QCheckBox,QSpinBox,QDoubleSpinBox,QComboBox,QLineEdit,QPushButton,QMessageBox,QDialog,QTextBrowser)
 from . import model,controller
 
 
-class WobblyPage(QWidget):
+class WobblyPage(LiveSettingsPage):
     def __init__(self,async_run):
         super().__init__();self.async_run=async_run
         error=''
@@ -62,7 +63,7 @@ class WobblyPage(QWidget):
         help.setObjectName('muted');help.setWordWrap(True);f.addRow(help);grid.addWidget(matches,1,0,1,2)
         grid.setColumnStretch(0,1);grid.setColumnStretch(1,1);grid.setRowStretch(2,1)
         scroll.setWidget(self.body);root.addWidget(scroll,1)
-        self.status=QLabel(tr_ui('Apply, then move or resize a floating window.'));self.status.setObjectName('muted');self.status.setWordWrap(True);root.addWidget(self.status)
+        self.status=QLabel(tr_ui('Changes save automatically.'));self.status.setObjectName('muted');self.status.setWordWrap(True);root.addWidget(self.status)
         row=QHBoxLayout()
         self.system_defaults=QPushButton(tr_ui('System defaults'));self.system_defaults.clicked.connect(lambda:self.set_values(model.DEFAULTS));row.addWidget(self.system_defaults)
         self.defaults=QPushButton(tr_ui('Compiz defaults'));self.defaults.clicked.connect(self.reset_defaults);row.addWidget(self.defaults)
@@ -110,7 +111,7 @@ class WobblyPage(QWidget):
         self.apply.setEnabled(valid and self.dirty and not self.busy);self.discard.setEnabled(self.dirty and not self.busy)
         for button in (self.reload,self.defaults,self.system_defaults):button.setEnabled(not self.busy)
         self.preview.setEnabled(not self.busy and not self.dirty and self.baseline['enabled'])
-        self.preview.setToolTip(tr_ui('Enable and apply Wobbly, then open a sample window to drag, resize or shiver.'))
+        self.live_edit_changed()
 
     def reset(self):self.set_values(self.baseline)
     def reset_defaults(self):self.set_values(dict(model.COMPIZ_DEFAULTS,**model.DRAG_DEFAULTS,enabled=self.enabled.isChecked()))

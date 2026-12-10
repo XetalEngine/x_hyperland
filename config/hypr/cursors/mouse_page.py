@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 from copy import deepcopy
 import math
 from PyQt6.QtCore import Qt,QPointF,QSize
@@ -13,7 +14,7 @@ from . import model,effects,controller
 from .mouse_preview import MousePreview,paint_trail
 
 
-class MouseEffectsPage(QWidget):
+class MouseEffectsPage(LiveSettingsPage):
     def __init__(self,async_run):
         super().__init__();self.async_run=async_run;self.busy=self.dirty=self.loading=False
         error=''
@@ -102,6 +103,7 @@ class MouseEffectsPage(QWidget):
         self.enabled.setEnabled(not self.busy);self.trail.setEnabled(not self.busy)
         self.apply.setEnabled(self.dirty and not self.busy);self.discard.setEnabled(self.dirty and not self.busy)
         self.reload.setEnabled(not self.busy);self.defaults.setEnabled(not self.busy)
+        self.live_edit_changed()
     def refresh(self,force=False):
         if self.busy or self.dirty and not force:return
         if self.dirty and QMessageBox.question(self,tr_ui('Discard mouse-effect edits?'),tr_ui('Reload saved settings and discard these edits?'),QMessageBox.StandardButton.Discard|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Discard:return

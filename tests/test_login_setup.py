@@ -100,6 +100,7 @@ class ChoiceTests(unittest.TestCase):
         self.assertNotIn('bind =', compositor)
         self.assertIn('disable_hyprland_guiutils_check = true', compositor)
         self.assertIn('ecosystem:no_update_news = true', compositor.splitlines())
+        self.assertIn('ecosystem:no_donation_nag = true', compositor.splitlines())
         self.assertIn('plugin = /usr/local/lib/xetal-fusion-login/xetal-startup-notices.so', compositor)
         self.assertNotIn('suppress_errors', compositor)
 
@@ -119,6 +120,7 @@ class ChoiceTests(unittest.TestCase):
         self.assertTrue(command.endswith('/hyprland.lua'))
         lua=configs[system_login.CONFIG/'hyprland.lua']
         self.assertIn('hl.plugin.load(',lua)
+        self.assertIn('["ecosystem.no_donation_nag"]=true', lua)
         self.assertIn('hl.on("hyprland.start"',lua)
         self.assertIn('greeter-session.sh',lua)
         self.assertNotIn('hl.bind(',lua)
@@ -137,7 +139,8 @@ class RuntimeRefreshTests(unittest.TestCase):
         self.state=self.base/'installation.json'
         self.previous={'enabled':True,'user':'xetal','original_backup':'original','latest_backup':'old'}
         self.state.write_text(json.dumps(self.previous))
-        self.legacy=system_login.configuration()[system_login.CONFIG/'hyprland.conf']+'\ninput {\nkb_layout = br\nkb_variant = abnt2\n}\n'
+        original_config = system_login.configuration()[system_login.CONFIG/'hyprland.conf']
+        self.legacy=original_config.replace('ecosystem:no_donation_nag = true\n', '')+'\ninput {\nkb_layout = br\nkb_variant = abnt2\n}\n'
         (self.config/'hyprland.conf').write_text(self.legacy)
         (self.config/'greetd.toml').write_text('[default_session]\nuser="fusion-greeter"\ncommand="start-hyprland -- --config '+str(self.config/'hyprland.conf')+'"\n')
         (self.code/'xetal-startup-notices.so').write_bytes(b'old-plugin')
@@ -160,6 +163,7 @@ class RuntimeRefreshTests(unittest.TestCase):
         self.assertEqual(current['runtime'],self.identity)
         self.assertEqual(current['latest_backup'],str(backup))
         self.assertEqual((self.config/'hyprland.conf').read_text(),self.legacy)
+        self.assertIn('["ecosystem.no_donation_nag"]=true', (self.config/'hyprland.lua').read_text())
         self.assertIn('["input.kb_layout"]="br"',(self.config/'hyprland.lua').read_text())
         self.assertIn('["input.kb_variant"]="abnt2"',(self.config/'hyprland.lua').read_text())
         self.assertIn('hyprland.lua',(self.config/'greetd.toml').read_text())
@@ -171,6 +175,12 @@ class RuntimeRefreshTests(unittest.TestCase):
         runtime=next(value.split('=',1)[1] for value in run.call_args.args[0] if value.startswith('XDG_RUNTIME_DIR='))
         self.assertFalse(Path(runtime).exists())
         self.chown.assert_any_call(runtime,os.getuid(),os.getgid())
+
+    def test_legacy_greeter_refresh_adds_donation_default_to_retained_config(self):
+        with patch.object(system_login, 'runtime_identity', return_value=dict(self.identity, configuration='conf')), \
+             patch.object(system_login, 'run', return_value=subprocess.CompletedProcess([], 0, 'config ok', '')):
+            system_login.refresh_runtime(self.source)
+        self.assertEqual((self.config/'hyprland.conf').read_text(), 'ecosystem:no_donation_nag = true\n'+self.legacy)
 
     def test_language_update_reaches_the_enabled_system_greeter(self):
         registry = self.source/'language/languages.json'

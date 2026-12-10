@@ -262,7 +262,7 @@ void GrubAppearance::setAvailability(bool working, bool available, bool hasMenu)
 }
 void GrubAppearance::updateActions() {
   content->setEnabled(!busy); themePicker->setEnabled(!busy); reload->setEnabled(!busy && catalog->state() == QProcess::NotRunning);
-  apply->setText(readable ? "Review && apply…" : "Load GRUB menu…");
+  apply->setText(readable ? tr("Review && apply…") : tr("Load GRUB menu…"));
   apply->setEnabled(!busy && supported && (!readable || previewReady));
   restore->setEnabled(!busy && supported && readable && active);
   undo->setEnabled(!busy && supported && readable && canUndo);

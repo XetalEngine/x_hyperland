@@ -148,19 +148,19 @@ class QuickMixTests(unittest.TestCase):
             page=ThemePage(run)
             try:
                 mix=page.mix_page;mouse=page.appearance.mouse
-                mix.fields['dock'].setValue('hollowgrove');mix.save()
+                mix.fields['dock'].setValue('hollowgrove');page.flush_edits()
                 self.assertFalse(mix.dirty,mix.status.text());self.assertEqual(page.appearance.minimize.dock_style.value(),'hollowgrove')
                 mix.open_dock();self.assertIs(page.tabs.currentWidget(),page.appearance)
                 self.assertIs(page.appearance.tabs.currentWidget(),page.appearance.minimize)
                 detailed=minimize_load(minimize_path)[0];detailed['dock_style']='obsidianforge'
                 minimize_path.write_text(presets.minimize.encode(detailed));page.appearance.minimize.refresh();mix.refresh()
                 self.assertEqual(mix.fields['dock'].value(),'obsidianforge')
-                mix.fields['transfer'].setCurrentIndex(mix.fields['transfer'].findData('breakpoint'));mix.save()
+                mix.fields['transfer'].setCurrentIndex(mix.fields['transfer'].findData('breakpoint'));page.flush_edits()
                 self.assertFalse(mix.dirty,mix.status.text())
                 self.assertEqual(page.file_transfer.style.currentData(),'breakpoint')
-                page.file_transfer.style.setCurrentIndex(page.file_transfer.style.findData('porcelainink'));page.file_transfer.save()
+                page.file_transfer.style.setCurrentIndex(page.file_transfer.style.findData('porcelainink'));page.flush_edits()
                 mix.refresh();self.assertEqual(mix.fields['transfer'].currentData(),'porcelainink')
-                mix.trail_enabled.setChecked(False);mix.save()
+                mix.trail_enabled.setChecked(False);page.flush_edits()
                 self.assertFalse(mix.dirty,mix.status.text());self.assertFalse(mouse.enabled.isChecked())
                 self.assertEqual(page.cursors.draft['trail'],'none')
                 reopened=ThemePage(run)
@@ -168,7 +168,7 @@ class QuickMixTests(unittest.TestCase):
                     self.assertFalse(reopened.mix_page.trail_enabled.isChecked())
                     self.assertFalse(reopened.appearance.mouse.enabled.isChecked())
                 finally:reopened.deleteLater();qt.sendPostedEvents(None,QEvent.Type.DeferredDelete)
-                mouse.cards['glow'].click();mouse.save();mix.refresh();page.cursors.refresh()
+                mouse.cards['glow'].click();page.flush_edits();mix.refresh();page.cursors.refresh()
                 self.assertEqual(mix.fields['trail'].currentData(),'glow')
                 self.assertTrue(mix.trail_enabled.isChecked());self.assertEqual(page.cursors.draft['trail'],'glow')
             finally:page.deleteLater();qt.sendPostedEvents(None,QEvent.Type.DeferredDelete)
@@ -182,15 +182,15 @@ class QuickMixTests(unittest.TestCase):
         qt=QApplication.instance() or QApplication([])
         path=self.root/'cursors/settings.json';value,_=presets.cursors.load(path)
         path.write_bytes(presets.cursors.encode(dict(value,trail='glow')))
-        owner=SimpleNamespace(busy=False,start_menu_page=QWidget(),appearance=QWidget(),file_transfer=QWidget(),task_switcher=QWidget(),sounds_page=QWidget())
+        owner=SimpleNamespace(working=False,start_menu_page=QWidget(),appearance=QWidget(),file_transfer=QWidget(),task_switcher=QWidget(),sounds_page=QWidget())
         mix=MixMatchPage(owner);owner.mix_page=mix;mix.show();QTest.qWait(10)
         try:
             self.assertEqual(mix.fields['trail'].currentData(),'glow')
-            owner.busy=True
+            owner.working=True
             with patch.object(backend.Path,'iterdir',return_value=iter(())),patch.object(backend.effect_colors,'reload_active'),patch('cursors.controller.prepare'):
                 backend.apply_components(presets.builtin('modern',root=self.root),{'colors','cursors','transfer'},backend.theme_token())
             mix.refresh() # The preset callback and file watcher can both arrive while busy.
-            QTimer.singleShot(240,lambda:setattr(owner,'busy',False));QTest.qWait(450)
+            QTimer.singleShot(240,lambda:setattr(owner,'working',False));QTest.qWait(450)
             self.assertEqual(mix.fields['trail'].currentData(),'follow')
             self.assertEqual(mix.fields['transfer'].currentData(),'modern')
             self.assertTrue(mix.trail_enabled.isChecked());self.assertFalse(mix.dirty)

@@ -206,7 +206,7 @@ lesson('monitors','windows','Work comfortably across monitors',
     level='Intermediate',keys='Super + Alt + Left|Super + Alt + Right',related='workspaces minimize',image='displays.webp',sources='control_center/display_page.py control_center/display_guard.py effects/cube/README.md')
 
 lesson('theme-presets','design','Choose a theme without losing your personality',
-    'Search or browse the preset gallery, select a theme, then click Apply theme. Choose which parts of the desktop to change.',
+    'Click a theme to choose its color mode and the parts to apply.',
     'Fusion Settings → Theme → Presets',[
     'Select a design and a color mode, then review the components selected for application. Use a full preset when you want a coordinated look.',
     'For a partial change, select only the components you want. A color change can leave your chosen dock, icons, wallpaper, or launcher design independent.',
@@ -216,7 +216,7 @@ lesson('theme-presets','design','Choose a theme without losing your personality'
 lesson('mix-match','design','Mix your favorite pieces',
     'You can borrow one theme’s taskbar, another’s dock, and a third set of icons. Matching is a choice.',
     'Fusion Settings → Theme → Mix & match',[
-    'Select a component such as Waybar style, dock design, navigation, launcher, or another available surface. Preview a style and apply the combination you want.',
+    'Mix any Waybar and dock design with your desktop theme. Dock timing, position and size stay as you set them.',
     'Follow desktop theme keeps a component linked to the active design. An explicit design stays pinned until you change it or apply a preset that includes that component.',
     'The file-transfer, task-switcher, cursor, wallpaper-selector, and icon pages provide their own previews and controls. Use those pages for detailed behavior.',
     'Save your result as a custom preset. Check its component choices before reapplying it later.'],
@@ -255,13 +255,13 @@ lesson('icons','design','System Icons, Other Icons, and Individual Icons',
     'System Icons shows visual cards for the Fusion sets. Follow desktop theme keeps them coordinated, or select a different design independently.',
     'Other Icons chooses the installed app-icon pack and offers import for an extracted, self-contained icon theme. Use this set for System Icons too if you want the complete aftermarket look.',
     'Individual Icons lets you select a role, choose an image, borrow one icon from another Fusion design, or reset its override.',
-    'Apply to update the launcher, desktop, Fusion Files, file dialogs, and other integrated tools. Changing artwork keeps the shortcut’s application and command intact.'],
+    'Changes save automatically.'],
     related='mix-match desktop-icons file-browser',image='icons.webp',clip='theme-icons',tags='papirus aftermarket custom override individual system icons import pack',sources='icon_themes/page.py icon_themes/model.py')
 
 lesson('minimize','design','Choose your minimize style',
     'Keep apps in an animated desktop dock, a classic edge stack, or inside Waybar. Minimized apps keep running.',
     'Super + Z · Fusion Settings → Theme → Window effects → Minimize',[
-    'Press Super + K → Theme → Window effects → Minimize. Choose Animated dock, Inside Waybar, or Classic edge stack. Click Apply Minimize.',
+    'Choose a minimize style. Changes save automatically.',
     'Click a window, then press Super + Z or its − button. Click its icon to restore it.',
     'Animated dock: choose any design pictured below, its position, and hiding effect. If it hides, move to its edge. Opposite Waybar uses the edge opposite your taskbar.',
     'Inside Waybar: all open apps stay visible. No effect and Show window titles start enabled. Windows animate into their own icons; Travel time adjusts the motion. Choose Fireball for flames. Click an icon to restore or switch windows.',

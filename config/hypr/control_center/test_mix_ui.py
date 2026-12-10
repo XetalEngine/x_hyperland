@@ -62,12 +62,12 @@ class MixUi(unittest.TestCase):
         with patch.object(app,'async_run',lambda *args:None):
             page=app.ThemePage(lambda *args:None);target=presets.builtin('modern','dark')
             try:
-                dialog=ComponentDialog('Modern',target,page);dialog.select(False)
+                dialog=ComponentDialog('Modern','dark',target,page);dialog.select(False)
                 self.assertEqual(dialog.selection(),set());self.assertFalse(dialog.apply.isEnabled())
                 dialog.checks['layout'].setChecked(True);self.assertEqual(dialog.selection(),{'layout'})
                 self.assertTrue(dialog.apply.isEnabled());dialog.deleteLater()
                 with patch.object(ComponentDialog,'exec',return_value=0),patch.object(app.ThemePage,'async_run',create=True),patch('backend.apply_components') as apply:
-                    page.apply_target('Modern',target,'token');apply.assert_not_called()
+                    page.select_preset('modern');apply.assert_not_called()
             finally:page.deleteLater();QT.sendPostedEvents(None,QEvent.Type.DeferredDelete)
 
 

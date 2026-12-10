@@ -9,8 +9,34 @@ from PyQt6.QtWidgets import QApplication
 import runtime
 
 DEFAULTS = {
-    style: {'tile_opacity': 40, 'group_opacity': 50, 'sidebar_opacity': 40, 'group_image': ''}
+    style: {'tile_opacity': 40, 'group_opacity': 60, 'sidebar_opacity': 40, 'group_image': ''}
     for style in runtime.DESIGNS
+}
+
+# Earlier saves expanded every style, including untouched factory choices.
+# Triples are icon background, group strip and left menu, in that order.
+_OPACITIES = ('tile_opacity', 'group_opacity', 'sidebar_opacity')
+_OLD_STYLE_DEFAULTS = {
+    'raw': (45, 0, 45), 'modern': (100, 100, 100), 'breakpoint': (94, 0, 45),
+    'binaryknife': (94, 32, 60), 'tidalglass': (86, 22, 38), 'porcelainink': (24, 28, 60),
+    'obsidianforge': (100, 62, 90), 'candycloud': (100, 30, 64), 'shadowedge': (100, 30, 82),
+    'hollowgrove': (82, 25, 70), 'gildedhollow': (94, 35, 82), 'hyperfusionblue': (100, 38, 94),
+    'midnighttransit': (100, 40, 100), 'blackwood': (100, 45, 100), 'atomicafterglow': (100, 45, 100),
+    'mycelium': (100, 32, 94), 'mystery98': (100, 100, 100), 'platform95': (100, 100, 100),
+    'midnightrun': (100, 50, 98), 'prisonbreak': (100, 100, 100), 'killerinstinct': (100, 90, 100),
+    'kitemple': (100, 90, 100), 'kiprimal': (100, 90, 100), 'kifireice': (100, 90, 100),
+    'starcraft': (100, 90, 100), 'mortalkombat2': (100, 90, 100), 'facadasexu': (100, 90, 100),
+    'infernalencore': (100, 65, 100), 'polaris': (100, 55, 96), 'hp4': (100, 100, 100),
+    'integra': (100, 95, 100), 'ghostspectre': (95, 90, 96), 'amazon': (100, 85, 100),
+    'leviathan': (100, 60, 100), 'ghostbusters': (100, 75, 100),
+}
+# Fresh profiles from that release also shipped these six overrides.
+_OLD_BUNDLED = {
+    style: {'tile_opacity': tile, 'sidebar_opacity': sidebar}
+    for style, tile, sidebar in (
+        ('integra', 38, 40), ('kiprimal', 75, 54), ('infernalencore', 93, 53),
+        ('blackwood', 57, 57), ('midnighttransit', 53, 29), ('modern', 51, 51),
+    )
 }
 
 
@@ -32,6 +58,41 @@ def normalize(value, strict=False):
                 if strict: raise ValueError('Opacity must be between 0 and 100; choose a valid group-strip image.')
                 choice = default
             result[style][key] = choice
+    return result
+
+
+def from_saved(value):
+    """Resolve inherited settings in a live profile. Preset snapshots stay literal."""
+    if value == _OLD_BUNDLED:
+        return normalize({})
+    result = normalize(value)
+    if not isinstance(value, dict) or not {'raw', 'modern'} <= value.keys():
+        return result
+    fields = DEFAULTS['raw'].keys()
+    required = fields - {'sidebar_opacity'}  # The first release had no sidebar control.
+    if not all(isinstance(entry, dict) and required <= entry.keys() <= fields for entry in value.values()):
+        return result
+    if not any(entry['group_image'] == '' for entry in value.values()):
+        return result
+    for style, entry in value.items():
+        old = _OLD_STYLE_DEFAULTS.get(style)
+        if old is None or style not in result:
+            continue
+        bundled = _OLD_BUNDLED.get(style, {})
+        shipped = (bundled.get('tile_opacity', old[0]), old[1], bundled.get('sidebar_opacity', old[2]))
+        triple = tuple(entry.get(key, default) for key, default in zip(_OPACITIES, old))
+        if all(type(v) is int for v in triple) and triple in (old, shipped, (40, 50, 40)):
+            result[style].update({key: DEFAULTS[style][key] for key in _OPACITIES})
+    return result
+
+
+def overrides(settings):
+    """Store only differences so untouched surfaces inherit future defaults."""
+    result = {}
+    for style, entry in settings.items():
+        changed = {key: choice for key, choice in entry.items() if choice != DEFAULTS[style][key]}
+        if changed:
+            result[style] = changed
     return result
 
 

@@ -119,12 +119,14 @@ class ConfigTests(unittest.TestCase):
         source = compat.Renderer(self.root).render()
         self.assertLess(source.index(default), source.index('hl.config({["render.cm_auto_hdr"]=2})'))
 
-    def test_update_news_stays_off_in_shipped_and_retained_profiles(self):
-        self.assertIn('ecosystem:no_update_news = true', (PAYLOAD/'hyprland.conf').read_text().splitlines())
+    def test_hyprland_news_and_donation_popups_stay_off_in_shipped_and_retained_profiles(self):
+        shipped = (PAYLOAD/'hyprland.conf').read_text()
         (self.root/'hyprland.conf').write_text('monitor = ,preferred,auto,1\n')
-        option = 'hl.config({["ecosystem.no_update_news"]=true})'
-        for root in (PAYLOAD, self.root):
-            self.assertIn(option, compat.Renderer(root).render())
+        self.assertEqual(compat.with_donation_default(shipped), shipped)
+        for option in ('no_update_news', 'no_donation_nag'):
+            self.assertIn(f'ecosystem:{option} = true', shipped.splitlines())
+            for root in (PAYLOAD, self.root):
+                self.assertIn(compat.call('config', {'ecosystem.' + option: True}), compat.Renderer(root).render())
 
     def test_quoted_commands_comments_commas_and_binding_descriptions(self):
         (self.root/'hyprland.conf').write_text('### heading\n$terminal = printf "one,two ##three"\n'

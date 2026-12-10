@@ -1,7 +1,7 @@
 # Compiz Burn for Xetal
 
 Open **Fusion Settings → Theme → Window effects → Burn**. Enable **Burn closing
-windows**, adjust the controls and choose **Apply Burn**. **Preview Burn** opens
+windows** and adjust the controls. **Preview Burn** opens
 a disposable window; close it with its button or X. **Compiz defaults** restores
 the original settings while preserving your enable switch. The master Animations
 switch in **Window appearance** and individual `no_anim` window rules still apply.

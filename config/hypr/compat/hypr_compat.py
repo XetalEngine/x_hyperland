@@ -250,6 +250,12 @@ def keyword(key, value):
     return call('config', {key.replace(':', '.'): scalar(value)})
 
 
+def with_donation_default(text):
+    """Supply the missing default before any personal settings or sourced files."""
+    setting = 'ecosystem:no_donation_nag = true'
+    return text if setting in text.splitlines() else setting + '\n' + text
+
+
 class Renderer:
     def __init__(self, root, overrides=None, visual_settings=None):
         self.root = Path(root).resolve()
@@ -274,12 +280,13 @@ class Renderer:
         path = Path(path or self.root/'hyprland.conf').resolve()
         if path in self.stack: raise ValueError('Recursive source: '+str(path))
         self.stack.append(path); output, sections, block = ['-- Source: '+lua(str(path))], [], []
+        text = self.overrides[path] if path in self.overrides else path.read_text()
         if len(self.stack) == 1:
             # Older personal main configs may win a three-way merge. Give them
             # the shipped defaults before applying their personal settings.
             output.append(call('config', {'render.cm_auto_hdr': 0}))
             output.append(call('config', {'ecosystem.no_update_news': True}))
-        text = self.overrides[path] if path in self.overrides else path.read_text()
+            text = with_donation_default(text)
         for number, raw in enumerate(text.splitlines(), 1):
             if raw.lstrip().startswith('#'): continue
             line = raw.replace('##', '\x00').split('#', 1)[0].replace('\x00', '#').strip()

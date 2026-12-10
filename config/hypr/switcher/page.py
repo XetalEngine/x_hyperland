@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 import copy
 
 from PyQt6.QtCore import Qt, QEvent, QTimer
@@ -48,7 +49,7 @@ class PreviewDialog(QDialog):
         return super().eventFilter(obj, event)
 
 
-class TaskSwitcherPage(QWidget):
+class TaskSwitcherPage(LiveSettingsPage):
     def __init__(self, async_run):
         super().__init__()
         self.async_run = async_run; self.busy = self.dirty = self.loading = self.invalid = False
@@ -101,7 +102,7 @@ class TaskSwitcherPage(QWidget):
         self.specific = QGroupBox(); self.specific_form = QFormLayout(self.specific); self.specific_form.setSpacing(8)
         columns.addWidget(self.specific, 1); body.addLayout(columns); body.addStretch()
         scroll.setWidget(content); root.addWidget(scroll, 1)
-        self.status = label(tr_ui('Choose a switcher for any desktop theme. Apply keeps your choice for future logins.')); root.addWidget(self.status)
+        self.status = label(tr_ui('Changes save automatically.')); root.addWidget(self.status)
         actions = QHBoxLayout()
         self.defaults = QPushButton(tr_ui('Style defaults')); self.defaults.clicked.connect(self.reset_style); actions.addWidget(self.defaults)
         actions.addStretch(); self.reload_button = QPushButton(tr_ui('Reload')); self.reload_button.clicked.connect(lambda: self.refresh(True)); actions.addWidget(self.reload_button)
@@ -176,6 +177,7 @@ class TaskSwitcherPage(QWidget):
             self.profile_fields['reflection_intensity'].setEnabled(not self.busy and cfg['reflection'])
         self.preview.configure(self.draft)
         self.preview.pictures = self.examples if self.draft['live_previews'] else {}
+        self.live_edit_changed()
 
     def step(self, direction): self.preview.select(self.preview.selected+direction)
 

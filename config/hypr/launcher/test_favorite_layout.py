@@ -562,7 +562,7 @@ class BoardTests(unittest.TestCase):
             fcntl.flock(guard, fcntl.LOCK_UN)
             self.menu.close_if_outside()
             close.assert_not_called()
-            with patch.object(app, 'check_pointer', side_effect=lambda parent, done: done(True)):
+            with patch.object(app, 'check_pointer', side_effect=lambda parent, done, title: done(True)):
                 self.menu.pointer_clicked()
             close.assert_called_once_with()
         self.menu.preview = True

@@ -71,9 +71,10 @@ def launcher_background_visibility():
     return max(0,min(100,value)) if type(value) is int else 18
 
 
-def launcher_surfaces():
-    from launcher_surfaces import normalize
-    return normalize(state().get('launcher_surfaces',{}))
+def launcher_surfaces(profile=None):
+    from launcher_surfaces import from_saved
+    profile = state() if profile is None else profile
+    return from_saved(profile.get('launcher_surfaces', {}))
 
 
 def launcher_labels():

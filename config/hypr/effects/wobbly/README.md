@@ -1,7 +1,7 @@
 # Compiz Wobbly Windows
 
 Open **Fusion Settings → Theme → Window effects → Wobbly Windows**. Enable the
-effect and apply, then drag or resize a floating window. **Try Wobbly** opens a
+effect, then drag or resize a floating window. **Try Wobbly** opens a
 sample window with editable text and a live clock. Hold Shift during a drag to
 enable magnetic edge resistance, or choose another snapping modifier.
 
@@ -105,7 +105,7 @@ New installations enable Wobbly, with friction 3, spring K 3, grid resolution 3,
 minimum grid size 8, focus effect Shiver, and both drag modes on. The empty Focus
 windows match is preserved, so focus shivering requires selecting windows first.
 **System defaults** restores these choices; **Compiz defaults** restores the
-original table above while keeping the enable switch. Both require Apply.
+original table above while keeping the enable switch. Both take effect immediately.
 The **Help** button documents every supported window type and predicate.
 
 Hotkey drags and normal drags have independent switches. The hotkey label follows

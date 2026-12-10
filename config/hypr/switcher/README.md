@@ -3,8 +3,7 @@
 New installations use **Ring Switcher** by default. Existing saved choices are preserved.
 
 Open **Fusion Settings → Theme → Task Switcher**. Choose a style, adjust its
-preview, and press **Apply Task Switcher**. The next **Super+Tab** uses that choice;
-no compositor reload is required. **Show task switcher on** selects the active
+preview, then press **Super+Tab** to use your choice. **Show task switcher on** selects the active
 monitor, the primary monitor, or the monitor under the pointer. Set the primary
 monitor using its checkbox in **Displays & Arrangement**. The overlay is positioned
 before its first frame; this choice does not change which windows are included. Hold Super while cycling, use Shift+Tab for
@@ -32,9 +31,7 @@ Mouse-wheel gestures over the settings controls scroll the page without changing
 their values. The preview buttons operate on example windows; they never switch
 applications or save settings. Cards float directly over the desktop, without a
 surrounding panel, header, footer, blur, or compositor shadow. Click empty space
-to cancel, including in the larger preview. Reload detects external edits, and
-Discard restores the last saved choices. Closing Fusion Settings includes these unsaved edits in
-its existing confirmation.
+to cancel, including in the larger preview. Settings save automatically as you edit.
 
 All monitors/workspaces are included by default, including mapped hidden group
 members and special workspaces. Optional scopes narrow this to the current

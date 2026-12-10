@@ -12,6 +12,7 @@
 #include <functional>
 class QFormLayout;
 class QGroupBox;
+class QSplitter;
 class QToolButton;
 
 namespace FusionRdp {
@@ -22,12 +23,16 @@ public:
     explicit Page(const QString &root, QWidget *parent = nullptr, SessionOpener opener = {});
     Profile draft() const;
     void showHosting();
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override;
 private:
     QTabWidget *modes;
     ProfileStore store;
     QList<Profile> profiles;
     SessionOpener opener;
     QListWidget *connections;
+    QSplitter *splitter;
+    bool sidebarAdjusted = false;
     QLineEdit *filter, *name, *host, *username, *domain, *password, *sharedFolder, *gateway;
     QSpinBox *port;
     QComboBox *keyboard, *protocol, *vncSecurity;
@@ -46,6 +51,7 @@ private:
     quint64 lookupGeneration = 0;
     bool loading = false, busy = false, dirty = false, lookupPending = false;
     void refresh(const QString &select = {});
+    void fitConnectionList();
     void load(const Profile &profile);
     void newConnection();
     void persist(bool connect);

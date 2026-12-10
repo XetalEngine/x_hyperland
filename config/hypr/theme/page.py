@@ -3,10 +3,12 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 import copy
+from collections import deque
 from PyQt6.QtCore import Qt,QRectF,QTimer,pyqtSignal
 from PyQt6.QtGui import QPixmap,QImageReader,QPainter,QPainterPath,QColor,QPen,QFont
-from PyQt6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QLayout,QLabel,QComboBox,QPushButton,QFileDialog,QMessageBox,QFrame,QScrollArea,QCheckBox,QSlider,QSizePolicy)
+from PyQt6.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QLayout,QLabel,QComboBox,QPushButton,QFileDialog,QMessageBox,QFrame,QScrollArea,QCheckBox,QSlider,QSizePolicy)
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import backend
 import runtime
@@ -93,7 +95,7 @@ class MonitorPictures(QWidget):
                 if rect.contains(event.position()): self.selected.emit(name); break
 
 
-class WallpapersPage(QWidget):
+class WallpapersPage(LiveSettingsPage):
     def __init__(self,async_run,filename=''):
         super().__init__(); self.async_run=async_run; self.filename=filename; self.models=[]; self.baseline={}; self.draft={}
         self.busy=False; self.loading=False; self.dirty=False
@@ -105,17 +107,18 @@ class WallpapersPage(QWidget):
         self.filename_label=label(tr_ui('Current wallpapers appear on each display.'),'muted'); root.addWidget(self.filename_label)
         row=QHBoxLayout(); self.choose=button(tr_ui('Choose image…'),self.choose_image); row.addWidget(self.choose)
         self.set_choice=QComboBox();self.set_choice.setAccessibleName(tr_ui('Wallpaper theme set'))
-        for style in wallpaper_sets.catalog(runtime.ROOT.parent/'wallpaper'):
+        self.set_choice.setPlaceholderText(tr_ui('Wallpaper theme set'))
+        self.bundled_designs = {}
+        for style, paths in wallpaper_sets.catalog(runtime.ROOT.parent/'wallpaper').items():
             self.set_choice.addItem(runtime.DESIGNS.get(style,style),style)
-        self.set_choice.setCurrentIndex(max(0,self.set_choice.findData(runtime.design())))
+            self.bundled_designs.update((str(path), style) for path in paths)
+        self.set_choice.setCurrentIndex(-1)
         row.addWidget(self.set_choice)
-        self.theme_set=button(tr_ui('Use set'),self.stage_theme_set);row.addWidget(self.theme_set)
-        self.theme_set.setToolTip(tr_ui('Preview this theme’s three wallpapers across your displays, from left to right. Apply to keep them.'))
+        self.set_choice.activated.connect(self.stage_theme_set)
         self.monitor=QComboBox(); self.monitor.currentIndexChanged.connect(self.sync); row.addWidget(self.monitor,1)
         self.fit=QComboBox()
         for title,value in [('Fill screen','cover'),('Fit whole image','contain'),('Stretch','fill'),('Tile','tile')]: self.fit.addItem(tr_ui(title),value)
-        self.fit.currentIndexChanged.connect(self.change_fit); row.addWidget(self.fit); root.addLayout(row)
-        self.pending=label('','status'); self.pending.hide(); root.addWidget(self.pending)
+        self.fit.activated.connect(self.change_fit); row.addWidget(self.fit); root.addLayout(row)
         bottom=QHBoxLayout(); self.status=label('','muted'); bottom.addWidget(self.status,1)
         self.reload=button(tr_ui('Reload'),lambda:self.refresh(True)); bottom.addWidget(self.reload)
         self.discard=button(tr_ui('Discard'),self.reset); bottom.addWidget(self.discard)
@@ -127,27 +130,31 @@ class WallpapersPage(QWidget):
         self.busy=True; self.update_state(); self.status.setText(tr_ui('Reading current wallpapers…'))
         self.async_run(lambda:(settings.display_models(settings.monitors()),backend.read_wallpapers()),self.loaded,self.failed)
     def loaded(self,result):
-        self.models,self.baseline=result; self.draft={}; self.busy=False; self.loading=True
+        models,self.baseline=result; self.models=wallpaper_sets.screens(models); self.draft={}; self.busy=False; self.loading=True
         selected=self.monitor.currentData(); self.monitor.clear(); self.monitor.addItem(tr_ui('All displays'),'')
         for m in self.models:
-            if m['enabled']: self.monitor.addItem(f"{m['number']} · {m['name']} · {m['label']}",m['name'])
-        self.monitor.setCurrentIndex(max(0,self.monitor.findData(selected))); self.loading=False
-        self.set_choice.setCurrentIndex(max(0,self.set_choice.findData(runtime.design())))
+            self.monitor.addItem(f"{m['number']} · {m['name']} · {m['label']}", m['name'])
+        if selected is None or self.monitor.findData(selected) < 0:
+            selected = next((m['name'] for m in self.models if m.get('primary')),
+                            self.models[0]['name'] if self.models else '')
+        self.monitor.setCurrentIndex(self.monitor.findData(selected)); self.loading=False
         self.canvas.models=self.models; self.sync(); self.update_state(); self.status.setText(tr_ui('Wallpapers are saved per theme and per monitor. Switching themes restores its own set.'))
         if self.filename:
             filename,self.filename=self.filename,''; self.stage_image(filename)
     def targets(self):
         name=self.monitor.currentData()
-        return [name] if name else [m['name'] for m in self.models if m['enabled']]
+        return [name] if name else [m['name'] for m in self.models]
     def effective(self): return {**self.baseline,**self.draft}
     def select(self,name): self.monitor.setCurrentIndex(self.monitor.findData(name))
     def sync(self,*_):
         if self.loading:return
         self.loading=True; self.canvas.current=self.monitor.currentData() or ''; data=self.effective(); targets=self.targets()
+        designs = {self.bundled_designs.get(data.get(name, {}).get('original') or data.get(name, {}).get('path')) for name in targets}
+        self.set_choice.setCurrentIndex(self.set_choice.findData(designs.pop()) if len(designs)==1 else -1)
         item=data.get(targets[0],{}) if targets else {}; self.fit.setCurrentIndex(max(0,self.fit.findData(item.get('fit','cover'))))
         if len(targets)==1:
             path=item.get('original') or item.get('path',''); self.filename_label.setText(Path(path).name if path else tr_ui('Choose an image for this display.')); self.filename_label.setToolTip(path)
-        else: self.filename_label.setText(tr_ui('Each screen shows its current wallpaper. Choosing an image here will preview it on all displays.'))
+        else: self.filename_label.setText(tr_ui('All displays'))
         self.loading=False; self.canvas.wallpapers=data; self.canvas.update()
     def choose_image(self):
         filename=ImagePicker.choose(self,'Choose a wallpaper',str(Path.home()/'Pictures'),'Images (*.png *.jpg *.jpeg *.webp *.bmp)',self.async_run)
@@ -158,10 +165,11 @@ class WallpapersPage(QWidget):
             for target in self.targets(): self.draft[target]={'path':str(Path(filename).resolve()),'original':str(Path(filename).resolve()),'fit':self.fit.currentData()}
             self.sync(); self.update_state()
         except Exception as exc:self.status.setText(str(exc))
-    def stage_theme_set(self):
+    def stage_theme_set(self,*_):
         if self.busy:return
         try:choices=wallpaper_sets.bundled(runtime.ROOT.parent/'wallpaper',self.set_choice.currentData(),self.models)
         except (OSError,ValueError) as error:self.status.setText(str(error));return
+        choices = {name: choices[name] for name in self.targets() if name in choices}
         if any(self.canvas.pixmap(item['path']).isNull() for item in choices.values()):
             self.status.setText(tr_ui('A theme wallpaper could not be read. Reinstall the included artwork.'));return
         self.draft.update(choices);self.sync();self.update_state()
@@ -173,10 +181,12 @@ class WallpapersPage(QWidget):
         self.sync(); self.update_state()
     def update_state(self):
         self.draft={k:v for k,v in self.draft.items() if v!=self.baseline.get(k)}
-        self.dirty=bool(self.draft); self.pending.setVisible(self.dirty)
-        self.pending.setText(tr_ui('WALLPAPER PREVIEW  ·  ')+', '.join(self.draft)+tr_ui('\nApply keeps these choices. Discard returns to your current wallpapers.'))
-        for w in [self.choose,self.theme_set,self.set_choice,self.monitor,self.fit,self.reload,self.canvas]: w.setEnabled(not self.busy)
+        self.dirty=bool(self.draft)
+        for w in (self.choose, self.set_choice, self.monitor, self.fit, self.canvas):
+            w.setEnabled(bool(self.models) and not self.busy)
+        self.reload.setEnabled(not self.busy)
         self.apply.setEnabled(self.dirty and not self.busy); self.discard.setEnabled(self.dirty and not self.busy)
+        self.live_edit_changed()
     def reset(self):self.draft={};self.sync();self.update_state()
     def save(self):
         if self.busy or not self.dirty:return
@@ -184,7 +194,7 @@ class WallpapersPage(QWidget):
         self.busy=True;self.update_state();self.status.setText(tr_ui('Applying wallpapers…'))
         self.async_run(lambda:backend.apply_wallpapers(draft,expected),self.saved,self.failed)
     def saved(self,state):self.baseline=state;self.busy=False;self.reset();self.status.setText(tr_ui('Wallpapers applied and saved for future logins.'))
-    def failed(self,message):self.busy=False;self.update_state();self.status.setText(message)
+    def failed(self,message):self.busy=False;self.reset();self.status.setText(message)
 
 
 class BackgroundPreview(QWidget):
@@ -342,7 +352,7 @@ class StartMenuPage(QWidget):
         choice=options['group_image']
         self.group_source.setText(tr_ui('GIF background') if choice.lower().endswith('.gif') else tr_ui('Custom image') if choice else tr_ui('None'))
         self.group_source.setToolTip(choice);self.remove_group_image.setEnabled(bool(choice))
-        self.surface_preview.refresh(style,self.owner.mode.currentData(),options,self.owner.background,self.owner.backdrop,self.owner.labels,self.owner.visibility)
+        self.surface_preview.refresh(style,self.owner.mode,options,self.owner.background,self.owner.backdrop,self.owner.labels,self.owner.visibility)
         for key,check in self.label_controls.items():
             check.blockSignals(True);check.setChecked(self.owner.labels[key]);check.blockSignals(False)
     def refresh(self):
@@ -354,12 +364,15 @@ class ThemePage(QWidget):
     systemAudioRequested=pyqtSignal()
     def __init__(self,async_run,filename='',sounds_page=None):
         super().__init__(); self.async_run=async_run; self.applying=False; self.token=None
-        self.preset_selected=False;self.apply_error=None
-        self.next_preset=None
-        self.requested_preset=None
-        self.chooser_timer=QTimer(self)
-        self.chooser_timer.setSingleShot(True)
-        self.chooser_timer.timeout.connect(self.open_requested_preset)
+        self.apply_error = None
+        self.pending_presets = deque()
+        self.pending_edits = {}
+        self.active_edit = None
+        self.submitting_edit = None
+        self.refresh_after_save = False
+        self.edit_timer = QTimer(self)
+        self.edit_timer.setSingleShot(True)
+        self.edit_timer.timeout.connect(self.flush_edits)
         self.avatar=runtime.state().get('avatar','assets/account.gif')
         self.backdrop=runtime.launcher_wallpaper()
         self.background=runtime.launcher_background()
@@ -368,13 +381,8 @@ class ThemePage(QWidget):
         self.baseline=theme_draft.current();self.layout_baseline=runtime.layout();self.marker_baseline=runtime.selection_marker()
         root=QVBoxLayout(self);root.setContentsMargins(18,16,18,16)
         heading=QHBoxLayout();brand=label(tr_ui('Theme & wallpaper'),'brand');brand.setWordWrap(False);heading.addWidget(brand);heading.addStretch()
-        self.design=QComboBox();self.design.setAccessibleName(tr_ui('Desktop theme'))
-        for value,title in runtime.DESIGNS.items():self.design.addItem(title,value)
-        self.design.setCurrentIndex(self.design.findData(self.baseline[0]));heading.addWidget(self.design)
-        self.mode=QComboBox()
-        for value,title in runtime.MODES.items():self.mode.addItem(tr_ui(title),value)
-        self.mode.setCurrentIndex(self.mode.findData(self.baseline[1]));heading.addWidget(self.mode)
-        self.apply=button(tr_ui('Apply theme'),self.save_mode,True);heading.addWidget(self.apply);root.addLayout(heading)
+        self.design, self.mode = self.baseline[:2]
+        root.addLayout(heading)
         self.status=label(tr_ui('Choose your design and colors. Keep your apps, shortcuts and workspace just how you like them.'),'muted');root.addWidget(self.status)
         self.conflict_actions=QWidget();conflicts=QHBoxLayout(self.conflict_actions);conflicts.setContentsMargins(0,0,0,0)
         conflicts.addWidget(button(tr_ui('Keep my edits'),lambda:self.resolve_conflicts('edited')))
@@ -398,10 +406,20 @@ class ThemePage(QWidget):
         self.tabs.addTab(self.icons_page,tr_ui('Icons'))
         self.tabs.addTab(self.wallpapers,tr_ui('Wallpapers'));self.tabs.addTab(self.file_transfer,tr_ui('File Transfer'));self.tabs.addTab(self.appearance,tr_ui('Window effects'));root.addWidget(self.tabs,1)
         if filename:self.tabs.setCurrentWidget(self.wallpapers)
-        self.design.currentIndexChanged.connect(self.preset_changed);self.mode.currentIndexChanged.connect(self.changed)
-        self.design.activated.connect(self.preset_activated)
         self.launcher_style.currentIndexChanged.connect(self.changed)
-        self.tabs.currentChanged.connect(lambda _:self.tabs.currentWidget().refresh());self.changed()
+        effects = self.appearance
+        for page in (self.mix_page, self.wallpapers, self.cursors, effects.mouse, effects.cube,
+                     effects.burn, effects.minimize, effects.wobbly, effects.appearance, effects.behavior):
+            page.enable_live_edits(self.queue_edit, page.apply, page.discard, page.reload)
+        for page in (self.file_transfer, self.task_switcher):
+            page.enable_live_edits(self.queue_edit, page.apply, page.discard, page.reload_button)
+        self.icons_page.enable_live_edits(self.queue_edit, self.icons_page.apply_button,
+                                         self.icons_page.discard_button, self.icons_page.reload_button)
+        if self.icons_page.load_error:
+            self.icons_page.changed()
+        self.tabs.currentChanged.connect(self.page_changed)
+        effects.tabs.currentChanged.connect(self.page_changed)
+        self.changed()
     def open_section(self, section):
         if section in ('minimize', 'cube'):
             self.tabs.setCurrentWidget(self.appearance)
@@ -410,122 +428,210 @@ class ThemePage(QWidget):
         elif section=='start-menu':
             self.tabs.setCurrentWidget(self.start_menu_page)
 
-    def choice(self):return self.design.currentData(),self.mode.currentData(),self.avatar,self.backdrop,self.background,copy.deepcopy(self.surfaces),dict(self.labels),self.visibility,self.launcher_style.currentData()
+    def choice(self):
+        return (self.design, self.mode, self.avatar, self.backdrop, self.background,
+                copy.deepcopy(self.surfaces), dict(self.labels), self.visibility, self.launcher_style.currentData())
+
     def menu_design(self):
-        style=self.launcher_style.currentData()
-        return self.design.currentData() if style=='follow' else style
+        style = self.launcher_style.currentData()
+        return self.design if style == 'follow' else style
+
+    def detail_dirty(self):
+        return (self.choice() != self.baseline or self.layout_page.choice.currentData() != self.layout_baseline
+                or self.layout_page.marker.currentData() != self.marker_baseline)
+
     @property
-    def dirty(self):return self.other_pending_mix_edits(include_sounds=False) or self.mix_page.dirty
+    def dirty(self):
+        return self.detail_dirty() or any(page.dirty for page in self.editors())
+
+    def editors(self):
+        return (self.wallpapers, self.appearance, self.file_transfer, self.task_switcher,
+                self.cursors, self.icons_page, self.mix_page)
+
     @property
-    def busy(self):return self.applying or self.wallpapers.busy or self.appearance.busy or self.file_transfer.busy or self.task_switcher.busy or self.cursors.busy or self.icons_page.busy or self.sounds_page.busy or self.mix_page.busy
-    def other_pending_mix_edits(self,include_sounds=True):
-        return self.preset_selected or self.wallpapers.dirty or self.appearance.dirty or self.file_transfer.dirty or self.task_switcher.dirty or self.cursors.dirty or self.icons_page.dirty or (include_sounds and self.sounds_page.dirty) or self.choice()!=self.baseline or self.layout_page.choice.currentData()!=self.layout_baseline or self.layout_page.marker.currentData()!=self.marker_baseline
+    def working(self):
+        return self.applying or self.sounds_page.busy or any(page.busy for page in self.editors())
+
+    @property
+    def busy(self):
+        return self.working or self.active_edit is not None or bool(self.pending_edits or self.pending_presets)
+
+    def queue_edit(self, page, ready):
+        if self.active_edit is page:
+            return
+        if ready:
+            self.pending_edits[page] = True
+            self.edit_timer.start(250)
+        else:
+            self.pending_edits.pop(page, None)
+
+    def page_changed(self, *_):
+        if self.busy:
+            self.refresh_after_save = True
+            self.flush_edits()
+        else:
+            self.refresh()
+
+    def flush_edits(self):
+        self.edit_timer.stop()
+        if self.apply_error is not None:
+            return
+        if self.working or self.active_edit is not None:
+            if self.pending_edits or self.pending_presets or self.refresh_after_save:
+                self.edit_timer.start(100)
+            return
+        if self.pending_edits:
+            if QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
+                self.edit_timer.start(60)
+                return
+            page = next(iter(self.pending_edits))
+            self.pending_edits.pop(page)
+            self.active_edit = self.submitting_edit = page
+            self.update_controls()
+            try:
+                if page is self:
+                    self.save_details()
+                else:
+                    page.save()
+            finally:
+                # Validation or a conflict can stop a save before it starts a worker.
+                if self.submitting_edit is page:
+                    self.submitting_edit = self.active_edit = None
+                    self.update_controls()
+            return
+        if self.pending_presets:
+            self.apply_preset(*self.pending_presets.popleft())
+            return
+        if self.refresh_after_save:
+            self.refresh_after_save = False
+            self.refresh()
+
     def refresh(self):
-        if not self.busy and not self.preset_selected and self.choice()==self.baseline and self.layout_page.choice.currentData()==self.layout_baseline and self.layout_page.marker.currentData()==self.marker_baseline:
-            self.baseline,self.token=self.read_saved();self.sync_design_controls();self.set_choice(self.baseline);self.changed()
+        if not self.busy and not self.detail_dirty():
+            self.reload_details()
         self.tabs.currentWidget().refresh()
         self.update_controls()
-    def component_job(self,fn,done,failed):
-        # Detailed pages own their busy flags. Keep the preset button in sync
-        # when a read/save starts and when either completion callback clears it.
+
+    def component_job(self, fn, done, failed):
+        edit, self.submitting_edit = self.submitting_edit, None
         self.update_controls()
-        def finish(callback,value):
-            try:callback(value)
-            finally:self.update_controls()
-        self.async_run(fn,lambda value:finish(done,value),lambda message:finish(failed,message))
-    def sync_design_controls(self):
-        self.layout_baseline=runtime.layout();self.marker_baseline=runtime.selection_marker()
-        for control,value in ((self.layout_page.choice,self.layout_baseline),(self.layout_page.marker,self.marker_baseline)):
-            control.blockSignals(True);control.setCurrentIndex(control.findData(value));control.blockSignals(False)
+
+        def finish(callback, value, error=False):
+            try:
+                if edit is not None and not error:
+                    self.status.setText(tr_ui('Changes save automatically.'))
+                callback(value)
+                if error and edit is not None:
+                    # The backend retained or restored the saved settings. Read them
+                    # back so the next edit starts with a current revision.
+                    if edit is self:
+                        self.reload_details()
+                    else:
+                        edit.dirty = False
+                        edit.refresh(True)
+                    self.status.setText(str(value))
+            finally:
+                if edit is not None:
+                    self.active_edit = None
+                self.update_controls()
+        self.async_run(fn, lambda value: finish(done, value), lambda message: finish(failed, message, True))
+
     def read_saved(self):
         for _ in range(3):
-            token=backend.theme_token();saved=theme_draft.current()
-            if token==backend.theme_token():return saved,token
-        raise ValueError('Theme settings are still changing. Apply again in a moment.')
-    def merge_choice(self,saved,prefer='edited'):
-        baseline=self.baseline
-        if self.preset_selected:
-            # Selecting a preset is an explicit replacement, even when it
-            # matches the old draft. A resident window may have an older
-            # baseline than the desktop; treating this as an untouched
-            # field would silently apply the current theme instead.
-            preset_fields={'design','mode','launcher_style'}
-            baseline=tuple(saved[i] if key in preset_fields else value
-                for i,(key,value) in enumerate(zip(theme_draft.FIELDS,baseline)))
-        return theme_draft.merge(baseline,self.choice(),saved,prefer)
-    def set_choice(self,value):
-        style,mode,self.avatar,self.backdrop,self.background,surfaces,labels,self.visibility,menu=value
-        self.surfaces=copy.deepcopy(surfaces);self.labels=dict(labels)
-        for control,option in ((self.design,style),(self.mode,mode),(self.launcher_style,menu)):
-            control.blockSignals(True);control.setCurrentIndex(control.findData(option));control.blockSignals(False)
-        self.start_menu_page.wallpaper.blockSignals(True);self.start_menu_page.wallpaper.setChecked(self.backdrop);self.start_menu_page.wallpaper.blockSignals(False)
-        self.design_page.refresh();self.start_menu_page.refresh()
-    def resolve_conflicts(self,prefer):
+            token = backend.theme_token()
+            saved = theme_draft.current(), runtime.layout(), runtime.selection_marker()
+            if token == backend.theme_token():
+                return (*saved, token)
+        raise ValueError('Theme settings are still changing. Try again in a moment.')
+
+    def set_choice(self, value, layout, marker):
+        (self.design, self.mode, self.avatar, self.backdrop, self.background, surfaces,
+         labels, self.visibility, menu) = value
+        self.surfaces, self.labels = copy.deepcopy(surfaces), dict(labels)
+        for control, option in ((self.launcher_style, menu), (self.layout_page.choice, layout),
+                                (self.layout_page.marker, marker)):
+            control.blockSignals(True)
+            control.setCurrentIndex(control.findData(option))
+            control.blockSignals(False)
+        check = self.start_menu_page.wallpaper
+        check.blockSignals(True); check.setChecked(self.backdrop); check.blockSignals(False)
+        self.design_page.refresh()
+        self.layout_page.refresh()
+        self.start_menu_page.refresh()
+
+    def reload_details(self):
         try:
-            saved,token=self.read_saved();merged,_=self.merge_choice(saved,prefer)
-            current_layout=runtime.layout()
-            if not self.preset_selected and (prefer=='saved' or self.layout_page.choice.currentData()==self.layout_baseline):
-                self.layout_page.choice.setCurrentIndex(self.layout_page.choice.findData(current_layout))
-            self.layout_baseline=current_layout
-            current_marker=runtime.selection_marker()
-            if not self.preset_selected and (prefer=='saved' or self.layout_page.marker.currentData()==self.marker_baseline):
-                self.layout_page.marker.setCurrentIndex(self.layout_page.marker.findData(current_marker))
-            self.marker_baseline=current_marker
-            self.baseline=saved;self.token=token;self.set_choice(merged);self.conflict_actions.hide();self.changed()
-            self.status.setText(tr_ui('Choices updated. Apply theme to save your changes.'))
-        except (OSError,ValueError) as exc:self.failed(str(exc))
-    def has_preset_to_apply(self):
-        if self.applying:
-            return self.next_preset is not None
-        return self.preset_selected
-    def update_controls(self):
-        if not hasattr(self,'mix_page'):return  # Detailed pages are still being constructed.
-        self.apply.setEnabled(self.requested_preset is None and (not self.busy or self.has_preset_to_apply()))
-        self.design.setEnabled(not self.mix_page.busy)
-        self.mode.setEnabled(not self.applying and not self.mix_page.busy)
-        self.tabs.rows.setEnabled(not self.applying)
-        self.tabs.setEnabled(not self.mix_page.busy and (not self.applying or self.tabs.currentWidget() is self.design_page))
-        if self.requested_preset is not None and not self.busy and self.apply_error is None:
-            self.chooser_timer.start(0)
-    def open_requested_preset(self):
-        if self.busy or self.apply_error is not None:return
-        design,self.requested_preset=self.requested_preset,None
-        self.update_controls()
-        if design==self.design.currentData() and self.isVisible():self.save_mode()
-    def changed(self,*_):
-        self.update_controls()
-        if not self.applying and (self.preset_selected or self.choice()!=self.baseline):
-            self.status.setText(tr_ui('Previewing appearance changes. Apply theme to save them.'))
-        self.design_page.refresh();self.start_menu_page.refresh_surfaces()
-    def select_preset(self,design):
-        if self.design.currentData()==design:self.preset_changed()
-        else:self.design.setCurrentIndex(self.design.findData(design))
-    def preset_activated(self,_):
-        # A user can reselect the current combo entry without changing its index.
-        if not self.has_preset_to_apply():
-            self.preset_changed()
-    def preset_changed(self,*_):
-        design=self.design.currentData()
-        if self.requested_preset!=design:self.requested_preset=None
-        if self.applying:
-            # Keep just the design until the current transaction establishes the
-            # new baseline, including any components the user left unchecked.
-            self.next_preset=design
-            self.design_page.refresh()
-            self.update_controls()
-            if self.requested_preset is None:
-                self.status.setText(runtime.DESIGNS[design]+tr_ui(' selected. Apply theme to choose its components when the current change finishes.'))
+            self.baseline, self.layout_baseline, self.marker_baseline, self.token = self.read_saved()
+        except (OSError, ValueError) as error:
+            self.status.setText(str(error))
             return
-        self.preset_selected=True
-        self.layout_page.choice.setCurrentIndex(self.layout_page.choice.findData(layouts.default(design)))
-        self.layout_page.marker.setCurrentIndex(self.layout_page.marker.findData('none'))
-        preferred=runtime.designs.DEFAULT_MODES.get(design)
-        if preferred:
-            self.mode.setCurrentIndex(self.mode.findData(preferred))
-        if design in ('tidalglass','porcelainink','obsidianforge','candycloud','shadowedge','hollowgrove', 'gildedhollow','hyperfusionblue','midnighttransit','blackwood','atomicafterglow','mycelium','platform95','mystery98','midnightrun','infernalencore','prisonbreak','polaris','leviathan','hp4','integra','ghostspectre','amazon','ghostbusters', 'killerinstinct', 'kitemple', 'kiprimal', 'kifireice', 'starcraft', 'mortalkombat2', 'facadasexu'):
-            if self.launcher_style.currentData() in ('follow',self.baseline[0]):
-                self.launcher_style.setCurrentIndex(self.launcher_style.findData('follow'))
+        self.set_choice(self.baseline, self.layout_baseline, self.marker_baseline)
+
+    def update_controls(self):
+        if not hasattr(self, 'mix_page'):
+            return
+        writing = self.active_edit is not None or self.applying
+        self.tabs.rows.setEnabled(not writing)
+        self.tabs.stack.setEnabled(not writing or self.tabs.currentWidget() is self.design_page)
+        if not writing and self.apply_error is None and (self.pending_edits or self.pending_presets or self.refresh_after_save) and not self.edit_timer.isActive():
+            self.edit_timer.start(0)
+
+    def changed(self, *_):
+        if not hasattr(self, 'mix_page'):
+            return
+        self.start_menu_page.refresh_surfaces()
+        self.queue_edit(self, self.detail_dirty() and self.conflict_actions.isHidden())
+
+    def merged_details(self, prefer='edited'):
+        saved, layout, marker, token = self.read_saved()
+        choice, conflicts = theme_draft.merge(self.baseline, self.choice(), saved, prefer)
+        def merge_control(control, old, current, title):
+            edited = control.currentData()
+            if edited == old:
+                return current
+            if current != old and current != edited:
+                conflicts.append(tr_ui(title))
+                if prefer == 'saved':
+                    return current
+            return edited
+        chosen_layout = merge_control(self.layout_page.choice, self.layout_baseline, layout, 'Navigation & controls')
+        chosen_marker = merge_control(self.layout_page.marker, self.marker_baseline, marker, 'Selection marker')
+        return saved, layout, marker, token, choice, chosen_layout, chosen_marker, conflicts
+
+    def resolve_conflicts(self, prefer):
+        saved, layout, marker, self.token, choice, chosen_layout, chosen_marker, _ = self.merged_details(prefer)
+        self.baseline, self.layout_baseline, self.marker_baseline = saved, layout, marker
+        self.set_choice(choice, chosen_layout, chosen_marker)
+        self.conflict_actions.hide()
+        self.status.setText(tr_ui('Changes save automatically.'))
         self.changed()
+
+    def save_details(self):
+        try:
+            saved, layout, marker, token, choice, chosen_layout, chosen_marker, conflicts = self.merged_details()
+            if conflicts:
+                self.status.setText(tr_ui('Also changed in another window: ') + ', '.join(conflicts) + tr_ui('. Choose which values to keep.'))
+                self.conflict_actions.show()
+                return
+            design, mode, avatar, backdrop, background, surfaces, labels, visibility, menu = choice
+            theme = dict(design=design, mode=mode, avatar=avatar, launcher_wallpaper=backdrop,
+                         launcher_background=background, launcher_surfaces=surfaces, launcher_labels=labels,
+                         launcher_background_visibility=visibility, launcher_style=menu,
+                         layout=chosen_layout, selection_marker=chosen_marker)
+            selected = set()
+            if choice[2] != saved[2]: selected.add('avatar')
+            if choice[3:] != saved[3:]: selected.add('launcher')
+            if chosen_layout != layout: selected.add('layout')
+            if chosen_marker != marker: selected.add('selection')
+            if not selected:
+                self.reload_details()
+                return
+            target = {'version': 1, 'theme': theme}
+            self.component_job(lambda: backend.apply_components(target, selected, token),
+                               lambda _: self.reload_details(), self.status.setText)
+        except (OSError, ValueError) as error:
+            self.status.setText(str(error))
+
     def set_surface(self,key,value):
         self.surfaces[self.menu_design()][key]=value
         self.changed()
@@ -557,79 +663,81 @@ class ThemePage(QWidget):
     def choose_avatar(self):
         picker=ImagePicker(self,'Choose profile image or GIF',str(Path.home()/'Pictures'),'Images (*.gif *.png *.jpg *.jpeg *.webp)',self.async_run)
         if picker.exec() and picker.selectedFiles():self.set_avatar(picker.selectedFiles()[0])
-    def pending_components(self):
-        return self.wallpapers.dirty or self.appearance.dirty or self.file_transfer.dirty or self.task_switcher.dirty or self.cursors.dirty or self.icons_page.dirty or self.sounds_page.dirty or self.mix_page.dirty
-    def save_mode(self):
-        if self.busy:
-            if self.has_preset_to_apply():
-                self.requested_preset=self.design.currentData()
-                self.status.setText(tr_ui('Waiting to choose components for ')+runtime.DESIGNS[self.requested_preset]+'…')
-                self.update_controls()
+    def select_preset(self, design):
+        self.request_preset(design, None)
+
+    def apply_custom(self, item):
+        self.request_preset(None, item)
+
+    def request_preset(self, design, custom):
+        name = custom['name'] if custom else runtime.DESIGNS[design]
+        if not self.conflict_actions.isHidden():
             return
-        if self.pending_components():
-            self.status.setText(tr_ui('Apply or discard pending Theme or System Audio edits before applying a preset.'));return
         try:
-            saved,token=self.read_saved();choice,conflicts=self.merge_choice(saved)
-            saved_layout=runtime.layout();edited_layout=self.layout_page.choice.currentData()
-            if not self.preset_selected:
-                if edited_layout==self.layout_baseline:edited_layout=saved_layout
-                elif saved_layout!=self.layout_baseline and saved_layout!=edited_layout:conflicts.append('Navigation & controls')
-            saved_marker=runtime.selection_marker();edited_marker=self.layout_page.marker.currentData()
-            if not self.preset_selected:
-                if edited_marker==self.marker_baseline:edited_marker=saved_marker
-                elif saved_marker!=self.marker_baseline and saved_marker!=edited_marker:conflicts.append('Selection marker')
-            if conflicts:
-                self.status.setText(tr_ui('Also changed in another window: ')+', '.join(conflicts)+tr_ui('. Choose which values to keep.'))
-                self.conflict_actions.show();return
-            style,value,avatar,backdrop,background,surfaces,labels,visibility,launcher_style=choice
-            target=presets.builtin(style,value)
-            target['theme'].update(avatar=avatar,launcher_wallpaper=backdrop,launcher_background=background,
-                launcher_surfaces=surfaces,launcher_labels=labels,launcher_background_visibility=visibility,
-                launcher_style=launcher_style,layout=edited_layout,selection_marker=edited_marker)
-            selected=None
-            if style==runtime.design() and not self.preset_selected:
-                selected={'colors','layout','launcher','avatar','selection'}
-            self.apply_target(runtime.DESIGNS[style],target,token,selected)
-        except (OSError,ValueError) as exc:self.apply_failed(runtime.DESIGNS[self.design.currentData()],str(exc))
-    def apply_custom(self,item):
-        if self.busy:return
-        if self.dirty:
-            self.status.setText(tr_ui('Apply or discard your pending edits before loading a custom preset.'));return
-        try:self.apply_target(item['name'],item['config'],backend.theme_token())
-        except (OSError,ValueError) as error:self.failed(str(error))
-    def apply_target(self,name,target,token,selected=None):
-        dialog=ComponentDialog(name,target,self,selected)
-        try:
-            if not dialog.exec():return
-            selected=dialog.selection()
-        finally:dialog.deleteLater()
-        self.conflict_actions.hide();self.applying=True;self.changed();self.status.setText(tr_ui('Applying ')+name+'…')
-        self.async_run(lambda:backend.apply_components(target,selected,token),lambda token:self.components_saved(name,selected,token),lambda message:self.apply_failed(name,message))
-    def components_saved(self,name,selected,token):
-        self.applying=False;self.preset_selected=False;self.sync_design_controls()
-        self.baseline=theme_draft.current();self.token=token;self.set_choice(self.baseline);self.changed();self.layout_page.refresh()
-        self.status.setText(name+tr_ui(' · applied ')+', '.join(presets.COMPONENTS[k][0] for k in presets.COMPONENTS if k in selected)+'.')
-        self.custom_page.refresh()
-        # Read the applied mix before starting asynchronous detailed-page loads.
-        self.mix_page.refresh()
-        for page in (self.file_transfer,self.task_switcher,self.cursors,self.icons_page,self.sounds_page,self.appearance,self.appearance.mouse,self.appearance.minimize):page.refresh()
-        self.restore_next_preset()
+            # A preceding edit may still be writing. Build the final target from
+            # its committed state once it finishes. The chooser can open now.
+            if self.busy:
+                active_design, active_mode, expected = self.design, self.mode, None
+            else:
+                saved, _, _, expected = self.read_saved()
+                active_design, active_mode = saved[:2]
+            mode = (custom['config']['theme']['mode'] if custom else
+                    active_mode if design == active_design else runtime.designs.DEFAULT_MODES[design])
+            available = custom['config'] if custom else presets.COMPONENTS
+            dialog = ComponentDialog(name, mode, available, self)
+            if self.sounds_page.dirty:
+                box = dialog.checks['sounds']
+                box.setChecked(False)
+                box.setEnabled(False)
+                box.setToolTip(tr_ui('Apply or discard pending Theme or System Audio edits before applying a preset.'))
+            try:
+                if dialog.exec() and dialog.selection():
+                    self.pending_presets.append((design, custom, dialog.mode.currentData(), dialog.selection(), expected))
+            finally:
+                dialog.deleteLater()
+            self.flush_edits()
+        except (OSError, ValueError) as error:
+            self.status.setText(str(error))
+        finally:
+            self.design_page.refresh()
+
+    def apply_preset(self, design, custom, mode, selected, expected):
+        name = custom['name'] if custom else runtime.DESIGNS[design]
+        def work():
+            saved, _, _, token = self.read_saved()
+            if custom:
+                target = copy.deepcopy(custom['config'])
+                target['theme']['mode'] = mode
+            else:
+                target = presets.builtin(design, mode)
+                target['theme']['launcher_style'] = 'follow' if saved[-1] in ('follow', saved[0]) else saved[-1]
+            return backend.apply_components(target, selected, token if expected is None else expected)
+
+        self.applying = True
         self.update_controls()
-    def restore_next_preset(self):
-        design,self.next_preset=self.next_preset,None
-        if design is not None:self.select_preset(design)
-    def saved(self,value,token):
-        self.background=runtime.launcher_background()
-        self.surfaces=runtime.launcher_surfaces()
-        self.baseline=(*value[:4],self.background,copy.deepcopy(self.surfaces),dict(self.labels),self.visibility,value[-1]);self.token=token;self.applying=False;self.preset_selected=False;self.changed()
-        self.design_page.refresh();self.start_menu_page.refresh()
-        if self.tabs.currentWidget() is self.wallpapers and not self.wallpapers.dirty:self.wallpapers.refresh()
-        menu=value[0] if value[-1]=='follow' else value[-1]
-        self.status.setText(runtime.DESIGNS[value[0]]+tr_ui(' desktop · ')+runtime.DESIGNS[menu]+tr_ui(' Start menu applied. Older applications may need reopening.'))
-    def failed(self,message):self.applying=False;self.changed();self.status.setText(message)
+        self.status.setText(tr_ui('Applying ') + name + '…')
+        self.async_run(work, lambda token: self.components_saved(name, selected, token),
+                       lambda message: self.apply_failed(name, message))
+
+    def components_saved(self, name, selected, token):
+        self.applying = False
+        self.reload_details()
+        self.status.setText(name + tr_ui(' · applied ') + ', '.join(tr_ui(presets.COMPONENTS[k][0]) for k in presets.COMPONENTS if k in selected) + '.')
+        linked = {'sounds': (self.sounds_page,), 'dock': (self.appearance.minimize,),
+                  'transfer': (self.file_transfer,), 'switcher': (self.task_switcher,),
+                  'icons': (self.icons_page,), 'cursors': (self.cursors, self.appearance.mouse)}
+        for component, pages in linked.items():
+            if component in selected:
+                for page in pages:
+                    page.refresh()
+        self.custom_page.refresh()
+        self.refresh_after_save = True
+        self.update_controls()
+
     def apply_failed(self,name,message):
-        self.failed(message)
-        self.restore_next_preset()
+        self.applying = False
+        self.status.setText(message)
+        self.update_controls()
         print('Fusion theme apply failed ('+name+'): '+message,file=sys.stderr,flush=True)
         if self.apply_error is not None:self.apply_error.close()
         error=QMessageBox(QMessageBox.Icon.Warning,'Could not apply theme',
@@ -641,3 +749,4 @@ class ThemePage(QWidget):
     def apply_error_closed(self,_):
         self.apply_error=None
         self.update_controls()
+        self.flush_edits()

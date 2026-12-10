@@ -1,6 +1,6 @@
 # Cursors
 
-Open **Theme → Cursors**, choose a style and size, then **Apply cursors**.
+Choose a style and size in **Theme → Cursors**. Changes apply automatically.
 Pearl, Carbon, Neon Cyan, Orchid, Ember, Sumi Ink and Transit Enamel include matching pointer, link, text,
 resize, drag/drop, zoom, help, unavailable and animated busy shapes.
 
@@ -25,12 +25,11 @@ interactive preview. **Follow desktop theme** is the fresh-install default:
 
 Every effect can be selected with any desktop theme. Follow uses the effect's
 own palette; selecting a particular effect also allows a custom accent.
-Uncheck **Enable mouse trail**, or select **Off**, then apply to disable the trail.
+Uncheck **Enable mouse trail** or select **Off** to disable the trail.
 Opacity, lifetime and optional click ripples are independent of cursor artwork
 and size. The **General effects** gallery contains the original **Comet**,
 **Soft glow** and **Stardust** effects, independent of every theme.
-The Cursors, Mouse effects and **Theme → Mix & match** pages share one validated preference store;
-conflicting drafts must be reloaded before applying. Theme snapshots include
+The Cursors, Mouse effects and **Theme → Mix & match** pages share one validated preference store. Theme snapshots include
 these choices in their Cursors component. Built-in presets select their themed
 effect or an explicitly colored general effect while preserving personal timing
 and opacity.

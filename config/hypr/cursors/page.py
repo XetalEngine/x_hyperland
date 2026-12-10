@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 from copy import deepcopy
 import math
 import time
@@ -52,6 +53,9 @@ class CursorGallery(QWidget):
     """Keep every choice visible; widening the page adds columns."""
     def __init__(self,buttons):
         super().__init__();self.buttons=buttons;self.columns=0
+        self.reflow_timer = QTimer(self)
+        self.reflow_timer.setSingleShot(True)
+        self.reflow_timer.timeout.connect(lambda: self.reflow(self.width()))
         self.grid=QGridLayout(self);self.grid.setContentsMargins(0,0,0,0);self.grid.setSpacing(8)
         # A previous wide grid must not establish the minimum width for the
         # next, narrower layout. Its height is derived from the current width.
@@ -63,7 +67,7 @@ class CursorGallery(QWidget):
     def changeEvent(self,event):
         super().changeEvent(event)
         if event.type() in (QEvent.Type.FontChange,QEvent.Type.StyleChange):
-            QTimer.singleShot(0,lambda:self.reflow(self.width()))
+            self.reflow_timer.start(0)
     def reflow(self,width):
         gap=self.grid.spacing();tile=max(150,max(button.minimumSizeHint().width() for button in self.buttons))
         columns=max(1,min(len(self.buttons),(width+gap)//(tile+gap)))
@@ -79,7 +83,7 @@ class CursorGallery(QWidget):
         self.setFixedHeight(rows*height+(rows-1)*gap)
 
 
-class CursorsPage(QWidget):
+class CursorsPage(LiveSettingsPage):
     def __init__(self,async_run):
         super().__init__();self.async_run=async_run;self.busy=self.dirty=self.loading=False
         self.baseline,self.token=model.load();self.draft=deepcopy(self.baseline)
@@ -135,6 +139,7 @@ class CursorsPage(QWidget):
         self.color.setText(tr_ui('From the effect’s palette') if follow else self.draft['color'])
         self.color.setEnabled(not follow);self.body.setEnabled(not self.busy)
         self.apply.setEnabled(self.dirty and not self.busy);self.discard.setEnabled(self.dirty and not self.busy);self.reload.setEnabled(not self.busy)
+        self.live_edit_changed()
     def refresh(self,force=False):
         if self.busy or (self.dirty and not force):return
         try:self.baseline,self.token=model.load();self.fill(self.baseline)

@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QFormLayout,
@@ -11,7 +12,7 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QFo
 from . import model, controller
 
 
-class BurnPage(QWidget):
+class BurnPage(LiveSettingsPage):
     def __init__(self, async_run):
         super().__init__()
         self.async_run = async_run
@@ -107,7 +108,8 @@ class BurnPage(QWidget):
         self.apply.setEnabled(self.dirty and not self.busy);self.discard.setEnabled(self.dirty and not self.busy)
         self.reload.setEnabled(not self.busy);self.defaults.setEnabled(not self.busy)
         self.preview.setEnabled(not self.busy and not self.dirty and self.baseline['enabled'])
-        self.preview.setToolTip(tr_ui('Apply your Burn settings, then close a sample window to preview them.'))
+        self.preview.setToolTip(tr_ui('Close the preview window to try Burn.'))
+        self.live_edit_changed()
 
     def reset(self):self.set_values(self.baseline)
 

@@ -19,38 +19,28 @@ QT=QApplication.instance() or QApplication([])
 
 
 class DesignTests(unittest.TestCase):
-    def test_every_preset_selects_dark_without_applying(self):
+    def test_each_card_opens_with_its_color_mode_and_cancel_keeps_the_desktop(self):
         with tempfile.TemporaryDirectory() as directory:
             state=Path(directory)/'theme.json'
-            state.write_text(json.dumps({'design':'breakpoint','mode':'dark','avatar':'auto'}))
-            with patch.object(runtime,'STATE',state),patch.object(theme_page.backend,'apply_mode') as apply:
-                page=app.ThemePage(lambda *args:None)
+            state.write_text(json.dumps({'design':'breakpoint','mode':'contrast','avatar':'auto'}))
+            modes=[]
+            def cancel(dialog):
+                modes.append(dialog.mode.currentData())
+                dialog.mode.setCurrentIndex(dialog.mode.findData('light'))
+                return 0
+            with patch.object(runtime,'STATE',state), patch.object(theme_page.ComponentDialog,'exec',cancel):
+                jobs=[]
+                page=app.ThemePage(lambda *job:jobs.append(job))
                 try:
                     self.assertEqual(set(page.design_page.cards),set(runtime.DESIGNS))
-                    for design in runtime.DESIGNS:
-                        with self.subTest(design=design):
-                            page.mode.setCurrentIndex(page.mode.findData('light'))
-                            page.design_page.cards[design].click()
-                            self.assertEqual(page.design.currentData(),design)
-                            self.assertEqual(page.mode.currentData(),'dark')
-                            self.assertEqual(page.layout_page.choice.currentData(),'sidebar')
-                            self.assertEqual(page.menu_design(),design)
-                            apply.assert_not_called()
-                            self.assertEqual(json.loads(state.read_text())['design'],'breakpoint')
-                            page.design.setCurrentIndex(page.design.findData('raw'))
-                            page.mode.setCurrentIndex(page.mode.findData('contrast'))
-                            page.design_page.cards[design].click()
-                            self.assertEqual(page.mode.currentData(),'dark')
-                            page.mode.setCurrentIndex(page.mode.findData('light'))
-                            self.assertEqual(page.mode.currentData(),'light')
-                            page.design_page.cards[design].click()
-                            self.assertEqual(page.mode.currentData(),'dark')
-                            page.design.setCurrentIndex(page.design.findData('raw'))
+                    for design,card in page.design_page.cards.items():
+                        card.click()
+                        self.assertEqual(modes[-1], 'contrast' if design=='breakpoint' else runtime.designs.DEFAULT_MODES[design])
+                    self.assertEqual(jobs,[])
+                    self.assertEqual((page.design,page.mode),('breakpoint','contrast'))
+                    self.assertFalse(page.dirty)
                 finally:page.deleteLater();QT.sendPostedEvents(None,QEvent.Type.DeferredDelete)
 
-    def setUp(self):
-        # Existing persistence tests accept the new chooser; its selection/cancel behavior has separate coverage.
-        modal=patch.object(theme_page.ComponentDialog,'exec',return_value=1);modal.start();self.addCleanup(modal.stop)
     def test_background_applies_after_external_update_without_losing_other_preferences(self):
         with tempfile.TemporaryDirectory() as directory:
             state=Path(directory)/'theme.json'
@@ -67,14 +57,14 @@ class DesignTests(unittest.TestCase):
                     page.refresh();page.set_background('chosen.png');page.set_visibility(52)
                     page.start_menu_page.label_controls['names'].click();page.start_menu_page.label_controls['hotkeys'].click()
                     external=json.loads(state.read_text());external.update(design='modern',mode='light',unrelated='preserved')
-                    state.write_text(json.dumps(external));page.save_mode()
+                    state.write_text(json.dumps(external));page.flush_edits()
                     self.assertEqual(apply.call_count,1);self.assertFalse(page.dirty)
                     saved=json.loads(state.read_text())
                     self.assertEqual(saved['launcher_background'],'chosen.png');self.assertEqual(saved['launcher_background_visibility'],52)
                     self.assertEqual(saved['launcher_labels'],{'names':False,'hotkeys':False})
                     self.assertEqual(saved['design'],'modern');self.assertEqual(saved['mode'],'light');self.assertEqual(saved['unrelated'],'preserved')
                     for style in runtime.DESIGNS:
-                        page.design.setCurrentIndex(page.design.findData(style))
+                        page.launcher_style.setCurrentIndex(page.launcher_style.findData(style))
                         self.assertEqual(page.labels,{'names':False,'hotkeys':False});self.assertEqual(page.visibility,52)
                 finally:page.deleteLater();QT.sendPostedEvents(None,QEvent.Type.DeferredDelete)
 
@@ -86,7 +76,7 @@ class DesignTests(unittest.TestCase):
                 try:
                     page.refresh();page.set_background('mine.png');page.set_visibility(42)
                     saved=json.loads(state.read_text());saved['launcher_background']='other.png';state.write_text(json.dumps(saved))
-                    page.save_mode();apply.assert_not_called();self.assertEqual(page.background,'mine.png')
+                    page.flush_edits();apply.assert_not_called();self.assertEqual(page.background,'mine.png')
                     self.assertFalse(page.conflict_actions.isHidden())
                     page.resolve_conflicts('saved');self.assertEqual(page.background,'other.png');self.assertEqual(page.visibility,42)
                     self.assertTrue(page.dirty);self.assertTrue(page.conflict_actions.isHidden())
@@ -106,30 +96,27 @@ class DesignTests(unittest.TestCase):
                 try:
                     page.refresh()
                     page.launcher_style.setCurrentIndex(page.launcher_style.findData('raw'))
-                    self.assertTrue(page.apply.isEnabled())
-                    self.assertEqual(page.design.currentData(),'modern')
+                    self.assertTrue(page.busy)
+                    self.assertEqual(page.design,'modern')
                     self.assertEqual(page.start_menu_page.surface_preview.design,'raw')
                     page.start_menu_page.opacity_controls['tile_opacity'][0].setValue(12)
                     page.set_surface('group_image','backgrounds/custom.gif')
                     self.assertEqual(page.surfaces['raw']['tile_opacity'],12)
                     self.assertEqual(page.surfaces['modern']['tile_opacity'],40)
-                    page.save_mode();self.assertFalse(page.dirty)
-                    page.design.setCurrentIndex(page.design.findData('raw'))
+                    page.flush_edits();self.assertFalse(page.dirty)
                     page.launcher_style.setCurrentIndex(page.launcher_style.findData('modern'))
                     self.assertEqual(page.start_menu_page.surface_preview.design,'modern')
                     page.reset_surfaces()
                     self.assertEqual(page.surfaces['raw']['group_image'],'backgrounds/custom.gif')
-                    page.save_mode();self.assertFalse(page.dirty)
+                    page.flush_edits();self.assertFalse(page.dirty)
                     reopened=app.ThemePage(lambda fn,done,failed:done(fn()))
                     try:
                         reopened.refresh()
-                        self.assertEqual(reopened.design.currentData(),'raw')
+                        self.assertEqual(reopened.design,'modern')
                         self.assertEqual(reopened.launcher_style.currentData(),'modern')
                         self.assertFalse(reopened.dirty)
                     finally:reopened.deleteLater()
                     page.launcher_style.setCurrentIndex(page.launcher_style.findData('follow'))
-                    self.assertEqual(page.start_menu_page.surface_preview.design,'raw')
-                    page.design.setCurrentIndex(page.design.findData('modern'))
                     self.assertEqual(page.start_menu_page.surface_preview.design,'modern')
                 finally:page.deleteLater();QT.sendPostedEvents(None,QEvent.Type.DeferredDelete)
 
@@ -151,22 +138,22 @@ class DesignTests(unittest.TestCase):
                     page.refresh();original=page.baseline
                     page.start_menu_page.opacity_controls['tile_opacity'][0].setValue(30)
                     page.start_menu_page.opacity_controls['group_opacity'][0].setValue(40)
-                    page.design.setCurrentIndex(page.design.findData('raw'))
-                    self.assertEqual(page.start_menu_page.opacity_controls['group_opacity'][0].value(),50)
+                    page.launcher_style.setCurrentIndex(page.launcher_style.findData('raw'))
+                    self.assertEqual(page.start_menu_page.opacity_controls['group_opacity'][0].value(),60)
                     page.start_menu_page.opacity_controls['group_opacity'][0].setValue(0)
                     with patch.object(theme_page.ImagePicker,'choose',return_value=str(gif)):page.choose_group_image()
                     self.assertEqual(page.surfaces['raw']['group_opacity'],100)
                     self.assertIsNotNone(page.start_menu_page.surface_preview.strip_image.movie)
                     page.set_surface('tile_opacity',0)
-                    page.design.setCurrentIndex(page.design.findData('modern'))
+                    page.launcher_style.setCurrentIndex(page.launcher_style.findData('modern'))
                     self.assertEqual(page.start_menu_page.opacity_controls['tile_opacity'][1].text(),'30%')
                     self.assertEqual(page.start_menu_page.surface_preview.options['group_opacity'],40)
                     self.assertEqual(page.baseline,original)
                     self.assertTrue(page.dirty)
-                    page.save_mode();self.assertFalse(page.dirty)
+                    page.flush_edits();self.assertFalse(page.dirty)
                     self.assertEqual(page.surfaces['raw']['group_image'],'backgrounds/saved.gif')
                     self.assertEqual(page.surfaces['modern']['tile_opacity'],30)
-                    page.design.setCurrentIndex(page.design.findData('raw'))
+                    page.launcher_style.setCurrentIndex(page.launcher_style.findData('raw'))
                     page.reset_surfaces()
                     self.assertEqual(page.surfaces['raw']['group_image'],'')
                     self.assertEqual(page.surfaces['modern']['tile_opacity'],30)
@@ -191,10 +178,10 @@ class DesignTests(unittest.TestCase):
                     with patch.object(theme_page.ImagePicker,'choose',return_value=chosen):page.choose_background()
                     self.assertTrue(page.start_menu_page.wallpaper.isChecked())
                     self.assertEqual(page.avatar,'auto')
-                    page.design.setCurrentIndex(page.design.findData('raw'))
-                    self.assertTrue(page.dirty);page.save_mode()
+                    page.launcher_style.setCurrentIndex(page.launcher_style.findData('raw'))
+                    self.assertTrue(page.dirty);page.flush_edits()
                     self.assertEqual(apply.call_count,1)
-                    self.assertEqual(apply.call_args.args,('dark','token','raw','auto',True,chosen,runtime.launcher_surfaces(),'follow'))
+                    self.assertEqual(apply.call_args.args,('dark','token','modern','auto',True,chosen,runtime.launcher_surfaces(),'raw'))
                     self.assertEqual(apply.call_args.kwargs['launcher_labels'],{'names':True,'hotkeys':True})
                     self.assertEqual(apply.call_args.kwargs['launcher_background_visibility'],18)
                     self.assertEqual(page.background,saved)

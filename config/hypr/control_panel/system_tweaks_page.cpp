@@ -183,7 +183,6 @@ void SystemTweaksPage::display(const QJsonObject &snapshot) {
     const auto note = spec["note"].toString();
     card.note->setText(note.isEmpty() && spec["restart"].toBool() ? "Takes effect after reboot." : note);
     card.note->setVisible(!card.note->text().isEmpty());
-    card.apply->setText(spec["restart"].toBool() ? "Save for reboot" : "Save && apply");
     card.restore->setVisible(spec["has_backup"].toBool());
     if (spec["supported"].toBool()) ++available;
     if (!saved.isEmpty()) ++savedCount;
@@ -198,7 +197,7 @@ void SystemTweaksPage::updateButtons() {
     const bool available = card.spec["supported"].toBool();
     const bool reboot = card.spec["restart"].toBool() ||
         (card.spec["id"].toString() == "ptrace" && value(card) == "3");
-    card.apply->setText(reboot ? "Save for reboot" : "Save && apply");
+    card.apply->setText(reboot ? tr("Save for reboot") : tr("Save && apply"));
     auto note = card.spec["note"].toString();
     if (reboot) note += (note.isEmpty() ? "" : " ") + QString("Takes effect after reboot.");
     card.note->setText(note); card.note->setVisible(!note.isEmpty());

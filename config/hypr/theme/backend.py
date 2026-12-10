@@ -342,8 +342,8 @@ def apply_mode(value,expected,design=None,avatar=None,launcher_wallpaper=None,la
     background_data=None
     if launcher_background and (launcher_wallpaper or launcher_background!=previous.get('launcher_background','')):
         launcher_background,background_data=prepare_launcher_background(launcher_background)
-    from launcher_surfaces import normalize
-    old_surfaces=normalize(previous.get('launcher_surfaces',{}))
+    from launcher_surfaces import normalize, overrides
+    old_surfaces=runtime.launcher_surfaces(previous)
     surfaces=normalize(old_surfaces if launcher_surfaces is None else launcher_surfaces,strict=True)
     group_files={}
     for style,options in surfaces.items():
@@ -399,7 +399,7 @@ def apply_mode(value,expected,design=None,avatar=None,launcher_wallpaper=None,la
     bar=update_widget.attach(bar)
     files={runtime.ROOT/launcher_background:background_data} if background_data is not None else {}
     files.update(group_files)
-    files.update({runtime.STATE:(json.dumps({**previous,'version':2,'mode':value,'design':design,**({'layout':layout} if layout is not None else {}),'wallpaper_theme':wallpaper_design,'bar_style':bar_style,'bar_variant':bar_variant,'selection_marker':selection_marker,'launcher_style':launcher_style,'avatar':avatar,'launcher_wallpaper':launcher_wallpaper,'launcher_background':launcher_background,'launcher_surfaces':surfaces,'launcher_labels':labels,'launcher_background_visibility':visibility},indent=2)+'\n').encode(),
+    files.update({runtime.STATE:(json.dumps({**previous,'version':2,'mode':value,'design':design,**({'layout':layout} if layout is not None else {}),'wallpaper_theme':wallpaper_design,'bar_style':bar_style,'bar_variant':bar_variant,'selection_marker':selection_marker,'launcher_style':launcher_style,'avatar':avatar,'launcher_wallpaper':launcher_wallpaper,'launcher_background':launcher_background,'launcher_surfaces':overrides(surfaces),'launcher_labels':labels,'launcher_background_visibility':visibility},indent=2)+'\n').encode(),
            runtime.ROOT/'current.colors':scheme.encode(),runtime.ROOT/'kitty-colors.conf':kitty_colors(value,design).encode(),
            isolated:(stream.getvalue().rstrip()+'\n').encode(),
            ROOT/'waybar/style.css':bar.encode(),
@@ -502,16 +502,17 @@ def apply_mode(value,expected,design=None,avatar=None,launcher_wallpaper=None,la
         video.clear(changed_outputs)
     if not partial or 'colors' in components or 'waybar' in components:bar_styles.reload_session(ROOT)
     if not partial or 'colors' in components:reload_kitty(include_startup=True)
-    # Reload only our notification daemon, never a notification server from KDE.
-    for item in Path('/proc').iterdir():
-        if not item.name.isdigit(): continue
-        try: command=(item/'cmdline').read_bytes().split(b'\0')
-        except OSError: continue
-        if command and Path(command[0].decode(errors='ignore')).name=='swaync' and str(ROOT/'swaync/config.json').encode() in command:
-            subprocess.run(['swaync-client','--reload-css'],capture_output=True,timeout=5); break
+    if not partial or 'colors' in components:
+        # Reload only our notification daemon, never a notification server from KDE.
+        for item in Path('/proc').iterdir():
+            if not item.name.isdigit(): continue
+            try: command=(item/'cmdline').read_bytes().split(b'\0')
+            except OSError: continue
+            if command and Path(command[0].decode(errors='ignore')).name=='swaync' and str(ROOT/'swaync/config.json').encode() in command:
+                subprocess.run(['swaync-client','--reload-css'],capture_output=True,timeout=5); break
     # Only opted-in installs have a public artwork directory. Never publish passwords.
     try:
-        if ROOT.resolve() == (Path.home()/'.config/hypr').resolve():
+        if (not partial or not {'colors', 'avatar', 'wallpaper'}.isdisjoint(components)) and ROOT.resolve() == (Path.home()/'.config/hypr').resolve():
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
             from login.profile import publish
             publish(ROOT)
@@ -525,8 +526,9 @@ def apply_components(target,selected,expected):
     target=presets.validate(target);selected=set(selected)
     if not selected:raise ValueError('Select at least one component.')
     state=presets.merged_theme(runtime.state(),target,selected)
+    surfaces=target['theme'].get('launcher_surfaces') if 'launcher' in selected else None
     return apply_mode(state['mode'],expected,state['design'],state.get('avatar','auto'),
-        state.get('launcher_wallpaper',False),state.get('launcher_background',''),state.get('launcher_surfaces'),
+        state.get('launcher_wallpaper',False),state.get('launcher_background',''),surfaces,
         state.get('launcher_style','follow'),launcher_labels=state.get('launcher_labels'),
         launcher_background_visibility=state.get('launcher_background_visibility',18),
         layout=state['layout'],components=selected,bundle=target,selection_marker=state.get('selection_marker','none'),bar_style=state.get('bar_style','follow'),bar_variant=state.get('bar_variant'))

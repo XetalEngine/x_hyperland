@@ -227,10 +227,9 @@ shell commands. Design previews never send power requests. A dedicated polkit
 rule permits only the two ordinary power actions for the local, active
 `fusion-greeter` account.
 
-The desktop and Fusion sign-in profiles set `ecosystem:no_update_news = true`
-to suppress Hyprland's release-notes window after compositor upgrades. The Lua
-renderer supplies this default when the updater preserves an older personal
-`hyprland.conf`.
+The desktop and Fusion sign-in profiles disable Hyprland's release notes and
+donation reminders with `ecosystem:no_update_news` and `ecosystem:no_donation_nag`.
+Older desktop and sign-in configurations also receive the donation opt-out on update.
 
 The dedicated login compositor uses the same ABI-checked startup-notice adapter
 as the pinned Hyprland desktop. Setup installs its own root-owned copy and

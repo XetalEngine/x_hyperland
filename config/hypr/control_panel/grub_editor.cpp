@@ -365,7 +365,7 @@ void GrubEditor::updateActions() {
   bool existing = false;
   for (const auto &item : managedEntries)
     if (item.toObject()["id"] == system()["id"]) existing = true;
-  add->setText(existing ? "Save name" : "Add to GRUB");
+  add->setText(existing ? tr("Save name") : tr("Add to GRUB"));
 }
 void GrubEditor::refreshDrives() {
   if (busy) return;

@@ -37,6 +37,21 @@ class PresetTests(unittest.TestCase):
             self.assertEqual(presets.builtin(design,root=self.root)['theme']['mode'],'dark')
             self.assertEqual(presets.builtin(design,'light',self.root)['theme']['mode'],'light')
 
+    def test_inherited_surfaces_and_explicit_preset_surfaces_round_trip(self):
+        old = {style: dict(options, group_opacity=50) for style, options in runtime.launcher_surfaces().items()}
+        live = runtime.state()
+        live['launcher_surfaces'] = old
+        runtime.STATE.write_bytes(presets.encode(live))
+        snapshot = presets.current(self.root)
+        self.assertTrue(all(entry['group_opacity'] == 60 for entry in snapshot['theme']['launcher_surfaces'].values()))
+        snapshot['theme']['launcher_surfaces'] = old
+        with patch.object(backend.Path, 'iterdir', return_value=iter(())):
+            backend.apply_components(snapshot, {'layout'}, backend.theme_token())
+            self.assertEqual(runtime.state()['launcher_surfaces'], {})
+            backend.apply_components(snapshot, {'launcher'}, backend.theme_token())
+        self.assertEqual(runtime.state()['launcher_surfaces'], dict.fromkeys(runtime.DESIGNS, {'group_opacity': 50}))
+        self.assertEqual(presets.current(self.root)['theme']['launcher_surfaces'], old)
+
     def test_every_builtin_uses_gallery_sidebar_without_changing_saved_layout(self):
         for design in runtime.DESIGNS:
             for mode in runtime.MODES:

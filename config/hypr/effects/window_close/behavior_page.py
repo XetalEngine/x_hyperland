@@ -3,12 +3,13 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 import json
 from PyQt6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QLabel,QCheckBox,QPushButton
 from . import behavior,controller
 
 
-class WindowBehaviorPage(QWidget):
+class WindowBehaviorPage(LiveSettingsPage):
     def __init__(self,async_run):
         super().__init__();self.async_run=async_run;self.dirty=self.busy=False;self.token=None;self.baseline=True
         layout=QVBoxLayout(self);layout.setContentsMargins(16,16,16,16)
@@ -32,6 +33,7 @@ class WindowBehaviorPage(QWidget):
         for control in (self.protection,self.defaults,self.reload):control.setEnabled(not self.busy)
         self.apply.setEnabled(self.token is not None and self.dirty and not self.busy)
         self.discard.setEnabled(self.dirty and not self.busy)
+        self.live_edit_changed()
 
     def refresh(self,force=False):
         if self.busy or (self.dirty and not force):return

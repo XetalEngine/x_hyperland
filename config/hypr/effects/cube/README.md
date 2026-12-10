@@ -26,7 +26,7 @@ remains available with either choice. Other monitors stay unchanged.
 
 ## Controls
 
-Changes are drafts until **Apply Cube**. **Discard** returns to saved settings.
+Changes apply automatically.
 **Defaults** resets appearance while preserving the enable switch. **Preview
 Cube** opens a tilted preview; Escape or a click closes it without switching.
 

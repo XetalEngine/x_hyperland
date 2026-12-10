@@ -11,7 +11,7 @@ from PyQt6.QtTest import QTest, QSignalSpy
 from PyQt6.QtWidgets import QApplication, QWidget
 
 import runtime
-from launcher_surfaces import StripImage, normalize, paint_group, paint_tile
+from launcher_surfaces import StripImage, from_saved, normalize, overrides, paint_group, paint_tile
 
 APP=QApplication.instance() or QApplication([])
 
@@ -22,7 +22,7 @@ class SurfaceTests(unittest.TestCase):
         for style in runtime.DESIGNS:
             for mode in runtime.MODES:
                 colors=runtime.colors(mode,style)
-                for opacity in (0,50,100):
+                for opacity in (0,40,50,60,100):
                     for art in (None,picture):
                         with self.subTest(style=style,mode=mode,opacity=opacity,art=bool(art)):
                             canvas=QImage(100,40,QImage.Format.Format_ARGB32_Premultiplied);canvas.fill(0)
@@ -69,10 +69,29 @@ class SurfaceTests(unittest.TestCase):
     def test_every_start_menu_uses_the_fresh_install_opacities(self):
         from settings_profiles.factory import THEME_DEFAULTS
         bundled = json.loads(Path(__file__).with_name('state.json').read_text())
-        expected = {'tile_opacity': 40, 'group_opacity': 50, 'sidebar_opacity': 40, 'group_image': ''}
+        expected = {'tile_opacity': 40, 'group_opacity': 60, 'sidebar_opacity': 40, 'group_image': ''}
         for state in ({}, bundled, {**bundled, **THEME_DEFAULTS}):
             settings = normalize(state.get('launcher_surfaces', {}))
             self.assertEqual(settings, dict.fromkeys(runtime.DESIGNS, expected))
+
+    def test_upgrade_inherits_stock_opacities_and_preserves_custom_surfaces(self):
+        old = {style: dict(entry, group_opacity=50) for style, entry in normalize({}).items()}
+        old['hollowgrove'].update(tile_opacity=82, group_opacity=25, sidebar_opacity=70)
+        old['modern'].update(tile_opacity=51, group_opacity=100, sidebar_opacity=51, group_image='strip.gif')
+        old['raw'].update(tile_opacity=0, sidebar_opacity=77)
+        resolved = from_saved(old)
+        self.assertEqual(resolved['hollowgrove'], normalize({})['hollowgrove'])
+        self.assertEqual(resolved['modern'], dict(normalize({})['modern'], group_image='strip.gif'))
+        self.assertEqual(resolved['raw'], old['raw'])
+        saved = overrides(resolved)
+        self.assertEqual(saved, {'raw': {'tile_opacity': 0, 'group_opacity': 50, 'sidebar_opacity': 77},
+                                 'modern': {'group_image': 'strip.gif'}})
+        self.assertEqual(from_saved(saved), resolved)
+        self.assertEqual(overrides(normalize({})), {})
+
+        first_release = {'raw': {'tile_opacity': 45, 'group_opacity': 0, 'group_image': ''},
+                         'modern': {'tile_opacity': 100, 'group_opacity': 100, 'group_image': ''}}
+        self.assertEqual(from_saved(first_release), normalize({}))
 
 
 if __name__=='__main__':unittest.main()

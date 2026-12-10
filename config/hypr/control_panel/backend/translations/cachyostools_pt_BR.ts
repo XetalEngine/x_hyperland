@@ -4662,4 +4662,25 @@ Regenerating gives the system a new identity — mainly useful after cloning. Co
         <translation>Tempo ligado</translation>
     </message>
 </context>
+<context>
+    <name>SystemTweaksPage</name>
+    <message>
+        <source>Save for reboot</source>
+        <translation>Salvar para a próxima reinicialização</translation>
+    </message>
+</context>
+<context>
+    <name>GrubEditor</name>
+    <message>
+        <source>Save name</source>
+        <translation>Salvar nome</translation>
+    </message>
+</context>
+<context>
+    <name>GrubAppearance</name>
+    <message>
+        <source>Load GRUB menu…</source>
+        <translation>Carregar menu do GRUB…</translation>
+    </message>
+</context>
 </TS>

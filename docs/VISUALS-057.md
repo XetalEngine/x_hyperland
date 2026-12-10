@@ -6,7 +6,7 @@ Fresh profiles enable **Coordinate borders, shadows and headers** and **Glow aro
 the active window**, with a **3 px glow**, **8 px shadow** and no application
 exceptions. Both switches remain editable; existing saved focus choices are kept.
 
-Shape, spacing, opacity, shadows and focus styling now share one editor. The preview shows active and inactive windows; click either sample to change its focus. Editing this preview does not change your desktop until you choose **Apply appearance**. **Discard** returns to the saved values.
+Shape, spacing, opacity, shadows and focus styling now share one editor. Click either sample window to preview its focused appearance. Edits in Theme apply automatically.
 
 Resize ordinary windows by left-dragging any edge or corner, without holding
 Super. Fresh profiles enable **Resize from edges and corners**, with a **15 px**
@@ -22,10 +22,10 @@ Focus preferences are saved across themes and future logins. Applying a theme ch
 
 1. Change the corner rounding and border width; inspect both sample windows.
 2. Enable **Coordinate borders, shadows and headers**, then try **Glow around the active window** and adjust its size.
-3. Choose **Apply appearance** and switch between two real windows. Their borders, shadows and Fusion headers follow focus.
+3. Switch between two real windows. Their borders, shadows and Fusion headers follow focus.
 4. Apply another theme preset. Reopen Window appearance and confirm your values stayed the same; only the theme colors should change.
 5. To exclude an application from glow and shadows, add its exact class under **No glow or shadow for**, one per line. The window lister shows application classes.
-6. Change a value and choose **Discard**. The saved look should remain unchanged.
+6. Reopen the editor to see the saved values.
 
 The **Visuals** tab and its Glass & materials, Quality & previews and Workspace tools pages are hidden for now. Their code and old preferences remain available for later work, but their settings do not override your effects. The new taskbar hover-preview option and automatic Overview shortcut are also parked. Existing Compiz effect controls remain under Window effects.
 

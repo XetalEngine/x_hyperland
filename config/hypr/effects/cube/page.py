@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from language.fusion_language import tr as tr_ui
+from theme.live_edits import LiveSettingsPage
 from copy import deepcopy
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor,QPixmap,QIcon
@@ -12,7 +13,7 @@ from PyQt6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QFormLa
 from . import model,controller
 
 
-class CubePage(QWidget):
+class CubePage(LiveSettingsPage):
     def __init__(self,async_run):
         super().__init__();self.async_run=async_run
         self.fields={};self.images={};self.colors={};self.busy=self.dirty=self.loading=False
@@ -120,6 +121,7 @@ class CubePage(QWidget):
         self.discard.setEnabled(self.dirty and not self.busy)
         self.reload.setEnabled(not self.busy);self.defaults.setEnabled(not self.busy)
         self.preview.setEnabled(not self.busy and not self.dirty and self.baseline['enabled'] and self.token is not None)
+        self.live_edit_changed()
 
     def choose_color(self,key):
         c=QColorDialog.getColor(QColor.fromRgbF(*self.data[key]),self,'Cube color',QColorDialog.ColorDialogOption.ShowAlphaChannel|QColorDialog.ColorDialogOption.DontUseNativeDialog)
@@ -131,7 +133,7 @@ class CubePage(QWidget):
         if not name:return
         self.busy=True;self.edited();self.status.setText(tr_ui('Preparing picture…'))
         def ready(relative):
-            self.data[key]=relative;self.busy=False;self.update_art();self.edited();self.status.setText(tr_ui('Picture ready. Apply Cube to use it.'))
+            self.data[key]=relative;self.busy=False;self.update_art();self.edited();self.status.setText(tr_ui('Changes save automatically.'))
         self.async_run(lambda:model.import_image(name),ready,self.failed)
 
     def clear_image(self,key):self.data[key]='';self.update_art();self.edited()

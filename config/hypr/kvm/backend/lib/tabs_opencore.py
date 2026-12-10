@@ -197,7 +197,7 @@ class OpenCoreTab(QWidget):
             label, tip = "Review && apply…", "Review your changes before creating a verified boot-file copy."
         else:
             label, tip = "No changes to apply", "These settings already match the loaded OpenCore image. Edit a setting to enable Apply."
-        self.apply_button.setText(label)
+        self.apply_button.setText(tr_ui(label))
         self.apply_button.setToolTip(tip)
         self.apply_button.setEnabled(self.dirty and not self._errors and not self.busy)
 

@@ -63,7 +63,7 @@ def display_models(raw):
                        'width': width, 'height': height, 'rate': round(rate, 2),
                        'x': item.get('x', 0), 'y': item.get('y', 0), 'scale': item.get('scale', 1) or 1,
                        'transform': item.get('transform', 0),
-                       'mirror': '' if item.get('mirrorOf', 'none') in ('none', '', None) else item['mirrorOf'],
+                       'mirror': '' if item.get('mirrorOf', 'none') in (-1, 'none', '', None) else item['mirrorOf'],
                        'modes': modes, 'bitdepth': 10 if '2101010' in item.get('currentFormat', '') else 8,
                        'vrr': int(bool(item.get('vrr'))), 'cm': item.get('colorManagementPreset', 'srgb'),
                        'hdr_capable': item.get('hardwareDetails', {}).get('hdr'),
