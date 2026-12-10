@@ -59,7 +59,25 @@ HostingPage::HostingPage(const QString &root, QWidget *parent) : QWidget(parent)
     info->addWidget(label("Local computer only works through an SSH tunnel. Select your LAN address for other computers on that network.", "muted", details));
     info->addWidget(label("Use the sharing username and password. Verify this certificate fingerprint when your client asks to trust the computer.", "muted", details));
     fingerprint = label("A certificate is created when you first start sharing.", "rdpHostFingerprint", details);
-    info->addWidget(fingerprint); info->addStretch();
+    info->addWidget(fingerprint);
+    streamBox = new QWidget(details);
+    auto *streamLayout = new QVBoxLayout(streamBox);
+    streamLayout->setContentsMargins(0, 0, 0, 0);
+    auto *streamHeader = new QHBoxLayout;
+    auto *streamTitle = label(FusionI18n::text("Connection details"), "rdpStreamTitle", streamBox);
+    streamTitle->setStyleSheet("font-weight:600;");
+    streamHeader->addWidget(streamTitle, 1);
+    copyStream = new QPushButton(FusionI18n::text("Copy details"), streamBox);
+    copyStream->setObjectName("rdpCopyStream");
+    streamHeader->addWidget(copyStream);
+    streamLayout->addLayout(streamHeader);
+    streamInfo = label({}, "rdpStreamInfo", streamBox);
+    streamLayout->addWidget(streamInfo);
+    connect(copyStream, &QPushButton::clicked, this, [this] {
+        QApplication::clipboard()->setText(streamInfo->text());
+    });
+    streamBox->hide();
+    info->addWidget(streamBox); info->addStretch();
     hint = label({}, "rdpHostHint", details); info->addWidget(hint); row->addWidget(details, 2); body->addLayout(row);
 
     log = new QPlainTextEdit(this); log->setObjectName("rdpHostLog"); log->setReadOnly(true);
@@ -85,6 +103,7 @@ HostingPage::HostingPage(const QString &root, QWidget *parent) : QWidget(parent)
     connect(protocol, &QComboBox::currentIndexChanged, this, [this] { protocolChanged(); });
     connect(address, &QComboBox::currentIndexChanged, this, &HostingPage::addressChanged);
     connect(port, &QSpinBox::valueChanged, this, &HostingPage::addressChanged);
+    connect(fps, &QSpinBox::valueChanged, this, [this] { suggestFps = false; });
     connect(password, &QLineEdit::textChanged, this, [this] { updateActions(); });
     connect(process, &QProcess::readyReadStandardOutput, this, [this] {
         const auto bytes = process->readAllStandardOutput();
@@ -167,7 +186,7 @@ void HostingPage::finished(int code) {
         message->setText(result["error"].toString("The remote desktop operation could not finish.")); updateActions(); return;
     }
     if (action == "refresh") { populate(result); if (message->text().startsWith("Unable to read")) message->clear(); }
-    if (action == "save" || action == "start") password->clear();
+    if (action == "save" || action == "start") { password->clear(); suggestFps = false; }
     if (action == "save") message->setText(FusionI18n::text("Saved. Active sharing keeps its current settings until you stop and start it again."));
     if (action == "start") message->setText(FusionI18n::text("Sharing started. Waiting for a remote connection. Stop sharing disconnects viewers."));
     if (action == "stop") message->setText(FusionI18n::text("Sharing stopped."));
@@ -194,6 +213,7 @@ void HostingPage::populate(const QJsonObject &result) {
     if (!loaded) {
         protocol->setCurrentIndex(protocol->findData(saved["protocol"].toString()));
         port->setValue(saved["port"].toInt()); username->setText(saved["username"].toString()); fps->setValue(saved["fps"].toInt(30));
+        suggestFps = !result["settings_saved"].toBool(true);
         control->setChecked(saved["control"].toBool()); automatic->setChecked(saved["autostart"].toBool()); loaded = true;
     }
     protocolChanged(false);
@@ -204,6 +224,33 @@ void HostingPage::display(const QJsonObject &result) {
     const bool wasRunning = running;
     const auto snapshot = result["status"].toObject(); running = snapshot["running"].toBool();
     const auto current = snapshot["process"].toObject();
+    const bool showStream = running && current["protocol"].toString() == "rdp" && snapshot["connections"].toInt() > 0;
+    streamBox->setVisible(showStream);
+    const auto stream = snapshot["stream"].toObject();
+    copyStream->setEnabled(showStream && !stream.isEmpty());
+    if (showStream && !stream.isEmpty()) {
+        const auto backend = stream["encoder"].toString();
+        const auto codec = stream["codec"].toString();
+        QStringList format{codec};
+        if (backend.startsWith("openh264")) format << "OpenH264";
+        else if (backend == "vaapi") format << "VA-API";
+        format << QString("%1 × %2").arg(stream["width"].toInt()).arg(stream["height"].toInt());
+        QStringList rates;
+        const auto locale = QLocale();
+        if (current["fps"].toInt() > 0)
+            rates << FusionI18n::text("%1 fps limit").arg(current["fps"].toInt());
+        if (!stream["recent"].toBool())
+            rates << FusionI18n::text("No recent frames");
+        else {
+            if (stream["fps"].isDouble())
+                rates << FusionI18n::text("%1 fps sent").arg(locale.toString(stream["fps"].toDouble(), 'f', 1));
+            if (stream["encode_ms"].isDouble())
+                rates << FusionI18n::text("%1 ms to encode").arg(locale.toString(stream["encode_ms"].toDouble(), 'f', 1));
+        }
+        streamInfo->setText(format.join(" · ") + "\n" + rates.join(" · "));
+    } else {
+        streamInfo->setText(showStream ? FusionI18n::text("Waiting for stream measurements…") : QString());
+    }
     if (running && !current.isEmpty()) {
         const int clients = snapshot["connections"].toInt();
         const auto phase = clients > 0 ? QString("%1 remote connection%2").arg(clients).arg(clients == 1 ? "" : "s")
@@ -241,7 +288,13 @@ void HostingPage::updateActions() {
 
 void HostingPage::protocolChanged(bool resetPort) {
     const bool rdp = protocol->currentData().toString() == "rdp";
-    if (resetPort) port->setValue(rdp ? 3389 : 5900);
+    if (resetPort) {
+        port->setValue(rdp ? 3389 : 5900);
+        if (suggestFps) {
+            const QSignalBlocker guard(fps);
+            fps->setValue(rdp ? 60 : 30);
+        }
+    }
     if (rdp) control->setChecked(true);
     hint->setText(rdp ? "RDP shares keyboard, mouse, text/image clipboard and desktop audio. Sharing ends at logout; the login screen is not shared."
                       : "VNC can share a view-only desktop or allow keyboard and mouse control. Use a TLS-capable viewer such as TigerVNC. Sharing ends at logout.");

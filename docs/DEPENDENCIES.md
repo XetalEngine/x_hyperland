@@ -28,7 +28,7 @@ or collecting an offline ISO package set.
 | Remote desktop | FreeRDP 3 client libraries and Secret Service tools for outgoing RDP; TigerVNC for outgoing VNC; WayVNC and the pinned hypr-rdp build for incoming session sharing |
 | Video wallpapers | FFmpeg/ffprobe, mpv/libmpv and the pinned mpvpaper build |
 | Phone, power and monitor controls | KDE Connect, Hypridle, DDCUtil and brightnessctl; hardware features depend on the available kernel/monitor interfaces |
-| Desktop-services builds | Meson, Ninja, Rust/Cargo, Clang/libclang for Rust bindings, and development files for libmpv, PipeWire/SPA, PulseAudio, PAM, GBM, libxkbcommon and libva; distribution package names are maintained in the installer recipes |
+| Desktop-services builds | Meson, Ninja, NASM for optimized x86 OpenH264 builds, Rust/Cargo, Clang/libclang for Rust bindings, and development files for libmpv, PipeWire/SPA, PulseAudio, PAM, GBM, libxkbcommon and libva; distribution package names are maintained in the installer recipes |
 | Desktop updates | Git, Python standard-library HTTPS, access to the GitHub repository; native builds use the dependencies above. No automatic system-package installation. |
 | Session/tools | libnotify/notify-send, GDBus, GNOME PolicyKit agent (Hyprpolkitagent on Fedora 44 and Debian 13), xdg-utils, xdg-user-dirs, util-linux/flock, procps/pgrep, brightnessctl, Fastfetch, htop, sudo and xhost for elevated graphical tools |
 | Appearance | Papirus icon theme, Noto Sans, DejaVu Sans/Mono, Fontconfig; licensed Fira Code Nerd Font, Inter 4.1 and JetBrains Mono 2.304 files are bundled |

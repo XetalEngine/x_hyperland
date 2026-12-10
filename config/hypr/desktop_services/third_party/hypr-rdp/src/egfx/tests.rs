@@ -475,7 +475,7 @@ fn tracked_queue_policy_backpressures_after_ack_stream_stalls() {
 }
 
 #[test]
-fn preferred_frame_rate_drops_as_ack_window_fills() {
+fn preferred_frame_rate_allows_two_pipelined_frames_but_slows_at_capacity() {
     let (shared, mut bridge, handle, surface_id, event_tx, mut event_rx) =
         ready_tracked_avc420_session(64, 64, DEFAULT_MAX_FRAMES_IN_FLIGHT);
     let _ = drain_gfx_pdus(&mut event_rx);
@@ -503,7 +503,7 @@ fn preferred_frame_rate_drops_as_ack_window_fills() {
         124,
     ));
     assert_eq!(shared.frames_in_flight(), 2);
-    assert_eq!(shared.preferred_frame_rate(30), 9);
+    assert_eq!(shared.preferred_frame_rate(30), 30);
 
     assert!(shared.send_tracked_avc420_rdpegfx_frame(
         &handle,
@@ -521,6 +521,13 @@ fn preferred_frame_rate_drops_as_ack_window_fills() {
         GfxPdu::StartFrame(start) => start.frame_id,
         other => panic!("expected StartFrame, got {other:?}"),
     };
+    ack_frame(
+        &mut bridge,
+        first_frame_id,
+        QueueDepth::AvailableBytes(4096),
+    );
+    assert_eq!(shared.frames_in_flight(), 2);
+    assert_eq!(shared.preferred_frame_rate(30), 30);
     ack_frame(&mut bridge, first_frame_id, QueueDepth::Suspend);
 
     assert!(shared.frame_ack_suspended());

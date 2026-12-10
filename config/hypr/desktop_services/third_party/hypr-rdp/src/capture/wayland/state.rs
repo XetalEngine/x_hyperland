@@ -45,6 +45,7 @@ pub(super) struct AppState {
     pub(super) buffer_width: u32,
     pub(super) buffer_height: u32,
     pub(super) wlr_stride: u32,
+    pub(super) wlr_buffer_done: bool,
     pub(super) shm_format: Option<wl_shm::Format>,
     // DMA-BUF session state
     #[cfg(feature = "vaapi")]
@@ -87,6 +88,7 @@ impl AppState {
             buffer_width: 0,
             buffer_height: 0,
             wlr_stride: 0,
+            wlr_buffer_done: false,
             shm_format: None,
             #[cfg(feature = "vaapi")]
             dmabuf_device: None,
@@ -343,6 +345,7 @@ impl Dispatch<zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1, ()> for AppState 
                     state.shm_format = Some(format);
                 }
             }
+            zwlr_screencopy_frame_v1::Event::BufferDone => state.wlr_buffer_done = true,
             zwlr_screencopy_frame_v1::Event::Ready { .. } => {
                 state.frame_ready = true;
             }

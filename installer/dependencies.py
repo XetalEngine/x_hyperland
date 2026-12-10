@@ -82,9 +82,9 @@ PACKAGES = {
 VPN_PACKAGES = ['networkmanager-openvpn', 'networkmanager-openconnect', 'networkmanager-l2tp']
 PACKAGES['arch'] += VPN_PACKAGES
 DESKTOP_SERVICE_PACKAGES = {
-    'arch': 'wayvnc tigervnc kdeconnect mpv hypridle ddcutil meson ninja rust clang libpipewire pam mesa libpulse libxkbcommon libva'.split(),
-    'fedora': 'wayvnc tigervnc kde-connect mpv mpv-devel hypridle ddcutil meson ninja-build rust cargo clang clang-devel pipewire-devel pam-devel mesa-libgbm-devel pulseaudio-libs-devel libxkbcommon-devel libva-devel'.split(),
-    'debian': 'wayvnc tigervnc-viewer kdeconnect mpv libmpv-dev hypridle ddcutil meson ninja-build rustc cargo clang libclang-dev libpipewire-0.3-dev libpam0g-dev libgbm-dev libpulse-dev libxkbcommon-dev libva-dev'.split(),
+    'arch': 'wayvnc tigervnc kdeconnect mpv hypridle ddcutil nasm meson ninja rust clang libpipewire pam mesa libpulse libxkbcommon libva'.split(),
+    'fedora': 'wayvnc tigervnc kde-connect mpv mpv-devel hypridle ddcutil nasm meson ninja-build rust cargo clang clang-devel pipewire-devel pam-devel mesa-libgbm-devel pulseaudio-libs-devel libxkbcommon-devel libva-devel'.split(),
+    'debian': 'wayvnc tigervnc-viewer kdeconnect mpv libmpv-dev hypridle ddcutil nasm meson ninja-build rustc cargo clang libclang-dev libpipewire-0.3-dev libpam0g-dev libgbm-dev libpulse-dev libxkbcommon-dev libva-dev'.split(),
 }
 for _family, _packages in DESKTOP_SERVICE_PACKAGES.items():
     PACKAGES[_family] += _packages

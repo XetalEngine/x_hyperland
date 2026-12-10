@@ -459,6 +459,7 @@ pub(super) fn capture_loop_ext_dmabuf(
     let mut frame_pacer = FramePacer::new(fps, Instant::now());
     let mut cap_idx: usize = 0;
     let mut sent_first_frame = false;
+    let mut stream = crate::capture::stream_stats::StreamStats::new();
 
     // EGFX transport and surface state live behind the EGFX session helper.
     let mut egfx_session = EgfxFrameSession::new();
@@ -615,6 +616,7 @@ pub(super) fn capture_loop_ext_dmabuf(
                     // Zero-copy encode pipeline:
                     // 1. VPP: XRGB DMA-BUF -> NV12 (GPU)
                     // 2. Encoder: NV12 DMA-BUF -> H.264 (GPU)
+                    let encode_start = Instant::now();
                     let vpp_result = dmabuf_ctx.vpp.convert(completed_idx);
                     let encode_result = match vpp_result {
                         Ok(()) => {
@@ -635,6 +637,7 @@ pub(super) fn capture_loop_ext_dmabuf(
                         Err(e) => Some(Err(e)),
                     };
 
+                    let encode_time = encode_start.elapsed();
                     match encode_result {
                         Some(Ok(h264_data)) => {
                             let encoded = EncodedEgfxFrame::avc420(h264_data);
@@ -656,6 +659,13 @@ pub(super) fn capture_loop_ext_dmabuf(
                                         metadata_qp,
                                     );
                                     if sent {
+                                        stream.sent(
+                                            width,
+                                            height,
+                                            "AVC420",
+                                            "vaapi",
+                                            Some(encode_time),
+                                        );
                                         sent_first_frame = true;
                                     } else if let Some(enc) = &mut h264_encoder {
                                         enc.force_idr();

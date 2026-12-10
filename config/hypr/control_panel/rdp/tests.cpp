@@ -45,10 +45,11 @@ if action in ('save','start'):
 if action=='start':(p/'running').touch()
 if action=='stop':(p/'running').unlink(missing_ok=True)
 running=(p/'running').exists()
-status=dict(running=running,listening=running,connections=int((p/'clients').read_text()) if (p/'clients').exists() else 0,log='',process=dict(protocol=prefs['protocol'],output='DP-1',address=prefs['address'],port=prefs['port'],control=prefs['control'],fingerprint='SHA256:00:11:22') if running else None)
+status=dict(running=running,listening=running,connections=int((p/'clients').read_text()) if (p/'clients').exists() else 0,log='',process=dict(protocol=prefs['protocol'],output='DP-1',address=prefs['address'],port=prefs['port'],control=prefs['control'],fps=prefs['fps'],fingerprint='SHA256:00:11:22') if running else None)
+if (p/'sample').is_file():status['stream']=json.loads((p/'sample').read_text())
 if request.get('password'):(p/'missing-password').unlink(missing_ok=True)
 result=dict(ok=True,has_password=not (p/'missing-password').exists(),status=status,components=dict(vnc=True,rdp=True))
-if action=='refresh':result.update(preferences=prefs,monitors=[dict(name='DP-1',description='Fixture display')],addresses=['127.0.0.1','192.0.2.10'])
+if action=='refresh':result.update(preferences=prefs,settings_saved=(p/'settings').exists(),monitors=[dict(name='DP-1',description='Fixture display')],addresses=['127.0.0.1','192.0.2.10'])
 print(json.dumps(result))
 )PY");
     return true;
@@ -333,6 +334,32 @@ private slots:
         QCOMPARE(store.load(&error).at(0).host, pc.host);
         QVERIFY(!page.findChild<QTimer *>("rdpHostPoll")->isActive());
     }
+    void hostingStreamShowsMeasuredFramesAndCopiesOnlyPerformance() {
+        QTemporaryDir temp; QVERIFY(hostingFixture(temp.path()));
+        HostingPage page(temp.path()); page.show();
+        auto *save = page.findChild<QPushButton *>("rdpHostSave"); QTRY_VERIFY(save->isEnabled());
+        auto *timer = page.findChild<QTimer *>("rdpHostPoll"); timer->stop();
+        auto *protocol = page.findChild<QComboBox *>("rdpHostProtocol");
+        protocol->setCurrentIndex(protocol->findData("rdp"));
+        auto *copy = page.findChild<QPushButton *>("rdpCopyStream");
+        auto *info = page.findChild<QLabel *>("rdpStreamInfo");
+        QVERIFY(!copy->isVisible());
+        page.findChild<QPushButton *>("rdpHostStart")->click();
+        auto *stop = page.findChild<QPushButton *>("rdpHostStop"); QTRY_VERIFY(stop->isEnabled());
+        QFile clients(temp.filePath("clients")); QVERIFY(clients.open(QIODevice::WriteOnly)); clients.write("1"); clients.close();
+        QVERIFY(QMetaObject::invokeMethod(timer, "timeout")); QTRY_VERIFY(info->isVisible());
+        QVERIFY(!copy->isEnabled());
+        QFile sample(temp.filePath("sample")); QVERIFY(sample.open(QIODevice::WriteOnly));
+        sample.write(R"({"width":2560,"height":1440,"codec":"AVC420","encoder":"openh264","recent":true,"fps":58.5,"encode_ms":10.2})");
+        sample.close();
+        QVERIFY(QMetaObject::invokeMethod(timer, "timeout")); QTRY_VERIFY(copy->isEnabled());
+        QVERIFY(info->text().contains("AVC420 · OpenH264 · 2560 × 1440"));
+        QVERIFY(info->text().contains("60 fps limit"));
+        QVERIFY(info->text().contains("fps sent"));
+        copy->click(); QCOMPARE(QApplication::clipboard()->text(), info->text());
+        QVERIFY(!info->text().contains("127.0.0.1"));
+        stop->click(); QTRY_VERIFY(!info->isVisible());
+    }
     void hostingRefreshPreservesEditsAndCredentialsTravelOnStdin() {
         QTemporaryDir temp; QVERIFY(hostingFixture(temp.path()));
         HostingPage page(temp.path()); page.resize(1100,760); page.show();
@@ -346,6 +373,12 @@ private slots:
         auto *refresh = page.findChild<QPushButton *>("rdpHostRefresh");
         QCOMPARE(protocol->currentData().toString(), QString("vnc")); QVERIFY(!control->isChecked());
         protocol->setCurrentIndex(protocol->findData("rdp")); QCOMPARE(port->value(),3389); QVERIFY(control->isChecked()); QVERIFY(!control->isEnabled());
+        auto *limit = page.findChild<QSpinBox *>("rdpHostFps");
+        QCOMPARE(limit->value(), 60);
+        limit->setValue(42);
+        protocol->setCurrentIndex(protocol->findData("vnc"));
+        protocol->setCurrentIndex(protocol->findData("rdp"));
+        QCOMPARE(limit->value(), 42);
         port->setValue(3395); username->setText("new-sharing-user"); secret->setText("fixture-private-password");
         refresh->click(); QTRY_VERIFY(save->isEnabled());
         QCOMPARE(port->value(),3395); QCOMPARE(username->text(),QString("new-sharing-user")); QCOMPARE(secret->text(),QString("fixture-private-password"));

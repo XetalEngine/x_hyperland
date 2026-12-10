@@ -10,6 +10,7 @@ private slots:
     QTest::addColumn<int>("exitCode");
     QTest::newRow("normal") << QString("normal") << 0;
     QTest::newRow("aggressive") << QString("aggressive") << 0;
+    QTest::newRow("unchanged") << QString("normal") << 0;
     QTest::newRow("cancelled") << QString("normal") << 126;
     QTest::newRow("failed") << QString("aggressive") << 1;
   }
@@ -32,7 +33,13 @@ else:
     time.sleep(.15)
     code = int((root/'exit-code').read_text())
     if code == 0:
-        after = dict(data, available=7*1024**3, file_cache=1024**3)
+        scenario = (root/'scenario').read_text()
+        if scenario == 'unchanged':
+            after = data
+        elif scenario == 'aggressive':
+            after = dict(data, available=data['available']+305*1024**2, file_cache=1024**3)
+        else:
+            after = dict(data, available=7*1024**3, file_cache=data['file_cache']+4096)
         print(json.dumps(dict(ok=True, mode=sys.argv[2], before=data, after=after)), flush=True)
     elif code == 1:
         print(json.dumps(dict(error='Fixture denied cleanup')), flush=True)
@@ -43,6 +50,10 @@ else:
     QVERIFY(code.open(QIODevice::WriteOnly));
     code.write(QByteArray::number(exitCode));
     code.close();
+    QFile scenario(fixture.filePath("scenario"));
+    QVERIFY(scenario.open(QIODevice::WriteOnly));
+    scenario.write(QTest::currentDataTag());
+    scenario.close();
     RamCleaner page(helper.fileName());
     page.resize(900, 760);
     page.show();
@@ -66,8 +77,16 @@ else:
     QCOMPARE(calls.readAll(), mode.toUtf8() + '\n');
     if (!exitCode) {
       QVERIFY(result->isVisible());
-      QVERIFY(result->text().contains("−1.0 GiB"));
-      QVERIFY(status->text().contains("complete"));
+      const QByteArray scenarioName(QTest::currentDataTag());
+      if (scenarioName == "unchanged") {
+        QCOMPARE(status->text(), QString("Cache unchanged · Available RAM unchanged"));
+      } else if (mode == "aggressive") {
+        QCOMPARE(status->text(), QString("3.0 GiB less cache · 305 MiB more RAM available"));
+        QVERIFY(result->text().contains("+305 MiB"));
+      } else {
+        QCOMPARE(status->text(), QString("4 KiB more cache · 1.0 GiB less RAM available"));
+        QVERIFY(result->text().contains("−1.0 GiB"));
+      }
     } else {
       QVERIFY(!result->isVisible());
       QVERIFY(status->text().contains(exitCode == 126 ? "cancelled" : "Fixture denied cleanup"));

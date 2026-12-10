@@ -294,7 +294,10 @@ impl EgfxShared {
         }
 
         let in_flight = self.frames_in_flight();
-        if in_flight <= 1 {
+        // Decoding and acknowledging one frame can overlap transmission of
+        // the next. Keep that two-frame pipeline running at the requested
+        // rate. The local and transport send windows still bound the queue.
+        if in_flight <= 1 || (in_flight == 2 && in_flight < self.max_frames_in_flight()) {
             return target_fps;
         }
 

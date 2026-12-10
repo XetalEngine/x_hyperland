@@ -4,6 +4,7 @@ pub mod dmabuf;
 mod frame;
 mod scale;
 mod session_memory;
+mod stream_stats;
 mod wayland;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

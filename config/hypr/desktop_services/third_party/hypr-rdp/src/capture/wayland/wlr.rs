@@ -47,6 +47,7 @@ fn reset_wlr_frame_state(state: &mut AppState) {
     state.buffer_width = 0;
     state.buffer_height = 0;
     state.wlr_stride = 0;
+    state.wlr_buffer_done = false;
     state.shm_format = None;
 }
 
@@ -119,8 +120,23 @@ pub(super) fn capture_loop_wlr(
     let probe_timeout = Duration::from_secs(5);
     loop {
         poll_dispatch(event_queue, state, POLL_TIMEOUT_MS)?;
-        if state.buffer_width > 0 && state.buffer_height > 0 {
+        if state.buffer_width > 0
+            && state.buffer_height > 0
+            && (probe.version() < 3 || state.wlr_buffer_done)
+        {
             break;
+        }
+        if state.should_stop() {
+            probe.destroy();
+            return Ok(());
+        }
+        if state.frame_failed {
+            probe.destroy();
+            bail!("WLR buffer probe failed");
+        }
+        if state.wlr_buffer_done {
+            probe.destroy();
+            bail!("WLR compositor offered no shared-memory buffer");
         }
         if probe_start.elapsed() >= probe_timeout {
             bail!(
@@ -216,6 +232,49 @@ pub(super) fn capture_loop_wlr(
 
     let buffers = [&buffer_0, &buffer_1];
     let mmaps = [&mmap_0, &mmap_1];
+    let submit_copy = |state: &AppState,
+                       frame: &zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1,
+                       index: usize|
+     -> Result<bool> {
+        if state.frame_failed
+            || state.should_stop()
+            || (frame.version() >= 3 && !state.wlr_buffer_done)
+        {
+            return Ok(false);
+        }
+        if state.buffer_width == 0 && !state.wlr_buffer_done {
+            return Ok(false);
+        }
+        let offered_stride = if state.wlr_stride == 0 {
+            state.buffer_width.saturating_mul(4)
+        } else {
+            state.wlr_stride
+        };
+        if (
+            state.buffer_width,
+            state.buffer_height,
+            offered_stride,
+            state.shm_format,
+        ) != (width, height, stride, Some(shm_format))
+        {
+            tracing::warn!(
+                old_w = width,
+                old_h = height,
+                new_w = state.buffer_width,
+                new_h = state.buffer_height,
+                "WLR: compositor changed buffer parameters, restarting capture"
+            );
+            frame.destroy();
+            return Err(BufferParametersChanged.into());
+        }
+        if frame.version() >= 2 {
+            frame.copy_with_damage(buffers[index]);
+        } else {
+            frame.copy(buffers[index]);
+        }
+        conn.flush().context("Wayland flush failed")?;
+        Ok(true)
+    };
     let mut cap_idx: usize = 0;
 
     // Start initial capture into buffer 0
@@ -224,9 +283,7 @@ pub(super) fn capture_loop_wlr(
     let mut buffer_sent = false;
     while !state.frame_ready && !state.frame_failed {
         poll_dispatch(event_queue, state, POLL_TIMEOUT_MS)?;
-        if !buffer_sent && state.buffer_width > 0 {
-            frame.copy_with_damage(buffers[cap_idx]);
-            conn.flush().context("Wayland flush failed")?;
+        if !buffer_sent && submit_copy(state, &frame, cap_idx)? {
             buffer_sent = true;
             wait_started = Instant::now();
         }
@@ -247,23 +304,18 @@ pub(super) fn capture_loop_wlr(
     }
 
     let mut failed_streak = 0u32;
-    // A frame the pacer skipped, retained so its damage still reaches the
-    // client if the screen then goes quiet (the buffer stays valid for the
-    // whole wait: the next capture writes into the other buffer).
-    let mut deferred: Option<crate::capture::scale::PreparedPresentationFrame<'_>> = None;
     let mut tx_closed = false;
 
     loop {
         // Save completed frame state
         let completed_failed = state.frame_failed;
         let completed_idx = cap_idx;
-        let completed_damage_regions = state.damage_regions.clone();
+        let completed_damage_regions = if frame.version() == 1 {
+            vec![(0, 0, width as i32, height as i32)]
+        } else {
+            std::mem::take(&mut state.damage_regions)
+        };
         frame.destroy();
-
-        // The next request may reuse the mmap backing a pacer-deferred frame.
-        // Drop that borrow before submitting any buffer to the compositor;
-        // FrameProcessor retains the pending damage for the next success.
-        super::discard_deferred_after_failed_capture(completed_failed, &mut deferred);
 
         if state.should_stop() {
             break;
@@ -275,14 +327,19 @@ pub(super) fn capture_loop_wlr(
         // Start NEXT capture immediately into the other buffer.
         cap_idx = 1 - cap_idx;
         frame = start_wlr_frame(conn, state, qh, output, screencopy_mgr)?;
-        buffer_sent = false;
+        // capture_output only requests the buffer offer. Queue the actual copy
+        // before encoding so the compositor can fill the other buffer on vblank.
+        // A slow offer falls through to the normal interruptible wait below.
+        poll_dispatch(event_queue, state, 1)?;
+        buffer_sent = submit_copy(state, &frame, cap_idx)?;
         wait_started = Instant::now();
 
-        // Process the completed frame while waiting for next buffer info + capture
+        // This borrow of the completed buffer ends before it can be submitted
+        // for reuse, including when the next capture fails or is restarted.
+        let mut deferred = None;
+        // Process the completed frame while the compositor fills the other buffer.
         if !completed_failed {
             failed_streak = 0;
-            // A fresh frame supersedes anything the pacer previously skipped.
-            deferred = None;
             let mut damage_regions = completed_damage_regions;
             let promoted_full_scan = promote_empty_damage_to_full_scan_if_due(
                 &mut damage_regions,
@@ -387,30 +444,7 @@ pub(super) fn capture_loop_wlr(
                     deferred = None;
                 }
             }
-            if !buffer_sent && state.buffer_width > 0 {
-                // Detect compositor buffer renegotiation (dimensions, stride, or format)
-                let new_stride = if state.wlr_stride > 0 {
-                    state.wlr_stride
-                } else {
-                    state.buffer_width * 4
-                };
-                if state.buffer_width != width
-                    || state.buffer_height != height
-                    || new_stride != stride
-                    || state.shm_format.unwrap_or(wl_shm::Format::Xrgb8888) != shm_format
-                {
-                    tracing::warn!(
-                        old_w = width,
-                        old_h = height,
-                        new_w = state.buffer_width,
-                        new_h = state.buffer_height,
-                        "WLR: compositor changed buffer parameters, restarting capture"
-                    );
-                    frame.destroy();
-                    return Err(BufferParametersChanged.into());
-                }
-                frame.copy_with_damage(buffers[cap_idx]);
-                conn.flush().context("Wayland flush failed")?;
+            if !buffer_sent && submit_copy(state, &frame, cap_idx)? {
                 buffer_sent = true;
                 wait_started = Instant::now();
             }
@@ -520,6 +554,7 @@ mod tests {
         state.buffer_width = 640;
         state.buffer_height = 480;
         state.wlr_stride = 2560;
+        state.wlr_buffer_done = true;
         state.shm_format = Some(wayland_client::protocol::wl_shm::Format::Xrgb8888);
 
         reset_wlr_frame_state(&mut state);
@@ -531,6 +566,7 @@ mod tests {
         assert_eq!(state.buffer_width, 0);
         assert_eq!(state.buffer_height, 0);
         assert_eq!(state.wlr_stride, 0);
+        assert!(!state.wlr_buffer_done);
         assert_eq!(state.shm_format, None);
     }
 }

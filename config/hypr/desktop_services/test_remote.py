@@ -21,6 +21,33 @@ class RemoteTests(unittest.TestCase):
             self.assertEqual(remote.listener_status(dict(owned, pid=999999999)), dict(listening=False, connections=0))
         self.assertEqual(remote.listener_status(owned), dict(listening=False, connections=0))
 
+    def test_frame_limit_defaults_and_existing_profiles(self):
+        self.assertEqual(remote.normalize({'protocol': 'rdp'})['fps'], 60)
+        self.assertEqual(remote.normalize({})['fps'], 30)
+        self.assertEqual(remote.normalize({'protocol': 'rdp', 'fps': 24})['fps'], 24)
+
+    def test_stream_details_are_current_private_and_bounded(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, XDG_RUNTIME_DIR=folder):
+            owned = dict(protocol='rdp', pid=42)
+            path = Path(folder)/'hyperfusion-rdp-42.json'
+            sample = dict(pid=42, width=2560, height=1440, codec='AVC420', encoder='openh264',
+                          fps=58.42, encode_ms=9.68, password='never copied')
+            self.assertEqual(remote.stream_details(owned, 1), {})
+            path.write_text(json.dumps(sample))
+            self.assertEqual(remote.stream_details(owned, 1), dict(codec='AVC420', encoder='openh264',
+                             width=2560, height=1440, recent=True, fps=58.4, encode_ms=9.7))
+            self.assertEqual(remote.stream_details(owned, 0), {})
+            self.assertEqual(remote.stream_details(dict(owned, pid=99), 1), {})
+            self.assertEqual(remote.stream_details(dict(owned, protocol='vnc'), 1), {})
+            os.utime(path, (1, 1))
+            idle = remote.stream_details(owned, 1)
+            self.assertFalse(idle['recent'])
+            self.assertNotIn('fps', idle)
+            self.assertNotIn('encode_ms', idle)
+            for content in ('{', json.dumps(dict(sample, width=-1)), json.dumps(dict(sample, encoder='secret'))):
+                path.write_text(content)
+                self.assertEqual(remote.stream_details(owned, 1), {})
+
     def test_secrets_are_private_and_not_in_preferences(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder=Path(temporary)/'remote'

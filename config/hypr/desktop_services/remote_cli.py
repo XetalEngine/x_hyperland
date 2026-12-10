@@ -48,7 +48,8 @@ def execute(action, request):
             raise ValueError('Choose VNC or RDP.')
     result = snapshot()
     if action == 'refresh':
-        result.update(preferences=remote.preferences(), monitors=monitors(), addresses=remote.addresses())
+        result.update(preferences=remote.preferences(), settings_saved=(remote.DIRECTORY/'settings.json').is_file(),
+                      monitors=monitors(), addresses=remote.addresses())
     return result
 
 

@@ -6,6 +6,9 @@
 
 namespace {
 QString sizeText(double bytes) {
+  if (bytes > 0 && bytes < 1024. * 1024.)
+    return bytes >= 1024. ? QString::number(bytes / 1024., 'f', 0) + " KiB"
+                          : QString::number(bytes, 'f', 0) + " B";
   return bytes >= 1024. * 1024. * 1024.
       ? QString::number(bytes / (1024. * 1024. * 1024.), 'f', 1) + " GiB"
       : QString::number(bytes / (1024. * 1024.), 'f', 0) + " MiB";
@@ -237,15 +240,21 @@ void RamCleaner::finishCleanup(int code) {
     display(after);
     const auto cacheBefore = before["file_cache"].toDouble() + before["metadata_cache"].toDouble();
     const auto cacheAfter = after["file_cache"].toDouble() + after["metadata_cache"].toDouble();
+    const auto cacheChange = cacheAfter - cacheBefore;
+    const auto availableChange = after["available"].toDouble() - before["available"].toDouble();
+    const auto cacheSummary = cacheChange == 0 ? FusionI18n::text("Cache unchanged")
+        : FusionI18n::text(cacheChange < 0 ? "%1 less cache" : "%1 more cache").arg(sizeText(qAbs(cacheChange)));
+    const auto availableSummary = availableChange == 0 ? FusionI18n::text("Available RAM unchanged")
+        : FusionI18n::text(availableChange > 0 ? "%1 more RAM available" : "%1 less RAM available").arg(sizeText(qAbs(availableChange)));
     result->setText(FusionI18n::text("%1 · %2\nAvailable RAM: %3 → %4 (%5)\n"
                            "File + metadata cache: %6 → %7 (%8)\n"
                            "These are observed changes; running apps can allocate memory and rebuild caches during cleanup.")
         .arg(FusionI18n::text(completion["mode"] == "aggressive" ? "Aggressive" : "Normal"), QTime::currentTime().toString("HH:mm:ss"),
              sizeText(before["available"].toDouble()), sizeText(after["available"].toDouble()),
-             changeText(after["available"].toDouble() - before["available"].toDouble()),
-             sizeText(cacheBefore), sizeText(cacheAfter), changeText(cacheAfter - cacheBefore)));
+             changeText(availableChange),
+             sizeText(cacheBefore), sizeText(cacheAfter), changeText(cacheChange)));
     resultBox->show();
-    status->setText(FusionI18n::text("Cleanup complete. Your apps are still running."));
+    status->setText(cacheSummary + QStringLiteral(" · ") + availableSummary);
   } else if (code == 126) {
     status->setText(FusionI18n::text("Authentication cancelled. No cleanup was performed."));
   } else {

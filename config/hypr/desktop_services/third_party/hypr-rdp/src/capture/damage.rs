@@ -65,6 +65,14 @@ impl FrameDiffDamageDetector {
             let width_bytes = region_w as usize * 4;
             let region_h = region_h as usize;
 
+            if left == 0 && width_bytes == stride {
+                let start = top.saturating_mul(stride);
+                let end = start.saturating_add(region_h.saturating_mul(stride));
+                if end <= data.len() && end <= reference.len() {
+                    reference[start..end].copy_from_slice(&data[start..end]);
+                    continue;
+                }
+            }
             for row in 0..region_h {
                 let start = (top + row).saturating_mul(stride).saturating_add(left * 4);
                 let end = start.saturating_add(width_bytes);
@@ -110,7 +118,10 @@ impl FrameDiffDamageDetector {
                     let tile_w = DAMAGE_TILE_SIZE.min(right - tile_x);
                     let tile = (tile_x, tile_y, tile_w, tile_h);
                     if frame_tile_changed(data, reference, stride, tile) {
-                        push_unique_damage_region(&mut regions, tile);
+                        // Tiles visited within one candidate never overlap.
+                        if candidates.len() == 1 || !regions.contains(&tile) {
+                            regions.push(tile);
+                        }
                     }
                     tile_x += DAMAGE_TILE_SIZE;
                 }
@@ -155,13 +166,25 @@ pub(super) fn merge_damage_region(
     merge_nearby_damage_region(pending, region, DAMAGE_MERGE_DISTANCE);
 }
 
-fn push_unique_damage_region(
-    regions: &mut Vec<(i32, i32, i32, i32)>,
-    region: (i32, i32, i32, i32),
-) {
-    if !regions.contains(&region) {
-        regions.push(region);
-    }
+/// The AVC420 encoder consumes a whole picture. Join edge-adjacent changed
+/// tiles for its RDP metadata and reference copies, without covering gaps.
+pub(super) fn coalesce_avc420_regions(regions: &mut Vec<(i32, i32, i32, i32)>) {
+    regions.dedup_by(|next, prev| {
+        if prev.1 == next.1 && prev.3 == next.3 && prev.0 + prev.2 == next.0 {
+            prev.2 += next.2;
+            true
+        } else {
+            false
+        }
+    });
+    regions.dedup_by(|next, prev| {
+        if prev.0 == next.0 && prev.2 == next.2 && prev.1 + prev.3 == next.1 {
+            prev.3 += next.3;
+            true
+        } else {
+            false
+        }
+    });
 }
 
 fn merge_nearby_damage_region(
@@ -276,6 +299,23 @@ pub(super) fn damage_area_pixels(
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn avc420_merges_solid_tile_runs_and_keeps_gaps() {
+        let mut regions = vec![
+            (0, 0, 64, 64),
+            (64, 0, 32, 64),
+            (0, 64, 64, 64),
+            (64, 64, 32, 64),
+            (0, 128, 32, 32),
+            (64, 128, 32, 32),
+        ];
+        coalesce_avc420_regions(&mut regions);
+        assert_eq!(
+            regions,
+            [(0, 0, 96, 128), (0, 128, 32, 32), (64, 128, 32, 32)]
+        );
+    }
 
     #[test]
     fn damage_region_clamp_handles_extreme_coordinates_without_overflow() {

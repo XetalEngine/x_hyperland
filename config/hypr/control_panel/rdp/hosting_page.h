@@ -27,6 +27,9 @@ private:
     QProcess *process;
     QTimer *poll, *deadline;
     QGroupBox *setup;
+    QWidget *streamBox;
+    QLabel *streamInfo;
+    QPushButton *copyStream;
     QComboBox *protocol, *output, *address;
     QSpinBox *port, *fps;
     QLineEdit *username, *password;
@@ -37,7 +40,7 @@ private:
     QJsonObject components;
     QByteArray response;
     bool loaded = false, busy = false, running = false, responseTooLarge = false;
-    bool hasPassword = false, failed = false;
+    bool hasPassword = false, failed = false, suggestFps = false;
     void request(const QString &operation);
     void finished(int code);
     void populate(const QJsonObject &result);

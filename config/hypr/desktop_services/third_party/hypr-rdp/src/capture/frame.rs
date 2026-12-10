@@ -12,7 +12,8 @@ use crate::egfx::{
 };
 
 use super::damage::{
-    clamp_damage_region, damage_area_pixels, merge_damage_region, FrameDiffDamageDetector,
+    clamp_damage_region, coalesce_avc420_regions, damage_area_pixels, merge_damage_region,
+    FrameDiffDamageDetector,
 };
 
 /// Maximum consecutive encode failures before falling back to software encoder.
@@ -50,6 +51,7 @@ pub(super) struct FrameProcessor {
     pub(super) pending_damage_regions: Vec<(i32, i32, i32, i32)>,
     damage_detector: FrameDiffDamageDetector,
     pub(super) stats: FrameStats,
+    stream: super::stream_stats::StreamStats,
     pending_initial_resize: Option<DesktopSize>,
 }
 
@@ -488,6 +490,7 @@ impl FrameProcessor {
             pending_damage_regions: Vec::new(),
             damage_detector: FrameDiffDamageDetector::new(),
             stats: FrameStats::new(),
+            stream: super::stream_stats::StreamStats::new(),
             pending_initial_resize: None,
         }
     }
@@ -621,6 +624,8 @@ impl FrameProcessor {
                     .stats
                     .clearcodec_process_us_total
                     .saturating_add(process_start.elapsed().as_micros());
+                self.stream
+                    .sent(self.width, self.height, "ClearCodec", "software", None);
                 self.stats.record_sent(SentFrameStats {
                     width: self.width,
                     height: self.height,
@@ -780,7 +785,7 @@ impl FrameProcessor {
             } else {
                 false
             };
-            let frame_damage_regions = if force_full_frame {
+            let mut frame_damage_regions = if force_full_frame {
                 vec![(0, 0, self.width as i32, self.height as i32)]
             } else if self.sent_first_frame {
                 self.damage_detector.detect(
@@ -799,6 +804,9 @@ impl FrameProcessor {
                     &[(0, 0, self.width as i32, self.height as i32)],
                 )
             };
+            if self.egfx_codec == Some(EgfxCodec::Avc420) {
+                coalesce_avc420_regions(&mut frame_damage_regions);
+            }
             if self.sent_first_frame && frame_damage_regions.is_empty() {
                 self.pending_damage_regions.clear();
                 self.stats.record_no_damage_skip(self.width, self.height);
@@ -907,6 +915,17 @@ impl FrameProcessor {
                                     );
                                     if let Some(enc) = &mut self.h264_encoder {
                                         encoded.commit_after_send(enc);
+                                        let wire_codec = match codec {
+                                            EgfxCodec::Avc420 => "AVC420",
+                                            EgfxCodec::Avc444 => "AVC444",
+                                        };
+                                        self.stream.sent(
+                                            self.width,
+                                            self.height,
+                                            wire_codec,
+                                            enc.backend_name(),
+                                            Some(encode_elapsed),
+                                        );
                                     }
                                     self.damage_detector.update_reference_regions(
                                         data,
@@ -1054,6 +1073,8 @@ impl FrameProcessor {
                 tracing::info!("Display update channel closed");
                 return false;
             }
+            self.stream
+                .sent(self.width, self.height, "Bitmap", "software", None);
             self.damage_detector
                 .update_reference(data, self.height, self.stride as usize);
             self.pending_damage_regions.clear();

@@ -3,6 +3,7 @@ import fcntl
 import getpass
 import ipaddress
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -26,6 +27,8 @@ TERMINAL_ESCAPE = re.compile(
 
 def normalize(value):
     data = {**DEFAULTS, **value}
+    if data['protocol'] == 'rdp' and 'fps' not in value:
+        data['fps'] = 60
     if data['version'] != 1: raise ValueError('Unsupported remote desktop settings.')
     if data['protocol'] not in ('vnc','rdp'): raise ValueError('Choose VNC or RDP.')
     data['address'] = str(ipaddress.ip_address(data['address']))
@@ -40,7 +43,7 @@ def normalize(value):
 
 
 def preferences(directory=DIRECTORY):
-    return normalize(read(directory/'settings.json', DEFAULTS))
+    return normalize(read(directory/'settings.json', {}))
 
 
 def addresses():
@@ -95,6 +98,46 @@ def listener_status(owned):
         return dict(listening=False, connections=0)
 
 
+def stream_runtime():
+    runtime = os.environ.get('XDG_RUNTIME_DIR')
+    if runtime and Path(runtime).is_absolute() and Path(runtime).is_dir():
+        return Path(runtime)
+    return None
+
+
+def stream_details(owned, connections):
+    if not owned or owned['protocol'] != 'rdp' or not connections:
+        return {}
+    runtime = stream_runtime()
+    if runtime is None:
+        return {}
+    try:
+        with (runtime/f'hyperfusion-rdp-{owned["pid"]}.json').open('rb') as stream:
+            modified = os.fstat(stream.fileno()).st_mtime
+            if modified < owned.get('started_at', 0):
+                return {}
+            age = time.time() - modified
+            data = json.loads(stream.read(1024))
+        if not isinstance(data, dict) or data.get('pid') != owned['pid']:
+            return {}
+        codec, encoder = data['codec'], data['encoder']
+        if codec not in ('AVC420', 'AVC444', 'ClearCodec', 'Bitmap') or encoder not in (
+                'openh264', 'openh264-avc444', 'vaapi', 'software'):
+            return {}
+        if not all(type(data[k]) is int and 0 < data[k] <= 65535 for k in ('width', 'height')):
+            return {}
+        details = {k: data[k] for k in ('codec', 'encoder', 'width', 'height')}
+        details['recent'] = 0 <= age <= 3
+        if details['recent']:
+            for key in ('fps', 'encode_ms'):
+                value = data.get(key)
+                if type(value) in (int, float) and 0 <= value <= 1e6 and math.isfinite(value):
+                    details[key] = round(value, 1)
+        return details
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def status(directory=DIRECTORY):
     owned = process(directory)
     text = ''
@@ -112,7 +155,8 @@ def status(directory=DIRECTORY):
         # so applying this update never requires interrupting a sharing session.
         text = TERMINAL_ESCAPE.sub('', text).replace('\r\n', '\n').replace('\r', '\n')
         text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]', '', text)
-    return dict(running=bool(owned), process=owned, **listener_status(owned),
+    listener = listener_status(owned)
+    return dict(running=bool(owned), process=owned, **listener, stream=stream_details(owned, listener["connections"]),
                 installed=bool(executable(preferences(directory)['protocol'])), log=text)
 
 
@@ -170,6 +214,7 @@ def start(directory=DIRECTORY):
         socket_path.unlink(missing_ok=True)
         address = data['address'] if ':' not in data['address'] else '['+data['address']+']'
         config='server.conf' if data['protocol']=='vnc' else 'rdp.toml'
+        env = dict(os.environ, NO_COLOR='1')
         if data['protocol']=='vnc':
             write(directory/config, server_config(data, (directory/'password').read_text(), directory))
             argv = [program, '-C', str(directory/config), '-S', str(socket_path),
@@ -184,12 +229,17 @@ def start(directory=DIRECTORY):
                 output=output,fps=data['fps'],audio_mode='mirror',keyboard_layout_policy='compositor',file_transfer_mode='off')
             write(directory/config,'\n'.join(key+' = '+json.dumps(value) for key,value in settings.items())+'\n')
             argv=[program,'--config',str(directory/config)]
+            runtime = stream_runtime()
+            if runtime:
+                env['HYPR_RDP_STATS_DIR'] = str(runtime)
         log = os.open(directory/'server.log', os.O_CREAT|os.O_WRONLY|os.O_TRUNC, 0o600)
         try:
+            started_at = time.time()
             child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                     env=dict(os.environ, NO_COLOR='1'), start_new_session=True)
+                                     env=env, start_new_session=True)
         finally: os.close(log)
-        record = dict(pid=child.pid, start=process_start(child.pid), output=output,config=config,protocol=data['protocol'],
+        record = dict(pid=child.pid, start=process_start(child.pid), started_at=started_at,
+                      output=output, config=config, protocol=data['protocol'], fps=data['fps'],
                       address=data['address'], port=data['port'], control=data['control'], fingerprint=fingerprint)
         write(directory/'process.json', record)
         for _ in range(30):
@@ -212,6 +262,10 @@ def stop(directory=DIRECTORY):
             if not process(directory): break
             time.sleep(.1)
         if process(directory): raise RuntimeError('The sharing process has not stopped yet. Retry Stop sharing.')
+        runtime = stream_runtime()
+        if owned['protocol'] == 'rdp' and runtime:
+            try: (runtime/f'hyperfusion-rdp-{owned["pid"]}.json').unlink(missing_ok=True)
+            except OSError: pass
     (directory/'process.json').unlink(missing_ok=True)
     return status(directory)
 
