@@ -154,10 +154,13 @@ settings provide defaults for new folders. Folder keys hash normalized URLs
 with passwords removed; navigation and selection history stay in memory.
 Pickers use a separate folder-view scope per application and operation.
 
-The compact toolbar contains the address and folder filter; the slim tab strip
-puts preview and new-tab buttons side by side. This PC keeps physical disks and
-their partitions grouped in compact cards with symbolic icons and thin capacity
-bars. The card view uses fixed 380 × 120 tiles, including prefixes and standalone
+The compact toolbar contains the address and folder filter. Choose **Details**
+on the right or press **Alt+P** to show or hide the details pane. The **+** beside
+the last tab opens This PC in a new tab, as does **Ctrl+T**.
+
+This PC keeps physical disks and their partitions grouped in compact cards with
+symbolic icons and thin capacity bars. The card view uses fixed 380 × 120 tiles,
+including prefixes and standalone
 swap devices such as zram0. Window resizing changes the number of columns, not
 the tile sizes. Each data volume gets its own tile, stacked with the other
 volumes of the same physical disk. Boot, reserved, recovery and swap partitions appear as small icons inside

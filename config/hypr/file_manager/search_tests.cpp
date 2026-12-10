@@ -30,9 +30,10 @@ class SearchTests : public QObject {
   static void show(SearchWindow &window) {
     window.resize(1200, 800);
     window.show();
+    QTRY_VERIFY(window.isVisible());
     window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
     window.browser()->view()->setFocus();
-    QTest::qWait(60);
   }
   static QPushButton *button(QWidget *widget, const QString &text) {
     for (auto *candidate : widget->findChildren<QPushButton *>())

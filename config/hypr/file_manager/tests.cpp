@@ -710,6 +710,7 @@ print(json.dumps(rows))
     int customWidth=0;
     {
       FilesWindow window(initial,false,path);window.setAttribute(Qt::WA_DeleteOnClose,false);window.show();
+      QTRY_VERIFY(window.isVisible());
       auto *pane=window.findChild<QStackedWidget *>("previewStack");QVERIFY(pane);
       auto *split=qobject_cast<QSplitter *>(pane->parentWidget());QVERIFY(split);
       auto *action=window.findChild<QAction *>("previewPaneAction");QVERIFY(action);
@@ -1907,6 +1908,7 @@ print(json.dumps(rows))
                        temporary.path() + "/ui.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false);
     window.show();
+    QTRY_VERIFY(window.isVisible());
     auto *tab = window.browser();
     QTRY_COMPARE_WITH_TIMEOUT(tab->proxy->rowCount(), 1, 10000);
     clickFile(tab, QUrl::fromLocalFile(original));
@@ -1982,7 +1984,7 @@ print(json.dumps(rows))
     QCOMPARE(window.findChild<QTabWidget *>()->count(), 2);
     QTest::keyClick(window.browser(), Qt::Key_W, Qt::ControlModifier);
     QCOMPARE(window.findChild<QTabWidget *>()->count(), 1);
-    QVERIFY(finished.count() >= 3);
+    QTRY_VERIFY(finished.count() >= 3);
     window.close();
   }
   void selectedFileAddressKeepsFolderNavigation() {
@@ -2045,6 +2047,7 @@ print(json.dumps(rows))
                        temporary.path() + "/mouse.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false);
     window.show();
+    QTRY_VERIFY(window.isVisible());
     auto *tab = window.browser();
     QTRY_COMPARE(tab->proxy->rowCount(), 2);
     for (int mode = 0; mode < 5; ++mode) {

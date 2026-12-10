@@ -209,19 +209,80 @@ private slots:
     window.browser()->model->dirLister()->stop();
     window.close();
   }
+  void newTabButtonFollowsTabs_data() {
+    QTest::addColumn<bool>("rtl");
+    QTest::newRow("left to right") << false;
+    QTest::newRow("right to left") << true;
+  }
+  void newTabButtonFollowsTabs() {
+    QFETCH(bool, rtl);
+    const auto settings = temporary.path() + (rtl ? "/tab-strip-rtl.ini" : "/tab-strip.ini");
+    FilesWindow window(folder("Pictures"), false, settings);
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    window.setLayoutDirection(rtl ? Qt::RightToLeft : Qt::LeftToRight);
+    window.resize(1440, 800);
+    window.show();
+    QTRY_VERIFY(window.isVisible());
+    auto *tabs = window.findChild<QTabWidget *>("folderTabs");
+    auto *bar = tabs->tabBar();
+    auto *add = tabs->findChild<QToolButton *>("newTabButton");
+    QVERIFY(add && add->isVisible());
+    const auto besideLastTab = [&] {
+      const QRect tab = bar->tabRect(tabs->count() - 1);
+      const QRect last(bar->mapTo(tabs, tab.topLeft()), tab.size());
+      const QRect button(add->mapTo(tabs, QPoint()), add->size());
+      const int gap = rtl ? last.left() - button.right() - 1 : button.left() - last.right() - 1;
+      return gap >= 0 && gap <= 8 && last.top() <= button.center().y()
+          && button.center().y() <= last.bottom() && tabs->childAt(button.center()) == add;
+    };
+    QTRY_VERIFY(besideLastTab());
+    QTest::mouseClick(add, Qt::LeftButton);
+    QCOMPARE(tabs->count(), 2);
+    QCOMPARE(window.browser()->location(), Fusion::computerUrl());
+    QTRY_VERIFY(besideLastTab());
+    const auto longFolder = folder("A longer name on the last folder tab");
+    window.openLocation(longFolder);
+    QTRY_VERIFY(besideLastTab());
+    bar->moveTab(1, 0);
+    window.runAction("closeTab");
+    QCOMPARE(tabs->count(), 1);
+    QTRY_VERIFY(besideLastTab());
+
+    window.resize(760, 500);
+    for (int i = 0; i < 7; ++i) window.openLocation(longFolder, true);
+    QTRY_VERIFY(bar->sizeHint().width() > bar->width());
+    const QPoint center = add->mapTo(tabs, add->rect().center());
+    QCOMPARE(tabs->childAt(center), add);
+    QVERIFY(!bar->geometry().contains(center));
+    QTest::mouseClick(add, Qt::LeftButton);
+    QCOMPARE(tabs->count(), 9);
+    QCOMPARE(window.browser()->location(), Fusion::computerUrl());
+    window.close();
+  }
   void folderPreviewFollowsTabsAndKeepsItsWidth() {
     const QUrl a("computer:/?preview=a"), b("computer:/?preview=b");
     FilesWindow window(a, false, temporary.path() + "/preview.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false); window.show();
     QTRY_VERIFY(window.isVisible());
     auto *pane = window.findChild<QStackedWidget *>("previewStack");
+    auto *details = window.findChild<QToolButton *>("detailsPaneButton");
+    QVERIFY(details && details->isVisible() && details->isChecked());
+    QCOMPARE(details->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+    QVERIFY(!details->text().isEmpty() && !details->icon().isNull());
     auto *split = qobject_cast<QSplitter *>(pane->parentWidget());
     auto sizes = split->sizes(); sizes[2] = 340; split->setSizes(sizes);
     const auto width = pane->width(); QVERIFY(width > 270);
-    window.runAction("preview"); QVERIFY(!pane->isVisible());
+    QTest::mouseClick(details, Qt::LeftButton);
+    QVERIFY(!pane->isVisible() && !details->isChecked());
     window.openLocation(b, true); QVERIFY(pane->isVisible());
+    QVERIFY(details->isChecked());
     auto *tabs = window.findChild<QTabWidget *>("folderTabs"); tabs->setCurrentIndex(0);
-    QVERIFY(!pane->isVisible()); window.runAction("preview");
+    QVERIFY(!pane->isVisible() && !details->isChecked());
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    window.browser()->setFocus();
+    QTest::keyClick(&window, Qt::Key_P, Qt::AltModifier);
+    QTRY_VERIFY(pane->isVisible() && details->isChecked());
     QTRY_COMPARE(pane->width(), width); window.close();
   }
   void pickerViewDoesNotOverwriteFiles() {
@@ -446,6 +507,7 @@ private slots:
     QVERIFY(address->rect().contains(filterRect));
     QVERIFY(!editorRect.intersects(filterRect));
     QVERIFY(window.findChild<QToolButton *>("fileOptions")->isVisible());
+    QVERIFY(window.findChild<QToolButton *>("detailsPaneButton")->isVisible());
     auto *controls = window.findChild<QWidget *>("windowControls");
     QVERIFY(controls->isVisible());
     QVERIFY(window.rect().contains(QRect(controls->mapTo(&window, QPoint()), controls->size())));

@@ -224,6 +224,10 @@ private slots:
     {
       PickerWindow picker(input,path,false);prepare(picker);
       auto *pane=picker.findChild<QStackedWidget *>("previewStack");QVERIFY(pane);
+      auto *add=picker.findChild<QToolButton *>("newTabButton");
+      auto *details=picker.findChild<QToolButton *>("detailsPaneButton");
+      QVERIFY(add && !add->isVisible());
+      QTRY_VERIFY(details && details->isVisible());
       auto *split=qobject_cast<QSplitter *>(pane->parentWidget());QVERIFY(split);
       QTRY_VERIFY(pane->isVisible() && pane->width()>=240);
       QVERIFY(!split->isCollapsible(2));
@@ -247,8 +251,9 @@ private slots:
     PickerWindow recovered(input,path,false);prepare(recovered);
     auto *pane=recovered.findChild<QStackedWidget *>("previewStack");
     QTRY_VERIFY(pane->isVisible() && pane->width()>=240);
-    recovered.runAction("preview");QVERIFY(!pane->isVisible());
-    recovered.runAction("preview");QTRY_VERIFY(pane->isVisible() && pane->width()>=240);
+    auto *details=recovered.findChild<QToolButton *>("detailsPaneButton");
+    QTest::mouseClick(details,Qt::LeftButton);QVERIFY(!pane->isVisible());
+    QTest::mouseClick(details,Qt::LeftButton);QTRY_VERIFY(pane->isVisible() && pane->width()>=240);
     recovered.close();saved.settings.sync();QVERIFY(!saved.settings.contains("splitter"));
   }
   void compactActionsWhenResized_data() {

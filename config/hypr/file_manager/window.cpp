@@ -48,6 +48,18 @@
 
 namespace {
 enum PlaceRole { UrlRole = Qt::UserRole, PinRole, VolumeRole, SectionRole, NetworkComputerRole };
+class FolderTabs final : public QTabWidget {
+protected:
+  void initStyleOption(QStyleOptionTabWidgetFrame *option) const override {
+    QTabWidget::initStyleOption(option);
+    if (option->rightCornerWidgetSize.isEmpty()) return;
+    // Give the corner layout the spare tab-strip width. Its leading button
+    // follows the last tab, and Qt reserves room for it when the tabs scroll.
+    const int spare = option->rect.width() - option->tabBarSize.width();
+    option->rightCornerWidgetSize.setWidth(qMax(option->rightCornerWidgetSize.width(), spare));
+  }
+};
+
 class PlacesTree : public QTreeWidget {
 public:
   explicit PlacesTree(QWidget *parent = nullptr) : QTreeWidget(parent), slide(this) {
@@ -462,7 +474,6 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   addressHost = new QStackedWidget;
   addressHost->setObjectName("navigationHost");
   addressHost->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-  addressHost->setMinimumWidth(300);
   toolbar->addWidget(addressHost);
   auto *empty = new QToolButton;
   empty->setObjectName("emptyTrashButton");
@@ -489,15 +500,19 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
     action->setData(mode);action->setCheckable(true);viewActions->addAction(action);
   }
   toolbar->addWidget(views);
-  previewAction = tool("view-preview", "Preview pane", [this] {
-    if (browser()) browser()->setPreview(previewAction->isChecked(),
-        previewStack->isVisible() ? previewStack->width() : -1);
-    updateCurrent();
-  });
-  previewAction->setCheckable(true);
+  previewAction = toolbar->addAction(Fusion::symbolicIcon("sidebar-show-right-symbolic"),
+      FusionI18n::text("Details"), this, [this](bool visible) {
+        if (browser()) browser()->setPreview(visible,
+            previewStack->isVisible() ? previewStack->width() : -1);
+        updateCurrent();
+      });
   previewAction->setObjectName("previewPaneAction");
-  previewAction->setChecked(
-      preferences.settings.value("preview", true).toBool());
+  previewAction->setCheckable(true);
+  previewAction->setChecked(preferences.settings.value("preview", true).toBool());
+  previewAction->setToolTip(FusionI18n::text("Show or hide the details pane") + " · Alt+P");
+  auto *detailsButton = qobject_cast<QToolButton *>(toolbar->widgetForAction(previewAction));
+  detailsButton->setObjectName("detailsPaneButton");
+  detailsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   auto *menuButton = new QToolButton;
   menuButton->setProperty("fusionIcon", "application-menu");
   menuButton->setIcon(Fusion::icon("application-menu"));
@@ -579,7 +594,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
     rebuildPlaces();
     return true;
   };
-  tabs = new QTabWidget;
+  tabs = new FolderTabs;
   tabs->setObjectName("folderTabs");
   tabs->tabBar()->setObjectName("folderTabBar");
   // The shared theme supplies the tab borders. Qt's document frame draws a
@@ -595,29 +610,18 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   auto *cornerLayout = new QHBoxLayout(tabCorner);
   cornerLayout->setContentsMargins(2, 0, 3, 0);
   cornerLayout->setSpacing(2);
-  auto *previewToggle = new QToolButton;
-  previewToggle->setObjectName("previewToggle");
-  previewToggle->setFixedSize(26, 26);
-  previewToggle->setAutoRaise(true);
-  auto updatePreviewToggle = [this, previewToggle] {
-    const bool visible = previewAction->isChecked();
-    previewToggle->setArrowType(visible ? Qt::RightArrow : Qt::LeftArrow);
-    previewToggle->setAccessibleName(visible ? "Hide preview pane" : "Show preview pane");
-    previewToggle->setToolTip(previewToggle->accessibleName() + " · Alt+P");
-  };
-  updatePreviewToggle();
-  connect(previewAction, &QAction::toggled, previewToggle, updatePreviewToggle);
-  connect(previewToggle, &QToolButton::clicked, previewAction, &QAction::trigger);
-  cornerLayout->addWidget(previewToggle, 0, Qt::AlignHCenter);
   auto *newTab = new QToolButton;
   newTab->setObjectName("newTabButton");
   newTab->setText("+");
+  newTab->setAccessibleName(FusionI18n::text("New tab"));
+  newTab->setAutoRaise(true);
   newTab->setToolTip(FusionI18n::text("New tab · Ctrl+T"));
-  newTab->setFixedSize(26, 26);
-  cornerLayout->addWidget(newTab, 0, Qt::AlignHCenter);
+  newTab->setFixedWidth(28);
+  newTab->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+  cornerLayout->addWidget(newTab);
+  cornerLayout->addStretch();
   tabs->setCornerWidget(tabCorner);
-  connect(newTab, &QToolButton::clicked, this,
-          [this] { addTab(Fusion::computerUrl()); });
+  connect(newTab, &QToolButton::clicked, this, [this] { runAction("newTab"); });
   previewStack = new QStackedWidget;
   previewStack->setObjectName("previewStack");
   previewStack->setMinimumWidth(240);
@@ -1944,7 +1948,7 @@ void FilesWindow::closeEvent(QCloseEvent *event) {
 void FilesWindow::preparePicker() {
   tabs->setTabsClosable(false);
   tabs->tabBar()->setTabButton(0, QTabBar::RightSide, nullptr);
-  if (auto *button = findChild<QToolButton *>("newTabButton")) button->hide();
+  tabs->cornerWidget()->hide();
   reopenTabAction->setVisible(false);
   for (const auto &id : {"newTab", "newWindow", "closeTab", "reopenTab", "nextTab", "previousTab"})
     if (shortcuts.contains(id)) shortcuts[id]->setEnabled(false);
