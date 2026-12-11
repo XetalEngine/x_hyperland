@@ -104,7 +104,7 @@ class Tile(Gtk.EventBox):
 
     def resize_icon(self):
         settings = self.canvas.controller.settings
-        self.set_size_request(*model.cell(settings))
+        self.set_size_request(*self.canvas.cell_size)
         self.image.set_pixel_size(settings['size'])
         self.update_label()
         thumbnail = self.info.get_attribute_byte_string('thumbnail::path')
@@ -119,7 +119,7 @@ class Tile(Gtk.EventBox):
     def update_label(self):
         controller = self.canvas.controller
         name = self.info.get_display_name()
-        cell_width = model.cell(controller.settings)[0]
+        cell_width = self.canvas.cell_size[0]
         selected = self.name in controller.selected
         state = (name, controller.labels, cell_width, self.label.get_pango_context().get_serial(), selected)
         if self.label_state == state: return
@@ -285,6 +285,8 @@ class Canvas(Gtk.Layout):
         super().__init__()
         self.controller, self.surface = controller, surface
         self.monitor = ''
+        self.reserved = None
+        self.label_measurement = (None, None)
         self.positions, self.tiles = {}, {}
         self.last_layout = None
         self.rubber = None
@@ -308,10 +310,31 @@ class Canvas(Gtk.Layout):
         self.connect('drag-data-received', self.received)
         self.connect('destroy', self.cancel_archive_drops)
 
+    @property
+    def cell_size(self):
+        return model.cell(self.controller.settings, self.monitor)
+
+    def measure_cell(self, available_width):
+        controller = self.controller
+        # The canvas uses the tile label's font even before the first icon exists.
+        layout = self.create_pango_layout('0')
+        digit, line = layout.get_pixel_size()
+        size, labels = controller.settings['size'], controller.labels
+        width = max(size+12, min(digit*labels.wrap_width+12, available_width))
+        key = (controller.generation, id(controller.entries), labels, size, width, line,
+               layout.get_context().get_serial())
+        if self.label_measurement[0] != key:
+            rows = labels.max_lines
+            if labels.always_full:
+                rows = max((labels.text(info.get_display_name(), layout, max(1, width-12), True).count('\n')+1
+                            for info in controller.entries.values()), default=1)
+            self.label_measurement = (key, (width, max(size+58, size+24+line*rows)))
+        return self.label_measurement[1]
+
     def update(self, positions):
         area = self.controller.areas.get(self.monitor, (0, 0, 1, 1))
         state = (positions, area, self.controller.settings['size'], self.controller.labels,
-                 model.cell(self.controller.settings),
+                 self.cell_size, self.controller.bounds.get(self.monitor),
                  {name: self.controller.entries[name] for name in positions})
         if state == self.last_layout: return
         self.last_layout = state
@@ -340,14 +363,17 @@ class Canvas(Gtk.Layout):
             tile.image.set_opacity(.45 if self.controller.clipboard.owned and self.controller.clipboard.cut
                                    and self.controller.uri(name) in self.controller.clipboard.urls else 1)
         area = self.controller.areas.get(self.monitor, (0, 0, 1, 1))
-        width, height = model.cell(self.controller.settings)
-        self.set_size(max([area[0]+area[2], *[x+width+12 for x,y in self.positions.values()]]),
-                      max([area[1]+area[3], *[y+max(height,self.tiles[name].get_preferred_height().natural_height)+12
-                          for name,(x,y) in self.positions.items()]]))
+        width, height = self.cell_size
+        right, bottom = area[0]+area[2], area[1]+area[3]
+        used_x = max((x+width for x,y in self.positions.values()), default=0)
+        used_y = max((y+max(height, self.tiles[name].get_preferred_height().natural_height)
+                      for name,(x,y) in self.positions.items()), default=0)
+        _, _, screen_w, screen_h = self.controller.bounds.get(self.monitor, (0, 0, right, bottom))
+        self.set_size(screen_w+max(0, used_x-right), screen_h+max(0, used_y-bottom))
         self.queue_draw()
 
     def hit(self, x, y):
-        width, height = model.cell(self.controller.settings)
+        width, height = self.cell_size
         return next((name for name, (a, b) in reversed(list(self.positions.items()))
                      if a <= x < a+width and b <= y < b+height), None)
 
@@ -364,7 +390,7 @@ class Canvas(Gtk.Layout):
         if not self.rubber: return False
         self.rubber[2:4] = [event.x, event.y]
         x1, x2 = sorted((self.rubber[0], event.x)); y1, y2 = sorted((self.rubber[1], event.y))
-        width, height = model.cell(self.controller.settings)
+        width, height = self.cell_size
         selected = {name for name, (x, y) in self.positions.items()
                     if x < x2 and x+width > x1 and y < y2 and y+height > y1}
         self.controller.select(selected | self.rubber[4])
@@ -584,7 +610,7 @@ class Canvas(Gtk.Layout):
             if destination == model.TRASH:
                 self.controller.trash([url for url in urls if url != model.TRASH])
             elif destination is None and operation == Gdk.DragAction.MOVE and len(names) == len(urls):
-                offset = drag.get('offset', [model.cell(self.controller.settings)[0]/2, 20])
+                offset = drag.get('offset', [self.cell_size[0]/2, 20])
                 self.controller.reposition(self.monitor, names, (x-offset[0], y-offset[1]), drag.get('anchor'))
             else:
                 if model.TRASH in urls: raise ValueError('Trash can be repositioned on the desktop, but cannot be moved into a folder.')
@@ -650,7 +676,6 @@ class Icons:
         self.labels_path = PROFILE_ROOT/'file_manager/state/settings.ini'
         self.labels = IconLabels.read(self.labels_path)
         self.labels_monitor = None
-        self.measured_labels = None
         self.entries, self.canvases, self.areas = {}, {}, {}
         self.bounds, self.placements = {}, {}
         self.selected, self.anchor, self.drag = set(), None, {}
@@ -901,7 +926,7 @@ class Icons:
             monitors = json.loads(subprocess.check_output(['hyprctl', '-j', 'monitors'],
                                  env=self.launch_env, timeout=1, stderr=subprocess.DEVNULL))
         except (OSError, ValueError, subprocess.SubprocessError): monitors = []
-        surfaces = []
+        surfaces, cells = [], {}
         self.bounds = {}
         for surface, canvas in self.canvases.items():
             monitor = surface.desktop_monitor
@@ -909,33 +934,34 @@ class Icons:
             match = next((item for item in monitors if item['name'] == canvas.monitor), None)
             if match is None:
                 match = next((item for item in monitors if item['x'] == geometry.x and item['y'] == geometry.y), {})
-            canvas.monitor = match.get('name') or f'{monitor.get_model()}-{geometry.x}-{geometry.y}'
-            left, top, right, bottom = match.get('reserved', [0, 32, 0, 0])
+            canvas.monitor = match.get('name') or canvas.monitor or f'{monitor.get_model()}-{geometry.x}-{geometry.y}'
+            if 'reserved' in match:
+                canvas.reserved = match['reserved']
+            if canvas.reserved is None:
+                work = monitor.get_workarea()
+                reserved = (work.x-geometry.x, work.y-geometry.y,
+                            geometry.x+geometry.width-work.x-work.width,
+                            geometry.y+geometry.height-work.y-work.height)
+            else:
+                reserved = canvas.reserved
+            left, top, right, bottom = (max(0, math.ceil(value)) for value in reserved)
             width, height = match.get('width', geometry.width), match.get('height', geometry.height)
             if match.get('transform', 0) % 2: width, height = height, width
             scale = match.get('scale', 1)
-            area = (int(left+16), int(top+16), max(1, round(width/scale)-int(left+right)-32),
-                    max(1, round(height/scale)-int(top+bottom)-32))
+            width, height = round(width/scale), round(height/scale)
+            # A configured layer surface gives the compositor's exact logical size,
+            # including its rounding on fractional scales and rotated outputs.
+            if surface.get_mapped() and min(surface.get_allocated_width(), surface.get_allocated_height()) > 1:
+                width, height = surface.get_allocated_width(), surface.get_allocated_height()
+            workarea = (left, top, max(1, width-left-right), max(1, height-top-bottom))
+            tile = canvas.measure_cell(workarea[2])
+            cells[canvas.monitor] = tile
+            area = model.grid_area(workarea, tile)
             x, y = match.get('x', geometry.x), match.get('y', geometry.y)
-            self.bounds[canvas.monitor] = (x, y, round(width/scale), round(height/scale))
+            self.bounds[canvas.monitor] = (x, y, width, height)
             surfaces.append((x != 0 or y != 0, x, y, canvas.monitor, area))
         self.areas = {row[3]: row[4] for row in sorted(surfaces)}
-        if self.canvases and self.areas:
-            canvas = next(iter(self.canvases.values()))
-            tile = next(iter(canvas.tiles.values()), None)
-            layout = (tile.label if tile else canvas).create_pango_layout('0')
-            digit, line = layout.get_pixel_size()
-            size = self.settings['size']
-            width = min(max(size+12, digit*self.labels.wrap_width+12),
-                        min(area[2] for area in self.areas.values()))
-            measure = (self.generation, id(self.entries), self.labels, size, width, line, layout.get_context().get_serial())
-            if measure != self.measured_labels:
-                rows = self.labels.max_lines
-                if self.labels.always_full:
-                    rows = max((self.labels.text(info.get_display_name(), layout, width-12, True).count('\n')+1
-                                for info in self.entries.values()), default=1)
-                self.settings.label_cell = (max(1,width), max(size+58,size+24+line*rows))
-                self.measured_labels = measure
+        self.settings.label_cells = cells
         if self.settings['enabled']: self.place_incoming()
         layout = model.layout(self.entries if self.settings['enabled'] else [], self.areas, self.settings)
         if (self.settings['enabled'] and self.areas and not self.settings['auto_arrange']
@@ -948,12 +974,12 @@ class Icons:
 
     def change(self, update):
         try:
-            cell = self.settings.label_cell
+            cells = self.settings.label_cells
             def edit(settings):
-                settings.label_cell = cell
+                settings.label_cells = cells
                 update(settings)
             self.settings = self.store.change(edit)
-            self.settings.label_cell = cell
+            self.settings.label_cells = cells
         except (OSError, ValueError) as error:
             self.error(str(error)); return False
         self.schedule_layout()

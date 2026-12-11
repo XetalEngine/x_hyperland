@@ -7,6 +7,10 @@ application windows and panels. Turning icons off only hides them.
 **Wallpaper** opens the same wallpaper switcher as **Super+W**, including its
 collections and hidden-thumbnail tabs. If it is already open, it stays visible.
 
+The icon grid automatically fits full rows and columns between the panels on
+each monitor and spreads spare space between icons. It adjusts when the icon
+size, resolution, scale or screen orientation changes.
+
 **View** contains icon visibility and size. **Arrange icons** offers Columns
 (the default), Rows, and alignment controls.
 **Auto align** is on by default: drag an icon to any grid cell and it snaps there,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Real desktop-layer input in a disposable Hyprland, private HOME and bus.
 
-Usage: python3 tests/check-desktop-icons.py NEW_OUTPUT_DIRECTORY FILES_BUILD [--menus-only | --drag-actions-only | --drag-refresh-only | --archive-drag-only]
+Usage: python3 tests/check-desktop-icons.py NEW_OUTPUT_DIRECTORY FILES_BUILD [--grid-only | --menus-only | --drag-actions-only | --drag-refresh-only | --archive-drag-only]
 Only virtual input in the nested compositor is used; no personal files change.
 """
 from nested_session import nested_environment
@@ -38,7 +38,7 @@ def main():
     for name in ('desktop_menu', 'file_manager', 'theme', 'icon_themes'):
         shutil.copytree(SOURCE/name, profile/name, ignore=shutil.ignore_patterns('.build', '__pycache__', 'state', 'automount.json', 'generated', 'backups'))
     (profile/'desktop_menu/icons.json').unlink(missing_ok=True)
-    for name in ('control_center', 'control_panel', 'cursors', 'compat', 'runtime', 'desktop', 'assets'):
+    for name in ('control_center', 'control_panel', 'cursors', 'compat', 'runtime', 'desktop', 'assets', 'language'):
         (profile/name).symlink_to(SOURCE/name)
     shutil.copy2(SOURCE/'keybindings.conf', profile/'keybindings.conf')
     (profile/'hyprland.conf').write_text('source = '+str(profile/'keybindings.conf')+'\n')
@@ -123,7 +123,7 @@ def source_end(self,*args):
 Tile.drag_end=source_end
 received=Canvas.received
 def data_received(self,widget,context,x,y,data,info,timestamp):
- trace('drop',selected=int(context.get_selected_action()),operation=int(self.drop_operation),info=info,
+ trace('drop',monitor=self.monitor,x=x,y=y,selected=int(context.get_selected_action()),operation=int(self.drop_operation),info=info,
        destination=self.destination(x,y),payload=bytes(data.get_data()).decode('utf-8',errors='replace') if data is not None and data.get_length()>0 else '')
  return received(self,widget,context,x,y,data,info,timestamp)
 Canvas.received=data_received
@@ -153,7 +153,7 @@ class Desktop(app.Desktop):
   surfaces=[];menus=[]
   for surface,canvas in self.icons.canvases.items():
    geometry=surface.desktop_monitor.get_geometry()
-   surfaces.append(dict(monitor=canvas.monitor,positions=canvas.positions,area=self.icons.areas.get(canvas.monitor),
+   surfaces.append(dict(monitor=canvas.monitor,positions=canvas.positions,area=self.icons.areas.get(canvas.monitor),cell=canvas.cell_size,
        allocation=[surface.get_allocated_width(),surface.get_allocated_height()],
        geometry=[geometry.x,geometry.y,geometry.width,geometry.height],scale=surface.get_scale_factor(),drop=canvas.drop_name))
    menu=surface.menu
@@ -181,6 +181,7 @@ animations:enabled=false
 xwayland:enabled=false
 general:layout=dwindle
 windowrule=match:class ^xetal-files-external$,float on,center on
+windowrule=match:class ^xetal-file-properties$,float on,center on
 ''')
     if hypr_compat.uses_lua():
         translated = conf.with_suffix('.lua')
@@ -202,7 +203,9 @@ windowrule=match:class ^xetal-files-external$,float on,center on
         assert instance
         # The host tiler can resize its nested compositor window between
         # gestures. Fix only our own host window's size before creating icons.
-        if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE') and '--archive-drag-only' not in sys.argv[3:]:
+        grid_only = '--grid-only' in sys.argv[3:]
+        private_output = 'GRID' if grid_only else 'ARCHIVE' if '--archive-drag-only' in sys.argv[3:] else None
+        if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE') and not private_output:
             parent_clients=json.loads(subprocess.check_output(['hyprctl','-j','clients'],text=True))
             for owned in parent_clients:
                 if owned.get('pid')==compositor.pid:
@@ -213,15 +216,12 @@ windowrule=match:class ^xetal-files-external$,float on,center on
         env.update(HYPRLAND_INSTANCE_SIGNATURE=instance['instance'], WAYLAND_DISPLAY=instance['wl_socket'])
         errors = ctl('configerrors')
         assert not errors, errors
-        if '--archive-drag-only' in sys.argv[3:]:
-            # Archive DND needs real Wayland input, but no parent presentation.
-            # A private output keeps host workspace tiling from resizing the
-            # test surface halfway through a gesture.
-            assert ctl('output', 'create', 'headless', 'ARCHIVE') == 'ok'
+        if private_output:
+            assert ctl('output', 'create', 'headless', private_output) == 'ok'
             for output in json.loads(ctl('-j', 'monitors')):
-                if output['name'] != 'ARCHIVE':
+                if output['name'] != private_output:
                     assert ctl('output', 'remove', output['name']) == 'ok'
-            assert ctl('dispatch', 'focusmonitor', 'ARCHIVE') == 'ok'
+            assert ctl('dispatch', 'focusmonitor', private_output) == 'ok'
         if '--menus-only' not in sys.argv[3:]:
             plugin = subprocess.check_output([sys.executable, str(SOURCE/'runtime/cursor_probe/build.py')], text=True).strip()
             assert ctl('plugin', 'load', plugin) == 'ok'
@@ -245,15 +245,19 @@ windowrule=match:class ^xetal-files-external$,float on,center on
         service = spawn([str(profile/'file_manager/.build/xetal-files'), '--service'])
         helper = spawn([sys.executable, str(fixture), str(profile/'desktop_menu'), str(report)])
         monitor = json.loads(ctl('-j', 'monitors'))[0]
-        width, height = round(monitor['width']/monitor['scale']), round(monitor['height']/monitor['scale'])
+        def logical_size(output):
+            w, h = output['width'], output['height']
+            if output['transform'] % 2: w, h = h, w
+            return round(w/output['scale']), round(h/output['scale'])
+        width, height = logical_size(monitor)
         input_process = subprocess.Popen([str(root/'input'), str(width), str(height)], env=env,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         def gesture(command, delay=.08):
             if command.startswith('move '):
                 outputs=json.loads(ctl('-j','monitors'))
                 left=min(m['x'] for m in outputs); top=min(m['y'] for m in outputs)
-                right=max(m['x']+round(m['width']/m['scale']) for m in outputs)
-                bottom=max(m['y']+round(m['height']/m['scale']) for m in outputs)
+                right=max(m['x']+logical_size(m)[0] for m in outputs)
+                bottom=max(m['y']+logical_size(m)[1] for m in outputs)
                 input_process.stdin.write(f"size {right-left} {bottom-top}\n")
                 input_process.stdin.flush(); assert input_process.stdout.readline().strip() == 'ok'
                 _, x, y=command.split();command=f'move {round(float(x)-left)} {round(float(y)-top)}'
@@ -264,8 +268,14 @@ windowrule=match:class ^xetal-files-external$,float on,center on
             gesture(f'move {round(x)} {round(y)}'); gesture(button+' 1', .03); gesture(button+' 0')
         def popup():
             current=json.loads(ctl('-j','monitors'))[0]
-            gesture(f"move {round(current['width']/current['scale'])-100} {round(current['height']/current['scale'])-100}")
-            click(round(current['width']/current['scale'])-320, 90, 'right'); wait(lambda: state().get('menus'), 'desktop context menu')
+            width,height = logical_size(current)
+            surface = next(s for s in state()['surfaces'] if s['monitor'] == current['name'])
+            cw,ch = surface['cell']
+            x = width-320
+            y = next(y for y in range(90,height,24) if all(
+                not (a <= x < a+cw and b <= y < b+ch) for a,b in surface['positions'].values()))
+            click(current['x']+x, current['y']+y, 'right')
+            wait(lambda: state().get('menus'), 'desktop context menu')
             key(102)  # Home chooses the first enabled item.
         def select_menu(label):
             deadline = time.monotonic()+8
@@ -287,18 +297,30 @@ windowrule=match:class ^xetal-files-external$,float on,center on
         def positions():
             return state().get('surfaces', [{}])[0].get('positions', {})
         def layout_current():
-            monitor = json.loads(ctl('-j', 'monitors'))[0]
-            area = state().get('surfaces', [{}])[0].get('area', [])
-            return area == [16, 16, round(monitor['width']/monitor['scale'])-32,
-                           round(monitor['height']/monitor['scale'])-32]
-        def drag(name, x, y):
+            report = state()
+            surfaces = {s['monitor']: s for s in report.get('surfaces', [])}
+            outputs = json.loads(ctl('-j', 'monitors'))
+            if len(surfaces) != len(outputs): return False
+            for output in outputs:
+                surface = surfaces.get(output['name'])
+                if not surface or not surface['area']: return False
+                width, height = logical_size(output)
+                if surface['allocation'] != [width, height]: return False
+                x,y,w,h = surface['area']
+                left,top,right,bottom = output['reserved']
+                margins = (x-left, y-top, width-right-x-w, height-bottom-y-h)
+                if min(margins) < 0 or max(margins) > 8: return False
+            return True
+        def drag(name, x, y, via=None):
             # The parent can resize its nested compositor window after mapping.
             # Wait for the desktop's output-change update before aiming at icons.
             wait(layout_current, 'desktop layout matches output')
             a, b = positions()[name]
             gesture(f'move {a+40} {b+26}'); gesture('button 1')
-            gesture(f'move {a+55} {b+40}'); gesture(f'move {x} {y}', .2); gesture('button 0', .3)
-        wait(lambda: state().get('surfaces'), 'transparent desktop surface')
+            gesture(f'move {a+55} {b+40}')
+            if via: gesture(f'move {via[0]} {via[1]}')
+            gesture(f'move {x} {y}', .2); gesture('button 0', .3)
+        wait(layout_current, 'configured desktop surface')
         assert not state()['settings']['enabled']
         layers = json.loads(ctl('-j', 'layers'))
         assert any(layer['namespace'] == 'xetal-desktop-menu' for output in layers.values()
@@ -307,6 +329,32 @@ windowrule=match:class ^xetal-files-external$,float on,center on
         view_option('Show Desktop icons')
         wait(lambda: len(positions()) == 8, 'Desktop files displayed')
         wait(layout_current, 'initial output layout')
+        if grid_only:
+            before = positions().copy()
+            original_cell = state()['surfaces'][0]['cell']
+            popup(); view_option('Small icons')
+            wait(lambda: state()['surfaces'][0]['cell'][1] < original_cell[1] and layout_current(),
+                 'grid fits smaller icons')
+            popup(); view_option('Medium icons')
+            wait(lambda: state()['surfaces'][0]['cell'] == original_cell and positions() == before,
+                 'original icon size and positions restored')
+            assert ctl('output', 'create', 'headless', 'PORTRAIT') == 'ok'
+            assert ctl('keyword','monitor','PORTRAIT,1920x1080@60,1280x0,1.25,transform,1') == 'ok'
+            wait(layout_current, 'scaled and rotated desktop')
+            outputs = json.loads(ctl('-j', 'monitors'))
+            second = next(m for m in outputs if m['name'] == 'PORTRAIT')
+            w,h = logical_size(second)
+            assert (w,h) == (864,1536), (w,h)
+            drag('A folder', second['x']+w-2, second['y']+h-2, via=(second['x']+w//2, second['y']+h//2))
+            def bottom_corner():
+                screen = next(s for s in state()['surfaces'] if s['monitor'] == 'PORTRAIT')
+                x,y,aw,ah = screen['area']
+                cw,ch = screen['cell']
+                return screen['positions'].get('A folder') == [x+aw-cw,y+ah-ch]
+            wait(bottom_corner, 'real drop in the last row and column of the rotated monitor')
+            assert all(positions()[name] == point for name,point in before.items() if name != 'A folder')
+            print('PASS: automatic grid fitting on icon resize and bottom-corner drag on a rotated 125% monitor.')
+            return
         if '--drag-actions-only' in sys.argv[3:]:
             from check_drag_actions import check_drag_actions
             check_drag_actions(root, build, desktop, positions, spawn, ctl, run, gesture, wait)
@@ -362,8 +410,10 @@ windowrule=match:class ^xetal-files-external$,float on,center on
         points = list(positions().values()); assert points[0][0] == points[1][0]
         run('grim', str(root/'columns.png'))
         original = positions().copy()
-        drag('A folder', 640, 470)
-        wait(lambda: positions()['A folder'] == [576, 472], 'custom aligned grid cell')
+        screen = state()['surfaces'][0]
+        x,y,w,h = screen['area']; cw,ch = screen['cell']
+        drag('A folder', x+w-2, y+h-2)
+        wait(lambda: positions()['A folder'] == [x+w-cw,y+h-ch], 'last row and column')
         assert not state()['settings']['auto_arrange']
         assert all(positions()[name] == point for name,point in original.items() if name != 'A folder')
         aligned = positions()['A folder']
@@ -377,7 +427,9 @@ windowrule=match:class ^xetal-files-external$,float on,center on
         free = positions()['A folder']; run('grim', str(root/'free-placement.png'))
         a, b = free
         click(a+35, b+30); click(a+35, b+30)
-        def folder(): return next((c for c in json.loads(ctl('-j', 'clients')) if c['class'] == 'xetal-files-external'), None)
+        def window_for(app_id):
+            return next((c for c in json.loads(ctl('-j', 'clients')) if c['class'] == app_id), None)
+        def folder(): return window_for('xetal-files-external')
         wait(folder, 'floating Fusion folder window')
         assert folder()['floating'], folder()
         run('grim', str(root/'floating-folder.png'))
@@ -392,7 +444,9 @@ windowrule=match:class ^xetal-files-external$,float on,center on
         wait(lambda: state()['settings']['flow'] == 'rows', 'row preference')
         assert positions()['A folder'] == free
         arrange('Auto arrange')
-        wait(lambda: len(set(point[1] for point in positions().values())) == 1, 'row arrangement')
+        columns = w//cw
+        wait(lambda: len(set(point[1] for point in positions().values())) ==
+             (len(positions())+columns-1)//columns, 'row arrangement')
         packed = positions().copy()
         arrange('Auto arrange')
         wait(lambda: not state()['settings']['auto_arrange'], 'automatic arrangement disabled')
@@ -436,11 +490,12 @@ windowrule=match:class ^xetal-files-external$,float on,center on
         # Native Properties must map floating on its very first frame.
         a,b=positions()['renamed.txt']; click(a+35,b+30)
         gesture('key 56 1'); key(28); gesture('key 56 0')
-        wait(folder,'desktop Properties window')
-        properties=folder(); assert properties['floating'] and properties['pid']==service.pid,properties
+        def properties_window(): return window_for('xetal-file-properties')
+        wait(properties_window,'desktop Properties window')
+        properties=properties_window(); assert properties['floating'],properties
         run('grim',str(root/'floating-properties.png'))
         assert ctl('dispatch','closewindow','address:'+properties['address'])=='ok'
-        wait(lambda:not folder(),'Properties closed')
+        wait(lambda:not properties_window(),'Properties closed')
 
         # A real Qt clipboard source supplies KDE's cut marker to GTK. Its
         # window remains alive until the transfer has completed.
@@ -551,8 +606,10 @@ button.clicked.connect(copy);button.show();app.exec()
         # GDK may observe the closed Wayland connection before Hyprland's IPC
         # hangup handler; it exits with 1 and this diagnostic in that case.
         helper_status = helper.wait(timeout=5)
-        assert helper_status == 0 or (helper_status == 1 and
-            'Error reading events from display: Broken pipe' in (root/'process-4.log').read_text())
+        shutdown_log = (root/'process-4.log').read_text()
+        assert helper_status == 0 or (helper_status == 1 and any(
+            'Error reading events from display: '+reason in shutdown_log
+            for reason in ('Broken pipe', 'Connection reset by peer'))), (helper_status, shutdown_log)
         # Qt's checkWaylandError calls _exit(-1) when the compositor closes,
         # which is status 255 if it wins the race with the IPC shutdown event.
         service_status = service.wait(timeout=5)

@@ -1,6 +1,7 @@
 """Desktop icon preferences and monitor-aware layouts, independent of GTK."""
 from __future__ import annotations
 import copy
+from bisect import bisect_right
 import fcntl
 import json
 import math
@@ -13,8 +14,8 @@ TRASH = 'trash:/'  # A virtual icon ID that cannot collide with a file basename.
 
 
 class DesktopSettings(dict):
-    # Measured by GTK for the current font and screen. Only dict entries are saved.
-    label_cell = None
+    # GTK measures each monitor's tiles. Only dict entries are saved.
+    label_cells = None
 
 
 def defaults():
@@ -31,6 +32,7 @@ def validate(value):
         raise ValueError('Invalid desktop icon settings. The existing file was kept.')
     result = defaults()
     result.update(value)
+    result.pop('fit_grid', None)  # Older profiles could opt out of per-monitor fitting.
     if (type(result['enabled']) is not bool or type(result['show_trash']) is not bool or type(result['auto_align']) is not bool
             or type(result['auto_arrange']) is not bool
             or result['flow'] not in ('columns', 'rows') or result['size'] not in (40, 56, 72)
@@ -81,52 +83,72 @@ class Store:
             return current
 
 
-def cell(settings):
-    return getattr(settings, 'label_cell', None) or (settings['size']+56, settings['size']+58)
+def cell(settings, monitor=None):
+    sizes = getattr(settings, 'label_cells', None) or {}
+    return sizes.get(monitor, (settings['size']+56, settings['size']+58))
 
 
-def grid(area, settings, index):
-    width, height = cell(settings)
-    columns = max(1, int(area[2])//width)
-    rows = max(1, int(area[3])//height)
-    col, row = (divmod(index, rows) if settings['flow'] == 'columns'
-                else (index % columns, index // columns))
-    return area[0]+col*width, area[1]+row*height
+def grid_area(workarea, tile):
+    """Inset the usable output without sacrificing a row or column to padding."""
+    def margin(span, size):
+        if span < size: return 0
+        return min(8, (span % size)//2)
+    x, y, width, height = workarea
+    mx, my = margin(width, tile[0]), margin(height, tile[1])
+    return x+mx, y+my, width-2*mx, height-2*my
 
 
-def index_at(area, settings, x, y):
-    width, height = cell(settings)
-    col, row = max(0, int((x-area[0])//width)), max(0, int((y-area[1])//height))
-    if settings['flow'] == 'columns':
-        rows = max(1, int(area[3])//height)
-        return col*rows+min(row, rows-1)
-    columns = max(1, int(area[2])//width)
-    return row*columns+min(col, columns-1)
+class IconGrid:
+    def __init__(self, area, settings, monitor=None):
+        self.width, self.height = cell(settings, monitor)
+        self.by_column = settings['flow'] == 'columns'
 
+        def stops(start, span, size):
+            count = max(1, span//size)
+            if count == 1:
+                return (start+max(0, span-size)//2,)
+            # Distribute whole logical pixels between tiles. Both ends land exactly.
+            return tuple(start+round(i*(span-size)/(count-1)) for i in range(count))
+        self.xs = stops(area[0], area[2], self.width)
+        self.ys = stops(area[1], area[3], self.height)
 
-def available(point, occupied, settings):
-    width, height = cell(settings)
-    return not any(abs(point[0]-p[0]) < width and abs(point[1]-p[1]) < height for p in occupied)
+    def point(self, index):
+        def coordinate(stops, slot, size):
+            if slot < len(stops): return stops[slot]
+            # A full desktop continues into the scrollable part of the canvas.
+            return stops[-1]+(slot-len(stops)+1)*size
+        if self.by_column:
+            col, row = divmod(index, len(self.ys))
+        else:
+            row, col = divmod(index, len(self.xs))
+        return coordinate(self.xs, col, self.width), coordinate(self.ys, row, self.height)
 
+    def index_at(self, x, y):
+        def slot(stops, value, size):
+            if value >= stops[-1]: return len(stops)-1+int((value-stops[-1])//size)
+            return max(0, bisect_right(stops, value)-1)
+        col, row = slot(self.xs, x, self.width), slot(self.ys, y, self.height)
+        if self.by_column: return col*len(self.ys)+min(row, len(self.ys)-1)
+        return row*len(self.xs)+min(col, len(self.xs)-1)
 
-def first_free(area, settings, occupied):
-    index = 0
-    while not available(point := grid(area, settings, index), occupied, settings):
-        index += 1
-    return point
+    def available(self, point, occupied):
+        return not any(abs(point[0]-x) < self.width and abs(point[1]-y) < self.height for x, y in occupied)
 
+    def first_free(self, occupied):
+        index = 0
+        while not self.available(point := self.point(index), occupied):
+            index += 1
+        return point
 
-def snap(area, settings, point, occupied=()):
-    """Nearest empty grid cell, leaving every other icon in its chosen cell."""
-    width, height = cell(settings)
-    columns, rows = max(1, int(area[2])//width), max(1, int(area[3])//height)
-    col = min(columns-1, max(0, round((point[0]-area[0])/width)))
-    row = min(rows-1, max(0, round((point[1]-area[1])/height)))
-    target = (area[0]+col*width, area[1]+row*height)
-    if available(target, occupied, settings): return target
-    candidates = (grid(area, settings, index) for index in range(columns*rows))
-    vacant = [p for p in candidates if available(p, occupied, settings)]
-    return min(vacant, key=lambda p: (p[0]-target[0])**2+(p[1]-target[1])**2) if vacant else first_free(area, settings, occupied)
+    def snap(self, point, occupied=()):
+        """Nearest empty grid cell, leaving other icons in their chosen cells."""
+        x = min(self.xs, key=lambda x: abs(x-point[0]))
+        y = min(self.ys, key=lambda y: abs(y-point[1]))
+        if self.available((x, y), occupied): return x, y
+        candidates = (self.point(i) for i in range(len(self.xs)*len(self.ys)))
+        vacant = (p for p in candidates if self.available(p, occupied))
+        nearest = min(vacant, key=lambda p: (p[0]-x)**2+(p[1]-y)**2, default=None)
+        return nearest if nearest is not None else self.first_free(occupied)
 
 
 def layout(names, areas, settings):
@@ -141,7 +163,7 @@ def layout(names, areas, settings):
         # Reserve remembered cells before placing new files or icons from a
         # disconnected output. They must not displace the existing layout.
         ordered.sort(key=lambda name: saved.get(name, {}).get('monitor') not in areas)
-    width, height = cell(settings)
+    grids = {monitor: IconGrid(area, settings, monitor) for monitor, area in areas.items()}
     for name in ordered:
         position = saved.get(name, {})
         monitor = position.get('monitor', primary)
@@ -149,20 +171,22 @@ def layout(names, areas, settings):
         if missing:
             monitor = primary
         area = areas[monitor]
-        point = grid(area, settings, len(result[monitor]))
-        if not settings['auto_arrange'] and position and not missing:
-            point = (round(area[0]+position['x']*max(0, area[2]-width)),
-                     round(area[1]+position['y']*max(0, area[3]-height)))
+        grid = grids[monitor]
+        if settings['auto_arrange']:
+            point = grid.point(len(result[monitor]))
+        elif position and not missing:
+            point = (round(area[0]+position['x']*max(0, area[2]-grid.width)),
+                     round(area[1]+position['y']*max(0, area[3]-grid.height)))
             if settings['auto_align']:
-                point = snap(area, settings, point, result[monitor].values())
-        elif not settings['auto_arrange']:
-            point = first_free(area, settings, result[monitor].values())
+                point = grid.snap(point, result[monitor].values())
+        else:
+            point = grid.first_free(result[monitor].values())
         result[monitor][name] = point
     return result
 
 
 def remember(settings, monitor, area, name, point, order):
-    width, height = cell(settings)
+    width, height = cell(settings, monitor)
     settings['positions'][name] = dict(monitor=monitor, order=order,
         x=max(0., min(1., (point[0]-area[0])/max(1, area[2]-width))),
         y=max(0., min(1., (point[1]-area[1])/max(1, area[3]-height))))
@@ -184,31 +208,34 @@ def move(settings, names, areas, monitor, selected, point, anchor=None):
     positions = layout(names, areas, settings)
     target = positions[monitor]
     area = areas[monitor]
+    grid = IconGrid(area, settings, monitor)
     if settings['auto_arrange']:
         ordered = [name for name in target if name not in selected]
-        index = min(len(ordered), index_at(area, settings, *point))
+        index = min(len(ordered), grid.index_at(*point))
         ordered[index:index] = selected
         for index, name in enumerate(ordered):
-            remember(settings, monitor, area, name, grid(area, settings, index), index)
+            remember(settings, monitor, area, name, grid.point(index), index)
     else:
         capture(settings, names, areas)
         original = {name: pos for group in positions.values() for name, pos in group.items()}
         start = original.get(anchor or selected[0], (0, 0))
         occupied = [pos for name, pos in target.items() if name not in selected]
         if settings['auto_align']:
-            point = snap(area, settings, point, occupied)
+            point = grid.snap(point, occupied)
             if anchor in selected: selected = [anchor, *[name for name in selected if name != anchor]]
         order = max((p['order'] for p in settings['positions'].values()), default=-1)+1
         for index, name in enumerate(selected):
             old = original.get(name, start)
             destination = (point[0]+old[0]-start[0], point[1]+old[1]-start[1])
-            if settings['auto_align']: destination = snap(area, settings, destination, occupied)
+            if settings['auto_align']: destination = grid.snap(destination, occupied)
             remember(settings, monitor, area, name, destination, order+index)
             occupied.append(destination)
 
 
 def align(settings, names, areas):
-    capture(dict(settings, auto_align=True), names, areas)
+    aligned = copy.copy(settings)
+    aligned['auto_align'] = True
+    capture(aligned, names, areas)
 
 
 def place_new(settings, names, areas, monitor, created, point):
@@ -222,16 +249,18 @@ def place_new(settings, names, areas, monitor, created, point):
     existing = [name for name in names if name not in created]
     capture(settings, existing, areas)
     area = areas[monitor]
-    width, height = cell(settings)
-    point = (max(area[0], min(point[0], area[0]+max(0, area[2]-width))),
-             max(area[1], min(point[1], area[1]+max(0, area[3]-height))))
+    grid = IconGrid(area, settings, monitor)
+    point = (max(area[0], min(point[0], area[0]+max(0, area[2]-grid.width))),
+             max(area[1], min(point[1], area[1]+max(0, area[3]-grid.height))))
     occupied = list(layout(existing, areas, settings)[monitor].values())
     order = max((p['order'] for p in settings['positions'].values()), default=-1)+1
     for index, name in enumerate(created):
-        destination = snap(area, settings, point, occupied) if settings['auto_align'] or not available(point, occupied, settings) else point
+        destination = grid.snap(point, occupied) if settings['auto_align'] or not grid.available(point, occupied) else point
         remember(settings, monitor, area, name, destination, order+index)
         occupied.append(destination)
 
 
 def arrange(settings, names, areas):
-    capture(dict(settings, auto_arrange=True), names, areas)
+    arranged = copy.copy(settings)
+    arranged['auto_arrange'] = True
+    capture(arranged, names, areas)

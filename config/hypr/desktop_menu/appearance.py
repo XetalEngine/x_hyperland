@@ -66,7 +66,8 @@ def css(style):
     window#xetal-desktop-background {{background:transparent; border:none; box-shadow:none;}}
     .desktop-icons, .desktop-icons viewport, .desktop-icons layout {{background:transparent; border:none; box-shadow:none;}}
     .desktop-icon {{background:transparent; border:1px solid transparent; border-radius:9px; padding:0;}}
-    .desktop-icon label {{color:#ffffff; background:transparent; font:13px "{font}"; text-shadow:0 1px 3px #000000, 0 0 2px #000000;}}
+    .desktop-icons, .desktop-icon label {{font:13px "{font}";}}
+    .desktop-icon label {{color:#ffffff; background:transparent; text-shadow:0 1px 3px #000000, 0 0 2px #000000;}}
     .desktop-icon:hover {{background:{rgba(c['accent'], 16)}; border-color:{rgba(c['accent'], 45)};}}
     .desktop-icon.selected {{background:{rgba(c['hover'], 88)}; border-color:{c['accent']};}}
     .desktop-icon.selected label {{color:{c['hover_text']}; text-shadow:none;}}

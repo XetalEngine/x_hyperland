@@ -16,7 +16,7 @@ class LayoutTests(unittest.TestCase):
         self.path = Path(self.temp.name)/'icons.json'
         self.store = model.Store(self.path)
         self.settings = model.defaults()
-        self.areas = {'MAIN': (16, 48, 500, 380), 'SIDE': (16, 48, 700, 500)}
+        self.areas = {'MAIN': (16, 48, 448, 342), 'SIDE': (16, 48, 672, 456)}
         self.names = ['Folder', 'notes # 100% café.txt', 'photo.png', 'video.mp4']
 
     def test_opt_in_and_columns_are_fresh_defaults(self):
@@ -101,7 +101,53 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(model.layout(self.names, self.areas, self.settings)['MAIN']['video.mp4'], (352, 276))
         model.arrange(self.settings, self.names, self.areas)
         self.assertEqual(set(model.layout(self.names, self.areas, self.settings)['MAIN'].values()),
-                         {model.grid(self.areas['MAIN'], self.settings, i) for i in range(len(self.names))})
+                         {model.IconGrid(self.areas['MAIN'], self.settings).point(i) for i in range(len(self.names))})
+
+    def test_grid_fits_whole_tiles_to_each_workarea(self):
+        tile = (166, 116)
+        self.settings.label_cells = {'DISPLAY': tile}
+        for work in ((0, 38, 2560, 1402), (0, 38, 1920, 1042), (45, 0, 819, 1486),
+                     (0, 0, 996, 696), (2, 10, 201, 140)):
+            area = model.grid_area(work, tile)
+            x, y, w, h = area
+            for flow in ('columns', 'rows'):
+                with self.subTest(work=work, flow=flow):
+                    self.settings['flow'] = flow
+                    grid = model.IconGrid(area, self.settings, 'DISPLAY')
+                    capacity = (work[2]//tile[0])*(work[3]//tile[1])
+                    points = [grid.point(i) for i in range(capacity)]
+                    for axis, (start, span) in enumerate(((x, w), (y, h))):
+                        if span//tile[axis] == 1:
+                            self.assertEqual(points[0][axis], start+(span-tile[axis])//2)
+                        else:
+                            self.assertEqual(points[0][axis], start)
+                            self.assertEqual(points[-1][axis], start+span-tile[axis])
+                    self.assertLessEqual(abs((x-work[0]) - (work[0]+work[2]-x-w)), 1)
+                    self.assertLessEqual(abs((y-work[1]) - (work[1]+work[3]-y-h)), 1)
+                    for i, point in enumerate(points):
+                        self.assertEqual(grid.index_at(*point), i)
+                        self.assertTrue(grid.available(point, points[:i]))
+                    self.assertEqual(grid.snap((x+w, y+h)), points[-1])
+                    self.assertEqual(grid.first_free(points), grid.point(capacity))
+
+    def test_saved_layouts_always_fit_and_keep_their_positions(self):
+        tile = (166, 116)
+        area = model.grid_area((0, 38, 2560, 1402), tile)
+        positions = {'Folder': dict(monitor='MAIN', x=1., y=1., order=2)}
+        for old_setting in ({}, {'fit_grid': True}, {'fit_grid': False}):
+            with self.subTest(old_setting=old_setting):
+                self.path.write_text(json.dumps(dict(self.settings, positions=positions, **old_setting)))
+                before = self.path.read_bytes()
+                settings = self.store.load()
+                settings.label_cells = {'MAIN': tile}
+                self.assertNotIn('fit_grid', settings)
+                point = model.layout(['Folder'], {'MAIN': area}, settings)['MAIN']['Folder']
+                self.assertEqual(point[1]+tile[1], 1435)
+                self.assertEqual(self.path.read_bytes(), before)
+                self.store.change(lambda s: s.update(show_trash=True))
+                saved = json.loads(self.path.read_bytes())
+                self.assertEqual(saved['positions'], positions)
+                self.assertNotIn('fit_grid', saved)
 
     def test_legacy_preferences_default_to_manual_grid_positions(self):
         legacy = model.defaults(); legacy.pop('auto_arrange')
@@ -466,7 +512,7 @@ class CanvasTests(unittest.TestCase):
         replacement.replace(self.controller.labels_path)
         self.wait(lambda:tile.label.get_text().replace('\n','')==name)
         self.assertGreater(tile.label.get_text().count('\n'),2)
-        self.assertLessEqual(tile.get_preferred_height().natural_height,model.cell(self.controller.settings)[1])
+        self.assertLessEqual(tile.get_preferred_height().natural_height,self.canvas.cell_size[1])
 
     def test_real_files_watch_rename_and_saved_free_positions(self):
         self.controller.setting('auto_align', False)
@@ -564,6 +610,8 @@ class CanvasTests(unittest.TestCase):
         items = {item.get_accessible().get_name(): item for item in menu.get_children() if hasattr(item, 'get_label')}
         view = {item.get_accessible().get_name(): item for item in items['View'].get_submenu().get_children() if hasattr(item, 'get_label')}
         self.assertTrue(view['Show Desktop icons'].get_active())
+        self.assertTrue(view['Medium icons'].get_active())
+        self.assertNotIn('Fit icon grid to each monitor', view)
         arrange = {item.get_accessible().get_name(): item for item in items['Arrange icons'].get_submenu().get_children() if hasattr(item, 'get_label')}
         self.assertTrue(arrange['Columns'].get_active())
         self.assertTrue(arrange['Auto align'].get_active())
@@ -583,6 +631,22 @@ class CanvasTests(unittest.TestCase):
         self.wait(lambda: not self.canvas.tiles)
         self.assertFalse(self.store.load()['enabled'])
         menu.destroy()
+
+    def test_last_slot_respects_panels_without_scrolling_the_desktop(self):
+        screen = self.window.desktop_monitor.get_geometry()
+        width, height = self.window.get_allocated_width(), self.window.get_allocated_height()
+        output = dict(name=self.canvas.monitor, x=screen.x, y=screen.y, width=width, height=height,
+                      reserved=[24, 38, 16, 52])
+        with patch.object(self.icons.subprocess, 'check_output', return_value=json.dumps([output])):
+            self.controller.relayout()
+            self.controller.reposition(self.canvas.monitor, ['Folder'], (width, height))
+            self.controller.relayout()
+            x,y = self.canvas.positions['Folder']
+            cw,ch = self.canvas.cell_size
+            self.assertIn(width-16-x-cw, range(9))
+            self.assertIn(height-52-y-ch, range(9))
+            self.assertEqual(self.canvas.hit(x+cw-1, y+ch-1), 'Folder')
+            self.assertEqual(tuple(self.canvas.get_size()), (width, height))
 
     def test_selection_opens_through_files_and_keyboard_trashes(self):
         tile = self.canvas.tiles['Folder']
@@ -785,7 +849,7 @@ class CanvasTests(unittest.TestCase):
     def test_parallel_operations_keep_separate_origins_and_cancel_cleanly(self):
         self.controller.setting('auto_align', False)
         x, y, w, h = self.controller.areas[self.canvas.monitor]
-        tile_w, tile_h = model.cell(self.controller.settings)
+        tile_w, tile_h = self.canvas.cell_size
         second_point = (min(510, x+w-tile_w), min(330, y+h-tile_h))
         a = self.controller.begin_placement((self.canvas.monitor, (280, 190)))
         b = self.controller.begin_placement((self.canvas.monitor, second_point))
