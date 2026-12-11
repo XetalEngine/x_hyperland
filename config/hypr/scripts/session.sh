@@ -11,6 +11,10 @@ instance_dir="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE"
 exec 9>"$instance_dir/isolated-helpers.lock"
 flock -n 9 || exit 0
 config_dir="$HOME/.config/hypr"
+case ":${PATH:-}:" in
+    *":$config_dir/desktop/bin:"*) ;;
+    *) export PATH="$config_dir/desktop/bin:${PATH:-/usr/bin:/bin}" ;;
+esac
 # Use an absolute interpreter so login helpers have a usable sys.executable.
 session_python=/usr/bin/python3
 
@@ -81,6 +85,10 @@ children+=("$!")
 # start. Existing XDG locations and opt-outs are preserved; failure is nonfatal.
 "$session_python" "$config_dir/scripts/user-directories.py" \
     >"$(session_log user-directories.log)" 2>&1 || true
+
+"$session_python" "$config_dir/desktop_services/browser_links.py" --session \
+    >"$(session_log browser-links.log)" 2>&1 9>&- &
+children+=("$!")
 
 # Claim notifications before Waybar, updater notices or startup apps can cause
 # D-Bus to activate an unthemed default SwayNC. Wait for both its bus names.

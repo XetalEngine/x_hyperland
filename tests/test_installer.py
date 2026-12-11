@@ -427,6 +427,18 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         self.assertFalse((self.home/'unexpected').exists())
         self.assertIn('Author bookmark',personal.read_text())
 
+    def test_browser_link_forwarders_are_generated_for_each_recipient(self):
+        applications = self.root/'desktop/data/applications'
+        applications.mkdir(parents=True)
+        generated = applications/'firefox.desktop'
+        generated.write_text('[Desktop Entry]\nX-HyperFusion-WebLink-Source=/usr/share/applications/firefox.desktop\n')
+        bundled = applications/'xetal-files.desktop'
+        bundled.write_text('[Desktop Entry]\nName=Fusion Files\n')
+        with patch.object(install, 'PAYLOAD', self.root):
+            ignored = install.payload_ignored(applications, [generated.name, bundled.name])
+        self.assertIn(generated.name, ignored)
+        self.assertNotIn(bundled.name, ignored)
+
     def test_private_dolphin_data_is_excluded_even_from_a_used_source_checkout(self):
         source=self.root/'source'
         shutil.copytree(install.PAYLOAD,source,ignore=shutil.ignore_patterns('__pycache__','.build','build'))

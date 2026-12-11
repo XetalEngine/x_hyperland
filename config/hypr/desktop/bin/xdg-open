@@ -1,0 +1,9 @@
+#!/bin/sh
+# Native desktop apps can resolve a personal browser entry ahead of the profile.
+if [ "$#" -eq 1 ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    case "$1" in
+        [Hh][Tt][Tt][Pp]://*|[Hh][Tt][Tt][Pp][Ss]://*)
+            exec /usr/bin/python3 "$HOME/.config/hypr/desktop_services/browser_links.py" --xdg-open "$1" ;;
+    esac
+fi
+exec /usr/bin/xdg-open "$@"

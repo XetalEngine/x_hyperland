@@ -111,7 +111,7 @@ def session_command(command):
         end = command.find(']')
         if end < 0: raise ValueError('Unclosed launch rules')
         rules, command = command[:end+1]+' ', command[end+1:].lstrip()
-    return rules + 'env PATH="$HOME/.config/hypr/compat/bin:$PATH" XETAL_HYPRLAND_LUA=1 /bin/sh -c ' + shlex.quote(command)
+    return rules + 'env PATH="$HOME/.config/hypr/compat/bin:$HOME/.config/hypr/desktop/bin:$PATH" XETAL_HYPRLAND_LUA=1 /bin/sh -c ' + shlex.quote(command)
 
 
 def dispatcher(name, args=''):
@@ -355,6 +355,14 @@ def uses_lua(binary='Hyprland'):
     return tuple(map(int, match.groups())) >= (0, 57)
 
 
+def running_uses_lua(current):
+    version = current.get('version') or current.get('tag') or current.get('branch', '')
+    match = re.match(r'^v?(\d+)\.(\d+)(?:\D|$)', version)
+    if not match:
+        raise ValueError('Could not determine the running Hyprland command format')
+    return tuple(map(int, match.groups())) >= (0, 57)
+
+
 def prepare_session_ipc():
     """Scope the adapter to an editor launched directly by a native plugin.
 
@@ -365,13 +373,9 @@ def prepare_session_ipc():
     result = subprocess.run(['/usr/bin/hyprctl', '-j', 'version'],
                             capture_output=True, text=True, timeout=2, check=True)
     current = json.loads(result.stdout)
-    version = current.get('version') or current.get('tag') or current.get('branch', '')
-    match = re.match(r'^v?(\d+)\.(\d+)(?:\D|$)', version)
-    if not match:
-        raise ValueError('Could not determine the running Hyprland command format')
     adapter = str(Path(__file__).resolve().parent/'bin')
     paths = [part for part in os.environ.get('PATH', os.defpath).split(os.pathsep) if part != adapter]
-    if tuple(map(int, match.groups())) >= (0, 57):
+    if running_uses_lua(current):
         paths.insert(0, adapter)
         os.environ['XETAL_HYPRLAND_LUA'] = '1'
     else:

@@ -59,6 +59,12 @@ def payload_ignored(directory, names):
         ignored.add('saved-windows.json')
     if relative == 'settings_profiles':
         ignored.update(('factory.hfsettings', 'audio.json', 'imported-assets'))
+    if relative == 'desktop/data/applications':
+        # A running profile can contain forwarding entries for its owner's browsers.
+        for name in names:
+            path = Path(directory)/name
+            if name.endswith('.desktop') and path.is_file() and b'\nX-HyperFusion-WebLink-Source=' in path.read_bytes():
+                ignored.add(name)
     if relative == 'theme':
         ignored.update(('effect-colors.json', 'custom-presets.json'))
     if relative.startswith('wallpaper/'):

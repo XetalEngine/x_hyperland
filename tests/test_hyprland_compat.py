@@ -178,7 +178,8 @@ class ConfigTests(unittest.TestCase):
         result = subprocess.run(compat.session_command('printf "%s|%s" "$XETAL_HYPRLAND_LUA" "$PATH"'),
                                 shell=True, capture_output=True, text=True, check=True,
                                 env={**os.environ, 'HOME': str(self.root), 'PATH': '/usr/bin:/bin'})
-        self.assertEqual(result.stdout, '1|'+str(self.root/'.config/hypr/compat/bin')+':/usr/bin:/bin')
+        profile = self.root/'.config/hypr'
+        self.assertEqual(result.stdout, f'1|{profile}/compat/bin:{profile}/desktop/bin:/usr/bin:/bin')
         self.assertEqual(dict(os.environ), before)
 
     def test_native_editor_without_session_path_translates_preview_and_apply(self):
