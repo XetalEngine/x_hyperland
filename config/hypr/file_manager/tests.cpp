@@ -2207,6 +2207,64 @@ print(json.dumps(rows))
     QApplication::sendEvent(viewport, &beforeNavigation); QVERIFY(feedback->isVisible());
     tab->navigate(QUrl::fromLocalFile(base + "/Copy here")); QVERIFY(!feedback->isVisible());
   }
+  void detailsDrawsTheBoxWhileSelectingRows() {
+    const QString base = folder + "/details-box";
+    QVERIFY(QDir().mkpath(base));
+    for (const auto &name : {"a.txt", "b.txt", "c.txt"}) write(base + "/" + name);
+    FilesWindow window(QUrl::fromLocalFile(base), false, temporary.path() + "/details-box.ini");
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    window.resize(1100, 650);
+    window.show();
+    QTRY_VERIFY(window.isVisible());
+    auto *tab = window.browser();
+    QTRY_COMPARE(tab->proxy->rowCount(), 3);
+    tab->setView(4);
+    focus(tab);
+    auto *view = tab->details;
+    auto *viewport = view->viewport();
+    view->setColumnWidth(KDirModel::Name, viewport->width() + 120);
+    const QRect middle = view->visualRect(tab->proxy->index(1, 0));
+    const QRect last = view->visualRect(tab->proxy->index(2, 0));
+    const QPoint origin(middle.center().x(), last.bottom() + 80);
+    const QPoint left = origin - QPoint(72, 40);
+    const QPoint right(origin.x() + 72, middle.center().y());
+    QVERIFY(viewport->rect().contains(origin));
+    QVERIFY(!view->indexAt(origin).isValid());
+    QVERIFY(!view->indexAt(left).isValid());
+    QCOMPARE(view->indexAt(right).row(), 1);
+
+    // Sample both edges below the last row, away from any file or hover highlight.
+    auto edge = [&](int x) {
+      return viewport->grab(QRect(x - 3, origin.y() - 24, 7, 12)).toImage();
+    };
+    const QImage leftBackground = edge(left.x()), rightBackground = edge(right.x());
+    auto *scroll = view->horizontalScrollBar();
+    const int initialScroll = scroll->value(), scrolledAnchor = origin.x() - 24;
+    QVERIFY(scroll->maximum() >= initialScroll + 24);
+    scroll->setValue(initialScroll + 24);
+    const QImage anchorBackground = edge(scrolledAnchor), scrolledRightBackground = edge(right.x());
+    scroll->setValue(initialScroll);
+
+    QTest::mousePress(viewport, Qt::LeftButton, Qt::NoModifier, origin);
+    QTest::mouseMove(viewport, left);
+    QVERIFY(tab->selectedUrls().isEmpty());
+    QVERIFY2(edge(left.x()) != leftBackground, "Draw the box while the drag is still in empty space");
+    QTest::mouseMove(viewport, right);
+    const auto selected = tab->selectedUrls();
+    QCOMPARE(selected.size(), 2);
+    QVERIFY(selected.contains(QUrl::fromLocalFile(base + "/b.txt")));
+    QVERIFY(selected.contains(QUrl::fromLocalFile(base + "/c.txt")));
+    QCOMPARE(edge(left.x()), leftBackground);
+    QVERIFY2(edge(right.x()) != rightBackground, "The visible box must follow the pointer across the rows");
+
+    scroll->setValue(initialScroll + 24);
+    QVERIFY2(edge(scrolledAnchor) != anchorBackground, "Scrolling must move the anchor with the files");
+    QVERIFY2(edge(right.x()) != scrolledRightBackground, "The other edge must stay at the pointer");
+    QTest::mouseRelease(viewport, Qt::LeftButton, Qt::NoModifier, right);
+    QCOMPARE(edge(right.x()), scrolledRightBackground);
+    QCOMPARE(edge(scrolledAnchor), anchorBackground);
+    QCOMPARE(tab->selectedUrls(), selected);
+  }
   void iconPaddingIsBackgroundForClicksAndBoxSelection_data() {
     QTest::addColumn<bool>("longNames");
     QTest::newRow("short filenames") << false;

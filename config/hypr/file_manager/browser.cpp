@@ -18,11 +18,13 @@
 #include <KUrlComboBox>
 #include <QBackingStore>
 #include <QLocalSocket>
+#include <QRubberBand>
 #include <QtConcurrent>
 #include <cerrno>
 #include <unistd.h>
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace {
 class FilesItemDelegate : public KFileItemDelegate {
@@ -264,7 +266,55 @@ void startFileDrag(QAbstractItemView *view, Qt::DropActions supported) {
 }
 class FilesDetailsView : public QTreeView {
 protected:
-  void startDrag(Qt::DropActions actions) override { startFileDrag(this, actions); }
+  void mousePressEvent(QMouseEvent *event) override {
+    clearSelectionBand();
+    if (event->button() == Qt::LeftButton && selectionMode() == ExtendedSelection)
+      selectionAnchor = event->position().toPoint() + contentOffset();
+    QTreeView::mousePressEvent(event);
+  }
+  void mouseMoveEvent(QMouseEvent *event) override {
+    QTreeView::mouseMoveEvent(event);
+    // The tree stays in NoState while the pointer is still over empty space.
+    if (selectionAnchor && event->buttons().testFlag(Qt::LeftButton)
+        && (state() == NoState || state() == DragSelectingState)) {
+      selectionEnd = event->position().toPoint();
+      updateSelectionBand();
+      selectionBand.show();
+    }
+  }
+  void mouseReleaseEvent(QMouseEvent *event) override {
+    clearSelectionBand();
+    QTreeView::mouseReleaseEvent(event);
+  }
+  void scrollContentsBy(int dx, int dy) override {
+    QTreeView::scrollContentsBy(dx, dy);
+    if (!selectionBand.isHidden()) updateSelectionBand();
+  }
+  bool viewportEvent(QEvent *event) override {
+    if (event->type() == QEvent::Hide || event->type() == QEvent::UngrabMouse
+        || event->type() == QEvent::WindowDeactivate)
+      clearSelectionBand();
+    return QTreeView::viewportEvent(event);
+  }
+  void startDrag(Qt::DropActions actions) override {
+    clearSelectionBand();
+    startFileDrag(this, actions);
+  }
+private:
+  std::optional<QPoint> selectionAnchor;
+  QPoint selectionEnd;
+  QRubberBand selectionBand{QRubberBand::Rectangle, viewport()};
+
+  QPoint contentOffset() const {
+    return {isRightToLeft() ? -horizontalOffset() : horizontalOffset(), verticalOffset()};
+  }
+  void updateSelectionBand() {
+    selectionBand.setGeometry(QRect::span(*selectionAnchor - contentOffset(), selectionEnd));
+  }
+  void clearSelectionBand() {
+    selectionBand.hide();
+    selectionAnchor.reset();
+  }
 };
 }
 
