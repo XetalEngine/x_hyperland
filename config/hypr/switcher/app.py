@@ -10,6 +10,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import subprocess
 import signal
 
@@ -22,7 +23,7 @@ from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'control_center'))
-from desktop_settings import ctl
+from desktop_settings import command as run_command, ctl as compatibility_ctl
 sys.path.insert(0,str(ROOT/'theme'))
 import runtime as theme_runtime
 sys.path.insert(0, str(ROOT))
@@ -30,8 +31,20 @@ from switcher import preferences, overlay, placement
 import monitor_preferences
 from switcher.scene import Scene, sample_clients, sample_pictures
 from switcher.previews import PreviewQueue
+from compat.hypr_compat import ipc
 
 EXCLUDED = {'xetal-switcher', 'xetal-launcher', 'hypr-display-id', 'fusion-clipboard'}
+LUA_BINDINGS = Path(shutil.which('hyprctl') or '') == ROOT/'compat/bin/hyprctl' or os.environ.get('XETAL_HYPRLAND_LUA') == '1'
+
+
+def ctl(*args):
+    # These calls run during a key gesture. Use the resident compatibility
+    # translator and the native client without launching Python for every query.
+    if args[0] == 'dispatch' and LUA_BINDINGS:
+        args = ipc(' '.join(args)).split(' ', 1)
+    elif args[0] == '--batch':
+        return compatibility_ctl(*args)
+    return run_command(['/usr/bin/hyprctl', *args], timeout=2)
 
 
 def windows(clients, active=''):
@@ -110,14 +123,17 @@ class Switcher(QWidget):
         self.options = preferences.current(); self.monitors = {}; self.generation = 0
         self.setWindowTitle(tr_ui('Switch applications'))
         overlay.configure(self)
+        self.surface = overlay.layer_surface(self) if not preview else None
         theme_runtime.install(QApplication.instance(),
             'QWidget { color:#e6eef9; font:13px "Noto Sans"; background:transparent; }')
         root = QVBoxLayout(self); root.setContentsMargins(12, 12, 12, 12)
-        self.scene = Scene(); self.scene.activated.connect(self.choose); self.scene.stepped.connect(self.cycle)
+        self.scene = Scene(self); self.scene.activated.connect(self.choose); self.scene.stepped.connect(self.cycle)
         self.scene.dismissed.connect(self.cancel)
         root.addWidget(self.scene, 1)
-        self.queue = PreviewQueue(self); self.queue.changed.connect(lambda _: self.scene.update())
+        self.queue = PreviewQueue(self); self.queue.changed.connect(self.scene.preview_changed)
         self.scene.pictures = self.queue.cache
+        self.capture_start = QTimer(self); self.capture_start.setSingleShot(True)
+        self.capture_start.timeout.connect(self.start_previews)
         self.position_timer = QTimer(self); self.position_timer.setSingleShot(True)
         self.position_timer.timeout.connect(self.position)
         for obj in (self, self.scene): obj.installEventFilter(self)
@@ -141,11 +157,22 @@ class Switcher(QWidget):
         starts_here = self.clients[0]['address'] == self.original
         self.select((direction if starts_here else (0 if direction > 0 else -1)) % len(self.clients), False)
         self.fit_monitor(); self.generation += 1
-        if self.monitor: placement.prepare(self.monitor,self.width(),self.height(),ctl)
-        self.show(); self.raise_(); self.activateWindow(); self.scene.setFocus()
-        if self.options['live_previews'] and self.options['style'] != 'fusion':
-            self.queue.start(self.options['preview_fps']); self.request_previews()
-        self.position_timer.start(30)
+        if self.surface is not None:
+            screen = next((s for s in QApplication.screens() if s.name() == (self.monitor or {}).get('name')), None)
+            overlay.set_output(self, self.surface, screen)
+        elif self.monitor:
+            placement.prepare(self.monitor,self.width(),self.height(),ctl)
+        self.scene.prepare_entrance()
+        self.show()
+        if self.surface is None:
+            self.raise_(); self.activateWindow()
+            self.position_timer.start(30)
+        self.scene.setFocus()
+        style = self.options['style']
+        if self.options['live_previews'] and style != 'fusion' and not self.options['profiles'][style].get('icon_only'):
+            # The cards are immediately interactive. A quick Alt+Tab should
+            # finish without starting a screen capture of the user's windows.
+            self.capture_start.start(75)
 
     def populate(self, clients, monitors=None):
         self.clients = [{**client, '_icon': client.get('_icon') or window_icon(client)} for client in clients]
@@ -184,6 +211,10 @@ class Switcher(QWidget):
     def cycle(self, direction):
         self.select(self.index+direction)
 
+    def start_previews(self):
+        if self.isVisible():
+            self.queue.start(self.options['preview_fps'])
+
     def request_previews(self):
         if self.preview: return
         # Capture the incoming selection immediately, then visible neighbors.
@@ -197,7 +228,7 @@ class Switcher(QWidget):
         workspace = str(client.get('workspace', {}).get('name', '?')).removeprefix('special:')
         monitor = self.monitors.get(client.get('monitor'), ('?', '?'))[0]
         text = f'{client.get("title") or client.get("class", "Window")}  ·  Workspace {workspace}  ·  Monitor {monitor}'
-        self.scene.setAccessibleDescription(tr_ui('{value} of {total} · {text}. Tab to cycle, release Super to select, Escape or click empty space to cancel.').format(value=self.index + 1, total=total, text=text))
+        self.scene.setAccessibleDescription(tr_ui('{value} of {total} · {text}. Tab to cycle, release Alt to select, Escape or click empty space to cancel.').format(value=self.index + 1, total=total, text=text))
 
     def remove_window(self, address):
         if not self.clients: return
@@ -212,21 +243,30 @@ class Switcher(QWidget):
     def choose(self, index):
         self.select(index, False); self.commit()
 
+    def dismiss(self):
+        self.hide()
+        generation = self.generation
+        if self.surface is not None:
+            # Hyprland restores the previous keyboard focus when the layer unmaps.
+            # Complete that Wayland round trip before dispatching the new focus.
+            QApplication.sync()
+        return self.generation == generation
+
     def commit(self):
         if not self.isVisible(): return
         address = self.clients[self.index]['address'] if self.clients else self.original
-        self.hide()
+        if not self.dismiss(): return
         if address and not self.preview:
             if not focus(address) and self.original: focus(self.original)
         if self.preview: QApplication.instance().quit()
 
     def cancel(self):
-        was_visible = self.isVisible(); self.hide()
-        if was_visible and self.original and not self.preview: focus(self.original, raise_window=False)
+        if not self.isVisible() or not self.dismiss(): return
+        if self.original and not self.preview: focus(self.original, raise_window=False)
         if self.preview: QApplication.instance().quit()
 
     def hideEvent(self, event):
-        self.generation += 1; self.position_timer.stop(); self.queue.stop(); self.scene.animation.stop()
+        self.generation += 1; self.position_timer.stop(); self.capture_start.stop(); self.queue.stop()
         super().hideEvent(event)
 
     def closeEvent(self, event):

@@ -120,9 +120,10 @@ class Binding:
 
     def shortcut(self, values=None):
         mods = expand(self.mods, values or {'mainMod': 'SUPER'})
-        if mods.upper() == 'SUPER' and self.key.lower() in ('super_l', 'super_r'):
-            side = 'left' if self.key.lower() == 'super_l' else 'right'
-            return 'Super ('+side+(', on release' if 'r' in self.flags else '')+')'
+        modifier = mods.lower()
+        if modifier in ('alt', 'super') and self.key.lower() in (modifier+'_l', modifier+'_r'):
+            side = 'left' if self.key.lower().endswith('_l') else 'right'
+            return modifier.title()+' ('+side+(', on release' if 'r' in self.flags else '')+')'
         display_key = {'code:61': '/', 'mouse:272': 'Left drag', 'mouse:273': 'Right drag',
                        'mouse_down': 'Wheel down', 'mouse_up': 'Wheel up'}.get(self.key, self.key)
         return ' + '.join([*mods.split(), display_key])
@@ -210,16 +211,19 @@ def trigger(binding: Binding, values: dict[str, str]):
     return mods, binding.key.lower(), 'r' in binding.flags, binding.submap
 
 
+def switcher_release(binding):
+    return (binding.dispatcher == 'event' and binding.args == 'xetal-switcher:commit'
+            and binding.key.lower() in ('alt_l', 'alt_r', 'super_l', 'super_r')
+            and set('rnit') <= set(binding.flags))
+
+
 def conflicts(bindings: list[Binding], values: dict[str, str]) -> list[str]:
     seen, errors = {}, []
     for b in bindings:
         if not b.enabled:
             continue
-        # The switcher's transparent, non-consuming release listener observes
-        # every Super release, including the end of Super+Tab. It is not an
-        # exclusive shortcut and can coexist with the normal bare-Super action.
-        if (b.dispatcher == 'event' and b.args == 'xetal-switcher:commit'
-                and b.key.lower() in ('super_l', 'super_r') and set('rnit') <= set(b.flags)):
+        # A passive release observer can share the key with a bare-modifier action.
+        if switcher_release(b):
             continue
         key = trigger(b, values)
         if key in seen:
@@ -237,6 +241,12 @@ def protect_typing(bindings, values):
         mods = trigger(b, values)[0]
         dedicated = b.key.startswith('XF86') or b.key.lower() in ('print', 'pause')
         dedicated = dedicated or bool(re.fullmatch(r'F([1-9]|[12][0-9]|3[0-5])', b.key, re.I))
+        if (b.dispatcher == 'event' and b.key.lower() == 'tab' and not b.flags
+                and (mods, b.args) in ((('ALT',), 'xetal-switcher:next'),
+                                       (('ALT', 'SHIFT'), 'xetal-switcher:previous'))):
+            continue
+        if mods == ('ALT',) and b.key.lower() in ('alt_l', 'alt_r') and switcher_release(b):
+            continue
         # The cube is an explicit Ctrl+Alt pointer gesture, not a keyboard grab.
         # Keep the exception narrow so ordinary application shortcuts stay safe.
         dedicated = dedicated or (b.dispatcher == 'event' and b.args == 'xetal-cube:rotate'

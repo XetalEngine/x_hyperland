@@ -33,8 +33,12 @@ class PreviewDialog(QDialog):
         self.scene.setAccessibleDescription(tr_ui('Example windows. Tab or arrows to explore. Escape or click empty space to close.'))
         root.addWidget(self.scene, 1)
         for obj in (self, self.scene): obj.installEventFilter(self)
-        available = self.screen().availableGeometry()
+        screen = parent.screen() if parent else self.screen()
+        available = screen.availableGeometry()
         self.resize(min(1100, available.width()-40), min(650, available.height()-60))
+        surface = overlay.layer_surface(self)
+        if surface is not None:
+            overlay.set_output(self, surface, screen)
         self.scene.setFocus()
 
     def step(self, direction): self.scene.select(self.scene.selected+direction)
@@ -62,7 +66,7 @@ class TaskSwitcherPage(LiveSettingsPage):
         self.draft = copy.deepcopy(self.baseline)
         root = QVBoxLayout(self); root.setContentsMargins(12, 10, 12, 10); root.setSpacing(8)
         header = QHBoxLayout(); header.addWidget(label(tr_ui('Task Switcher'), 'brand')); header.addStretch()
-        header.addWidget(label(tr_ui('Super + Tab')))
+        header.addWidget(label(tr_ui('Alt + Tab')))
         self.style = QComboBox(); self.style.setAccessibleName(tr_ui('Task Switcher style'))
         for key, title in preferences.STYLES.items(): self.style.addItem(tr_ui(title), key)
         header.addWidget(self.style); root.addLayout(header)
@@ -97,7 +101,7 @@ class TaskSwitcherPage(LiveSettingsPage):
         self.fields['preview_fps'].setToolTip(tr_ui('Target FPS for each live window preview. Default: 60. Actual FPS depends on the application, monitor and capture workload.'))
         for key, title in [('live_previews', 'Live window previews'), ('show_titles', 'Show window titles'), ('show_icons', 'Show app icons')]:
             self.add_check(form, key, title)
-        form.addRow(label(tr_ui('Cards float directly over the desktop. Release Super to select; Esc or click empty space to cancel. Duration 0 disables motion.')))
+        form.addRow(label(tr_ui('Cards float directly over the desktop. Release Alt to select; Esc or click empty space to cancel. Duration 0 disables motion.')))
         columns.addWidget(general, 1)
         self.specific = QGroupBox(); self.specific_form = QFormLayout(self.specific); self.specific_form.setSpacing(8)
         columns.addWidget(self.specific, 1); body.addLayout(columns); body.addStretch()
@@ -223,7 +227,7 @@ class TaskSwitcherPage(LiveSettingsPage):
 
     def saved(self, result):
         self.baseline, self.token = result; self.busy = False; self.reset()
-        self.status.setText(tr_ui('Saved. Hold Super and press Tab to try it. Your windows keep their monitors and workspaces.'))
+        self.status.setText(tr_ui('Saved. Hold Alt and press Tab to try it. Your windows keep their monitors and workspaces.'))
 
     def failed(self, message):
         self.busy = False; self.changed(); self.status.setText(str(message))

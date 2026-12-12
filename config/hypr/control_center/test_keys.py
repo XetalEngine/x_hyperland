@@ -65,6 +65,21 @@ class StorageTests(unittest.TestCase):
         records[2].flags = 'r'  # An ordinary consuming binding remains a conflict.
         self.assertTrue(keys.conflicts(records, {'mainMod': 'SUPER'}))
 
+    def test_alt_tab_defaults_can_be_saved_without_grabbing_other_alt_shortcuts(self):
+        for path in ('keybindings.conf', 'control_center/keybindings-defaults.conf'):
+            records = keys.parse((keys.ROOT/path).read_text())
+            switcher = [b for b in records if b.args.startswith('xetal-switcher:')]
+            self.assertEqual([(b.mods, b.key) for b in switcher],
+                             [('ALT', 'Tab'), ('ALT SHIFT', 'Tab'), ('ALT', 'Alt_L'), ('ALT', 'Alt_R')])
+            keys.protect_typing(records, {'mainMod': 'SUPER'})
+            self.assertFalse(keys.conflicts(records, {'mainMod': 'SUPER'}))
+            self.assertEqual(switcher[-1].shortcut(), 'Alt (right, on release)')
+        for line in ('bind = ALT, A, event, xetal-switcher:next',
+                     'bind = ALT, Tab, exec, kitty',
+                     'bindr = ALT, Alt_L, event, xetal-switcher:commit'):
+            with self.subTest(line=line), self.assertRaises(keys.ConfigError):
+                keys.protect_typing(keys.parse(line), {})
+
     def test_typing_shortcuts_require_super_outside_capture_map(self):
         for mods, key in [('SHIFT', 'code:61'), ('CTRL', 'C'), ('', 'space')]:
             binding = copy.deepcopy(self.bindings[0])

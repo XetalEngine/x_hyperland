@@ -191,7 +191,7 @@ children+=("$!")
 # "$session_python" "$config_dir/visuals/service.py" >"$(session_log visuals.log)" 2>&1 9>&- &
 # children+=("$!")
 
-# A resident switcher receives ordered key events, including a very quick Super release.
+# A resident switcher receives ordered key events, including a very quick Alt release.
 "$config_dir/scripts/app-switcher.sh" >"$(session_log switcher.log)" 2>&1 9>&- &
 children+=("$!")
 

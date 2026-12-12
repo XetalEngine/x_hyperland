@@ -18,7 +18,7 @@ Their permissive license and copyright notices are retained at the top of each
 source file and apply to those originals.
 
 `vpswitch` and `mswitch` switch viewports, not application windows, and are outside
-the Super+Tab task switcher. Shift has two modes, Cover and Flip, exposed as
+the Alt+Tab task switcher. Shift has two modes, Cover and Flip, exposed as
 individual choices. Scale is included as an additional window overview.
 
 ## Original source checksums

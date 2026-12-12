@@ -198,6 +198,11 @@ def binding(key, value):
         # Lua callbacks no longer carry the original dispatcher name/argument.
         # Retain a readable identity for the cube's pointer-grab handler.
         options['description'] = 'Rotate desktop cube'
+    if name.strip() == 'event' and args.strip() == 'xetal-switcher:commit' and 'r' in flags:
+        # Hyprland 0.57 treats a named sided modifier as a chord and can skip
+        # its release while Tab is down. Match the same XKB keysym directly so
+        # both release orders work, including on remapped keyboards.
+        button = {'alt_l': '0xffe9', 'alt_r': '0xffea'}.get(button.lower(), button)
     shortcut = ' + '.join([*mods.split(), button])
     action = dispatcher(name.strip(), args)
     if name.strip() == 'exec' and args.strip() == '~/.config/hypr/scripts/release-mouse.py':

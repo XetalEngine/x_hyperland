@@ -693,7 +693,7 @@ Headless archive, UI, window and isolated administrator-helper checks passed. A 
 
 *Real compositor captures with sample windows. [Capture details and full gallery →](docs/GALLERY.md#current-theme-midnight-transit)*
 
-**Super+Tab** uses Ring Switcher by default, with seven alternatives: Fusion Cards, Application, Static Application, Shift Cover, Shift Flip, Stack and Scale overview. Live previews follow your selected monitor and style. [Task switcher guide →](config/hypr/switcher/README.md)
+**Alt+Tab** uses Ring Switcher by default, with seven alternatives: Fusion Cards, Application, Static Application, Shift Cover, Shift Flip, Stack and Scale overview. Live previews follow your selected monitor and style. [Task switcher guide →](config/hypr/switcher/README.md)
 
 Five cursor designs add optional Comet, Soft glow or Stardust trails and click ripples. Cursor effects start disabled and stop rendering when idle. [Cursor guide →](config/hypr/cursors/README.md)
 
@@ -855,7 +855,7 @@ Midnight Transit's animated transfer card shows progress, file counts, transferr
 | **Super+E** | Fusion Files |
 | **Super+D** | Show/hide Welcome |
 | **Super+W** | Wallpaper carousel, slideshow preview and display picker |
-| **Super+Tab / Super+Shift+Tab** | Switch applications forward/backward |
+| **Alt+Tab / Alt+Shift+Tab** | Switch applications forward/backward |
 | **Super+1–0** | Select a cube workspace on the monitor under the pointer |
 | **Super+Shift+1–0** | Move the focused window to that workspace |
 | **Ctrl+Alt+left mouse drag** | Rotate this monitor's cube |

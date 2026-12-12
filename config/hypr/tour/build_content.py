@@ -179,13 +179,13 @@ lesson('window-rules','windows','Remember behavior with Window Rules',
     'Apply the changes. Behavior rules take effect when matching windows next open; button changes apply immediately. Reopen a practice window to verify the rule.'],
     level='Advanced',related='workspace-force window-gear tile-float',tags='class title wildcard regex match behavior precedence app rule remembered geometry',image='rules.webp',clip='window-rules',sources='window_rules/page.py window_rules/model.py')
 
-lesson('switcher','windows','Switch apps: Super + Tab',
+lesson('switcher','windows','Switch apps: Alt + Tab',
     'Reach an open app without looking for it on the desktop.',
-    'Super + Tab',[
-    'Hold Super and tap Tab. The task switcher appears.',
-    'Keep holding Super. Tap Tab again until the app you want is highlighted. Add Shift to go backward.',
-    'Release Super to open that app’s window, even if it is on another screen or workspace.'],
-    keys='Super + Tab|Super + Shift + Tab',tryit='Switch to Files, then switch back to this guide.',
+    'Alt + Tab',[
+    'Hold Alt and tap Tab. The task switcher appears.',
+    'Keep holding Alt. Tap Tab again until the app you want is highlighted. Add Shift to go backward.',
+    'Release Alt to open that app’s window, even if it is on another screen or workspace.'],
+    keys='Alt + Tab|Alt + Shift + Tab',tryit='Switch to Files, then switch back to this guide.',
     related='minimize workspaces',image='switcher.webp',sources='switcher/README.md keybindings.conf')
 
 lesson('magic','windows','Keep a spare window in Stash',

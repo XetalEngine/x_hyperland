@@ -6,13 +6,17 @@
 #include "hyprland-toplevel-export-v1-client.h"
 #include <QImage>
 #include <QBuffer>
+#include <QTransform>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <sys/mman.h>
 #include <unistd.h>
+
+static constexpr size_t maxCaptureBytes = 256 * 1024 * 1024;
 
 struct Capture {
     wl_display* display = nullptr;
@@ -22,10 +26,11 @@ struct Capture {
     wl_buffer* buffer = nullptr;
     void* pixels = MAP_FAILED;
     size_t bytes = 0;
-    uint32_t width = 0, height = 0, stride = 0, format = 0, flags = 0;
+    uint32_t width = 0, height = 0, stride = 0, format = 0, flags = 0, transform = WL_OUTPUT_TRANSFORM_NORMAL;
     uint32_t bufferWidth = 0, bufferHeight = 0, bufferStride = 0, bufferFormat = 0;
     size_t* streamBytes = nullptr;
-    bool done = false, ready = false;
+    std::function<void(size_t)> reclaimBuffers;
+    bool done = false, ready = false, forceDamage = true;
 };
 
 static void global(void* data, wl_registry* registry, uint32_t id, const char* name, uint32_t version) {
@@ -56,49 +61,66 @@ static void releaseBuffer(Capture& c) {
     if (c.streamBytes && c.pixels != MAP_FAILED) *c.streamBytes -= c.bytes;
     c.buffer = nullptr; c.pixels = MAP_FAILED; c.bytes = 0;
 }
-static void bufferDone(void* data, hyprland_toplevel_export_frame_v1*) {
-    auto& c = *static_cast<Capture*>(data);
+static bool ensureBuffer(Capture& c) {
     const size_t bytes = size_t(c.stride) * c.height;
     if (!c.width || !c.height || c.width > 16384 || c.height > 16384 ||
-        c.stride < c.width * 4 || bytes > 256 * 1024 * 1024 || !c.shm) { c.done = true; return; }
-    if (c.buffer && c.bufferWidth == c.width && c.bufferHeight == c.height && c.bufferStride == c.stride && c.bufferFormat == c.format) {
-        hyprland_toplevel_export_frame_v1_copy(c.frame, c.buffer, 1);
-        return;
-    }
+        c.stride < c.width * 4 || bytes > maxCaptureBytes || !c.shm) return false;
+    if (c.buffer && c.bufferWidth == c.width && c.bufferHeight == c.height && c.bufferStride == c.stride && c.bufferFormat == c.format)
+        return true;
     releaseBuffer(c);
-    if (c.streamBytes && *c.streamBytes + bytes > 256 * 1024 * 1024) { c.done = true; return; }
+    if (c.streamBytes && *c.streamBytes + bytes > maxCaptureBytes) {
+        c.reclaimBuffers(bytes);
+        if (*c.streamBytes + bytes > maxCaptureBytes) return false;
+    }
     c.bytes = bytes;
     int fd = memfd_create("xetal-window-preview", MFD_CLOEXEC);
-    if (fd < 0) { c.done = true; return; }
-    if (ftruncate(fd, c.bytes)) { close(fd); c.done = true; return; }
+    if (fd < 0) return false;
+    if (ftruncate(fd, c.bytes)) { close(fd); return false; }
     c.pixels = mmap(nullptr, c.bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    if (c.pixels == MAP_FAILED) { close(fd); c.done = true; return; }
+    if (c.pixels == MAP_FAILED) { close(fd); return false; }
     if (c.streamBytes) *c.streamBytes += c.bytes;
     auto pool = wl_shm_create_pool(c.shm, fd, c.bytes);
     c.buffer = wl_shm_pool_create_buffer(pool, 0, c.width, c.height, c.stride, c.format);
     wl_shm_pool_destroy(pool); close(fd);
     c.bufferWidth = c.width; c.bufferHeight = c.height; c.bufferStride = c.stride; c.bufferFormat = c.format;
-    hyprland_toplevel_export_frame_v1_copy(c.frame, c.buffer, 1);
+    return true;
+}
+static void bufferDone(void* data, hyprland_toplevel_export_frame_v1*) {
+    auto& c = *static_cast<Capture*>(data);
+    if (ensureBuffer(c)) hyprland_toplevel_export_frame_v1_copy(c.frame, c.buffer, c.forceDamage);
+    else c.done = true;
 }
 static const hyprland_toplevel_export_frame_v1_listener frameListener{
     buffer, damage, flags, ready, failed, dmabuf, bufferDone
 };
 
-static QImage image(const Capture& c, bool live = false) {
-    QImage::Format format;
-    switch (c.format) {
-    case WL_SHM_FORMAT_ARGB8888: format = QImage::Format_ARGB32_Premultiplied; break;
-    case WL_SHM_FORMAT_XRGB8888: format = QImage::Format_RGB32; break;
-    case WL_SHM_FORMAT_ABGR8888: format = QImage::Format_RGBA8888_Premultiplied; break;
-    case WL_SHM_FORMAT_XBGR8888: format = QImage::Format_RGBX8888; break;
-    case WL_SHM_FORMAT_XRGB2101010: format = QImage::Format_RGB30; break;
-    case WL_SHM_FORMAT_XBGR2101010: format = QImage::Format_BGR30; break;
-    case WL_SHM_FORMAT_ARGB2101010: format = QImage::Format_A2RGB30_Premultiplied; break;
-    case WL_SHM_FORMAT_ABGR2101010: format = QImage::Format_A2BGR30_Premultiplied; break;
-    default: return {};
+static QImage::Format imageFormat(uint32_t format) {
+    switch (format) {
+    case WL_SHM_FORMAT_ARGB8888: return QImage::Format_ARGB32_Premultiplied;
+    case WL_SHM_FORMAT_XRGB8888: return QImage::Format_RGB32;
+    case WL_SHM_FORMAT_ABGR8888: return QImage::Format_RGBA8888_Premultiplied;
+    case WL_SHM_FORMAT_XBGR8888: return QImage::Format_RGBX8888;
+    case WL_SHM_FORMAT_XRGB2101010: return QImage::Format_RGB30;
+    case WL_SHM_FORMAT_XBGR2101010: return QImage::Format_BGR30;
+    case WL_SHM_FORMAT_ARGB2101010: return QImage::Format_A2RGB30_Premultiplied;
+    case WL_SHM_FORMAT_ABGR2101010: return QImage::Format_A2BGR30_Premultiplied;
+    default: return QImage::Format_Invalid;
     }
+}
+static QImage image(const Capture& c, bool live = false) {
+    const auto format = imageFormat(c.format);
+    if (format == QImage::Format_Invalid) return {};
     QImage result(static_cast<const uchar*>(c.pixels), c.width, c.height, c.stride, format);
-    result = result.scaled(640, 400, Qt::KeepAspectRatio, live ? Qt::FastTransformation : Qt::SmoothTransformation);
+    const bool quarterTurn = c.transform & 1;
+    const int maxWidth = quarterTurn ? 400 : 640, maxHeight = quarterTurn ? 640 : 400;
+    if (!live || result.width() > maxWidth || result.height() > maxHeight)
+        result = result.scaled(maxWidth, maxHeight, Qt::KeepAspectRatio, live ? Qt::FastTransformation : Qt::SmoothTransformation);
+    if (c.transform != WL_OUTPUT_TRANSFORM_NORMAL) {
+        QTransform orientation;
+        orientation.rotate(-90 * int(c.transform % 4));
+        if (c.transform >= WL_OUTPUT_TRANSFORM_FLIPPED) orientation.scale(-1, 1);
+        result = result.transformed(orientation);
+    }
     if (c.flags & 1) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
         result = result.flipped(Qt::Vertical);

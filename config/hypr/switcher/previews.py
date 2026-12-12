@@ -46,9 +46,12 @@ class PreviewQueue(QObject):
             self.process.write((str(self.fps)+' '+' '.join(self.wanted)+'\n').encode('ascii'))
 
     def tick(self):
-        if not self.active or self.process or time.monotonic()-self.last_start < 2.: return
+        if not self.active or self.workers or time.monotonic()-self.last_start < 2.: return
         self.last_start = time.monotonic()
         process = QProcess(self); self.process = process; self.workers.add(process)
+        deadline = QTimer(process); deadline.setSingleShot(True)
+        deadline.timeout.connect(process.kill)
+        process.stop_deadline = deadline
         self.buffer.clear()
         process.started.connect(self.configure)
         process.readyReadStandardOutput.connect(lambda: self.read(process))
@@ -84,15 +87,20 @@ class PreviewQueue(QObject):
 
     def finished(self, process):
         if process not in self.workers: return
+        process.stop_deadline.stop()
         self.workers.discard(process)
         if process is self.process: self.process = None; self.buffer.clear()
         process.deleteLater()
+        if self.active: self.tick()
 
     def stop(self):
         self.active = False; self.timer.stop(); self.wanted = []; self.last_start = 0.
         self.process = None
         for process in tuple(self.workers):
-            process.closeWriteChannel(); process.terminate()
+            # EOF lets the helper destroy its outstanding frames and Wayland
+            # sessions. A stalled helper must also release the desktop promptly.
+            process.closeWriteChannel()
+            if not process.stop_deadline.isActive(): process.stop_deadline.start(250)
         self.cache.clear(); self.buffer.clear()
 
     def shutdown(self):

@@ -15,8 +15,8 @@ Shortcuts (Super is the Windows key):
   Super + R or Space      Xetal application menu (search, categories, KDE favorites)
   Super + E               Dolphin with its separate dark Hyprland profile
   Super + D               Show / hide Welcome
-  Super + Tab             Cycle all apps; release Super to focus the selected app
-  Super + Shift + Tab     Cycle apps in reverse
+  Alt + Tab             Cycle all apps; release Alt to focus the selected app
+  Alt + Shift + Tab     Cycle apps in reverse
   Super + Shift + S       Send the focused app to the Stash scratch workspace
   Super + S               Show / hide Stash; its bar button remains while occupied
   Super + C               Close active window
@@ -323,8 +323,8 @@ stay discoverable. Stash has four lines of hover help: what it does, how to send
 a window there, how to show/hide it, and how to move a window back. Its internal
 workspace name remains magic for existing shortcuts and occupied windows.
 Workspace assignments live in control_center/workspaces.conf.
-Super+Tab includes apps from all monitors and workspaces, including Stash. Releasing
-Super reveals and focuses the selection in its original workspace and monitor;
+Alt+Tab includes apps from all monitors and workspaces, including Stash. Releasing
+Alt reveals and focuses the selection in its original workspace and monitor;
 it never moves that app. Escape cancels. The switcher ends with this compositor.
 
 Kitty's Hyprland profile has a visible, interactive scrollbar whenever scrollback

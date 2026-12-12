@@ -3,11 +3,12 @@
 New installations use **Ring Switcher** by default. Existing saved choices are preserved.
 
 Open **Fusion Settings → Theme → Task Switcher**. Choose a style, adjust its
-preview, then press **Super+Tab** to use your choice. **Show task switcher on** selects the active
+preview, then press **Alt+Tab** to use your choice. **Show task switcher on** selects the active
 monitor, the primary monitor, or the monitor under the pointer. Set the primary
-monitor using its checkbox in **Displays & Arrangement**. The overlay is positioned
-before its first frame; this choice does not change which windows are included. Hold Super while cycling, use Shift+Tab for
-reverse order, and release Super to focus the selection. Escape cancels. Clicking
+monitor using its checkbox in **Displays & Arrangement**. The cards appear on a
+Wayland overlay anchored to that display. Dragging across it keeps it in place.
+Hold Alt while cycling, use Shift+Tab for reverse order, and release Alt to
+focus the selection. Escape cancels. Clicking
 a window preview also selects it.
 
 | Style | Appearance | Individual controls |
@@ -49,7 +50,7 @@ This is a **Wayland adaptation** of all application-switching plugins found in
 the supplied Compiz source: Application, Static Application, Ring, Shift's two
 modes, and Stack. Scale is included as a window overview; Fusion Cards remains
 available. Compiz's `vpswitch` and `mswitch` change viewports and belong to desktop
-navigation rather than Super+Tab.
+navigation rather than Alt+Tab.
 
 The original sources and option metadata are bundled in [compiz](compiz/NOTICE.md).
 `geometry.py` adapts Ring's ellipse/depth equations, Shift's cover/flip equations,
@@ -60,18 +61,22 @@ plugins into Hyprland, or reproduce their compositor-wide dimming/zooming of
 other windows. Animation duration replaces Compiz's frame-dependent spring
 speed/timestep; X11-only plugin options are not exposed as nonfunctional controls.
 
-Thumbnails use the already-bundled `share-picker/window-preview` helper and
-Hyprland's toplevel export protocol. A persistent helper keeps one Wayland
-connection and reuses up to eight asynchronous SHM capture buffers within a
-256 MiB budget. Raw thumbnail pixels avoid starting a process and encoding a
-PNG for each frame. Each visible window has its own target FPS deadline, with a
-2.2-second stalled-source timeout and bounded pipe output. At most 24 scaled
-previews are held in memory. Nothing is written to disk; hiding the switcher
-stops the stream and clears the cache. Missing or unavailable previews fall
-back to app icons. Actual FPS depends on source frames, monitor refresh and
-capture workload. The existing one-shot PNG mode remains available to the
-screen-share picker. The installer builds the helper; the switcher and its
-capture process exit with the compositor.
+The cards animate at the display's frame cadence. The renderer caches their
+artwork and repaints the affected cards when new thumbnails arrive. A quick
+Alt+Tab or an icons-only view skips capture entirely.
+
+In Stack, the selected card's lift, tilt and highlight move together from the
+first visible frame. Another Tab or Shift+Tab continues from the cards' current
+positions. Fixed-tilt cards reuse their projected artwork as they move.
+
+While held open, the switcher uses `share-picker/window-preview` to capture up to
+24 visible windows. The helper maps window addresses to Wayland image-copy
+sessions and closes those sessions on dismissal. Older compositors use Hyprland
+toplevel export. The preview FPS setting is a per-window ceiling. The helper
+spaces captures across all sources within a shared 64-megapixel-per-second
+budget, and sends only changed thumbnails. Capture buffers have a shared 256 MiB
+limit. Closing the switcher clears the thumbnail cache. The screen-share
+picker also uses this helper for its one-shot PNG previews.
 
 The session's shared native Cube adapter also wakes exported windows on inactive
 workspaces, even when the Cube effect is disabled. Normal suspension returns

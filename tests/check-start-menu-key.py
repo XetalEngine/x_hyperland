@@ -33,9 +33,12 @@ def main():
     home = report_dir/'home'; profile = home/'.config/hypr'; profile.mkdir(parents=True)
     for name in ('launcher', 'theme', 'compat', 'control_center', 'session_ui', 'sounds',
                  'icon_themes', 'window_rules', 'runtime', 'scripts', 'assets',
-                 'waybar', 'desktop', 'visuals', 'effects', 'cursors'):
+                 'waybar', 'desktop', 'visuals', 'effects', 'cursors', 'language', 'switcher'):
         shutil.copytree(SOURCE/name, profile/name,
                        ignore=shutil.ignore_patterns('.build', '__pycache__', 'third_party'))
+    shutil.copy2(SOURCE/'monitor_preferences.py', profile)
+    (profile/'wallpaper').mkdir()
+    shutil.copy2(SOURCE/'wallpaper/motion.py', profile/'wallpaper')
     parent = Path(os.environ['WAYLAND_DISPLAY'])
     if not parent.is_absolute():
         parent = Path(os.environ['XDG_RUNTIME_DIR'])/parent
@@ -150,22 +153,12 @@ tag="+fusion-placement-owned",float=true,decorate=false,border_size=0})
                 data += events.recv(65536)
             return data.decode()
 
-        # Compare switcher events before and after adding the menu bindings.
-        # Compositors can differ in whether releasing Super while Tab is still
-        # held emits the existing modifier-only observer; preserve that behavior.
-        switcher_baseline = {}
-        for super_key in (125, 126):
-            for modifier_first in (False, True):
-                event_text()
-                key(super_key, True); key(15, True)
-                key(super_key if modifier_first else 15, False)
-                key(15 if modifier_first else super_key, False)
-                output = [line for line in event_text().splitlines() if line.startswith('custom>>xetal-switcher:')]
-                switcher_baseline[super_key, modifier_first] = output
-                record('Existing Super+Tab cycles', 'custom>>xetal-switcher:next' in output)
-                if not modifier_first:
-                    record('Existing Super release commits', 'custom>>xetal-switcher:commit' in output)
-        result['switcher_baseline'] = {f'{key}/{first}': events for (key, first), events in switcher_baseline.items()}
+        for alt_key in (56, 100):
+            event_text()
+            key(alt_key, True); key(15, True); key(15, False); key(alt_key, False)
+            output = [line for line in event_text().splitlines() if line.startswith('custom>>xetal-switcher:')]
+            record(f'Alt {alt_key} cycles and commits',
+                   output == ['custom>>xetal-switcher:next', 'custom>>xetal-switcher:commit'])
         assert len(menu_release_bindings) == 2
         assert ctl('eval', ''.join(menu_release_bindings)) == 'ok'
 
@@ -191,7 +184,7 @@ tag="+fusion-placement-owned",float=true,decorate=false,border_size=0})
                     if name == 'Tab':
                         checks[-1]['events'] = output.splitlines()
                         observed = [line for line in output.splitlines() if line.startswith('custom>>xetal-switcher:')]
-                        record('Switcher events unchanged', observed == switcher_baseline[super_key, modifier_first])
+                        record('Super+Tab leaves the switcher closed', not observed)
         for other, name in ((42, 'Shift'), (29, 'Ctrl'), (56, 'Alt')):
             key(125, True); key(other, True); key(other, False); key(125, False); time.sleep(.3)
             record('Super+'+name+' does not open menu', not visible())
@@ -283,6 +276,62 @@ app.exec()
         record('Moving over wallpaper keeps Apps open', visible())
         send('button 1'); send('button 0'); wait(lambda: not visible(), 'wallpaper click')
         record('Clicking wallpaper closes Apps', True)
+
+        # Drive the resident switcher with the same bindings and real Wayland clients.
+        first = spawn([sys.executable, str(fixture), str(clicks)])
+        second = spawn([sys.executable, str(fixture), str(clicks)])
+        def address(child):
+            return next((c['address'] for c in json.loads(ctl('-j', 'clients')) if c['pid'] == child.pid), None)
+        a = wait(lambda: address(first), 'first application')
+        b = wait(lambda: address(second), 'second application')
+        switcher = spawn([sys.executable, str(profile/'switcher/app.py')])
+        wait(lambda: (ipc.parent/'switcher.lock').exists(), 'resident switcher')
+        def active():
+            return json.loads(ctl('-j', 'activewindow')).get('address')
+        def layer():
+            outputs = json.loads(ctl('-j', 'layers'))
+            return next((item for output in outputs.values() for item in output['levels'].get('3', [])
+                         if item['namespace'] == 'fusion-task-switcher'), None)
+        assert ctl('dispatch', 'focuswindow', 'address:'+a) == 'ok'
+        key(56, True); key(15, True); key(15, False)
+        item = wait(layer, 'switcher overlay')
+        record('Switcher has no managed toplevel', not address(switcher))
+        send(f"move {item['x']+item['w']//2} {item['y']+4}")
+        send('button 1'); send(f"move {item['x']+item['w']//2+80} {item['y']+44}")
+        record('Pointer drag keeps the overlay anchored', layer() == item)
+        send('button 0'); key(1, True); key(1, False); key(56, False)
+        wait(lambda: not layer() and active() == a, 'restore original focus')
+        key(56, True); key(15, True); key(15, False)
+        wait(layer, 'open for Escape')
+        key(1, True); key(1, False); key(56, False)
+        wait(lambda: not layer() and active() == a, 'Escape cancels')
+        key(56, True); key(15, True); key(15, False)
+        wait(layer, 'open for cycling')
+        key(15, True); key(15, False)
+        key(42, True); key(15, True); key(15, False); key(42, False)
+        key(56, False)
+        wait(lambda: not layer() and active() == b, 'forward, reverse, Alt release')
+        key(100, True); key(15, True); key(100, False); key(15, False)
+        wait(lambda: not layer() and active() == a, 'right Alt released before Tab')
+        record('Both Alt keys, reverse cycling and Escape select the expected application', True)
+
+        original_output = json.loads(ctl('-j', 'monitors'))[0]['name']
+        second_output = 'SWITCHER-AUX'
+        assert ctl('output', 'create', 'headless', second_output) == 'ok'
+        wait(lambda: any(m['name'] == second_output for m in json.loads(ctl('-j', 'monitors'))), 'second output')
+        path = profile/'switcher/preferences.json'
+        options = json.loads(path.read_text())
+        options['placement'] = 'primary'
+        path.write_text(json.dumps(options))
+        for output in (second_output, original_output):
+            (profile/'control_center/displays.conf').write_text('# xetal-primary-monitor: '+output+'\n')
+            key(56, True); key(15, True); key(15, False)
+            wait(lambda: any(item['namespace'] == 'fusion-task-switcher'
+                             for item in json.loads(ctl('-j', 'layers'))[output]['levels'].get('3', [])),
+                 'switcher on '+output)
+            key(1, True); key(1, False); key(56, False)
+            wait(lambda: not layer() and active() == a, 'return from '+output)
+        record('The resident overlay follows the selected monitor on subsequent openings', True)
         result['passed'] = True
     except Exception:
         result['error'] = traceback.format_exc()

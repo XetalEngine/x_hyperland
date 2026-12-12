@@ -5,7 +5,7 @@ Ring/Shift/Stack origins and original sources are recorded in compiz/NOTICE.md.
 Coordinates use a 1000 × 480 stage, fitted to the actual monitor by the renderer.
 No client window is moved, resized, reparented, or hidden by these layouts.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 
@@ -21,6 +21,7 @@ class Tile:
     rotate_x: float = 0.
     brightness: float = 1.
     opacity: float = 1.
+    lift: float = 0.
 
     def polygon(self):
         ay, ax = math.radians(self.rotate_y), math.radians(self.rotate_x)
@@ -48,6 +49,36 @@ def dimensions(client, width, height):
     except (TypeError, ValueError): w, h = 960., 600.
     factor = min(width/w, height/h)
     return w*factor, h*factor
+
+
+def stack_rows(clients):
+    """Resting positions of the bottom-aligned, aspect-aware Stack cards."""
+    aspects = [w/h for w, h in (dimensions(c, 900, 900) for c in clients)]
+    columns = max(1, math.ceil(math.sqrt(sum(aspects)*900/480)))
+    rows, row, total = [], [], 0.
+    for index, aspect in enumerate(aspects):
+        if row and total+aspect > columns:
+            rows.append(row)
+            row, total = [], 0.
+        row.append(index)
+        total += aspect
+    if row:
+        rows.append(row)
+    tiles = []
+    for number, row in enumerate(rows):
+        sizes = [dimensions(clients[i], 900/len(row)-24, min(300, 900/columns)) for i in row]
+        gap = (1000-sum(w for w, h in sizes))/(len(row)+1)
+        x = gap
+        baseline = 440-number*360/len(rows)
+        for index, (w, h) in zip(row, sizes):
+            tiles.append(Tile(index, x+w/2, baseline-h/2, w, h, baseline))
+            x += w+gap
+    return tiles
+
+
+def stack_pose(base, lift, profile):
+    return replace(base, y=base.y-24*lift, depth=base.depth+(10000-base.depth)*lift,
+                   rotate_x=profile['tilt']*(1. if profile['inactive_rotate'] else lift), lift=lift)
 
 
 def layout(clients, position, selected, options):
@@ -124,23 +155,5 @@ def layout(clients, position, selected, options):
                                   280-h*scale/2, w*scale, h*scale, d,
                                   rotate_y=cfg['flip_rotation'], opacity=opacity))
     elif style == 'stack':
-        # Aspect-aware rows and bottom-aligned, lifted selection from Stack.
-        aspects = [dimensions(c, 900, 900) for c in clients]
-        columns = max(1, math.ceil(math.sqrt(sum(w/h for w, h in aspects)*900/480)))
-        groups, group, total = [], [], 0.
-        for i, (w, h) in enumerate(aspects):
-            if group and total+w/h > columns:
-                groups.append(group); group, total = [], 0.
-            group.append(i); total += w/h
-        if group: groups.append(group)
-        for row, group in enumerate(groups):
-            sizes = [dimensions(clients[i], 900/len(group)-24, min(300, 900/columns)) for i in group]
-            gap = (1000-sum(w for w, h in sizes))/(len(group)+1)
-            x = gap; baseline = 440-row*360/max(1, len(groups))
-            for i, (w, h) in zip(group, sizes):
-                active = i == selected
-                tilt = cfg['tilt'] if (cfg['inactive_rotate'] or active) else 0
-                tiles.append(Tile(i, x+w/2, baseline-h/2-(24 if active else 0), w, h,
-                                  10000 if active else baseline, rotate_x=tilt))
-                x += w+gap
+        tiles = [stack_pose(base, float(base.index == selected), cfg) for base in stack_rows(clients)]
     return sorted((t for t in tiles if t.opacity > .005), key=lambda t: (t.depth, t.index == selected))

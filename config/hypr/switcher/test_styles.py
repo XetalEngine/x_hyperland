@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
 from PyQt6.QtGui import QWheelEvent, QPixmap, QColor
@@ -96,6 +96,52 @@ class GeometryTests(unittest.TestCase):
             scene.activated.disconnect(selected.append)
         scene.deleteLater()
 
+    def test_stack_lift_and_reverse_continue_from_the_displayed_pose(self):
+        scene = Scene(); scene.resize(1050, 570)
+        options = preferences.normalize({'style': 'stack', 'profiles': {'stack': {'inactive_rotate': False}}})
+        scene.configure(options, sample_clients())
+        scene.show(); scene.select(1)
+        animation = scene.stack_animation
+        animation.pause()
+        positions = []
+        for elapsed in range(0, 101, 8):
+            animation.setCurrentTime(elapsed)
+            scene.grab()
+            polygon = dict(scene.hitboxes)[1]
+            positions.append(polygon.boundingRect().center().y())
+        self.assertGreater(len(set(positions)), 10)
+        before = {t.index: t for t in scene.tiles()}
+        self.assertTrue(0 < before[1].lift < 1)
+        scene.select(0)
+        self.assertEqual({t.index: t for t in scene.tiles()}, before)
+        animation.setCurrentTime(options['duration'])
+        self.assertEqual(scene.tiles(), geometry.layout(scene.clients, 0, 0, options))
+        scene.hide(); scene.deleteLater()
+
+    def test_stack_keeps_moving_if_wayland_withholds_a_frame_callback(self):
+        scene = Scene()
+        scene.configure(preferences.normalize({'style': 'stack', 'duration': 180}), sample_clients())
+        scene.show(); QT.processEvents()
+        animation = scene.stack_animation
+        clock = animation.clock
+        handle = Mock()
+        handle.screen.return_value.refreshRate.return_value = 120.
+        handle.isExposed.return_value = True
+        clock.handle = handle
+        poses = []
+        animation.valueChanged.connect(poses.append)
+        with patch.object(clock, 'available', return_value=True):
+            scene.select(1)
+            QTest.qWait(230)
+            self.assertGreater(len({v for v in poses if 0 < v < 1}), 7)
+            self.assertEqual(poses[-1], 1.)
+            handle.requestUpdate.assert_called_once()
+            self.assertFalse(clock.deadline.isActive())
+            scene.select(2)
+            scene.hide()
+            self.assertFalse(clock.deadline.isActive())
+        scene.deleteLater()
+
 
 class LifecycleTests(unittest.TestCase):
     def setUp(self):
@@ -120,13 +166,27 @@ class LifecycleTests(unittest.TestCase):
         self.ctl_patch.stop(); self.theme_patch.stop(); self.pref_patch.stop()
 
     def test_fast_tap_commits_once_and_cancels_delayed_position(self):
-        self.window.begin(1); self.window.commit(); QTest.qWait(50)
+        with patch.object(self.window.queue, 'start') as capture:
+            self.window.begin(1); self.window.commit(); QTest.qWait(100)
+            capture.assert_not_called()
         dispatches = [c for c in self.calls if c[0] == 'dispatch']
         self.assertEqual(dispatches, [('dispatch', 'focuswindow', 'address:0x2'),
                                       ('dispatch', 'alterzorder', 'top,address:0x2')])
         self.assertFalse(self.window.isVisible()); self.assertFalse(self.window.queue.active)
         self.window.commit()
         self.assertEqual([c for c in self.calls if c[0] == 'dispatch'], dispatches)
+
+    def test_icons_only_never_captures_and_live_capture_starts_once_per_hold(self):
+        self.options['style'] = 'application'
+        with patch.object(self.window.queue, 'start') as capture:
+            self.options['profiles']['application']['icon_only'] = True
+            self.window.begin(); QTest.qWait(100); self.window.cancel()
+            capture.assert_not_called()
+            self.options['profiles']['application']['icon_only'] = False
+            self.window.begin(); self.window.cycle(1); QTest.qWait(100)
+            capture.assert_called_once_with(self.options['preview_fps'])
+            self.window.cancel()
+            self.assertFalse(self.window.scene.cards)
 
     def test_repeated_and_reverse_steps_then_cancel_keep_original_focus(self):
         self.window.begin(-1); self.assertEqual(self.window.index, 5)
@@ -240,7 +300,7 @@ while True:
         sys.stdout.buffer.write(packet[:11]); sys.stdout.buffer.flush()
         sys.stdout.buffer.write(packet[11:]); sys.stdout.buffer.flush()
     frame += 1
-    time.sleep(1/fps)
+    if select.select([sys.stdin],[],[],1/fps)[0] and not sys.stdin.readline(): break
 '''); helper.chmod(0o700)
             queue = PreviewQueue(helper=helper)
             try:
@@ -267,6 +327,21 @@ while True:
             try:
                 queue.request(['0x1']); queue.start(); QTest.qWait(80)
                 self.assertEqual(len(queue.cache),0); self.assertEqual(len(queue.workers),0)
+            finally: queue.shutdown()
+
+    def test_fast_reopen_waits_for_retiring_worker_even_if_it_ignores_eof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            helper = Path(tmp)/'helper'
+            helper.write_text('#!/usr/bin/python3\nimport time\ntime.sleep(15)\n')
+            helper.chmod(0o700); queue = PreviewQueue(helper=helper)
+            try:
+                queue.request(['0x1']); queue.start(); QTest.qWait(30)
+                old = queue.process
+                queue.stop(); queue.request(['0x2']); queue.start(); QTest.qWait(30)
+                self.assertEqual(queue.workers, {old})
+                QTest.qWait(320)
+                self.assertEqual(queue.workers, {queue.process}); self.assertIsNot(queue.process, old)
+                queue.stop(); QTest.qWait(320); self.assertFalse(queue.workers)
             finally: queue.shutdown()
 
     def test_legacy_preferences_default_to_60_fps(self):

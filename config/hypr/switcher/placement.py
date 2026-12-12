@@ -10,7 +10,8 @@ def prepare(monitor,width,height,ctl):
     x=round(left+(w-left-right-width)/2);y=round(top+(h-top-bottom-height)/2)
     if number<0 or min(width,height)<1 or max(width,height)>32000:raise ValueError('Invalid switcher geometry')
     reply=ctl('--batch',';'.join(f'keyword windowrule[{RULE}]:{key} {value}' for key,value in
-               [('monitor',number),('size',f'{width} {height}'),('move',f'{x} {y}')]))
+               [('monitor',number),('size',f'{width} {height}'),('move',f'{x} {y}'),
+                ('tag','+fusion-placement-owned'),('decorate','off'),('border_size',0),('no_glow','on')]))
     if any(line.strip()!='ok' for line in reply.splitlines() if line.strip()):
         raise ValueError('Could not position task switcher: '+reply)
     return x,y

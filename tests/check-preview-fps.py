@@ -9,6 +9,7 @@ import collections
 import json
 import os
 from pathlib import Path
+import re
 import select
 import struct
 import subprocess
@@ -118,11 +119,14 @@ animations {
         assert not status()['enabled']
         header=struct.Struct('<4sQIII')
         for fps in (10,60):
-            capture=subprocess.Popen([str(helper),'--stream'],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE);processes.append(capture)
+            trace_path = root/f'switcher-{fps}.log'
+            trace = trace_path.open('w'); logs.append(trace)
+            capture=subprocess.Popen([str(helper),'--stream'],env={**env, 'WAYLAND_DEBUG':'client'},
+                                     stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=trace);processes.append(capture)
             capture.stdin.write((str(fps)+' '+' '.join(c['address'] for c in clients)+'\n').encode());capture.stdin.flush()
             buffer=bytearray();counts=collections.Counter();colors=collections.defaultdict(set);start=time.monotonic()
             while time.monotonic()-start<2.5:
-                assert capture.poll() is None,capture.stderr.read().decode()
+                assert capture.poll() is None, trace_path
                 if not select.select([capture.stdout],[],[],.1)[0]:continue
                 block=os.read(capture.stdout.fileno(),1024*1024)
                 assert block,'Capture pipe closed';buffer.extend(block)
@@ -137,7 +141,14 @@ animations {
                     consumed=end
                 if consumed:del buffer[:consumed]
             elapsed=time.monotonic()-start;capture.stdin.close();capture.wait(timeout=3)
-            assert capture.returncode==0,capture.stderr.read().decode()
+            assert capture.returncode==0, trace_path
+            wire = trace_path.read_text(errors='replace')
+            if all(protocol in wire for protocol in ('ext_image_copy_capture_manager_v1',
+                    'ext_foreign_toplevel_image_capture_source_manager_v1', 'ext_foreign_toplevel_list_v1',
+                    'hyprland_toplevel_mapping_manager_v1')):
+                opened = re.findall(r'create_session\(new id ext_image_copy_capture_session_v1[#@](\d+)', wire)
+                closed = re.findall(r'ext_image_copy_capture_session_v1[#@](\d+)\.destroy\(', wire)
+                assert len(opened) == len(clients) and sorted(opened) == sorted(closed), (opened, closed)
             record={'kind':'switcher','target':fps,'actual':{a:round(n/elapsed,1) for a,n in counts.items()},'unique_frames':{hex(a):len(v) for a,v in colors.items()}}
             print(record,flush=True);results.append(record)
             assert len(counts)==3,record

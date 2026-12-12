@@ -13,19 +13,33 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "window-capture.h"
 
 static int streamPreviews() {
     using Clock = std::chrono::steady_clock;
     const auto origin = Clock::now();
     auto seconds = [&] { return std::chrono::duration<double>(Clock::now() - origin).count(); };
-    struct Target { uint64_t address; double due = 0; };
-    struct Slot { Capture capture; uint64_t address = 0; double started = 0; };
+    struct Target {
+        uint64_t address;
+        double due = 0;
+        size_t pixels = 1920 * 1080;
+        bool captured = false;
+        QImage previousImage{};
+    };
+    struct Slot {
+        Capture capture;
+        ext_image_copy_capture_frame_v1* imageFrame = nullptr;
+        uint64_t address = 0, previousAddress = 0;
+        double started = 0;
+    };
     Capture connection;
     connection.display = wl_display_connect(nullptr);
     if (!connection.display) return 3;
+    StreamCatalog catalog(connection);
     auto *registry = wl_display_get_registry(connection.display);
-    wl_registry_add_listener(registry, &registryListener, &connection);
-    if (wl_display_roundtrip(connection.display) < 0 || !connection.manager || !connection.shm) {
+    wl_registry_add_listener(registry, &StreamCatalog::registryEvents, &catalog);
+    if (wl_display_roundtrip(connection.display) < 0 || (!catalog.supported() && !connection.manager) || !connection.shm) {
+        catalog.close();
         wl_display_disconnect(connection.display); return 3;
     }
     std::array<Slot, 8> pipeline;
@@ -33,17 +47,29 @@ static int streamPreviews() {
     for (auto& slot : pipeline) {
         slot.capture.display = connection.display; slot.capture.shm = connection.shm;
         slot.capture.manager = connection.manager; slot.capture.streamBytes = &totalBytes;
+        slot.capture.reclaimBuffers = [&](size_t needed) {
+            for (auto& idle : pipeline) {
+                if (totalBytes + needed <= maxCaptureBytes) break;
+                if (!idle.address && idle.capture.buffer) {
+                    releaseBuffer(idle.capture);
+                    idle.previousAddress = 0;
+                }
+            }
+        };
     }
     std::vector<Target> wanted;
     QByteArray output;
     std::string input;
-    double fps = 60;
+    double fps = 60, nextCapture = 0;
     bool stopped = false;
     signal(SIGPIPE, SIG_IGN);
     fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL) | O_NONBLOCK);
     fcntl(STDOUT_FILENO, F_SETFL, fcntl(STDOUT_FILENO, F_GETFL) | O_NONBLOCK);
     auto freeFrame = [](Slot& slot) {
+        if (slot.imageFrame) ext_image_copy_capture_frame_v1_destroy(slot.imageFrame);
+        slot.imageFrame = nullptr;
         if (slot.capture.frame) hyprland_toplevel_export_frame_v1_destroy(slot.capture.frame);
+        slot.previousAddress = slot.capture.ready ? slot.address : 0;
         slot.capture.frame = nullptr; slot.capture.done = slot.capture.ready = false; slot.address = 0;
     };
     while (!stopped && !wl_display_get_error(connection.display)) {
@@ -52,11 +78,15 @@ static int streamPreviews() {
         for (auto& slot : pipeline) {
             if (!slot.address) continue;
             auto& c = slot.capture;
-            if (!c.done && now - slot.started < 2.2) continue;
-            const bool requested = std::any_of(wanted.begin(),wanted.end(),[&](auto& t){ return t.address == slot.address; });
-            if (c.ready && requested && output.size() < 10 * 1024 * 1024) {
+            auto target = std::find_if(wanted.begin(), wanted.end(), [&](auto& t) { return t.address == slot.address; });
+            if (target != wanted.end() && !c.done && now - slot.started < 2.2) continue;
+            if (c.ready && target != wanted.end() && output.size() < 2 * 1024 * 1024) {
+                target->pixels = size_t(c.width) * c.height;
+                target->captured = true;
                 auto thumbnail = image(c, true).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-                if (!thumbnail.isNull()) {
+                if (!thumbnail.isNull() && thumbnail != target->previousImage) {
+                    if (thumbnail.constBits() == c.pixels || thumbnail.bytesPerLine() != thumbnail.width()*4)
+                        thumbnail = thumbnail.copy();
                     const uint32_t length = thumbnail.width() * thumbnail.height() * 4;
                     char header[24]; memcpy(header,"XTPF",4);
                     qToLittleEndian<uint64_t>(slot.address,header+4);
@@ -65,29 +95,56 @@ static int streamPreviews() {
                     qToLittleEndian<uint32_t>(length,header+20);
                     output.append(header,sizeof(header));
                     output.append(reinterpret_cast<const char*>(thumbnail.constBits()),length);
+                    target->previousImage = thumbnail;
                 }
-            } else if (!c.ready) {
-                for (auto& target : wanted) if (target.address == slot.address) target.due = now + 2.;
+            } else if (!c.ready && target != wanted.end()) {
+                target->due = now + 2.;
             }
             freeFrame(slot);
         }
-        // Oldest-due scheduling is fair across visible windows, without dividing
-        // the requested FPS among them. Slow sources do not block other pipeline.
-        if (output.size() < 2 * 1024 * 1024) for (auto& slot : pipeline) {
-            if (slot.address) continue;
+        for (auto& window : catalog.windows) {
+            if (window.session && (window.closed || std::none_of(wanted.begin(), wanted.end(),
+                    [&](auto& t) { return t.address == window.address; }))) window.stop();
+        }
+        catalog.windows.remove_if([](auto& w) { return w.closed; });
+        // The compositor copies the original window, before thumbnail scaling.
+        // Space submissions across all windows and limit their total pixel cost.
+        if (now >= nextCapture && output.size() < 1024 * 1024) {
             Target* next = nullptr;
+            StreamWindow* source = nullptr;
             for (auto& target : wanted) {
                 if (target.due > now || (next && target.due >= next->due)) continue;
                 if (std::any_of(pipeline.begin(),pipeline.end(),[&](const auto& s){ return s.address == target.address; })) continue;
+                auto* window = catalog.supported() ? catalog.prepare(target.address) : nullptr;
+                if (catalog.supported() && !window) continue;
                 next = &target;
+                source = window;
             }
-            if (!next) break;
-            slot.address = next->address; slot.started = now;
-            next->due += 1. / fps;
-            if (next->due < now) next->due = now + 1. / fps;
-            slot.capture.flags = 0;
-            slot.capture.frame = hyprland_toplevel_export_manager_v1_capture_toplevel(connection.manager,0,uint32_t(slot.address));
-            hyprland_toplevel_export_frame_v1_add_listener(slot.capture.frame,&frameListener,&slot.capture);
+            if (next) {
+                // Keep a window's backing buffer across captures. Cycling
+                // between different sizes should not reallocate SHM each time.
+                Slot* slot = nullptr;
+                for (auto& candidate : pipeline) {
+                    if (candidate.address) continue;
+                    if (candidate.previousAddress == next->address) { slot = &candidate; break; }
+                    if (!slot || candidate.started < slot->started) slot = &candidate;
+                }
+                if (slot) {
+                    slot->address = next->address; slot->started = now;
+                    next->due = now + 1. / fps;
+                    slot->capture.flags = 0; slot->capture.transform = WL_OUTPUT_TRANSFORM_NORMAL;
+                    if (source) {
+                        next->pixels = size_t(source->current.width) * source->current.height;
+                        slot->imageFrame = captureWindow(*source, slot->capture, next->captured && slot->previousAddress == next->address);
+                    } else {
+                        slot->capture.forceDamage = !next->captured;
+                        slot->capture.frame = hyprland_toplevel_export_manager_v1_capture_toplevel(connection.manager,0,uint32_t(slot->address));
+                        hyprland_toplevel_export_frame_v1_add_listener(slot->capture.frame,&frameListener,&slot->capture);
+                    }
+                    constexpr double pixelsPerSecond = 64'000'000.;
+                    if (!slot->capture.done) nextCapture = now + std::max(1. / 240., next->pixels / pixelsPerSecond);
+                }
+            }
         }
         if (wl_display_flush(connection.display) < 0 && errno != EAGAIN) break;
         pollfd fds[]{{wl_display_get_fd(connection.display), POLLIN, 0},
@@ -110,7 +167,7 @@ static int streamPreviews() {
                     if (!address || !tail || *tail || targets.size() >= 24) { valid = false; break; }
                     if (std::none_of(targets.begin(),targets.end(),[&](auto& t){ return t.address == address; })) {
                         auto previous = std::find_if(wanted.begin(),wanted.end(),[&](auto& t){ return t.address == address; });
-                        targets.push_back({address, previous == wanted.end() ? 0 : previous->due});
+                        targets.push_back(previous == wanted.end() ? Target{address} : *previous);
                     }
                 }
                 if (valid) { wanted = std::move(targets); fps = rate; }
@@ -126,7 +183,10 @@ static int streamPreviews() {
         if (fds[2].revents & (POLLERR | POLLHUP)) break;
     }
     for (auto& slot : pipeline) { freeFrame(slot); releaseBuffer(slot.capture); }
-    hyprland_toplevel_export_manager_v1_destroy(connection.manager);
-    wl_shm_destroy(connection.shm); wl_registry_destroy(registry); wl_display_disconnect(connection.display);
+    catalog.close();
+    if (connection.manager) hyprland_toplevel_export_manager_v1_destroy(connection.manager);
+    wl_shm_destroy(connection.shm); wl_registry_destroy(registry);
+    wl_display_flush(connection.display);
+    wl_display_disconnect(connection.display);
     return 0;
 }
