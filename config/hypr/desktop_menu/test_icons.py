@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from threading import Event
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch, Mock, ANY
 import icons_model as model
@@ -490,6 +492,71 @@ class CanvasTests(unittest.TestCase):
             time.sleep(.01)
         self.fail('Timed out waiting for the desktop view')
 
+    def test_box_selection_only_updates_icons_crossing_the_edge(self):
+        canvas = self.canvas
+        folder, note = 'Folder', 'notes # café.txt'
+        width, height = canvas.cell_size
+        x, y = canvas.positions[folder]
+        outside = max(left + width for left, top in canvas.positions.values()) + 20
+        event = SimpleNamespace(button=1, state=self.Gdk.ModifierType.CONTROL_MASK, x=outside, y=y+5)
+        self.controller.select({note})
+        other = Mock(tiles={})
+        self.controller.canvases['other monitor'] = other
+        self.addCleanup(self.controller.canvases.pop, 'other monitor')
+        with patch.object(canvas, 'update_selection', wraps=canvas.update_selection) as update, \
+                patch.object(canvas.tiles[note], 'get_preferred_height') as measure_note:
+            canvas.pressed(canvas, event)
+            event.x += 12
+            event.y += 7
+            canvas.motion(canvas, event)
+            update.assert_not_called()
+            event.x, event.y = x+width/2, y+height/2
+            canvas.motion(canvas, event)
+            self.assertEqual(self.controller.selected, {folder, note})
+            update.assert_called_once_with({folder})
+            update.reset_mock()
+            event.x += 1
+            canvas.motion(canvas, event)
+            update.assert_not_called()
+            # Release can carry a newer pointer position than the last motion.
+            event.x = outside
+            canvas.released(canvas, event)
+            update.assert_called_once_with({folder})
+            self.assertEqual(self.controller.selected, {note})
+            measure_note.assert_not_called()
+            other.update_selection.assert_not_called()
+
+    def test_box_damage_covers_all_changed_pixels_through_reversals_and_release(self):
+        import cairo
+        canvas = self.canvas
+        def pixels():
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 128, 112)
+            canvas.draw_selection(canvas, cairo.Context(surface))
+            surface.flush()
+            return memoryview(bytes(surface.get_data())).cast('I')
+        def check_damage(previous, damage):
+            current = pixels()
+            self.assertTrue(all(damage.contains_point(i % 128, i // 128)
+                                for i, (old, new) in enumerate(zip(previous, current)) if old != new))
+            return current
+
+        event = SimpleNamespace(button=1, state=0, x=38.25, y=47.75)
+        previous = pixels()
+        canvas.pressed(canvas, event)
+        bin_window = canvas.get_bin_window()
+        with patch.object(bin_window, 'invalidate_region') as invalidate:
+            for x, y in [(105.5, 96.25), (104.75, 94.8), (17.5, 94.8), (17.5, 18.5),
+                         (38.25, 18.5), (38.25, 47.75), (99.6, 86.5)]:
+                event.x, event.y = x, y
+                canvas.motion(canvas, event)
+                damage, _ = invalidate.call_args.args
+                if x == 104.75:
+                    self.assertFalse(damage.contains_point(60, 70))
+                previous = check_damage(previous, damage)
+            self.assertTrue(any(previous))
+            canvas.released(canvas, event)
+            self.assertFalse(any(check_damage(previous, invalidate.call_args.args[0])))
+
     def test_icon_labels_expand_and_follow_files_preferences(self):
         name = 'Photos from a very long summer holiday in the Scottish Highlands with friends and family'
         for short in ('Program Files','ProgramData','proton_shortcuts','Program Files (x86)'):
@@ -637,16 +704,39 @@ class CanvasTests(unittest.TestCase):
         width, height = self.window.get_allocated_width(), self.window.get_allocated_height()
         output = dict(name=self.canvas.monitor, x=screen.x, y=screen.y, width=width, height=height,
                       reserved=[24, 38, 16, 52])
-        with patch.object(self.icons.subprocess, 'check_output', return_value=json.dumps([output])):
-            self.controller.relayout()
-            self.controller.reposition(self.canvas.monitor, ['Folder'], (width, height))
-            self.controller.relayout()
-            x,y = self.canvas.positions['Folder']
-            cw,ch = self.canvas.cell_size
-            self.assertIn(width-16-x-cw, range(9))
-            self.assertIn(height-52-y-ch, range(9))
-            self.assertEqual(self.canvas.hit(x+cw-1, y+ch-1), 'Folder')
-            self.assertEqual(tuple(self.canvas.get_size()), (width, height))
+        self.controller.relayout([output])
+        self.controller.reposition(self.canvas.monitor, ['Folder'], (width, height))
+        self.controller.relayout([output])
+        x,y = self.canvas.positions['Folder']
+        cw,ch = self.canvas.cell_size
+        self.assertIn(width-16-x-cw, range(9))
+        self.assertIn(height-52-y-ch, range(9))
+        self.assertEqual(self.canvas.hit(x+cw-1, y+ch-1), 'Folder')
+        self.assertEqual(tuple(self.canvas.get_size()), (width, height))
+
+    def test_desktop_input_runs_while_waiting_for_monitor_geometry(self):
+        started, ready, finished = Event(), Event(), Event()
+        def slow_read(*args, **kwargs):
+            started.set()
+            ready.wait(2)
+            finished.set()
+            return b'[]'
+        with patch.object(self.icons.subprocess, 'check_output', side_effect=slow_read), \
+                patch.object(self.controller, 'relayout') as layout:
+            self.controller.schedule_layout()
+            try:
+                self.wait(started.is_set)
+                self.assertFalse(finished.is_set())
+                event = SimpleNamespace(button=1, state=0, x=450, y=340)
+                self.canvas.pressed(self.canvas, event)
+                event.x += 20
+                self.canvas.motion(self.canvas, event)
+                self.assertEqual(self.canvas.rubber[2:4], [470, 340])
+                self.canvas.released(self.canvas, event)
+                layout.assert_not_called()
+            finally:
+                ready.set()
+            self.wait(lambda: layout.called)
 
     def test_selection_opens_through_files_and_keyboard_trashes(self):
         tile = self.canvas.tiles['Folder']

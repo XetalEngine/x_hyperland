@@ -7,8 +7,10 @@ from language.fusion_language import tr as tr_ui
 import json
 import os
 import subprocess
+from threading import Thread
 import time
 import uuid
+import cairo
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
@@ -303,6 +305,8 @@ class Canvas(Gtk.Layout):
         self.connect('motion-notify-event', self.motion)
         self.connect('key-press-event', self.key)
         self.connect_after('draw', self.draw_selection)
+        self.connect('grab-broken-event', self.clear_rubber)
+        self.connect('unmap', self.clear_rubber)
         self.drag_dest_set(Gtk.DestDefaults(0), TARGETS[:2]+ARCHIVE_TARGETS, Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK)
         self.connect('drag-motion', self.drag_motion)
         self.connect('drag-leave', lambda *_: self.highlight(None))
@@ -334,7 +338,7 @@ class Canvas(Gtk.Layout):
     def update(self, positions):
         area = self.controller.areas.get(self.monitor, (0, 0, 1, 1))
         state = (positions, area, self.controller.settings['size'], self.controller.labels,
-                 self.cell_size, self.controller.bounds.get(self.monitor),
+                 self.cell_size, self.get_pango_context().get_serial(), self.controller.bounds.get(self.monitor),
                  {name: self.controller.entries[name] for name in positions})
         if state == self.last_layout: return
         self.last_layout = state
@@ -353,24 +357,33 @@ class Canvas(Gtk.Layout):
                 self.tiles[name].update_info(self.controller.entries[name])
                 self.tiles[name].resize_icon()
                 self.move(self.tiles[name], *point)
-        self.update_selection()
+        self.update_selection(self.tiles)
+        self.update_cut_icons()
 
-    def update_selection(self):
-        for name, tile in self.tiles.items():
+    def update_selection(self, names):
+        for name in names:
+            tile = self.tiles[name]
             context = tile.get_style_context()
             (context.add_class if name in self.controller.selected else context.remove_class)('selected')
             tile.update_label()
-            tile.image.set_opacity(.45 if self.controller.clipboard.owned and self.controller.clipboard.cut
-                                   and self.controller.uri(name) in self.controller.clipboard.urls else 1)
+            # Expanded labels can extend the scroll area past the last grid row.
+            tile.layout_height = tile.get_preferred_height().natural_height
         area = self.controller.areas.get(self.monitor, (0, 0, 1, 1))
         width, height = self.cell_size
         right, bottom = area[0]+area[2], area[1]+area[3]
         used_x = max((x+width for x,y in self.positions.values()), default=0)
-        used_y = max((y+max(height, self.tiles[name].get_preferred_height().natural_height)
+        used_y = max((y+max(height, self.tiles[name].layout_height)
                       for name,(x,y) in self.positions.items()), default=0)
         _, _, screen_w, screen_h = self.controller.bounds.get(self.monitor, (0, 0, right, bottom))
-        self.set_size(screen_w+max(0, used_x-right), screen_h+max(0, used_y-bottom))
-        self.queue_draw()
+        size = (screen_w+max(0, used_x-right), screen_h+max(0, used_y-bottom))
+        if size != self.get_size():
+            self.set_size(*size)
+
+    def update_cut_icons(self):
+        clipboard = self.controller.clipboard
+        for name, tile in self.tiles.items():
+            cut = clipboard.owned and clipboard.cut and self.controller.uri(name) in clipboard.urls
+            tile.image.set_opacity(.45 if cut else 1)
 
     def hit(self, x, y):
         width, height = self.cell_size
@@ -386,27 +399,63 @@ class Canvas(Gtk.Layout):
         self.rubber = [event.x, event.y, event.x, event.y, initial]
         return True
 
-    def motion(self, _widget, event):
-        if not self.rubber: return False
-        self.rubber[2:4] = [event.x, event.y]
-        x1, x2 = sorted((self.rubber[0], event.x)); y1, y2 = sorted((self.rubber[1], event.y))
+    def select_to(self, end_x, end_y):
+        x1, x2 = sorted((self.rubber[0], end_x))
+        y1, y2 = sorted((self.rubber[1], end_y))
         width, height = self.cell_size
         selected = {name for name, (x, y) in self.positions.items()
                     if x < x2 and x+width > x1 and y < y2 and y+height > y1}
         self.controller.select(selected | self.rubber[4])
+
+    @staticmethod
+    def rubber_area(x1, y1, x2, y2):
+        # Include fractional coordinates and both sides of the one-pixel outline.
+        left = math.floor(min(x1, x2)) - 1
+        top = math.floor(min(y1, y2)) - 1
+        return cairo.RectangleInt(left, top, math.ceil(max(x1, x2)) + 1 - left,
+                                  math.ceil(max(y1, y2)) + 1 - top)
+
+    def motion(self, _widget, event):
+        if not self.rubber: return False
+        anchor_x, anchor_y, old_x, old_y, _ = self.rubber
+        x, y = event.x, event.y
+        if x == old_x and y == old_y: return True
+        # The anchor stays put. Moving the far edge in X, then Y, changes two
+        # strips even when the pointer reverses or crosses the anchor.
+        damage = cairo.Region()
+        if x != old_x:
+            damage.union(self.rubber_area(old_x, anchor_y, x, old_y))
+        if y != old_y:
+            damage.union(self.rubber_area(anchor_x, old_y, x, y))
+        self.rubber[2:4] = x, y
+        self.get_bin_window().invalidate_region(damage, True)
+        self.select_to(x, y)
         return True
 
     def released(self, _widget, event):
         if event.button != 1 or not self.rubber: return False
-        self.rubber = None; self.queue_draw(); return True
+        if (event.x, event.y) != tuple(self.rubber[2:4]):
+            self.select_to(event.x, event.y)
+        self.clear_rubber()
+        return True
+
+    def clear_rubber(self, *_):
+        if self.rubber:
+            damage = cairo.Region(self.rubber_area(*self.rubber[:4]))
+            self.rubber = None
+            self.get_bin_window().invalidate_region(damage, True)
+        return False
 
     def draw_selection(self, _widget, cr):
-        if not self.rubber: return False
+        if not self.rubber or not Gtk.cairo_should_draw_window(cr, self.get_bin_window()): return False
+        cr.save()
+        Gtk.cairo_transform_to_window(cr, self, self.get_bin_window())
         x, y, endx, endy = self.rubber[:4]
         cr.rectangle(min(x, endx), min(y, endy), abs(endx-x), abs(endy-y))
         color = self.controller.accent
         cr.set_source_rgba(color.red, color.green, color.blue, .20); cr.fill_preserve()
         cr.set_source_rgba(color.red, color.green, color.blue, .9); cr.set_line_width(1); cr.stroke()
+        cr.restore()
         return False
 
     def key(self, _widget, event):
@@ -415,7 +464,9 @@ class Canvas(Gtk.Layout):
         control = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
         alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
         selected = self.controller.ordered_selection()
-        if key == 'Escape': self.controller.select(set())
+        if key == 'Escape':
+            self.clear_rubber()
+            self.controller.select(set())
         elif control and key.lower() == 'a': self.controller.select(set(self.positions))
         elif control and key.lower() in ('c', 'x'):
             self.controller.copy(key.lower() == 'x')
@@ -683,6 +734,7 @@ class Icons:
         self.generation = 0
         self.pending = 0
         self.layout_pending = 0
+        self.reading_monitors = False
         self.monitor_poll = 0
         self.trash_full = False
         self.trash_pending = {}
@@ -716,7 +768,7 @@ class Icons:
                 if not real_only or name != model.TRASH]
 
     def clipboard_changed(self):
-        for canvas in self.canvases.values(): canvas.update_selection()
+        for canvas in self.canvases.values(): canvas.update_cut_icons()
 
     def copy(self, cut=False, names=None):
         urls = self.urls(names, real_only=True)
@@ -890,8 +942,14 @@ class Icons:
         self.refresh()
 
     def select(self, names):
-        self.selected = set(names) & self.entries.keys()
-        for canvas in self.canvases.values(): canvas.update_selection()
+        selected = self.entries.keys() & names
+        changed = self.selected ^ selected
+        if not changed: return
+        self.selected = selected
+        for canvas in self.canvases.values():
+            affected = canvas.tiles.keys() & changed
+            if affected:
+                canvas.update_selection(affected)
 
     def attach(self, surface):
         canvas = Canvas(self, surface)
@@ -918,14 +976,30 @@ class Icons:
 
     def schedule_layout(self):
         if not self.layout_pending:
-            self.layout_pending = GLib.timeout_add(80, self.relayout)
+            self.layout_pending = GLib.timeout_add(80, self.request_monitors)
 
-    def relayout(self):
+    def request_monitors(self):
+        # Coalesce resize and hotplug notifications while an earlier read finishes.
+        if self.reading_monitors: return True
         self.layout_pending = 0
-        try:
-            monitors = json.loads(subprocess.check_output(['hyprctl', '-j', 'monitors'],
-                                 env=self.launch_env, timeout=1, stderr=subprocess.DEVNULL))
-        except (OSError, ValueError, subprocess.SubprocessError): monitors = []
+        self.reading_monitors = True
+        def read():
+            try:
+                monitors = json.loads(subprocess.check_output(['hyprctl', '-j', 'monitors'],
+                                     env=self.launch_env, timeout=1, stderr=subprocess.DEVNULL))
+            except (OSError, ValueError, subprocess.SubprocessError):
+                monitors = []
+            GLib.idle_add(self.monitors_ready, monitors)
+        Thread(target=read, daemon=True).start()
+        return False
+
+    def monitors_ready(self, monitors):
+        if self.reading_monitors:
+            self.reading_monitors = False
+            self.relayout(monitors)
+        return False
+
+    def relayout(self, monitors):
         surfaces, cells = [], {}
         self.bounds = {}
         for surface, canvas in self.canvases.items():
@@ -1176,4 +1250,5 @@ class Icons:
         self.stop()
         self.files.dispose(); self.clipboard.dispose()
         if self.layout_pending: GLib.source_remove(self.layout_pending); self.layout_pending = 0
+        self.reading_monitors = False
         self.canvases.clear()
