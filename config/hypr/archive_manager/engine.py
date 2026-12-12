@@ -196,7 +196,9 @@ def safe_member(value):
         raise ArchiveError('The archive contains an absolute path: '+value)
     parts = PurePosixPath(normalized).parts
     if '..' in parts: raise ArchiveError('The archive contains a path outside its destination: '+value)
-    return str(PurePosixPath(normalized))
+    # Check both separator spellings for unsafe paths. The decoder already
+    # translated native separators, so a remaining POSIX backslash is literal.
+    return str(PurePosixPath(value))
 
 
 class Index:
@@ -255,8 +257,10 @@ class Index:
                     if '\x00' in target or target.startswith(('/', '\\')) or re.match(r'^[a-zA-Z]:', target):
                         raise ArchiveError('Archive link points outside the destination: '+item['path'])
                     base = PurePosixPath(path).parent if key == 'symlink' else PurePosixPath('.')
-                    normalized = os.path.normpath(str(base/target.replace('\\', '/')))
-                    safe_member(normalized); links.add(path)
+                    safe_member(os.path.normpath(str(base/target)))
+                    if '\\' in target:
+                        safe_member(os.path.normpath(str(base/target.replace('\\', '/'))))
+                    links.add(path)
             mode = item.get('mode') or 0
             if mode and stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR, stat.S_IFLNK):
                 raise ArchiveError('This archive contains a device or runtime endpoint: '+item['path'])

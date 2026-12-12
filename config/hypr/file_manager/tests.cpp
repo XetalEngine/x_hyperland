@@ -1001,7 +1001,7 @@ print(json.dumps(rows))
     emit operation.progress({{"administratorAccess","authorized"},{"administratorError",""}});
     QVERIFY(status->text().contains("access is active"));
   }
-  void transferQueueShowsSuccessWhileOtherItemsAwaitChoices() {
+  void transferQueueRemovesSuccessWhileOtherItemsAwaitChoices() {
     struct CompletedTransfer : Fusion::NativeTransfer {
       CompletedTransfer() : NativeTransfer({}) { setAutoDelete(false); }
       void complete() { emitResult(); }
@@ -1019,21 +1019,20 @@ print(json.dumps(rows))
     emit operation.issue(copied);
     emit operation.progress({{"processedFiles",1},{"pendingIssues",1},{"phase","Waiting for queued items"}});
     auto *table=queue.findChild<QTableView *>("transferIssuesTable");
-    QCOMPARE(table->model()->index(0,2).data().toString(),QString("Copied successfully"));
-    QVERIFY(!table->model()->index(0,1).data().toString().contains("Permission denied"));
-    QVERIFY(table->model()->index(0,2).data(Qt::DecorationRole).isValid());
+    QCOMPARE(table->model()->rowCount(),1);
+    QCOMPARE(table->model()->index(0,0).data().toString(),QString("vm.sock"));
     QVERIFY(queue.findChild<QLabel *>("transferQueueSummary")->text().contains("1 item needs a choice"));
-    QVERIFY(queue.findChild<QPlainTextEdit *>("transferIssueDetails")->toPlainText().contains("Original issue: Permission denied"));
+    QVERIFY(queue.findChild<QPlainTextEdit *>("transferIssueDetails")->toPlainText().contains("vm.sock"));
     table->selectAll();
     QVERIFY(!queue.findChild<QPushButton *>("transferIssue_retry")->isEnabled());
     QVERIFY(!queue.findChild<QPushButton *>("transferIssue_authorize")->isEnabled());
     auto *skip=queue.findChild<QPushButton *>("transferIssue_skip");
-    QVERIFY(skip->isEnabled()); QCOMPARE(skip->text(),QString("Skip item")); // The successful copy is excluded.
+    QVERIFY(skip->isEnabled()); QCOMPARE(skip->text(),QString("Skip item"));
     endpoint["status"]="skipped"; emit operation.issue(endpoint);
     emit operation.progress({{"processedFiles",1},{"skippedFiles",1},{"pendingIssues",0},{"phase","Finishing"}});
     operation.complete();
-    QCOMPARE(table->model()->index(0,2).data().toString(),QString("Copied successfully"));
-    QCOMPARE(table->model()->index(1,2).data().toString(),QString("Skipped / original kept"));
+    QCOMPARE(table->model()->rowCount(),1);
+    QCOMPARE(table->model()->index(0,2).data().toString(),QString("Skipped / original kept"));
     QCOMPARE(queue.findChild<QLabel *>("transferQueueHeading")->text(),QString("Completed with skipped items"));
     QVERIFY(queue.findChild<QLabel *>("transferQueueSummary")->text().contains("1 file copied"));
     QVERIFY(queue.findChild<QLabel *>("transferQueueSummary")->text().contains("1 item skipped"));
@@ -1041,6 +1040,28 @@ print(json.dumps(rows))
     auto *summary=queue.findChild<QLabel *>("transferQueueSummary");
     QTRY_VERIFY(summary->height() >= 2*summary->fontMetrics().height());
     if(qEnvironmentVariableIsSet("FUSION_FILES_CAPTURE")) queue.grab().save(qEnvironmentVariable("FUSION_FILES_CAPTURE")+"-completed-queue.png");
+  }
+  void transferQueueClosesAfterLastReplacement() {
+    struct CompletedTransfer : Fusion::NativeTransfer {
+      CompletedTransfer() : NativeTransfer({}) { setAutoDelete(false); }
+      void complete() { emitResult(); }
+    } operation;
+    QPointer<Fusion::TransferIssues> queue = new Fusion::TransferIssues(&operation);
+    QVariantMap row{{"id",1},{"source",folder+"/a.txt"},{"status","pending"}};
+    emit operation.issue(row);
+    QVERIFY(queue->isVisible());
+    row["status"] = "resolved";
+    emit operation.issue(row);
+    QVERIFY(!queue->isVisible());
+    queue->reveal();
+    QVERIFY(!queue->isVisible());
+    row["id"] = 2; row["status"] = "pending";
+    emit operation.issue(row);
+    QVERIFY(queue->isVisible());
+    row["status"] = "resolved";
+    emit operation.issue(row);
+    operation.complete();
+    QTRY_VERIFY(queue.isNull());
   }
   void skipConflictsStillTransfersNewFilesInsideMatchingFolders() {
     for (const auto operation : {Fusion::TransferOperation::Copy,Fusion::TransferOperation::Move}) {

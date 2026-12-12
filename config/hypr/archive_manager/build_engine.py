@@ -22,6 +22,20 @@ def replace(path, before, after):
 
 
 def patch(source):
+    # Some Windows ZIP writers store backslashes in member names. Decode these
+    # at the format boundary so listing, selection and extraction share a path.
+    zip_handler = source/'CPP/7zip/Archive/Zip/ZipHandler.cpp'
+    read_name = '      item.GetUnicodeString(res, item.Name, false, _forceCodePage, _specifiedCodePage);'
+    replace(zip_handler, read_name, read_name + r'''
+      switch (item.GetHostOS())
+      {
+        case NFileHeader::NHostOS::kFAT:
+        case NFileHeader::NHostOS::kNTFS:
+        case NFileHeader::NHostOS::kHPFS:
+        case NFileHeader::NHostOS::kVFAT:
+          res.Replace(L'\\', L'/');
+          break;
+      }''')
     console = source/'CPP/7zip/UI/Console'
     shutil.copyfile(ROOT/'native/FusionEvents.h', console/'FusionEvents.h')
     enumeration = source/'CPP/7zip/UI/Common/EnumDirItems.cpp'

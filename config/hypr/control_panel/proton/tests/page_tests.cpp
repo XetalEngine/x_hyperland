@@ -1,4 +1,5 @@
 #include "page.h"
+#include "library_board.h"
 #include "src/util.h"
 #include "desktop.h"
 #include <QtTest>
@@ -122,6 +123,60 @@ private slots:
         model.releases={stable,beta,wrong};model.changed();QCOMPARE(page.findChild<QTableWidget *>("protonReleases")->rowCount(),1);
         page.findChild<QLineEdit *>("protonReleaseSearch")->setText("does not exist");QCOMPARE(page.findChild<QTableWidget *>("protonReleases")->rowCount(),0);
     }
+    void windowOptionsArePerShortcutAndUseTheGraphicsTab() {
+        tool("Fixture");
+        Page page;
+        show(page);
+        auto &model = *page.controller();
+        QVERIFY(model.createPrefix("Window"));
+        const auto exe = fixture->path() + "/Game.exe";
+        write(exe, "fixture");
+        QVERIFY(model.addShortcut(exe, false));
+        auto shortcut = model.config.shortcuts.front();
+        shortcut.args = "--name 'two words'";
+        shortcut.env["@gamescope_args"] = "-W 800 -H 600";
+        QVERIFY(model.updateShortcut(shortcut));
+
+        auto edit = [&](bool previouslyEnabled, bool save) {
+            bool initialState = false;
+            bool toggledState = false;
+            QTimer::singleShot(0, &page, [&] {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                auto *tabs = dialog->findChild<QTabWidget *>();
+                auto *request = dialog->findChild<QCheckBox *>("protonOption_@request_windowed");
+                auto *gamescope = dialog->findChild<QCheckBox *>("protonOption_@gamescope");
+                auto *border = dialog->findChild<QCheckBox *>("protonOption_@gamescope_borderless");
+                auto *args = dialog->findChild<QLineEdit *>("protonOption_@gamescope_args");
+                if (!tabs || !request || !gamescope || !border || !args) { dialog->reject(); return; }
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->tabText(i) == "Graphics / Direct3D") tabs->setCurrentIndex(i);
+                initialState = request->isVisible() && gamescope->isVisible() && border->isVisible() && args->isVisible() &&
+                    request->isChecked() == previouslyEnabled && gamescope->isChecked() == previouslyEnabled &&
+                    border->isChecked() == previouslyEnabled && border->isEnabled() == previouslyEnabled &&
+                    args->isEnabled() == previouslyEnabled && args->text() == "-W 800 -H 600";
+                request->setChecked(!previouslyEnabled);
+                gamescope->setChecked(!previouslyEnabled);
+                toggledState = border->isEnabled() == gamescope->isChecked() && args->isEnabled() == gamescope->isChecked();
+                border->setChecked(!previouslyEnabled);
+                auto *buttons = dialog->findChild<QDialogButtonBox *>();
+                buttons->button(save ? QDialogButtonBox::Save : QDialogButtonBox::Cancel)->click();
+            });
+            page.findChild<QPushButton *>("protonEditShortcut")->click();
+            QVERIFY(initialState);
+            QVERIFY(toggledState);
+        };
+        edit(false, false);
+        QVERIFY(!model.shortcut(shortcut.id)->env.contains("@request_windowed"));
+        edit(false, true);
+        QVERIFY(model.reload());
+        edit(true, false);
+        QCOMPARE(model.shortcut(shortcut.id)->args, shortcut.args);
+        QCOMPARE(model.shortcut(shortcut.id)->env.at("@gamescope_borderless"), std::string("1"));
+        edit(true, true);
+        QVERIFY(!model.shortcut(shortcut.id)->env.contains("@gamescope"));
+        QCOMPARE(model.shortcut(shortcut.id)->env.at("@gamescope_args"), std::string("-W 800 -H 600"));
+    }
     void softwareCursorCheckboxIsInProgramAndSavesOnlyOnAccept() {
         tool("Fixture");Page page;show(page);auto &model=*page.controller();QVERIFY(model.createPrefix("Cursor"));
         const auto exe=fixture->path()+"/Game.exe";write(exe,"fixture");QVERIFY(model.addShortcut(exe,false));
@@ -171,6 +226,8 @@ private slots:
                 enabled->setChecked(true);dialog->findChild<QLineEdit *>("protonUrlSchemes")->setText("example-login, example-app");
                 dialog->findChild<QLineEdit *>("protonUrlArgument")->setText("--url={url}");
                 dialog->findChild<QCheckBox *>("protonUrlIncludeArgs")->setChecked(false);
+                dialog->findChild<QCheckBox *>("protonOption_@request_windowed")->setChecked(true);
+                dialog->findChild<QLineEdit *>("protonShortcutArgs")->setText("--normal-only");
                 dialog->findChild<QCheckBox *>("protonUseRuntime")->setChecked(false);edited=true;
             }
             const auto screenshots=qEnvironmentVariable("XETALPROTON_TEST_SCREENSHOTS");
@@ -182,6 +239,15 @@ private slots:
         const auto screenshots=qEnvironmentVariable("XETALPROTON_TEST_SCREENSHOTS");
         if(!screenshots.isEmpty()){QTest::qWait(30);page.grab().save(screenshots+"/proton-library.png");}
         QCOMPARE(selected.desktop.argument,std::string("--url={url}"));QVERIFY(!selected.desktop.include_args);
+        QFile manifest(Desktop::manifest(selected.id));
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        const auto commands = QJsonDocument::fromJson(manifest.readAll()).object();
+        const auto normal = commands["argv"].toArray();
+        const auto callback = commands["callback_argv"].toArray();
+        QVERIFY(normal.contains("-windowed") && normal.contains("--normal-only"));
+        QVERIFY(!callback.isEmpty());
+        QCOMPARE(callback.last().toString(), app);
+        QCOMPARE(callback.size() + 2, normal.size());
         QVERIFY(QFileInfo::exists(Desktop::manifest(selected.id)));QVERIFY(page.findChild<QAction *>("protonRepairHandlers")->isEnabled());
         QVERIFY(model.reload());QVERIFY(model.shortcut(selected.id)->desktop.enabled);
         const auto exported=fixture->path()+"/with-login.sh";QVERIFY(model.exportScript(selected.id,exported));
@@ -284,6 +350,164 @@ private slots:
         QTest::mouseClick(page.findChild<QPushButton *>("protonEmptyAction"),Qt::LeftButton);QVERIFY(search->text().isEmpty());
         auto *prefix=page.findChild<QComboBox *>("protonPrefix");prefix->setCurrentIndex(prefix->findData(Ui::text(work)));
         QCOMPARE(list->count(),1);QCOMPARE(page.findChild<QLabel *>("protonAppName")->text(),QString("Gamma"));
+    }
+    void groupsKeepOrderAndMembershipWithinTheirEnvironment() {
+        Controller model;
+        QVERIFY(model.reload());
+        QVERIFY(model.createPrefix("Games"));
+        const auto games = model.current;
+        const auto first = model.createGroup("Games I play");
+        const auto second = model.createGroup("Installers");
+        QVERIFY(!first.empty() && first != second);
+        auto next = model.config;
+        for (const auto name : {"One", "Two", "Three"}) {
+            Shortcut app;
+            app.id = name; app.name = name; app.exe = "cmd.exe"; app.prefix = games;
+            next.shortcuts.push_back(app);
+        }
+        QVERIFY(model.save(next));
+        QVERIFY(model.moveApp("One", first));
+        QVERIFY(model.moveApp("Three", first, "One"));
+        QVERIFY(model.moveGroup(second, first));
+        QVERIFY(model.renameGroup(first, "  Favorites  "));
+        QVERIFY(!model.renameGroup(first, " "));
+        QVERIFY(model.reload());
+        QCOMPARE(model.config.library_groups.front().id, second);
+        QCOMPARE(model.config.library_groups.back().title, std::string("Favorites"));
+        QStringList order;
+        for (const auto &app : model.config.shortcuts)
+            if (app.library_group == first) order << Ui::text(app.id);
+        QCOMPARE(order, QStringList({"Three", "One"}));
+        QVERIFY(model.duplicateShortcut("One"));
+        const auto copy = model.config.shortcuts.back();
+        QCOMPARE(copy.library_group, first);
+        QVERIFY(model.createPrefix("Work"));
+        const auto work = model.current;
+        const auto otherGroup = model.createGroup("Work apps");
+        QVERIFY(!model.moveApp("One", otherGroup));
+        QVERIFY(!model.removeGroup(first));
+        QVERIFY(model.selectPrefix(games));
+        QVERIFY(!model.moveApp("One", otherGroup));
+        QVERIFY(!model.moveApp("One", first, "Two"));
+        auto changed = copy;
+        changed.prefix = work;
+        QVERIFY(model.updateShortcut(changed));
+        QVERIFY(model.shortcut(copy.id)->library_group.empty());
+        QVERIFY(model.removeGroup(first));
+        QCOMPARE(model.config.shortcuts.size(), size_t(4));
+        QVERIFY(model.shortcut("One")->library_group.empty());
+        QVERIFY(model.shortcut("Three")->library_group.empty());
+        QVERIFY(model.removePrefix(false));
+        QCOMPARE(model.config.library_groups.size(), size_t(1));
+        QCOMPARE(model.config.library_groups.front().id, otherGroup);
+        QCOMPARE(model.config.shortcuts.front().id, copy.id);
+    }
+    void compactLibraryWrapsEveryGroupAtThreeAndFitsNarrowWindows() {
+        Page page;
+        show(page);
+        auto &model = *page.controller();
+        QVERIFY(model.createPrefix("Compact"));
+        const auto group = model.createGroup("Favorites");
+        auto config = model.config;
+        for (int i = 0; i < 12; ++i) {
+            Shortcut app;
+            app.name = i == 0 ? "An application with a long name" : "App " + std::to_string(i);
+            app.id = std::to_string(i);
+            app.exe = "app.exe";
+            app.prefix = model.current;
+            app.library_group = i < 5 ? group : "";
+            config.shortcuts.push_back(app);
+        }
+        QVERIFY(model.save(config));
+        auto *board = page.findChild<LibraryBoard *>();
+        page.resize(1550, 760);
+        const auto lists = board->findChildren<QListWidget *>("protonShortcuts");
+        QCOMPARE(lists.size(), 2);
+        for (auto *list : lists) {
+            QTRY_COMPARE(list->viewport()->rect().right(), 3 * list->gridSize().width());
+            auto cell = [list](int i) { return list->visualItemRect(list->item(i)); };
+            QTRY_VERIFY(cell(3).y() > cell(2).y());
+            QCOMPARE(cell(0).x(), cell(3).x());
+            QCOMPARE(cell(0).y(), cell(2).y());
+            QVERIFY(cell(0).height() < 120);
+            QVERIFY(list->viewport()->rect().contains(cell(list->count() - 1)));
+        }
+        const auto captures = qEnvironmentVariable("XETALPROTON_TEST_SCREENSHOTS");
+        if (!captures.isEmpty()) {
+            QDir().mkpath(captures);
+            page.grab().save(captures + "/compact-library.png");
+        }
+        page.findChild<QSplitter *>("protonLibrarySplit")->setSizes({232, 780});
+        page.resize(620, 720);
+        for (auto *list : lists) {
+            QTRY_VERIFY(list->viewport()->width() < 3 * list->gridSize().width());
+            QTRY_VERIFY(list->viewport()->rect().contains(list->visualItemRect(list->item(list->count() - 1))));
+        }
+        QCOMPARE(board->horizontalScrollBar()->maximum(), 0);
+        config.icon_size = 64;
+        QVERIFY(model.save(config));
+        QVERIFY(model.reload());
+        QCOMPARE(model.config.icon_size, 64);
+    }
+    void libraryGroupStripMovesExistingAppsAndReceivesFiles() {
+        Page page;
+        show(page);
+        auto &model = *page.controller();
+        QVERIFY(model.createPrefix("Library"));
+        const auto path = fixture->filePath("Sample.exe");
+        write(path, "fixture");
+        QVERIFY(model.addShortcut(path, false));
+        const auto id = model.config.shortcuts.front().id;
+        auto *board = page.findChild<LibraryBoard *>();
+        auto *newGroup = page.findChild<QPushButton *>("protonNewGroup");
+        auto *search = page.findChild<QLineEdit *>("protonLibrarySearch");
+        auto *move = page.findChild<QMenu *>("protonMoveToGroup");
+        search->setText("missing");
+        QTimer::singleShot(0, &page, [] {
+            if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+                dialog->setTextValue("Games & tools");
+                dialog->accept();
+            }
+        });
+        QTest::mouseClick(newGroup, Qt::LeftButton);
+        QVERIFY(search->text().isEmpty());
+        QCOMPARE(model.config.library_groups.size(), size_t(1));
+        const auto group = model.config.library_groups.front().id;
+        move->popup(page.mapToGlobal(QPoint(200, 100)));
+        QCOMPARE(move->actions().size(), 2);
+        QCOMPARE(move->actions().front()->text(), QString("Games && tools"));
+        move->actions().front()->trigger();
+        move->hide();
+        QCOMPARE(model.shortcut(id)->library_group, group);
+        QCOMPARE(board->selectedApp(), Ui::text(id));
+        search->setText("ample");
+        QCOMPARE(page.findChild<QLabel *>("protonLibraryCount")->text(), QString("1 of 1 applications"));
+        search->clear();
+        const auto strips = board->findChildren<QFrame *>("protonGroupStrip");
+        auto strip = std::find_if(strips.begin(), strips.end(), [](auto *s) { return s->accessibleName() == "Games & tools"; });
+        QVERIFY(strip != strips.end());
+        QTRY_VERIFY((*strip)->isVisible());
+        const auto global = (*strip)->mapToGlobal((*strip)->rect().center());
+        QCOMPARE(board->groupAt(global), Ui::text(group));
+        page.findChild<QCheckBox *>("protonLaunchAdded")->setChecked(false);
+        const auto other = fixture->filePath("Installer.msi");
+        write(other, "fixture");
+        QMimeData mime;
+        mime.setUrls({QUrl::fromLocalFile(other)});
+        const auto point = (*strip)->mapFromGlobal(global);
+        QDragEnterEvent enter(point, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(*strip, &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(point, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(*strip, &drop);
+        QVERIFY(drop.isAccepted());
+        QCOMPARE(model.config.shortcuts.size(), size_t(2));
+        QCOMPARE(model.config.shortcuts.back().library_group, group);
+        QVERIFY(model.reload());
+        QVERIFY(model.removeGroup(group));
+        QVERIFY(!board->hasGroups());
+        QCOMPARE(board->appCount(), 2);
+        QVERIFY(QFileInfo::exists(other));
     }
     void advancedCommandIsAvailableFromTheAppMenu() {
         tool("Fixture");Page page;show(page);auto &model=*page.controller();QVERIFY(model.createPrefix("Personal"));

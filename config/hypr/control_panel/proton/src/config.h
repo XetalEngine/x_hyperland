@@ -26,6 +26,11 @@ struct Shortcut {
     std::string custom_env;     // free text KEY=VALUE per line
     std::string icon_override;  // optional path to png/ico
     DesktopIntegration desktop;
+    std::string library_group; // empty = ungrouped in this prefix
+};
+
+struct LibraryGroup {
+    std::string id, title, prefix;
 };
 
 struct CustomPrefix {
@@ -40,8 +45,9 @@ struct Config {
     std::map<std::string, std::string> prefix_proton;  // prefix path -> proton dir
     std::string last_prefix;
     float ui_scale = 1.0f;
-    int icon_size = 64;
+    int icon_size = 40;
     bool discover_steam = false; // optional access to existing Steam installations
+    std::vector<LibraryGroup> library_groups; // saved display order
 };
 
 std::string config_path();

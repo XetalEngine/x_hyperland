@@ -53,7 +53,7 @@ class ProgressWindow(QWidget):
         self.base_height = 168
         self.question_panel = None
         self.queue_panel = None
-        self.queue_open = False
+        self.queue_collapsed = False
         self.queue_scroll = QScrollArea(self)
         self.queue_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.queue_scroll.setWidgetResizable(True)
@@ -77,7 +77,7 @@ class ProgressWindow(QWidget):
         self.animation = QTimer(self); self.animation.setInterval(33)
         self.animation.timeout.connect(self.tick)
         self.dismiss_timer = QTimer(self); self.dismiss_timer.setSingleShot(True)
-        self.dismiss_timer.timeout.connect(self.dismiss)
+        self.dismiss_timer.timeout.connect(self.auto_dismiss)
         self.cancel = QPushButton(tr_ui('Cancel'), self)
         self.cancel.setObjectName('cancelOperation')
         self.cancel.clicked.connect(self.close)
@@ -157,7 +157,7 @@ class ProgressWindow(QWidget):
                 font:600 11px "{theme_runtime.ui_font(self.design)}";}}
         ''')
         if not self.options['behavior']['auto_close']: self.dismiss_timer.stop()
-        elif (self.job.result is not None and self.job.result != 'failed' and not self.job.data.get('warningMessage') and not self.job.queue_rows and not self.preview
+        elif (self.job.result is not None and not self.needs_review and not self.preview
               and self.isVisible() and previous != self.options['behavior']):
             self.dismiss_timer.start(self.options['behavior']['close_delay'])
         self.refresh()
@@ -187,8 +187,10 @@ class ProgressWindow(QWidget):
         self.pause.setToolTip(tr_ui('Resume operation') if suspended else tr_ui('Pause operation'))
         self.pause.setAccessibleName(self.pause.toolTip())
         self.details.setVisible(self.job.result == 'failed' or bool(self.job.result and self.job.data.get('warningMessage')))
-        self.review.setVisible(bool(self.job.queue_rows) or (not done and bool(self.job.data.get('issueCount') or self.job.data.get('pendingIssues'))))
-        self.review.setText(tr_ui('Hide queue ▴') if self.queue_open and self.job.queue_rows else tr_ui('Review queue ▾'))
+        # Older clients can announce their own queue using only progress counts.
+        remote_queue = not done and not self.job.queue_rows and self.job.data.get('pendingIssues', self.job.data.get('issueCount', 0))
+        self.review.setVisible(bool(self.job.attention_ids or remote_queue))
+        self.review.setText(tr_ui('Hide queue ▴') if self.queue_open else tr_ui('Review queue ▾'))
         if not done and self.job.data.get('pendingIssues') and not self.isVisible() and not self.embedded and not self.preview:
             self.show()
         self.layout_controls()
@@ -208,23 +210,39 @@ class ProgressWindow(QWidget):
         self.question_scroll.setGeometry(8, self.base_height, self.width()-16, max(0, self.height()-self.base_height-8))
         self.queue_scroll.setGeometry(self.question_scroll.geometry())
 
-    def refresh_queue(self, _rows=None, animate=True):
-        if not self.job.queue_rows: return
-        if not self.queue_panel:
-            self.queue_panel = QueuePanel(self.job)
-            self.queue_panel.collapse_requested.connect(self.toggle_queue)
-            self.queue_scroll.setWidget(self.queue_panel)
-            self.queue_open = True
-        if self.job.queue_state.pop('reveal', False): self.queue_open = True
-        self.dismiss_timer.stop()
-        if not self.isVisible() and not self.embedded and not self.preview: self.show()
+    @property
+    def queue_open(self):
+        return bool(self.job.attention_ids) and not self.queue_collapsed
+
+    @property
+    def needs_review(self):
+        return bool(self.job.attention_ids or self.job.result == 'failed' or self.job.data.get('warningMessage'))
+
+    def refresh_queue(self, rows=None, animate=True):
+        reveal = self.job.queue_state.pop('reveal', False)
+        if not self.job.attention_ids and not self.queue_panel:
+            if rows: self.refresh()
+            return
+        if self.job.attention_ids:
+            if not self.queue_panel:
+                self.queue_panel = QueuePanel(self.job)
+                self.queue_panel.collapse_requested.connect(self.toggle_queue)
+                self.queue_scroll.setWidget(self.queue_panel)
+            if reveal: self.queue_collapsed = False
+            self.dismiss_timer.stop()
+            if not self.isVisible() and not self.embedded and not self.preview: self.show()
+        else:
+            self.queue_collapsed = False
         self.resize_question(animate)
-        self.refresh()
+        if rows is not None and self.job.result is not None and not self.job.attention_ids and not self.dismiss_timer.isActive():
+            self.completed()
+        else:
+            self.refresh()
 
     def toggle_queue(self):
-        if not self.job.queue_rows:
+        if not self.job.attention_ids:
             self.job.request('review'); return
-        self.queue_open = not self.queue_open
+        self.queue_collapsed = not self.queue_collapsed
         self.resize_question()
         self.refresh()
 
@@ -271,7 +289,9 @@ class ProgressWindow(QWidget):
         self.resize_target = target
         self.expansion.stop()
         if self.placement and self.isVisible() and self.height() != target:
-            self.placement.prepare(target, lambda height: self.animate_height(height, animate))
+            def placed(height):
+                if self.resize_target == target: self.animate_height(height, animate)
+            self.placement.prepare(target, placed)
         else: self.animate_height(target, animate)
 
     def set_card_height(self, height):
@@ -311,14 +331,14 @@ class ProgressWindow(QWidget):
 
     def completed(self):
         self.animation.stop()
+        self.display_percent = self.job.percent or 0
         if self.preview:
-            self.display_percent = self.job.percent or 0
-        elif self.job.result == 'failed' or self.job.data.get('warningMessage') or self.job.queue_rows or not self.options['behavior']['auto_close']:
+            self.refresh(); return
+        if self.needs_review or not self.options['behavior']['auto_close']:
             self.show()
         elif not self.isVisible():
-            QTimer.singleShot(0, self.dismiss)
+            self.dismiss_timer.start(0)
         else:
-            self.display_percent = self.job.percent or 0
             self.dismiss_timer.start(self.options['behavior']['close_delay'])
         self.refresh()
 
@@ -326,8 +346,8 @@ class ProgressWindow(QWidget):
         self.job.request('resume' if self.job.data.get('suspended') else 'suspend')
 
     def show_error(self):
-        if self.job.queue_rows:
-            self.queue_open = True; self.resize_question(); self.refresh(); return
+        if self.job.attention_ids:
+            self.queue_collapsed = False; self.resize_question(); self.refresh(); return
         dialog = QMessageBox(self)
         dialog.setWindowTitle(tr_ui('File operation'))
         dialog.setTextFormat(Qt.TextFormat.PlainText)
@@ -335,6 +355,15 @@ class ProgressWindow(QWidget):
         if self.job.data.get('warningMessage'): dialog.setDetailedText(self.job.data['warningMessage'])
         dialog.setIcon(QMessageBox.Icon.Warning)
         dialog.exec()
+
+    def auto_dismiss(self):
+        owner = QApplication.activeModalWidget()
+        while owner and owner is not self:
+            owner = owner.parentWidget()
+        if owner or self.expansion.state() == QVariantAnimation.State.Running or (self.queue_panel and self.queue_panel.report_process):
+            self.dismiss_timer.start(250)
+            return
+        self.dismiss()
 
     def dismiss(self):
         if self.closed: return

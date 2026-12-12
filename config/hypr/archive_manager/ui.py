@@ -9,7 +9,7 @@ import tempfile
 import time
 
 from PyQt6.QtCore import QObject, QPoint, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QDesktopServices, QDrag, QIcon, QKeySequence, QShortcut
+from PyQt6.QtGui import QDesktopServices, QDrag, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
     QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton,
@@ -344,8 +344,10 @@ class ArchiveBrowser(QWidget):
                 self.pending_drops.pop(endpoint.path,None)
             endpoint.closed.connect(released)
             drag=QDrag(self.table);drag.setMimeData(mime)
-            icon=QIcon.fromTheme('package-x-generic')
-            if not icon.isNull():drag.setPixmap(icon.pixmap(40,40));drag.setHotSpot(QPoint(20,20))
+            icon = self.model.index_for_path(members[0]).data(Qt.ItemDataRole.DecorationRole)
+            if icon and not icon.isNull():
+                drag.setPixmap(icon.pixmap(40, 40))
+                drag.setHotSpot(QPoint(-12, -8))
             self.dragging=True
             try: result=drag.exec(Qt.DropAction.CopyAction,Qt.DropAction.CopyAction)
             # Qt owns QDrag after exec starts. In particular, Wayland may still
@@ -371,7 +373,8 @@ class ArchiveBrowser(QWidget):
             if result.get('ok'):
                 self.timer.stop()
                 self.table.open_listing(database, self.search.text())
-                self.ready_text=f'{self.model.count:,} entries · 7-Zip 26.06 · Drop onto a folder or background to add · Drag into Fusion Files to extract'
+                self.ready_text = tr_ui('{count} entries · 7-Zip {version} · Drop files here to add them. Drag entries to Fusion Files or the desktop to extract them.').format(
+                    count=self.locale().toString(self.model.count), version='26.06')
             else: self.ready_text=result.get('error','Canceled')
             self.status.setText(self.ready_text)
         reader.outcome.connect(finished)

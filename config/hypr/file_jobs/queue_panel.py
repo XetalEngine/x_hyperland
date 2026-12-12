@@ -60,10 +60,9 @@ class QueueModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.UserRole: return row['id']
         if role == Qt.ItemDataRole.UserRole + 1:
             return '\n'.join(str(row.get(k, '')) for k in ('name', 'statusText', 'details', 'source', 'destination', 'resultText'))
-        if row.get('status') in ('resolved','skipped') and index.column() == 1:
+        if row.get('status') == 'skipped' and index.column() == 1:
             if role == Qt.ItemDataRole.DecorationRole:
-                icon = QStyle.StandardPixmap.SP_DialogApplyButton if row['status']=='resolved' else QStyle.StandardPixmap.SP_MediaSkipForward
-                return self.parent().style().standardIcon(icon)
+                return self.parent().style().standardIcon(QStyle.StandardPixmap.SP_MediaSkipForward)
             if role == Qt.ItemDataRole.FontRole:
                 font = QFont(); font.setBold(True); return font
         return None
@@ -89,6 +88,16 @@ class QueueModel(QAbstractTableModel):
                 self.dataChanged.emit(self.index(index, 0), self.index(index, 2))
 
 
+class AttentionFilter(QSortFilterProxyModel):
+    def __init__(self, job, parent):
+        super().__init__(parent)
+        self.job = job
+
+    def filterAcceptsRow(self, row, parent):
+        identifier = self.sourceModel().rows[row]['id']
+        return identifier in self.job.attention_ids and super().filterAcceptsRow(row, parent)
+
+
 class QueuePanel(QWidget):
     collapse_requested = pyqtSignal()
 
@@ -107,7 +116,7 @@ class QueuePanel(QWidget):
         self.filter.setPlaceholderText(tr_ui('Filter items, paths or issues…'))
         self.filter.setAccessibleName(tr_ui('Filter transfer queue')); layout.addWidget(self.filter)
         self.model = QueueModel(self)
-        self.proxy = QSortFilterProxyModel(self)
+        self.proxy = AttentionFilter(job, self)
         self.proxy.setSourceModel(self.model)
         self.proxy.setFilterRole(Qt.ItemDataRole.UserRole + 1)
         self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -169,9 +178,12 @@ class QueuePanel(QWidget):
                 for i in self.table.selectionModel().selectedRows()]
 
     def update_queue(self, rows):
-        first = not self.model.rows
+        was_empty = self.proxy.rowCount() == 0
+        selected = self.table.selectionModel().selectedRows()
+        previous = selected[0].row() if selected else 0
         self.model.update_rows(rows)
-        if first and self.proxy.rowCount(): self.table.selectRow(0)
+        if (was_empty or selected) and not self.table.selectionModel().hasSelection() and self.proxy.rowCount():
+            self.table.selectRow(min(previous, self.proxy.rowCount() - 1))
         self.refresh()
 
     def refresh(self, *_):

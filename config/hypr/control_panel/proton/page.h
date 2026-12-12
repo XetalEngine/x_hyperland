@@ -3,6 +3,7 @@
 #include <QtWidgets>
 
 namespace XetalProton {
+class LibraryBoard;
 class Page final : public QWidget {
     Q_OBJECT
 public:
@@ -23,7 +24,7 @@ private:
     QProgressBar *progress;
     QPushButton *cancelButton, *older, *download, *removeInstalled, *useInstalled;
     QPushButton *dependencyInstall, *dependencyStop;
-    QListWidget *shortcuts;
+    LibraryBoard *libraryBoard;
     QPlainTextEdit *processLog, *events;
     QLineEdit *releaseSearch, *dependencySearch, *librarySearch;
     QStackedWidget *libraryStack;

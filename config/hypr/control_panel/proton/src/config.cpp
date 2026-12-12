@@ -30,16 +30,30 @@ Config load_config() {
     c.last_prefix = gs(j, "last_prefix");
     if (j.contains("discover_steam") && j["discover_steam"].is_boolean()) c.discover_steam = j["discover_steam"].get<bool>();
     if (j.contains("ui_scale") && j["ui_scale"].is_number()) c.ui_scale = j["ui_scale"].get<float>();
-    if (j.contains("icon_size") && j["icon_size"].is_number()) c.icon_size = j["icon_size"].get<int>();
+    if (j.contains("library_icon_size") && j["library_icon_size"].is_number_integer())
+        c.icon_size = j["library_icon_size"].get<int>();
+    else if (j.contains("icon_size") && j["icon_size"].is_number() && j["icon_size"] != 64)
+        c.icon_size = j["icon_size"].get<int>(); // Earlier versions always saved their 64 px default.
     if (j.contains("prefixes") && j["prefixes"].is_array())
         for (auto& p : j["prefixes"]) c.prefixes.push_back({ gs(p, "name"), gs(p, "path") });
     if (j.contains("prefix_proton") && j["prefix_proton"].is_object())
         for (auto& [k, v] : j["prefix_proton"].items()) if (v.is_string()) c.prefix_proton[k] = v.get<std::string>();
+    std::map<std::string, std::string> groupPrefixes;
+    if (auto groups = j.find("library_groups"); groups != j.end() && groups->is_array()) {
+        for (const auto &entry : *groups) {
+            LibraryGroup group{gs(entry, "id"), gs(entry, "title"), gs(entry, "prefix")};
+            if (!group.id.empty() && !group.title.empty() && !group.prefix.empty() &&
+                groupPrefixes.emplace(group.id, group.prefix).second)
+                c.library_groups.push_back(std::move(group));
+        }
+    }
     if (j.contains("shortcuts") && j["shortcuts"].is_array()) {
         for (auto& s : j["shortcuts"]) {
             Shortcut sc;
             sc.id = gs(s, "id", new_id()); sc.name = gs(s, "name"); sc.exe = gs(s, "exe"); sc.args = gs(s, "args");
             sc.workdir = gs(s, "workdir"); sc.prefix = gs(s, "prefix"); sc.proton = gs(s, "proton");
+            auto group = groupPrefixes.find(gs(s, "library_group"));
+            if (group != groupPrefixes.end() && group->second == sc.prefix) sc.library_group = group->first;
             sc.verb = gs(s, "verb", "run"); sc.custom_env = gs(s, "custom_env"); sc.icon_override = gs(s, "icon_override");
             if (s.contains("use_runtime") && s["use_runtime"].is_boolean()) sc.use_runtime = s["use_runtime"].get<bool>();
             if (s.contains("desktop_integration") && s["desktop_integration"].is_object()) {
@@ -73,18 +87,22 @@ bool save_config(const Config& c) {
     j["last_prefix"] = c.last_prefix;
     j["ui_scale"] = c.ui_scale;
     j["icon_size"] = c.icon_size;
+    j["library_icon_size"] = c.icon_size;
     j["discover_steam"] = c.discover_steam;
     j["prefixes"] = json::array();
     for (auto& p : c.prefixes) j["prefixes"].push_back({ {"name", p.name}, {"path", p.path} });
     j["prefix_proton"] = json::object();
     for (auto& [k, v] : c.prefix_proton) j["prefix_proton"][k] = v;
+    j["library_groups"] = json::array();
+    for (const auto &g : c.library_groups)
+        j["library_groups"].push_back({{"id", g.id}, {"title", g.title}, {"prefix", g.prefix}});
     j["shortcuts"] = json::array();
     for (auto& s : c.shortcuts) {
         json e = json::object();
         for (auto& [k, v] : s.env) if (!v.empty()) e[k] = v;
         j["shortcuts"].push_back({ {"id", s.id}, {"name", s.name}, {"exe", s.exe}, {"args", s.args}, {"workdir", s.workdir},
             {"prefix", s.prefix}, {"proton", s.proton}, {"verb", s.verb}, {"use_runtime", s.use_runtime}, {"env", e},
-            {"custom_env", s.custom_env}, {"icon_override", s.icon_override},
+            {"custom_env", s.custom_env}, {"icon_override", s.icon_override}, {"library_group", s.library_group},
             {"desktop_integration", {{"enabled",s.desktop.enabled},{"schemes",s.desktop.schemes},
                 {"argument",s.desktop.argument},{"include_args",s.desktop.include_args},
                 {"make_default",s.desktop.make_default},{"private_output",s.desktop.private_output}}} });

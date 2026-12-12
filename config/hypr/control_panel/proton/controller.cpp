@@ -30,10 +30,20 @@ QByteArray encode(const Config &c, const QByteArray &previous) {
     J doc = previous.isEmpty() ? J::object() : J::parse(previous.toStdString());
     const auto oldPrefixes = doc.value("prefixes", J::array());
     const auto oldShortcuts = doc.value("shortcuts", J::array());
+    const auto oldGroups = doc.value("library_groups", J::array());
     doc["prefixes_root"] = c.prefixes_root; doc["last_prefix"] = c.last_prefix;
     doc["ui_scale"] = c.ui_scale; doc["icon_size"] = c.icon_size;
+    doc["library_icon_size"] = c.icon_size;
     doc["discover_steam"] = c.discover_steam; doc["prefix_proton"] = c.prefix_proton;
     doc["prefixes"] = J::array(); doc["shortcuts"] = J::array();
+    doc["library_groups"] = J::array();
+    for (const auto &group : c.library_groups) {
+        J entry = J::object();
+        for (const auto &old : oldGroups)
+            if (old.contains("id") && old["id"] == group.id) entry = old;
+        entry.update(J{{"id", group.id}, {"title", group.title}, {"prefix", group.prefix}});
+        doc["library_groups"].push_back(std::move(entry));
+    }
     for (const auto &p : c.prefixes) {
         J entry = J::object();
         for (const auto &old : oldPrefixes) if (old.value("path", "") == p.path) entry = old;
@@ -44,7 +54,7 @@ QByteArray encode(const Config &c, const QByteArray &previous) {
         for (const auto &old : oldShortcuts) if (old.value("id", "") == s.id) entry = old;
         entry.update(J{{"id",s.id},{"name",s.name},{"exe",s.exe},{"args",s.args},{"workdir",s.workdir},
             {"prefix",s.prefix},{"proton",s.proton},{"verb",s.verb},{"use_runtime",s.use_runtime},
-            {"env",s.env},{"custom_env",s.custom_env},{"icon_override",s.icon_override}});
+            {"env",s.env},{"custom_env",s.custom_env},{"icon_override",s.icon_override},{"library_group",s.library_group}});
         auto desktop=entry.value("desktop_integration",J::object());
         if(!desktop.is_object())desktop=J::object();
         desktop.update(J{{"enabled",s.desktop.enabled},{"schemes",s.desktop.schemes},{"argument",s.desktop.argument},
@@ -53,6 +63,17 @@ QByteArray encode(const Config &c, const QByteArray &previous) {
         doc["shortcuts"].push_back(entry);
     }
     return QByteArray::fromStdString(doc.dump(2))+"\n";
+}
+
+template<class Entries>
+auto findId(Entries &entries, const std::string &id) {
+    return std::find_if(entries.begin(), entries.end(), [&](const auto &entry) { return entry.id == id; });
+}
+
+template<class Iterator>
+void moveBefore(Iterator source, Iterator destination) {
+    if (source < destination) std::rotate(source, source + 1, destination);
+    else if (source > destination) std::rotate(destination, source, source + 1);
 }
 }
 Controller::Controller(QObject *parent) : QObject(parent) {
@@ -86,7 +107,9 @@ void Controller::scan() {
     if (std::none_of(prefixes.begin(),prefixes.end(),[&](const auto &v){return v.path==current;}))
         current = prefixes.empty() ? "" : prefixes.front().path;
 }
-bool Controller::save(const Config &next) {
+bool Controller::save(const Config &next) { return save(next, Change::Settings); }
+
+bool Controller::save(const Config &next, Change change) {
     if (!configReadable) { report("Reload a valid configuration before saving changes."); return false; }
     try {
         std::set<QString> defaults;
@@ -110,9 +133,11 @@ bool Controller::save(const Config &next) {
         output.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner);
         if (output.write(data)!=data.size() || !output.commit()) throw std::runtime_error("Could not finish saving Proton settings.");
         saved=data; config=next;
+        if (change == Change::Library) { emit libraryChanged(); return true; }
         // Discovery failure must not undo a prefix after its configuration was committed.
         try { scan(); } catch (const std::exception &e) { report("Settings saved; could not refresh tools: "+q(e.what())); }
-        emit changed(); syncDesktopHandlers(); syncShortcutLinks(); return true;
+        emit changed(); syncDesktopHandlers(); syncShortcutLinks();
+        return true;
     } catch (const std::exception &e) { report(q(e.what())); return false; }
 }
 const ProtonVersion *Controller::proton(const std::string &prefix, const std::string &override) const {
@@ -175,6 +200,7 @@ bool Controller::removePrefix(bool deleteFiles) {
         std::error_code ec; fs::rename(target,retired,ec);
         if (ec) { report("Cannot move this prefix for removal: "+q(ec.message())); return false; }
         auto next=config; std::erase_if(next.prefixes,[&](const auto &p){return p.path==path;});
+        std::erase_if(next.library_groups, [&](const auto &group) { return group.prefix == path; });
         std::erase_if(next.shortcuts,[&](const auto &s){return s.prefix==path;}); next.prefix_proton.erase(path); next.last_prefix.clear();
         if (!save(next)) { fs::rename(retired,target,ec); if (ec) report("The prefix remains at "+q(retired.string())+"; restore it manually."); return false; }
         start(Remove,[retired](auto &job){
@@ -186,6 +212,7 @@ bool Controller::removePrefix(bool deleteFiles) {
         return true;
     }
     auto next=config; std::erase_if(next.prefixes,[&](const auto &p){return p.path==path;});
+    std::erase_if(next.library_groups, [&](const auto &group) { return group.prefix == path; });
     std::erase_if(next.shortcuts,[&](const auto &s){return s.prefix==path;}); next.prefix_proton.erase(path); next.last_prefix.clear();
     return save(next);
 }
@@ -193,11 +220,16 @@ Shortcut *Controller::shortcut(const std::string &id) {
     for (auto &s:config.shortcuts) if (s.id==id) return &s;
     return nullptr;
 }
-bool Controller::addShortcut(const QString &path, bool run) {
+bool Controller::addShortcut(const QString &path, bool run, const std::string &group) {
     if (current.empty()) { report("Create or select a prefix first."); return false; }
     if (!QFileInfo(path).isFile()) { report("Choose an existing Windows program or installer."); return false; }
     Shortcut s; s.id=new_id(); s.name=QFileInfo(path).completeBaseName().toStdString();
     s.exe=QFileInfo(path).absoluteFilePath().toStdString(); s.prefix=current;
+    if (!group.empty()) {
+        auto target = findId(config.library_groups, group);
+        if (target == config.library_groups.end() || target->prefix != current) return false;
+        s.library_group = group;
+    }
     auto next=config; next.shortcuts.push_back(s); pinDefaults(next);
     if (!save(next)) return false;
     if (run) launchShortcut(s.id);
@@ -211,7 +243,10 @@ bool Controller::updateShortcut(const Shortcut &s) {
             const auto error=command(s).error;
             if(!error.empty()){report(q(error));return false;}
         }
-        entry=s;pinDefaults(next);return save(next);
+        const bool changedPrefix = entry.prefix != s.prefix;
+        entry=s;
+        if (changedPrefix) entry.library_group.clear();
+        pinDefaults(next);return save(next);
     }
     return false;
 }
@@ -223,6 +258,60 @@ bool Controller::duplicateShortcut(const std::string &id) {
     auto copy=*s; copy.id=new_id(); copy.name+=" (copy)";
     copy.desktop.enabled=false; // A duplicate must not take over the original's sign-in links.
     auto next=config; next.shortcuts.push_back(copy); return save(next);
+}
+
+std::string Controller::createGroup(const QString &title) {
+    const auto name = title.trimmed().toStdString();
+    if (current.empty() || name.empty()) return {};
+    const auto id = new_id();
+    auto next = config;
+    next.library_groups.push_back({id, name, current});
+    return save(next, Change::Library) ? id : std::string{};
+}
+
+bool Controller::renameGroup(const std::string &id, const QString &title) {
+    const auto name = title.trimmed().toStdString();
+    auto next = config;
+    auto group = findId(next.library_groups, id);
+    if (name.empty() || group == next.library_groups.end() || group->prefix != current) return false;
+    if (group->title == name) return true;
+    group->title = name;
+    return save(next, Change::Library);
+}
+
+bool Controller::removeGroup(const std::string &id) {
+    auto next = config;
+    auto group = findId(next.library_groups, id);
+    if (group == next.library_groups.end() || group->prefix != current) return false;
+    next.library_groups.erase(group);
+    for (auto &app : next.shortcuts)
+        if (app.prefix == current && app.library_group == id) app.library_group.clear();
+    return save(next, Change::Library);
+}
+
+bool Controller::moveGroup(const std::string &id, const std::string &before) {
+    auto next = config;
+    auto group = findId(next.library_groups, id);
+    auto anchor = findId(next.library_groups, before);
+    if (group == next.library_groups.end() || group->prefix != current) return false;
+    if (!before.empty() && (anchor == next.library_groups.end() || anchor->prefix != current)) return false;
+    if (group == anchor || group + 1 == anchor) return true;
+    moveBefore(group, anchor);
+    return save(next, Change::Library);
+}
+
+bool Controller::moveApp(const std::string &id, const std::string &group, const std::string &before) {
+    auto next = config;
+    auto app = findId(next.shortcuts, id);
+    auto target = findId(next.library_groups, group);
+    auto anchor = findId(next.shortcuts, before);
+    if (app == next.shortcuts.end() || app->prefix != current) return false;
+    if (!group.empty() && (target == next.library_groups.end() || target->prefix != current)) return false;
+    if (!before.empty() && (anchor == next.shortcuts.end() || anchor->prefix != current || anchor->library_group != group)) return false;
+    if (app->library_group == group && (app == anchor || app + 1 == anchor)) return true;
+    app->library_group = group;
+    moveBefore(app, anchor);
+    return save(next, Change::Library);
 }
 LaunchSpec Controller::command(const Shortcut &s) const {
     const auto validation=Desktop::validate(s);
@@ -242,10 +331,7 @@ bool Controller::syncDesktopHandlers() {
         const auto spec=command(s);
         if(!spec.error.empty()){report("Settings saved; browser handler needs attention: "+q(spec.error));return false;}
         auto callback=spec.argv;
-        if(!s.desktop.include_args) {
-            const auto count=util::split_args(s.args).size();
-            if(count<=callback.size())callback.resize(callback.size()-count);
-        }
+        if(!s.desktop.include_args)callback.resize(callback.size()-spec.app_argument_count);
         // A callback must never wait for the application it is authenticating to exit.
         auto environment=spec.env;environment["PROTON_VERB"]="run";
         J names=J::array();for(const auto &value:Desktop::schemes(s.desktop.schemes))names.push_back(value.toStdString());

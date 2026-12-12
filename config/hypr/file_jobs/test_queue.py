@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtWidgets import QApplication, QDialog, QMessageBox
 from PyQt6.QtTest import QTest
 from model import Job
 from preferences import PROFILES
@@ -83,17 +83,20 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(decisions, [{'ids': [1, 3], 'versions': {'1': 1, '3': 1}, 'choice': 'skip', 'all': True}])
         self.assertTrue(window.job.running); self.assertIsNone(window.job.result)
 
-    def test_sorting_and_incremental_updates_preserve_selection_and_success_details(self):
+    def test_confirmed_success_leaves_sorted_queue_and_selects_the_remaining_issue(self):
         window = self.window(); panel = self.populate(window, [issue(), issue(2, name='a.txt')])
         panel.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
         panel.table.selectRow(1)
         self.assertEqual(panel.selected()[0]['id'], 1)
         window.job.update_queue({'rows': [issue(status='resolved', statusText='Copied successfully',
                                                resultText='Completed after retry', details='Copied successfully\nOriginal issue: Permission denied')]})
-        self.assertEqual(panel.selected()[0]['id'], 1)
-        self.assertIn('Copied successfully', panel.detail.toPlainText())
-        self.assertFalse(panel.buttons['skip'].isEnabled())
-        self.assertFalse(panel.buttons['retry'].isEnabled())
+        self.assertEqual(panel.proxy.rowCount(), 1)
+        self.assertEqual(panel.selected()[0]['id'], 2)
+        self.assertIn('Permission denied', panel.detail.toPlainText())
+        self.assertTrue(panel.buttons['retry'].isEnabled())
+        panel.filter.setText('Copied successfully')
+        self.assertEqual(panel.proxy.rowCount(), 0)
+        self.assertTrue(window.queue_open)
 
     def test_requested_choice_is_visible_until_worker_confirmation_even_when_paused(self):
         window=self.window();panel=self.populate(window)
@@ -168,21 +171,56 @@ class QueueTests(unittest.TestCase):
         with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes): panel.buttons['replace'].click()
         self.assertEqual(decisions[0]['versions'], {'1': 2})
 
-    def test_finished_queue_stays_available_and_never_sends_more_decisions(self):
+    def test_last_success_collapses_then_dismisses_only_after_transfer_finishes(self):
         window = self.window(); panel = self.populate(window)
+        window.options['behavior']['close_delay'] = 500
+        dismissed = []; window.dismissed.connect(lambda: dismissed.append(True))
+        window.job.update({'issueCount': 1})
+        QTest.qWait(240)
         window.job.update_queue({'rows': [issue(status='resolved', statusText='Copied successfully')],
                                  'state': {'done': True, 'heading': 'Transfer complete', 'summary': '1 file copied'}})
+        self.assertFalse(window.queue_open)
+        self.assertEqual(panel.proxy.rowCount(), 0)
+        QTest.qWait(240)
+        self.assertEqual(window.height(), window.base_height)
+        self.assertFalse(window.review.isVisible())
+        self.assertFalse(window.queue_scroll.isVisible())
+        self.assertTrue(window.isVisible())
+        self.assertFalse(window.dismiss_timer.isActive())
         window.job.terminate()
-        self.assertEqual(panel.heading.text(), 'Transfer complete')
+        self.assertTrue(window.dismiss_timer.isActive())
+        self.assertFalse(window.job.decide_queue([1], 'skip'))
+        QTest.qWait(650)
+        self.assertEqual(dismissed, [True])
+
+    def test_new_issue_reopens_an_empty_queue_and_incomplete_transfer_stays_visible(self):
+        window = self.window(); panel = self.populate(window)
+        panel.hide_button.click()
+        window.job.update_queue({'rows': [issue(status='resolved')]})
+        window.job.update_queue({'rows': [issue(2, name='another.txt')]})
+        self.assertTrue(window.queue_open)
+        self.assertEqual(panel.selected()[0]['id'], 2)
+        window.job.terminate(2, 'Could not finish')
         self.assertFalse(window.dismiss_timer.isActive())
         self.assertTrue(window.review.isVisible())
-        self.assertFalse(panel.buttons['retry'].isEnabled())
-        self.assertFalse(panel.cancel.isEnabled())
+        self.assertEqual(panel.proxy.rowCount(), 1)
         self.assertTrue(panel.save.isEnabled())
-        self.assertFalse(window.job.decide_queue([1], 'skip'))
-        panel.hide_button.click(); QTest.qWait(240)
-        window.review.click(); QTest.qWait(240)
-        self.assertTrue(window.queue_scroll.isVisible())
+
+    def test_final_queue_update_waits_for_an_open_dialog_before_dismissal(self):
+        window = self.window(); panel = self.populate(window)
+        window.options['behavior']['close_delay'] = 500
+        dismissed = []; window.dismissed.connect(lambda: dismissed.append(True))
+        dialog = QDialog(panel)
+        dialog.open()
+        window.job.terminate()
+        self.assertFalse(window.dismiss_timer.isActive())
+        window.job.update_queue({'rows': [issue(status='resolved')]})
+        QTest.qWait(650)
+        self.assertTrue(dialog.isVisible())
+        self.assertFalse(dismissed)
+        dialog.accept()
+        QTest.qWait(400)
+        self.assertEqual(dismissed, [True])
 
     def test_escape_collapses_without_cancel_and_separate_jobs_stay_independent(self):
         first, second = self.window(), self.window()

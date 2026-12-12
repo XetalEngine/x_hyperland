@@ -42,11 +42,16 @@ public:
     bool importPrefix(const QString &path);
     bool renamePrefix(const QString &name);
     bool removePrefix(bool deleteFiles);
-    bool addShortcut(const QString &path, bool launch);
+    bool addShortcut(const QString &path, bool launch, const std::string &group = {});
     bool updateShortcut(const Shortcut &shortcut);
     bool removeShortcut(const std::string &id);
     bool duplicateShortcut(const std::string &id);
     Shortcut *shortcut(const std::string &id);
+    std::string createGroup(const QString &title);
+    bool renameGroup(const std::string &id, const QString &title);
+    bool removeGroup(const std::string &id);
+    bool moveGroup(const std::string &id, const std::string &before);
+    bool moveApp(const std::string &id, const std::string &group, const std::string &before = {});
     const ProtonVersion *proton(const std::string &prefix, const std::string &override = {}) const;
     LaunchSpec command(const Shortcut &shortcut) const;
     pid_t launch(const LaunchSpec &spec);
@@ -69,6 +74,7 @@ public:
     void poll();
 signals:
     void changed();
+    void libraryChanged();
     void taskChanged();
     void processChanged();
     void message(const QString &text);
@@ -86,6 +92,8 @@ private:
     struct DependencyJob { std::string prefix, verb; bool stopped = false; };
     std::map<pid_t, DependencyJob> dependencyJobs;
     void scan();
+    enum class Change { Settings, Library };
+    bool save(const Config &next, Change change);
     void start(Task kind, std::function<TaskResult(downloads::Job &)> work);
     void pinDefaults(Config &next) const;
 };

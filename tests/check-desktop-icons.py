@@ -365,7 +365,7 @@ windowrule=match:class ^xetal-file-properties$,float on,center on
             return
         if '--archive-drag-only' in sys.argv[3:]:
             from check_archive_drag import check_archive_drag
-            check_archive_drag(root, SOURCE, desktop, positions, spawn, ctl, run, gesture, wait, state)
+            check_archive_drag(root, SOURCE, build, desktop, positions, spawn, ctl, run, gesture, wait, state)
             return
         # File actions arrive over D-Bus after the popup request. Its Wayland
         # window must fit the completed menu, not the one-row loading message.

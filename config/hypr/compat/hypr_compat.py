@@ -199,7 +199,14 @@ def binding(key, value):
         # Retain a readable identity for the cube's pointer-grab handler.
         options['description'] = 'Rotate desktop cube'
     shortcut = ' + '.join([*mods.split(), button])
-    return 'hl.bind('+lua(shortcut)+', '+dispatcher(name.strip(), args)+', '+lua(options)+')'
+    action = dispatcher(name.strip(), args)
+    if name.strip() == 'exec' and args.strip() == '~/.config/hypr/scripts/release-mouse.py':
+        # Remote-control clients can own a portal input capture as well as a
+        # pointer constraint. Only the user's release shortcut runs through it.
+        options['allow_input_capture'] = True
+        action = ('function() hl.dispatch(hl.dsp.release_input_capture()); '
+                  'hl.dispatch(' + action + ') end')
+    return 'hl.bind('+lua(shortcut)+', '+action+', '+lua(options)+')'
 
 
 def keyword(key, value):

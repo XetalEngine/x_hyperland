@@ -55,7 +55,7 @@ def prepare(task, runner, archive, work):
         while pending:
             task.control.check()
             path, member = pending.pop()
-            if safe_member(member) != member:
+            if safe_member(member) != member or '\\' in member:
                 raise ArchiveError('This file name cannot be represented safely inside the archive: '+member)
             info = path.lstat(); is_directory = stat.S_ISDIR(info.st_mode)
             existing = index.db.execute('SELECT directory FROM tree WHERE path=?', (member,)).fetchone()

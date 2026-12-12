@@ -14,7 +14,7 @@ target_link_libraries(xetal_proton_core PUBLIC CURL::libcurl LibArchive::LibArch
     OpenSSL::Crypto Threads::Threads)
 
 add_library(xetal_proton_page STATIC controller.cpp controller.h desktop.cpp desktop.h page.cpp page.h
-    library.cpp tools_page.cpp dependencies_page.cpp)
+    library.cpp library_board.cpp library_board.h tools_page.cpp dependencies_page.cpp)
 set_target_properties(xetal_proton_page PROPERTIES CXX_STANDARD 20)
 target_link_libraries(xetal_proton_page PUBLIC xetal_proton_core Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Concurrent)
 target_include_directories(xetal_proton_page PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

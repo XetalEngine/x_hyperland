@@ -23,6 +23,7 @@ public:
   QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
   void update(const QVariantMap &value);
   qlonglong count(const QString &state) const { return counts.value(state); }
+  bool hasAttention() const { return rows.size() > count("resolved"); }
   QVector<QVariantMap> rows;
 private:
   QHash<qlonglong, int> positions;
@@ -53,6 +54,7 @@ private:
   qlonglong copied = 0, skipped = 0, renamed = 0, automatic = 0;
   QString phase, journal, accessState, accessError;
   void refresh();
+  void dismissWhenIdle();
   void publish(const QVariantMap &row);
   void decide(const QString &choice);
   void saveReport(const QString &path, QPushButton *button);

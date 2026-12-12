@@ -55,12 +55,19 @@ void offline_tests(const fs::path& root) {
     downloads::Job job;
     check(util::data_dir() == (root / "data").string(), "portable data root");
     auto config = load_config();
+    check(config.icon_size == 40, "compact artwork on a fresh library");
+    util::write_file(config_path(), R"({"icon_size":64})");
+    check(load_config().icon_size == 40, "upgrade the previous default artwork size");
+    util::write_file(config_path(), R"({"icon_size":96})");
+    check(load_config().icon_size == 96, "retain a custom artwork size");
+    config.icon_size = 64;
     check(!config.discover_steam, "Steam discovery must be off by default");
     check(config.prefixes_root == util::data_dir() + "/prefixes", "app-owned prefixes");
     config.prefixes.push_back({"Existing", "/some/existing/prefix"});
     config.prefix_proton["/some/existing/prefix"] = "/existing/Proton";
     check(save_config(config), "save config");
     auto restored = load_config();
+    check(restored.icon_size == 64, "64 remains available as an explicit artwork size");
     check(restored.prefixes[0].path == "/some/existing/prefix" && restored.prefix_proton == config.prefix_proton, "preserve existing prefix and tool paths");
     Shortcut cursor_app;cursor_app.id=new_id();cursor_app.env["@software_cursor"]="1";cursor_app.env["@wrapper"]="env CUSTOM=preserved";
     config.shortcuts={cursor_app};check(save_config(config),"save software cursor option");
@@ -175,6 +182,32 @@ void offline_tests(const fs::path& root) {
     auto spec = build_launch(info.protons[0], prefix, "/tmp/Program Files/app.exe", "--flag 'two words'", "run", true, {{"XETAL_TEST_OUTPUT", (root / "launch.txt").string()}}, "", root.string(), "Example app");
     check(spec.error.empty(), spec.error);
     check(spec.argv.size() == 4 && spec.argv[0] == launcher.entrypoint && spec.argv[3] == "two words", "UMU command preserves arguments");
+    const auto window_launch = [&](const std::string& args, const std::map<std::string, std::string>& options) {
+        return build_launch(info.protons[0], prefix, "Game.exe", args, "run", true, options, "", root.string(), "Game");
+    };
+    const std::map<std::string, std::string> windowed{{"@request_windowed", "1"}};
+    const auto requested = window_launch("'a saved argument'", windowed);
+    check(requested.argv == std::vector<std::string>{launcher.entrypoint, "Game.exe", "-windowed", "a saved argument"} &&
+          requested.app_argument_count == 2 && !requested.env.contains("@request_windowed"), "request is a game argument");
+    for (const auto& flag : {"-windowed", "-Window", "--fullscreen", "-screen-fullscreen 0"}) {
+        const auto manual = window_launch(flag, {});
+        check(window_launch(flag, windowed).argv == manual.argv, "explicit display mode is preserved");
+    }
+    const auto border_only = window_launch("", {{"@gamescope_borderless", "1"}, {"@gamescope_args", "-f"}});
+    check(border_only.argv == std::vector<std::string>{launcher.entrypoint, "Game.exe"}, "Gamescope settings require its wrapper");
+    std::map<std::string, std::string> gamescope_options{{"@gamescope", "1"}, {"@gamescope_borderless", "1"},
+        {"@gamescope_args", "-W 1024 -H 768"}, {"@gamemoderun", "1"}, {"@wrapper", "env 'VALUE=two words'"}};
+    const auto scoped = window_launch("-window", gamescope_options);
+    check(scoped.argv == std::vector<std::string>{"gamemoderun", "gamescope", "-W", "1024", "-H", "768", "-b", "--",
+          "env", "VALUE=two words", launcher.entrypoint, "Game.exe", "-window"} && scoped.app_argument_count == 1,
+          "Gamescope gets the window size and border while the game gets its own arguments");
+    for (const auto& border : {"-b", "--borderless"}) {
+        gamescope_options["@gamescope_args"] = std::string("-f ") + border;
+        const auto explicit_border = window_launch("", gamescope_options);
+        auto manual = gamescope_options;
+        manual.erase("@gamescope_borderless");
+        check(explicit_border.argv == window_launch("", manual).argv, "existing Gamescope options kept exactly once");
+    }
     const auto cursor_profile=root/"profile with spaces";
     const auto cursor_helper=cursor_profile/"control_panel/proton/software_cursor.py";
     fs::create_directories(cursor_helper.parent_path());util::write_file(cursor_helper.string(),"# fixture helper\n");

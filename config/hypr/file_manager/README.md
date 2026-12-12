@@ -444,23 +444,21 @@ not a `.sock` extension or an error code. Ordinary files, directories and
 symbolic links (including links to sockets) still transfer normally. Named
 pipes, devices, unknown file types and access/I/O failures still need a choice.
 Their rows explain **Skip** and disable actions that cannot resolve the issue.
-Skip only affects unresolved items; successful
-copies remain successful even when selected alongside a skipped row.
+Skip applies to the selected unfinished items.
 
-Retries run after the current copy pass. A successful retry immediately shows
-**Copied successfully** with a check mark; its old error moves into **Original
-issue** in the details and report. Directory traversal reports **Folder
-processed**, and a move reports **Copied; move pending** until verification and
-original removal finish. Failed retries return to the queue with **Retry failed**.
+Retries run after the current copy pass. Each row leaves the attention panel
+when the worker confirms that its retry or replacement succeeded. Failed retries
+return to the queue with **Retry failed**. The transfer report records the
+original issue and the result, including the final outcome of a move.
 Progress says **Waiting for your choice** while queued items need an answer;
 saving folder attributes and move verification can still follow that answer.
 **Review queue** expands it again; **Collapse**, **Hide queue** and Escape fold
 the panel away without canceling the transfer. The card's Cancel/Close controls
-retain their normal meaning. Completed queue results remain available until the
-card is closed. A searchable table and **Save report** retain details of
-resolved and skipped rows. The journal also stores those decisions on disk;
-this is an audit trail, not automatic resume after a process exit. Skipped
-items finish with an explicit skipped count and the number actually copied.
+retain their normal meaning. When the last row clears, the panel folds away.
+The compact card stays visible through the remaining transfer steps and closes
+after the configured delay on success. Skipped items and errors stay available
+for review. **Save report** includes resolved and skipped rows from the journal.
+Skipped items finish with an explicit skipped count and the number actually copied.
 Folder attributes have their own progress count, and the finished card says
 **Copy complete** or **Move complete** instead of leaving **Finishing…** visible.
 Later automatic skips are summarized with a count so choosing Skip similar on

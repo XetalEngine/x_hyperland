@@ -1,5 +1,6 @@
 #include "../../language/translation.hpp"
 #include "page.h"
+#include "library_board.h"
 #include "options.h"
 #include "desktop.h"
 #include "src/icons.h"
@@ -7,16 +8,19 @@
 #include <QDesktopServices>
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
+#include <string_view>
 
 namespace XetalProton {
 using namespace Ui;
 void Page::buildLibrary() {
     auto *page=new QWidget;page->setObjectName("protonLibrary");auto *layout=new QVBoxLayout(page);layout->setContentsMargins(14,16,14,12);layout->setSpacing(14);
     page->setStyleSheet(R"(
-        QListWidget#protonShortcuts { background: transparent; border: none; outline: none; padding: 4px; }
-        QListWidget#protonShortcuts::item { padding: 8px; border: 1px solid transparent; border-radius: 12px; }
-        QListWidget#protonShortcuts::item:hover:!selected { background: palette(alternate-base); border-color: palette(mid); }
-        QListWidget#protonShortcuts::item:selected { background: palette(highlight); color: palette(highlighted-text); border-color: palette(highlight); }
+        QScrollArea#protonLibraryBoard, QWidget#protonLibraryCanvas, QListWidget#protonShortcuts { background: transparent; border: none; outline: none; padding: 0; }
+        QFrame#protonGroupStrip { background: palette(alternate-base); border: 1px solid palette(mid); border-radius: 6px; }
+        QFrame#protonGroupStrip QLabel { background: transparent; border: none; font-weight: 600; }
+        QFrame#protonGroupStrip QToolButton { padding: 0; background: transparent; border: none; font-weight: bold; }
+        QFrame#protonGroupStrip QToolButton:hover { background: palette(highlight); color: palette(highlighted-text); }
+        QLabel#protonGroupEmpty { color: palette(placeholder-text); background: transparent; border: 1px dashed palette(mid); border-radius: 6px; }
         QFrame#protonAppCard { background: palette(alternate-base); border: 1px solid palette(mid); border-radius: 16px; }
         QFrame#protonAppCard QLabel { background: transparent; border: none; }
         QLabel#protonAppName { font-size: 22px; font-weight: 600; }
@@ -31,6 +35,7 @@ void Page::buildLibrary() {
     librarySearch=new QLineEdit;librarySearch->setObjectName("protonLibrarySearch");librarySearch->setPlaceholderText(FusionI18n::text("Search your apps…"));
     librarySearch->setClearButtonEnabled(true);librarySearch->setAccessibleName(FusionI18n::text("Search your Windows apps"));
     librarySearch->addAction(icon("edit-find",QStyle::SP_FileDialogContentsView),QLineEdit::LeadingPosition);toolbar->addWidget(librarySearch,1);
+    button(FusionI18n::text("+ New group"), "protonNewGroup", toolbar, [this] { libraryBoard->addGroup(); });
     auto *add=button(FusionI18n::text("Add app"),"protonAddShortcut",toolbar,[this]{addShortcut();});decorate(add,"list-add","Add a Windows app or installer to this environment");
     auto *tasks=button(FusionI18n::text("Task Manager"),"protonTaskManager",toolbar,[this]{model.runTaskManager(selectedShortcut);});
     decorate(tasks,"utilities-system-monitor","Task Manager — view programs in this app's Windows environment",true);layout->addLayout(toolbar);
@@ -38,11 +43,8 @@ void Page::buildLibrary() {
     auto *gallery=new QWidget;gallery->setMinimumWidth(220);auto *left=new QVBoxLayout(gallery);left->setContentsMargins(0,0,0,0);left->setSpacing(8);
     libraryCount=hint(FusionI18n::text("Your applications"),left);libraryCount->setObjectName("protonLibraryCount");
     libraryStack=new QStackedWidget;left->addWidget(libraryStack,1);
-    shortcuts=new QListWidget;shortcuts->setObjectName("protonShortcuts");
-    shortcuts->setViewMode(QListView::IconMode);shortcuts->setResizeMode(QListView::Adjust);shortcuts->setMovement(QListView::Static);
-    shortcuts->setWordWrap(true);shortcuts->setTextElideMode(Qt::ElideRight);shortcuts->setSpacing(8);shortcuts->setSelectionMode(QAbstractItemView::SingleSelection);
-    shortcuts->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);shortcuts->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    shortcuts->setAcceptDrops(false);shortcuts->viewport()->setAcceptDrops(false);libraryStack->addWidget(shortcuts);
+    libraryBoard = new LibraryBoard(model, [this](const Shortcut &app) { return shortcutIcon(app); });
+    libraryStack->addWidget(libraryBoard);
     auto *empty=new QWidget;auto *emptyLayout=new QVBoxLayout(empty);emptyLayout->addStretch();
     auto *emptyIcon=new QLabel;emptyIcon->setPixmap(icon("application-x-executable",QStyle::SP_ComputerIcon).pixmap(64,64));emptyIcon->setAlignment(Qt::AlignCenter);emptyLayout->addWidget(emptyIcon);
     emptyTitle=new QLabel;emptyTitle->setObjectName("protonEmptyTitle");emptyTitle->setAlignment(Qt::AlignCenter);emptyTitle->setWordWrap(true);
@@ -74,6 +76,9 @@ void Page::buildLibrary() {
     action(FusionI18n::text("App settings…"),"protonMenuEdit","preferences-system",[this]{editShortcut();});
     action(FusionI18n::text("Browser sign-in…"),"protonBrowserSignIn","internet-web-browser",[this]{editShortcut(true);});
     action(FusionI18n::text("Task Manager in this environment"),"protonMenuTaskManager","utilities-system-monitor",[this]{model.runTaskManager(selectedShortcut);});
+    auto *moveMenu = appMenu->addMenu(FusionI18n::text("Move to group"));
+    moveMenu->setObjectName("protonMoveToGroup");
+    connect(moveMenu, &QMenu::aboutToShow, this, [this, moveMenu] { libraryBoard->populateMoveMenu(moveMenu); });
     appMenu->addSeparator();
     action(FusionI18n::text("Send shortcut to desktop"),"protonSendDesktop","user-desktop",[this]{model.syncShortcutLinks(selectedShortcut,"desktop");});
     action(FusionI18n::text("Send to Start Menu favorites"),"protonSendFavorite","starred",[this]{model.syncShortcutLinks(selectedShortcut,"favorite");});
@@ -83,9 +88,7 @@ void Page::buildLibrary() {
     action(FusionI18n::text("Repair browser sign-in"),"protonRepairHandlers","view-refresh",[this]{if(model.syncDesktopHandlers())model.report("Browser sign-in handlers refreshed.");});
     appMenu->addSeparator();
     auto *remove = action(FusionI18n::text("Remove from library…"), "protonRemoveShortcut", "edit-delete", [this] {
-        const auto *item = shortcuts->currentItem();
-        if (!item || !item->isSelected() || item->isHidden()) return;
-        const auto id = item->data(Qt::UserRole).toString().toStdString();
+        const auto id = libraryBoard->selectedApp().toStdString();
         if (model.shortcut(id) && confirm("Remove shortcut", "Remove this shortcut from the library? The Windows application and its files will remain."))
             model.removeShortcut(id);
     });
@@ -93,17 +96,13 @@ void Page::buildLibrary() {
     remove->setShortcutContext(Qt::WidgetShortcut);
     remove->setShortcutVisibleInContextMenu(true);
     remove->setAutoRepeat(false);
-    shortcuts->addAction(remove);
+    libraryBoard->setRemoveAction(remove);
     connect(librarySearch,&QLineEdit::textChanged,this,&Page::filterLibrary);
-    connect(shortcuts,&QListWidget::itemSelectionChanged,this,&Page::selectShortcut);
-    connect(shortcuts,&QListWidget::itemDoubleClicked,this,[this](QListWidgetItem *item){launchApp(item->data(Qt::UserRole).toString().toStdString());});
-    shortcuts->setContextMenuPolicy(Qt::CustomContextMenu);connect(shortcuts,&QWidget::customContextMenuRequested,this,[this](QPoint point){
-        auto *item=shortcuts->itemAt(point);if(!item)return;shortcuts->setCurrentItem(item,QItemSelectionModel::ClearAndSelect);appMenu->exec(shortcuts->viewport()->mapToGlobal(point));
-    });
-    for(const auto key:{Qt::Key_Return,Qt::Key_Enter}){
-        auto *launchKey=new QShortcut(QKeySequence(key),shortcuts);launchKey->setContext(Qt::WidgetShortcut);
-        connect(launchKey,&QShortcut::activated,this,[this]{launchApp(selectedShortcut);});
-    }
+    connect(libraryBoard, &LibraryBoard::appSelected, this, &Page::selectShortcut);
+    connect(libraryBoard, &LibraryBoard::appActivated, this, [this](const QString &id) { launchApp(id.toStdString()); });
+    connect(libraryBoard, &LibraryBoard::appMenuRequested, this, [this](const QPoint &point) { appMenu->exec(point); });
+    connect(libraryBoard, &LibraryBoard::groupCreated, librarySearch, &QLineEdit::clear);
+    connect(&model, &Controller::libraryChanged, this, &Page::refreshLibrary);
     tabs->addTab(page,FusionI18n::text("Library"));
 }
 QIcon Page::shortcutIcon(const Shortcut &s) {
@@ -115,10 +114,8 @@ QIcon Page::shortcutIcon(const Shortcut &s) {
     connect(watcher,&QFutureWatcher<QImage>::finished,this,[this,watcher,key]{
         const auto image=watcher->result();watcher->deleteLater();if(image.isNull())return;
         const QIcon icon(QPixmap::fromImage(image));iconCache[key]=icon;
-        for(int i=0;i<shortcuts->count();++i) {
-            auto *item=shortcuts->item(i);const auto *shortcut=model.shortcut(item->data(Qt::UserRole).toString().toStdString());
-            if(shortcut)item->setIcon(shortcutIcon(*shortcut));
-        }
+        for (const auto &app : model.config.shortcuts)
+            if (app.prefix == model.current) libraryBoard->updateIcon(text(app.id), shortcutIcon(app));
         if(const auto *selected=model.shortcut(selectedShortcut))shortcutArtwork->setPixmap(shortcutIcon(*selected).pixmap(96,96));
     });
     watcher->setFuture(QtConcurrent::run([path]{
@@ -129,33 +126,23 @@ QIcon Page::shortcutIcon(const Shortcut &s) {
     return icon;
 }
 void Page::refreshLibrary() {
-    const QSignalBlocker block(shortcuts);shortcuts->clear();
-    const int size=std::clamp(model.config.icon_size,32,128);shortcuts->setIconSize({size,size});shortcuts->setGridSize({size+92,size+86});
-    for(const auto &s:model.config.shortcuts)if(s.prefix==model.current){
-        auto *item=new QListWidgetItem(shortcutIcon(s),text(s.name),shortcuts);item->setData(Qt::UserRole,text(s.id));item->setToolTip(text(s.name)+"\n"+text(s.exe));
-        if(s.id==selectedShortcut)shortcuts->setCurrentItem(item);
-    }
+    libraryBoard->refresh();
     filterLibrary();
 }
 void Page::filterLibrary() {
-    const QSignalBlocker block(shortcuts);const auto query=librarySearch->text().trimmed();QListWidgetItem *first=nullptr;int visible=0;
-    for(int i=0;i<shortcuts->count();++i){
-        auto *item=shortcuts->item(i);const bool matches=item->text().contains(query,Qt::CaseInsensitive);item->setHidden(!matches);
-        if(matches){++visible;if(!first)first=item;}
-    }
-    if(!shortcuts->currentItem() || shortcuts->currentItem()->isHidden())shortcuts->setCurrentItem(first);
+    const auto query = librarySearch->text().trimmed();
+    const int visible = libraryBoard->filter(query);
     libraryCount->setText(query.isEmpty()?FusionI18n::text(visible==1?"%1 application":"%1 applications").arg(visible):
-                          FusionI18n::text("%1 of %2 applications").arg(visible).arg(shortcuts->count()));
-    libraryStack->setCurrentIndex(visible?0:1);
+                          FusionI18n::text("%1 of %2 applications").arg(visible).arg(libraryBoard->appCount()));
+    libraryStack->setCurrentIndex(visible || (query.isEmpty() && libraryBoard->hasGroups()) ? 0 : 1);
     const bool searching=!query.isEmpty();
     emptyTitle->setText(FusionI18n::text(searching?"No matching apps":model.current.empty()?"Make room for your Windows apps":"Add your first app"));
     emptyDescription->setText(FusionI18n::text(searching?"Try another name or clear your search.":model.current.empty()?
         "Create an environment in Settings, then add your apps here.":"Add a Windows app or installer, or drop its file into this window."));
     emptyAction->setText(FusionI18n::text(searching?"Clear search":model.current.empty()?"Set up an environment":"Add app"));
-    selectShortcut();
 }
 void Page::selectShortcut() {
-    selectedShortcut=shortcuts->currentItem()?shortcuts->currentItem()->data(Qt::UserRole).toString().toStdString():"";
+    selectedShortcut = libraryBoard->selectedApp().toStdString();
     const auto *s=model.shortcut(selectedShortcut);
     shortcutTitle->setText(s?text(s->name):"Choose an app");
     shortcutArtwork->setPixmap((s?shortcutIcon(*s):icon("application-x-executable",QStyle::SP_ComputerIcon)).pixmap(96,96));
@@ -163,6 +150,7 @@ void Page::selectShortcut() {
     shortcutTitle->setToolTip(s?text(s->exe):QString());
     for(const auto *name:{"protonLaunch","protonEditShortcut","protonAppFolder","protonAppMore"})findChild<QPushButton *>(name)->setEnabled(s!=nullptr);
     for(auto *action:appMenu->actions())if(!action->isSeparator())action->setEnabled(s!=nullptr);
+    findChild<QMenu *>("protonMoveToGroup")->menuAction()->setEnabled(s && libraryBoard->hasGroups());
     const auto feedback=launchFeedback.find(selectedShortcut);const bool pending=feedback!=launchFeedback.end();
     auto *launch=findChild<QPushButton *>("protonLaunch");
     launch->setEnabled(s && !pending);findChild<QAction *>("protonMenuLaunch")->setEnabled(s && !pending);
@@ -175,6 +163,7 @@ void Page::selectShortcut() {
     findChild<QAction *>("protonRepairHandlers")->setEnabled((s && s->desktop.enabled) || QFileInfo::exists(Desktop::storage()+"/registry.json"));
     findChild<QPushButton *>("protonTaskManager")->setEnabled(!model.current.empty());
     findChild<QPushButton *>("protonAddShortcut")->setEnabled(!model.current.empty());
+    findChild<QPushButton *>("protonNewGroup")->setEnabled(!model.current.empty());
 }
 void Page::launchApp(std::string id) {
     if(!model.shortcut(id) || launchFeedback.count(id))return;
@@ -275,6 +264,22 @@ void Page::editShortcut(bool browserSignIn) {
             else if(option.kind==OptKind::Choice){auto *choice=new QComboBox;choice->setEditable(true);choice->addItem(FusionI18n::text("Default"),"");for(const auto *item:option.choices)choice->addItem(item,item);if(!value.empty())choice->setCurrentText(text(value));widget=choice;fields->addRow(FusionI18n::text(option.label),choice);}
             else {auto *edit=new QLineEdit(text(value));widget=edit;fields->addRow(FusionI18n::text(option.label),edit);}
             widget->setObjectName(QString("protonOption_")+option.key);widget->setToolTip(FusionI18n::text(option.tip));options[option.key]=widget;
+            if (std::string_view(option.key) == "@gamescope_args") {
+                auto *gamescope = qobject_cast<QCheckBox *>(options.at("@gamescope"));
+                auto *arguments = qobject_cast<QLineEdit *>(widget);
+                arguments->setPlaceholderText("-W 1024 -H 768");
+                for (auto *dependent : {options.at("@gamescope_borderless"), fields->labelForField(arguments), widget}) {
+                    dependent->setEnabled(gamescope->isChecked());
+                    connect(gamescope, &QCheckBox::toggled, dependent, &QWidget::setEnabled);
+                }
+                if (!util::which("gamescope")) {
+                    auto *missing = new QLabel(FusionI18n::text("Install the gamescope package to use Gamescope window options."));
+                    missing->setWordWrap(true);
+                    fields->addRow(missing);
+                    missing->setVisible(gamescope->isChecked());
+                    connect(gamescope, &QCheckBox::toggled, missing, &QWidget::setVisible);
+                }
+            }
         }
     }
     auto *advanced=new QWidget;auto *advancedForm=new QFormLayout(advanced);pages->addTab(advanced,FusionI18n::text("Environment"));

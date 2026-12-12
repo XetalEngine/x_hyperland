@@ -401,8 +401,7 @@ class Task(QThread):
             try: index.validate()
             finally: index.close()
             extracted = work/f'extracted-{n}'; extracted.mkdir()
-            selected = self.request.get('members', [])
-            for member in selected: safe_member(member)
+            selected = [safe_member(member) for member in self.request.get('members', [])]
             if self.request.get('strip_common_parent') and not selected:
                 raise ArchiveError('No archive entries were selected for this drop.')
             self.set_phase('Extracting')
@@ -420,6 +419,10 @@ class Task(QThread):
                     result = self.invoke(runner, ['x','-y','-aos','-o'+str(unpacked),'--',str(inner[0]),*selected])
                     if result.code: raise ArchiveError(result.output.strip())
                     extracted = unpacked
+            # 7-Zip returns success even when a member filter matches nothing.
+            # Check the entire selection before publishing any of it.
+            if any(not os.path.lexists(extracted/member) for member in selected):
+                raise ArchiveError('The selected entries could not be extracted. Reload the archive and try again.')
             target = destination
             if self.request.get('separate'):
                 name = archive.name
@@ -431,7 +434,7 @@ class Task(QThread):
             if self.request.get('strip_common_parent'):
                 # A dragged nested file lands in the chosen folder. Sibling
                 # selections retain their layout below the common parent.
-                prefix=os.path.commonpath([str(Path(safe_member(member)).parent) for member in selected])
+                prefix=os.path.commonpath([str(Path(member).parent) for member in selected])
                 published=extracted/prefix
                 if not published.is_dir():
                     raise ArchiveError('The selected entries could not be extracted. Reload the archive and try again.')

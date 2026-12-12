@@ -72,9 +72,10 @@ the repository license.
   are reconstructed from member paths. Search keeps matching files inside their
   parent folders. An on-disk SQLite index and paged children keep browsing from
   loading every member into memory.
-- **Drag files or folders into Fusion Files to extract.** Select one or several
-  entries, then drop onto a folder or the current folder's background. A nested
-  file lands directly in the destination; a folder keeps its contents together.
+- **Drag files or folders into Fusion Files or onto the desktop to extract.**
+  Select one or several entries, then drop onto a local folder or its background.
+  Windows ZIP folders keep their structure even when the writer uses backslashes.
+  A nested file lands directly in the destination. A folder keeps its contents together.
   Multiple selections preserve their layout below their common parent. Drops
   copy out of the archive and use the existing progress, password and overwrite
   dialogs. Canceling the drag does not start extraction. No Ark installation is

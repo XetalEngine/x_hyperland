@@ -8,6 +8,7 @@ from engine import ArchiveError, safe_member
 
 SERVICE_MIME = 'application/x-kde-ark-dndextract-service'
 PATH_MIME = 'application/x-kde-ark-dndextract-path'
+FUSION_FILE_DRAG = 'application/x-hyperfusion-file-drag'
 
 
 def archive_identity(path):
@@ -53,6 +54,7 @@ class ArchiveDrag(QObject):
         mime=QMimeData()
         mime.setData(SERVICE_MIME,self.bus.baseService().encode())
         mime.setData(PATH_MIME,self.path.encode())
+        mime.setData(FUSION_FILE_DRAG, b'1')
         return mime
 
     def dropped(self, _accepted):

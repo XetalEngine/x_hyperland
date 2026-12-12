@@ -30,6 +30,11 @@ its icon, or click **Launch**. The **Environment** selector switches libraries.
 Hover over icon buttons for their labels, including **Task Manager** beside
 **Add app** and **App folder** in the selected app's card.
 
+Choose **+ New group** to add a named strip to the current environment. Drag
+apps onto its title or beside another icon, or choose **More → Move to group**.
+Drag a strip to reorder groups and double-click its title to rename it.
+Removing a group returns its apps to **Ungrouped**. Changes save immediately.
+
 Buttons briefly compress and fade back when pressed. **Launch** immediately
 shows **Launching…**, then **Launch sent** when the launcher accepts the request.
 This confirms the click; the Windows app may still take time to open. Rapid

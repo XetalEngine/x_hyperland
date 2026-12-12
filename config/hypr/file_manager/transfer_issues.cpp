@@ -17,7 +17,6 @@
 #include <QSaveFile>
 #include <QScreen>
 #include <QSortFilterProxyModel>
-#include <QStyle>
 #include <QTableView>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -55,6 +54,16 @@ bool canRetry(const QVariantMap &row) {
 QString number(qlonglong value) { return QLocale().toString(value); }
 QString items(qlonglong value) { return number(value) + (value == 1 ? " item" : " items"); }
 QString files(qlonglong value) { return number(value) + (value == 1 ? " file" : " files"); }
+
+class AttentionFilter : public QSortFilterProxyModel {
+public:
+  using QSortFilterProxyModel::QSortFilterProxyModel;
+protected:
+  bool filterAcceptsRow(int row, const QModelIndex &parent) const override {
+    const auto *issues = static_cast<const Fusion::TransferIssuesModel *>(sourceModel());
+    return issues->rows.at(row).value("status") != "resolved" && QSortFilterProxyModel::filterAcceptsRow(row, parent);
+  }
+};
 }
 
 QVariant Fusion::TransferIssuesModel::data(const QModelIndex &index, int role) const {
@@ -62,11 +71,6 @@ QVariant Fusion::TransferIssuesModel::data(const QModelIndex &index, int role) c
   const auto &row = rows[index.row()];
   if (role == Qt::ToolTipRole) return details(row);
   if (role == Qt::UserRole) return row.value("id");
-  if (role == Qt::DecorationRole && index.column() == 2 && row.value("status") == "resolved")
-    return QApplication::style()->standardIcon(QStyle::SP_DialogApplyButton);
-  if (role == Qt::FontRole && index.column() == 2 && row.value("status") == "resolved") {
-    QFont font; font.setBold(true); return font;
-  }
   if (role != Qt::DisplayRole) return {};
   switch (index.column()) {
   case 0: return QFileInfo(row.value("source").toString()).fileName();
@@ -116,7 +120,7 @@ Fusion::TransferIssues::TransferIssues(NativeTransfer *operation, QWidget *owner
   summary->setWordWrap(true); summary->setTextFormat(Qt::PlainText); layout->addWidget(summary);
   auto *filter = new QLineEdit(this); filter->setPlaceholderText(FusionI18n::text("Filter the queue by file, path, issue or status…"));
   filter->setClearButtonEnabled(true); layout->addWidget(filter);
-  model = new TransferIssuesModel(this); proxy = new QSortFilterProxyModel(this);
+  model = new TransferIssuesModel(this); proxy = new AttentionFilter(this);
   proxy->setSourceModel(model); proxy->setFilterKeyColumn(-1); proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
   table = new QTableView(this); table->setObjectName("transferIssuesTable"); table->setModel(proxy);
   table->setSelectionBehavior(QAbstractItemView::SelectRows); table->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -161,11 +165,16 @@ Fusion::TransferIssues::TransferIssues(NativeTransfer *operation, QWidget *owner
   connect(refreshTimer, &QTimer::timeout, this, [this] { refresh(); });
   connect(job, &NativeTransfer::issue, this, [this, refreshTimer](const QVariantMap &value) {
     if (job) journal = job->journal();
+    const bool wasEmpty = !proxy->rowCount();
+    const auto selected = table->selectionModel()->selectedRows();
+    const int previous = selected.isEmpty() ? 0 : selected.first().row();
     model->update(value);
     publish(value);
-    if (model->rows.size() == 1 && table->selectionModel()->selectedRows().isEmpty()) table->selectRow(0);
+    if ((wasEmpty || !selected.isEmpty()) && !table->selectionModel()->hasSelection() && proxy->rowCount())
+      table->selectRow(qMin(previous, proxy->rowCount()-1));
     if (!refreshTimer->isActive()) refreshTimer->start();
-    if (!shown && bridgeChecked && !embedded) { shown = true; show(); }
+    if (!model->hasAttention()) { shown = false; this->hide(); }
+    else if (!shown && bridgeChecked && !embedded) { shown = true; show(); }
   });
   connect(job, &NativeTransfer::progress, this, [this](const QVariantMap &value) {
     if (value.contains("processedFiles")) { copied = value.value("processedFiles").toLongLong(); countsKnown = true; }
@@ -189,13 +198,13 @@ Fusion::TransferIssues::TransferIssues(NativeTransfer *operation, QWidget *owner
       }
     }
     done = true; refresh(); hide->setText(FusionI18n::text("Close")); setAttribute(Qt::WA_DeleteOnClose);
-    if (model->rows.isEmpty() || embedded) deleteLater(); else if (bridgeChecked) show();
+    if (!model->hasAttention() || embedded) dismissWhenIdle(); else if (bridgeChecked) show();
   });
   if (view) {
     connect(view, &TransferView::queueReady, this, [this](bool available) {
       bridgeChecked = true; embedded = available;
-      if (available) { this->hide(); if (done) deleteLater(); }
-      else if (!model->rows.isEmpty()) { shown = true; show(); }
+      if (available) { this->hide(); if (done) dismissWhenIdle(); }
+      else if (model->hasAttention()) { shown = true; show(); }
     });
     connect(view, &TransferView::queueDecision, operation, &NativeTransfer::resolve);
     view->enableQueue();
@@ -216,8 +225,19 @@ void Fusion::TransferIssues::publish(const QVariantMap &row) {
   view->updateQueue(value);
 }
 void Fusion::TransferIssues::reveal() {
+  if (!model->hasAttention()) return;
   if (embedded && view) { view->updateQueue({}, {{"reveal", true}}); return; }
   if (bridgeChecked) { show(); raise(); activateWindow(); }
+}
+void Fusion::TransferIssues::dismissWhenIdle() {
+  if (!done || (!embedded && model->hasAttention())) return;
+  auto *owner = QApplication::activeModalWidget();
+  while (owner && owner != this) owner = owner->parentWidget();
+  if (owner || findChild<QProcess *>()) {
+    QTimer::singleShot(250, this, &TransferIssues::dismissWhenIdle);
+    return;
+  }
+  deleteLater();
 }
 void Fusion::TransferIssues::refresh() {
   const auto pending = model->count("pending"), retrying = model->count("retry") + model->count("working") + model->count("authorizing");
@@ -288,7 +308,8 @@ void Fusion::TransferIssues::decide(const QString &choice) {
       similar->isChecked() ? "Replace the destination files for all currently queued conflicts of this type?" :
                              "Replace the destination files for the selected conflicts?",
       QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
-  job->resolve({{"ids", ids}, {"versions", versions}, {"choice", choice}, {"all", similar->isChecked()}});
+  if (job && !done)
+    job->resolve({{"ids", ids}, {"versions", versions}, {"choice", choice}, {"all", similar->isChecked()}});
 }
 void Fusion::TransferIssues::saveReport(const QString &path, QPushButton *button) {
   auto file = std::make_shared<QSaveFile>(path);

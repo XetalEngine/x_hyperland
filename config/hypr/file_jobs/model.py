@@ -59,7 +59,9 @@ class Job(QObject):
         self.result = None
         self.pending = ''
         self.question = None
+        # Keep the latest worker results for summaries and replay to a new view.
         self.queue_rows = {}
+        self.attention_ids = set()
         self.queue_state = {}
         self.update(hints or {})
 
@@ -71,6 +73,10 @@ class Job(QObject):
             if not isinstance(row, dict) or type(row.get('id')) is not int: continue
             row = dict(row)
             self.queue_rows[row['id']] = row
+            if row.get('status') == 'resolved':
+                self.attention_ids.discard(row['id'])
+            else:
+                self.attention_ids.add(row['id'])
             changed.append(row)
         state = values.get('state', {})
         if isinstance(state, dict): self.queue_state.update(state)

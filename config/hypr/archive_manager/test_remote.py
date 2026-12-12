@@ -8,13 +8,15 @@ import subprocess
 import tempfile
 import time
 import unittest
+from zipfile import ZipFile
 from unittest.mock import patch
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QMessageBox
 from PyQt6.QtCore import QTimer
 from PyQt6.QtTest import QTest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT));sys.path.insert(0,str(ROOT/'archive_manager'))
 from file_jobs.service import Service
+from file_jobs.app import Windows
 from ui import JobController
 APP=QApplication.instance() or QApplication([])
 
@@ -29,6 +31,51 @@ def until(condition):
 
 
 class Remote(unittest.TestCase):
+    def test_extraction_replacements_clear_the_drawer_and_dismiss_the_card(self):
+        service = Service()
+        service.start()
+        self.addCleanup(service.stop)
+        windows = Windows(service)
+        windows.options['behavior'].update(auto_close=True, close_delay=600)
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'XDG_STATE_HOME': temporary+'/state'}):
+            base = Path(temporary)
+            archive, destination = base/'files.zip', base/'destination'
+            destination.mkdir()
+            names = ['first.txt', 'second.txt', 'third.txt']
+            with ZipFile(archive, 'w') as source:
+                for name in names:
+                    source.writestr(name, 'replacement')
+                    (destination/name).write_text('original')
+            controller = JobController(dict(operation='extract', sources=[str(archive)], destination=str(destination)))
+            try:
+                self.assertTrue(until(lambda: any(len(job.attention_ids) == 3 for job in service.jobs.values())))
+                job = next(iter(service.jobs.values()))
+                window = windows.windows[job.path]
+                panel = window.queue_panel
+                self.assertTrue(until(lambda: window.height() > window.base_height))
+                first = panel.selected()[0]['name']
+                with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes):
+                    panel.buttons['replace'].click()
+                    self.assertTrue(until(lambda: panel.proxy.rowCount() == 2))
+                    self.assertNotIn(first, [panel.proxy.index(i, 0).data() for i in range(2)])
+                    self.assertEqual((destination/first).read_text(), 'replacement')
+                    self.assertTrue(window.queue_open)
+                    panel.similar.setChecked(True)
+                    panel.buttons['replace'].click()
+                self.assertTrue(until(lambda: job.result is not None))
+                self.assertEqual(job.result, 'done')
+                self.assertEqual(panel.proxy.rowCount(), 0)
+                self.assertTrue(until(lambda: window.height() == window.base_height))
+                self.assertTrue(window.isVisible())
+                self.assertFalse(window.review.isVisible())
+                self.assertTrue(until(lambda: not windows.windows))
+                self.assertTrue(all((destination/name).read_text() == 'replacement' for name in names))
+            finally:
+                if controller.task.isRunning():
+                    controller.task.command({'command': 'cancel'})
+                    controller.task.wait(5000)
+                for window in list(windows.windows.values()): window.dismiss()
+
     def test_separate_service_process_handles_nested_decisions(self):
         with tempfile.TemporaryDirectory(prefix='fusion-archive-dbus-child-') as temporary,patch.dict(os.environ,{'XDG_STATE_HOME':temporary+'/state'}):
             base=Path(temporary)

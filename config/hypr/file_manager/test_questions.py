@@ -179,7 +179,8 @@ def main():
                 assert rows[0]['resultText'] == 'Completed after retry'
                 assert job.queue_state.get('done') is True
                 assert not window.queue_panel.buttons['retry'].isEnabled()
-                assert window.review.isVisible()
+                assert window.queue_panel.proxy.rowCount() == 0
+                assert not window.queue_open and not window.review.isVisible()
                 report = Path(os.environ['TMPDIR'])/'completed-transfer-report.txt'
                 window.queue_panel.save_report(str(report))
                 process = window.queue_panel.report_process

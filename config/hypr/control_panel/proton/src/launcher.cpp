@@ -1,6 +1,7 @@
 #include "launcher.h"
 #include "util.h"
 #include "tools.h"
+#include <algorithm>
 #include <filesystem>
 #include <sstream>
 #include <cstring>
@@ -52,7 +53,6 @@ LaunchSpec build_launch(const ProtonVersion& proton, const std::string& prefix_p
     if (!options.count("STEAM_COMPAT_APP_ID") || options.at("STEAM_COMPAT_APP_ID").empty()) { s.env["STEAM_COMPAT_APP_ID"] = "0"; s.env["SteamAppId"] = "0"; }
     else { s.env["STEAM_COMPAT_APP_ID"] = options.at("STEAM_COMPAT_APP_ID"); s.env["SteamAppId"] = options.at("STEAM_COMPAT_APP_ID"); s.env["SteamGameId"] = options.at("STEAM_COMPAT_APP_ID"); }
 
-    std::vector<std::string> wrappers;  // outer-most first
     for (auto& [k, v] : options) {
         if (v.empty()) continue;
         if (k.empty()) continue;
@@ -61,12 +61,6 @@ LaunchSpec build_launch(const ProtonVersion& proton, const std::string& prefix_p
         s.env[k] = v;
     }
     auto opt = [&](const char* k) { auto it = options.find(k); return it == options.end() ? std::string() : it->second; };
-    if (opt("@gamemoderun") == "1") wrappers.push_back("gamemoderun");
-    if (opt("@gamescope") == "1") {
-        std::string gs = "gamescope " + opt("@gamescope_args") + " --";
-        wrappers.push_back(gs);
-    }
-    if (!opt("@wrapper").empty()) wrappers.push_back(opt("@wrapper"));
 
     // custom env text: KEY=VALUE per line, '#' comments
     std::stringstream ss(custom_env); std::string line;
@@ -106,7 +100,19 @@ LaunchSpec build_launch(const ProtonVersion& proton, const std::string& prefix_p
         if(!util::file_exists(helper.string())) { s.error="The software cursor helper is missing. Update or repair Hyper Fusion.";return s; }
         cmd={"python3",helper.string(),"--"};
     }
-    for (auto& w : wrappers) for (auto& a : util::split_args(w)) cmd.push_back(a);
+    if (opt("@gamemoderun") == "1") cmd.push_back("gamemoderun");
+    if (opt("@gamescope") == "1") {
+        cmd.push_back("gamescope");
+        const auto flags = util::split_args(opt("@gamescope_args"));
+        cmd.insert(cmd.end(), flags.begin(), flags.end());
+        if (opt("@gamescope_borderless") == "1" &&
+            std::find(flags.begin(), flags.end(), "-b") == flags.end() &&
+            std::find(flags.begin(), flags.end(), "--borderless") == flags.end())
+            cmd.push_back("-b");
+        cmd.push_back("--");
+    }
+    const auto wrapper = util::split_args(opt("@wrapper"));
+    cmd.insert(cmd.end(), wrapper.begin(), wrapper.end());
     if (use_runtime) {
         cmd.push_back(umu);
         if (opt("@native") == "1") {
@@ -119,7 +125,18 @@ LaunchSpec build_launch(const ProtonVersion& proton, const std::string& prefix_p
         cmd.push_back(verb);
     }
     cmd.push_back(exe);
-    for (auto& a : util::split_args(args)) cmd.push_back(a);
+    const auto game_args = util::split_args(args);
+    const auto argument_start = cmd.size();
+    if (opt("@request_windowed") == "1") {
+        const auto display_mode = [](const std::string& argument) {
+            const auto flag = util::lower(argument);
+            return flag == "-windowed" || flag == "--windowed" || flag == "-window" || flag == "--window" ||
+                   flag == "-fullscreen" || flag == "--fullscreen" || flag == "-screen-fullscreen";
+        };
+        if (std::none_of(game_args.begin(), game_args.end(), display_mode)) cmd.push_back("-windowed");
+    }
+    cmd.insert(cmd.end(), game_args.begin(), game_args.end());
+    s.app_argument_count = cmd.size() - argument_start;
     s.argv = cmd;
     s.cwd = !workdir.empty() ? workdir : (!exe_dir.empty() && util::dir_exists(exe_dir) ? exe_dir : util::home_dir());
     s.log_path = util::logs_dir() + "/" + game_id + "-" + util::timestamp() + "-" + new_id() + ".log";

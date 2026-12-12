@@ -41,6 +41,21 @@ class ConfigTests(unittest.TestCase):
         self.assertIn('"release"', source)
         self.assertIn('"XDG_CURRENT_DESKTOP", "Hyprland"', source)
 
+    def test_mouse_release_remains_available_during_an_input_grab(self):
+        for path in (PAYLOAD/'keybindings.conf', PAYLOAD/'control_center/keybindings-defaults.conf'):
+            with self.subTest(path=path):
+                bindings = keys.parse(path.read_text())
+                [release] = [b for b in bindings if b.id == 'fusion-release-mouse']
+                [owner] = [b for b in bindings if b.enabled and b.key == 'Escape' and
+                           set(keys.expand(b.mods, {'mainMod': 'SUPER'}).split()) == {'SUPER', 'CTRL'}]
+                self.assertIs(owner, release)
+                key, value = release.line().split(' = ', 1)
+                native = compat.binding(key, value)
+                for flag in ('dont_inhibit', 'submap_universal', 'allow_input_capture'):
+                    self.assertIn('["' + flag + '"]=true', native)
+                self.assertLess(native.index('release_input_capture()'), native.index('exec_cmd('))
+        self.assertNotIn('allow_input_capture', compat.binding('bind', 'SUPER, T, exec, kitty'))
+
     def test_css_gaps_and_lazy_cube_bindings_keep_native_semantics(self):
         (self.root/'hyprland.conf').write_text(
             'general:gaps_in = 2 4\ngeneral:gaps_out = 1 2 3 4\n'

@@ -1,5 +1,6 @@
 #include "../../language/translation.hpp"
 #include "page.h"
+#include "library_board.h"
 #include "src/util.h"
 #include <QDesktopServices>
 #include <QMimeData>
@@ -267,8 +268,15 @@ void Page::dragEnterEvent(QDragEnterEvent *event) {
     for(const auto &url:event->mimeData()->urls()) if(url.isLocalFile() && QStringList{"exe","msi","bat","cmd"}.contains(QFileInfo(url.toLocalFile()).suffix().toLower())){event->acceptProposedAction();return;}
 }
 void Page::dropEvent(QDropEvent *event) {
+    if (!event->mimeData()->hasUrls()) { event->ignore(); return; }
     if(model.current.empty()){model.report("Create or select a prefix before dropping Windows programs.");return;}
-    for(const auto &url:event->mimeData()->urls()) if(url.isLocalFile() && QStringList{"exe","msi","bat","cmd"}.contains(QFileInfo(url.toLocalFile()).suffix().toLower()))model.addShortcut(url.toLocalFile(),launchAdded->isChecked());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const auto position = event->position().toPoint();
+#else
+    const auto position = event->pos();
+#endif
+    const auto group = libraryBoard->groupAt(mapToGlobal(position)).toStdString();
+    for(const auto &url:event->mimeData()->urls()) if(url.isLocalFile() && QStringList{"exe","msi","bat","cmd"}.contains(QFileInfo(url.toLocalFile()).suffix().toLower()))model.addShortcut(url.toLocalFile(),launchAdded->isChecked(), group);
     event->acceptProposedAction();
 }
 }

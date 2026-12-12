@@ -19,7 +19,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT));sys.path.insert(0,str(ROOT/'archive_manager'))
 from engine import ArchiveError,Index,Runner
 from members import MemberModel
-from drag import ArchiveDrag,PATH_MIME,SERVICE_MIME,archive_identity,destination_path
+from drag import ArchiveDrag,FUSION_FILE_DRAG,PATH_MIME,SERVICE_MIME,archive_identity,destination_path
 from tasks import Task
 import ui
 from test_ui import until
@@ -341,6 +341,38 @@ class TreeAndDrops(unittest.TestCase):
                 if members==['web/empty']:self.assertTrue((destination/'empty').is_dir())
         self.assertEqual(self.archive.read_bytes(),before)
 
+    def test_drop_uses_each_zip_members_native_path(self):
+        with zipfile.ZipFile(self.archive, 'w') as archive:
+            for host, name, contents in (
+                (0, r'licenses\notice.txt', 'notice'),
+                (11, r'licenses\extra/read me.txt', 'nested'),
+                (0, 'licenses\\empty\\', ''),
+                (3, r'literal\backslash.txt', 'literal'),
+            ):
+                member = zipfile.ZipInfo(name)
+                member.create_system = host
+                archive.writestr(member, contents)
+        model = self.model()
+        for row, selected in enumerate((['licenses'], ['licenses/extra/read me.txt'], [r'literal\backslash.txt'])):
+            members = model.selection([self.find(model, name) for name in selected])
+            destination = self.base / f'drop-{row}'
+            result = self.task(dict(operation='extract', sources=[str(self.archive)], members=members,
+                                    destination=str(destination), strip_common_parent=True))
+            self.assertTrue(result['ok'], result)
+        self.assertEqual((self.base/'drop-0/licenses/notice.txt').read_text(), 'notice')
+        self.assertEqual((self.base/'drop-0/licenses/extra/read me.txt').read_text(), 'nested')
+        self.assertTrue((self.base/'drop-0/licenses/empty').is_dir())
+        self.assertEqual((self.base/'drop-1/read me.txt').read_text(), 'nested')
+        self.assertEqual((self.base/'drop-2'/r'literal\backslash.txt').read_text(), 'literal')
+
+    def test_partial_match_does_not_publish_a_partial_drop(self):
+        destination = self.base/'drop'
+        result = self.task(dict(operation='extract', sources=[str(self.archive)], destination=str(destination),
+                                members=['README.md', 'missing.txt'], strip_common_parent=True))
+        self.assertFalse(result['ok'])
+        self.assertIn('could not be extracted', result['error'])
+        self.assertFalse(destination.exists())
+
     def test_drop_refuses_empty_selection_and_changed_archive(self):
         request=dict(operation='extract',sources=[str(self.archive)],destination=str(self.base/'dest'),strip_common_parent=True)
         self.assertFalse(self.task(request)['ok'])
@@ -466,7 +498,8 @@ class TreeAndDrops(unittest.TestCase):
         selection=['web/src/main.ts'];endpoint=ArchiveDrag(self.archive,selection,'private password',bus=bus)
         mime=endpoint.mime_data();self.addCleanup(endpoint.dispose)
         selection.append('README.md')
-        self.assertEqual(set(mime.formats()),{SERVICE_MIME,PATH_MIME})
+        self.assertEqual(set(mime.formats()),{SERVICE_MIME,PATH_MIME,FUSION_FILE_DRAG})
+        self.assertEqual(bytes(mime.data(FUSION_FILE_DRAG)), b'1')
         self.assertFalse(mime.hasUrls())
         self.assertNotIn(b'private password',bytes(mime.data(PATH_MIME)))
         requests=[];errors=[];endpoint.launch.connect(requests.append);endpoint.failed.connect(errors.append)

@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <string>
 #include <vector>
 #include <map>
@@ -19,6 +20,7 @@ struct LaunchSpec {
     std::string prefix_path; // compatdata-style parent; always contains pfx/
     bool exclusive_prefix = false; // dependency installers must not overlap launches
     bool private_output = false;   // suppress application output containing sign-in tokens
+    std::size_t app_argument_count = 0; // trailing arguments after the Windows executable
 };
 
 // Build the full command for running `exe args` inside `prefix_path` with `proton`.

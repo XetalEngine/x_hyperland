@@ -7,6 +7,10 @@ struct OptionGroup { const char* name; std::vector<OptionDef> opts; };
 
 static const std::vector<OptionGroup> OPTION_GROUPS = {
     { "Graphics / Direct3D", {
+        { "@request_windowed", "Request windowed mode (-windowed)", "Pass -windowed to games that support it.", OptKind::Bool, {} },
+        { "@gamescope", "Run inside gamescope", "Gamescope can display fullscreen games in a desktop window.", OptKind::Bool, {} },
+        { "@gamescope_borderless", "Borderless Gamescope window", "gamescope -b", OptKind::Bool, {} },
+        { "@gamescope_args", "gamescope arguments", "-W 1024 -H 768", OptKind::Text, {} },
         { "PROTON_USE_WINED3D", "Use wined3d (OpenGL) instead of DXVK", "Use OpenGL-based wined3d for D3D9/10/11 instead of Vulkan-based DXVK.", OptKind::Bool, {} },
         { "PROTON_NO_D3D11", "Disable D3D11", "Disable d3d11.dll (DXVK) so games fall back to D3D9/OpenGL.", OptKind::Bool, {} },
         { "PROTON_NO_D3D10", "Disable D3D10", "Disable d3d10.dll.", OptKind::Bool, {} },
@@ -47,8 +51,6 @@ static const std::vector<OptionGroup> OPTION_GROUPS = {
         { "WINE_CPU_TOPOLOGY", "Wine CPU topology", "Same as above, Wine-level variable.", OptKind::Text, {} },
         { "PROTON_LIMIT_ADDRESS_SPACE", "Limit address space", "Limit 64-bit address space (hex/bytes), rarely needed.", OptKind::Text, {} },
         { "@gamemoderun", "Run with gamemoderun", "Prefix the command with gamemoderun (Feral GameMode).", OptKind::Bool, {} },
-        { "@gamescope", "Run inside gamescope", "Wrap the game in a gamescope micro-compositor session.", OptKind::Bool, {} },
-        { "@gamescope_args", "gamescope arguments", "e.g. -W 2560 -H 1440 -f --force-grab-cursor", OptKind::Text, {} },
     } },
     { "Compatibility / Input", {
         { "PROTON_USE_WOW64", "New WoW64 mode", "Run 32-bit games through the new wow64 layer (no 32-bit libs needed).", OptKind::Bool, {} },
