@@ -27,6 +27,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 SEED = Path(__file__).with_name('software') / 'catalog.json'
 SCHEMA = 2
+AUR_SEARCH_VERSION = 2
 DEB_APPS = Path(__file__).with_name('deb_apps.json')
 NAME = re.compile(r'[a-zA-Z0-9@_+][a-zA-Z0-9@_.+\-]*\Z')
 LANG = '{http://www.w3.org/XML/1998/namespace}lang'
@@ -234,22 +235,27 @@ def attach_deb_choices(apps):
             value['deb_id'] = deb['id']; value['deb_note'] = deb.get('note', '')
 
 
-def build_catalog(db, repos, desktops, catalog):
+def apply_installed(apps, installed):
+    for app in apps:
+        candidates = (app['package'], *app.get('installed_aliases', []))
+        name = next((candidate for candidate in candidates if candidate in installed), '')
+        app['installed'] = bool(name) or (app['source'] == 'vendor' and bool(app.get('desktop_file')))
+        app['installed_version'] = installed.get(name, '')
+        app['installed_package'] = name
+
+
+def build_catalog(db, repos, desktops, catalog, installed=None):
     seed = json.loads(SEED.read_text())
     packages, warnings = package_records(db, repos)
     needs_sync = bool(warnings) or not packages
-    installed = installed_records(db)
+    if installed is None: installed = installed_records(db)
     count, extra = appstream_records(catalog, packages); warnings += extra
     entries = desktop_entries(desktops)
     merge_seed(packages, seed, entries)
     attach_deb_choices(packages.values())
     for value in packages.values():
-        name = value['package']; attach_desktop(value, entries)
-        candidates=[name,*value.get('installed_aliases',[])]
-        installed_name=next((n for n in candidates if n in installed),'')
-        value['installed'] = value['installed'] or bool(installed_name)
-        value['installed_version'] = installed.get(installed_name, '')
-        value['installed_package'] = installed_name
+        attach_desktop(value, entries)
+    apply_installed(packages.values(), installed)
     return dict(schema=SCHEMA,type='catalog',generated=time.time(),apps=list(packages.values()),
                 categories=seed['categories'], repositories=repos, multilib='multilib' in repos,
                 appstream_count=count, warnings=warnings, installed_packages=installed, needs_sync=needs_sync)
@@ -286,15 +292,24 @@ def local_catalog(force=False):
     key = hashlib.sha256(str(ROOT).encode()).hexdigest()[:12]
     path = cache_root()/('catalog-'+key+'.json')
     cached = read_cache(path)
-    if cached: emit({**cached, 'cached':True})
-    paths = system_paths(); signature = fingerprint(*paths)
+    try: paths = system_paths()
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        if cached: emit({**cached, 'cached':True})
+        raise
+    installed = installed_records(paths[0])
+    if cached:
+        if cached.get('installed_packages') != installed:
+            apply_installed(cached['apps'], installed)
+            cached['installed_packages'] = installed
+        emit({**cached, 'cached':True})
+    signature = fingerprint(*paths)
     if cached and not force and cached.get('fingerprint')==signature: return cached
     with path.with_suffix('.lock').open('a') as lock:
         try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             if cached: return cached
             raise RuntimeError('The app catalog is being prepared. Try Refresh in a moment.')
-        value = build_catalog(*paths)
+        value = build_catalog(*paths, installed=installed)
         value['fingerprint'] = signature
         # Keep the last usable list if a repository is missing or being replaced.
         # A later refresh must retry transient failures instead of caching them forever.
@@ -308,38 +323,76 @@ def local_catalog(force=False):
 
 
 def aur_search(query, force=False, opener=urllib.request.urlopen):
+    result = aur_search_metadata(query, force, opener)
+    apply_installed(result['apps'], installed_records(system_paths()[0]))
+    return result
+
+
+def aur_candidates(terms, opener):
+    # The RPC searches for one literal substring. If the first word is too
+    # broad for the server, try the longest of the other words before giving up.
+    words = [term for term in terms if len(term) >= 2] or [' '.join(terms)]
+    anchors = [words[0]]
+    others = [word for word in words if word != words[0]]
+    if others: anchors.append(max(others, key=len))
+    for anchor in anchors:
+        url = 'https://aur.archlinux.org/rpc/v5/search/'+urllib.parse.quote(anchor,safe='')+'?by=name-desc'
+        request = urllib.request.Request(url,headers={'User-Agent':'HyperFusion-Software/1','Accept':'application/json'})
+        with opener(request,timeout=12) as response:
+            raw=response.read(4*1024*1024+1)
+        if len(raw)>4*1024*1024: continue
+        data=json.loads(raw)
+        if not isinstance(data,dict): raise RuntimeError('The AUR returned an unexpected response.')
+        if data.get('type')=='error':
+            error = str(data.get('error','AUR search failed.'))
+            if 'too many' in error.casefold(): continue
+            raise RuntimeError(error)
+        if data.get('version')!=5 or not isinstance(data.get('results'),list): raise RuntimeError('The AUR returned an unexpected response.')
+        return data['results']
+    raise RuntimeError('Too many AUR results. Narrow your search.')
+
+
+def aur_search_metadata(query, force, opener):
     if any(ord(c)<32 for c in query):
         raise ValueError('Use 2–100 characters for an AUR search.')
     query = query.strip()
-    if len(query)<2 or len(query)>100 or any(ord(c)<32 for c in query):
+    if len(query)<2 or len(query)>100:
         raise ValueError('Use 2–100 characters for an AUR search.')
-    path = cache_root()/('aur-'+hashlib.sha256(query.casefold().encode()).hexdigest()+'.json')
+    terms = query.casefold().split()
+    query = ' '.join(terms)
+    path = cache_root()/('aur-'+hashlib.sha256(query.encode()).hexdigest()+'.json')
     cached = read_cache(path)
-    if cached and not force and time.time()-cached['generated']<21600:
+    if cached and cached.get('search_version') == AUR_SEARCH_VERSION and not force and time.time()-cached['generated']<21600:
         return {**cached,'cached':True}
-    url = 'https://aur.archlinux.org/rpc/v5/search/'+urllib.parse.quote(query,safe='')+'?by=name-desc'
-    request = urllib.request.Request(url,headers={'User-Agent':'HyperFusion-Software/1','Accept':'application/json'})
+    package_query = '-'.join(terms)
     try:
-        with opener(request,timeout=12) as response:
-            raw=response.read(4*1024*1024+1)
-        if len(raw)>4*1024*1024: raise RuntimeError('Too many AUR results. Narrow your search.')
-        data=json.loads(raw)
-        if not isinstance(data,dict): raise RuntimeError('The AUR returned an unexpected response.')
-        if data.get('type')=='error': raise RuntimeError(str(data.get('error','AUR search failed.')))
-        if data.get('version')!=5 or not isinstance(data.get('results'),list): raise RuntimeError('The AUR returned an unexpected response.')
-        installed=installed_records(system_paths()[0]); apps=[]
-        for item in data['results'][:500]:
+        matches = []
+        for item in aur_candidates(terms, opener):
             if not isinstance(item,dict): continue
             name=item.get('Name','')
             if not isinstance(name,str) or not NAME.fullmatch(name): continue
+            summary = str(item.get('Description') or '')[:2000]
+            folded_name = name.casefold()
+            text = folded_name + ' ' + summary.casefold()
+            if not all(term in text for term in terms): continue
+            if folded_name == package_query: rank = 0
+            elif folded_name.startswith(package_query): rank = 1
+            elif all(term in folded_name for term in terms): rank = 2
+            else: rank = 3
+            matches.append((rank, folded_name, item, summary))
+        matches.sort(key=lambda match: match[:2])
+        apps = []
+        for _, _, item, summary in matches[:500]:
+            name = item['Name']
             licenses=item.get('License') or []
             if not isinstance(licenses,list): licenses=[]
-            apps.append(dict(id='aur/'+name,package=name,name=name,summary=str(item.get('Description') or '')[:2000],description='',
+            apps.append(dict(id='aur/'+name,package=name,name=name,summary=summary,description='',
                 version=str(item.get('Version',''))[:200],source='aur',repository='AUR',kind='package',icon='package-x-generic',
-                categories=[],installed=name in installed,installed_version=installed.get(name,''),available=True,
+                categories=[],available=True,
                 website=safe_url(item.get('URL') or ''),desktop_file='',license=', '.join(s for s in licenses if isinstance(s,str))))
         attach_deb_choices(apps)
-        result=dict(schema=SCHEMA,type='aur',query=query,generated=time.time(),apps=apps,truncated=len(data['results'])>500)
+        result=dict(schema=SCHEMA,search_version=AUR_SEARCH_VERSION,type='aur',query=query,generated=time.time(),
+                    apps=apps,truncated=len(matches)>500)
         atomic_json(path,result)
         # Bound this one-purpose search cache; never touch any other cache files.
         files=sorted(path.parent.glob('aur-*.json'),key=lambda p:p.stat().st_mtime,reverse=True)

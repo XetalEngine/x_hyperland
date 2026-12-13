@@ -54,6 +54,10 @@ time.sleep(.06)
 if (p/'fail').exists():print(json.dumps({'type':'error','message':'Fixture refresh unavailable'}));sys.exit(1)
 if '--vendor' in sys.argv:print((p/'vendor.json').read_text())
 elif '--aur' in sys.argv and (p/'aur-fail').exists():print(json.dumps({'type':'error','message':'AUR fixture unavailable'}))
+elif '--aur' in sys.argv and sys.argv[sys.argv.index('--aur')+1]=='slow':
+ while not (p/'release-slow').exists():time.sleep(.02)
+ print(json.dumps({'type':'error','message':'Obsolete search'}))
+elif '--aur' in sys.argv and (p/'aur.json').exists():print((p/'aur.json').read_text())
 elif '--aur' in sys.argv:print(json.dumps({'type':'aur','apps':[{'id':'aur/additional','package':'additional','name':'Additional','summary':'hello fixture','source':'aur','available':True}]}))
 else:print((p/'packet.json').read_text())
 )PY"));
@@ -85,7 +89,65 @@ else:print((p/'packet.json').read_text())
         auto *search=p->findChild<QLineEdit *>("softwareAppSearch");auto *grid=p->findChild<QListView *>("softwareAppGrid");search->setText("hello");
         QTRY_COMPARE(grid->model()->rowCount(),1);QCOMPARE(grid->model()->index(0,0).data(Qt::UserRole+1).toString(),QString("aur/additional"));
         p->refresh();QTRY_VERIFY(read(root+"/calls").contains("--aur hello --refresh"));
-        QVERIFY(write(root+"/aur-fail","1"));search->setText("fixture");QTRY_VERIFY(p->findChild<QLabel *>("catalogNotice")->text().contains("AUR fixture unavailable"));QCOMPARE(grid->model()->rowCount(),0);
+        QVERIFY(write(root+"/aur-fail","1"));search->setText("fixture");QTRY_VERIFY(p->findChild<QLabel *>("softwareAurStatus")->text().contains("AUR fixture unavailable"));QCOMPARE(grid->model()->rowCount(),0);
+    }
+    void repeatedSearchUsesExactInstalledPackageAndRanksNamesFirst(){
+        auto mention=app("another-tool");mention["summary"]="Integrates with GitHub Desktop";
+        packet["apps"]=QJsonArray{mention};
+        packet["installed_packages"]=QJsonObject{{"github-desktop-bin","3.4"}};
+        save();
+        QJsonArray variants;
+        for(const auto &name:{"github-desktop","github-desktop-git","github-desktop-bin"}){
+            auto item=app(name,{},"aur");
+            item["installed"]=true;item["installed_version"]="stale";item["installed_package"]="old-alias";
+            variants.append(item);
+        }
+        QVERIFY(write(root+"/aur.json",QJsonDocument(QJsonObject{{"type","aur"},{"apps",variants}}).toJson()));
+        auto p=page();auto *search=p->findChild<QLineEdit *>("softwareAppSearch");
+        auto *model=p->findChild<QListView *>("softwareAppGrid")->model();
+        auto *status=p->findChild<QLabel *>("softwareCatalogStatus");
+        QTRY_VERIFY(status->text().contains("refreshed"));
+        p->findChild<QCheckBox *>("softwareSourceYay")->setChecked(true);
+        search->setText("GitHub   Desktop");QTest::keyClick(search,Qt::Key_Return);
+        QTRY_COMPARE(model->rowCount(),4);
+        auto check=[&](int row,const QString &id,const QString &action){
+            auto index=model->index(row,0);
+            QCOMPARE(index.data(Qt::UserRole+1).toString(),id);
+            QVERIFY2(index.data().toString().endsWith(". "+action),qPrintable(index.data().toString()));
+        };
+        for(int pass=0;pass<3;++pass){
+            QTest::keyClick(search,Qt::Key_Return);
+            check(0,"aur/github-desktop","Install");
+            check(1,"aur/github-desktop-bin","Installed");
+            check(2,"aur/github-desktop-git","Install");
+            check(3,"pacman/another-tool","Install");
+        }
+        packet["installed_packages"]=QJsonObject{{"github-desktop-git","4"}};save();
+        p->refresh();
+        QTRY_COMPARE(model->index(1,0).data(Qt::UserRole+1).toString(),QString("aur/github-desktop-git"));
+        check(0,"aur/github-desktop","Install");
+        check(1,"aur/github-desktop-git","Installed");
+        check(2,"aur/github-desktop-bin","Install");
+        QVERIFY(!QFileInfo::exists(root+"/transaction"));
+    }
+    void latestSearchSupersedesSlowRequestAndClearsItsNotice(){
+        auto p=page();
+        QTRY_VERIFY(p->findChild<QLabel *>("softwareCatalogStatus")->text().contains("refreshed"));
+        p->findChild<QCheckBox *>("softwareSourceYay")->setChecked(true);
+        auto *search=p->findChild<QLineEdit *>("softwareAppSearch");
+        auto *model=p->findChild<QListView *>("softwareAppGrid")->model();
+        auto *status=p->findChild<QLabel *>("softwareAurStatus");
+        search->setText("slow");QTest::keyClick(search,Qt::Key_Return);
+        QTRY_VERIFY(read(root+"/calls").contains("--aur slow"));
+        search->setText("HELLO");QTest::keyClick(search,Qt::Key_Return);
+        QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(),1,2500);
+        QCOMPARE(model->index(0,0).data(Qt::UserRole+1).toString(),QString("aur/additional"));
+        QVERIFY(write(root+"/release-slow","1"));
+        QTRY_VERIFY(status->isVisible());QVERIFY(!status->text().contains("Obsolete"));
+        search->clear();QTRY_VERIFY(!status->isVisible());
+        search->setText("hello");QTest::keyClick(search,Qt::Key_Return);QTRY_VERIFY(status->isVisible());
+        p->findChild<QCheckBox *>("softwareSourceYay")->setChecked(false);
+        QVERIFY(!status->isVisible());QCOMPARE(model->rowCount(),0);
     }
     void vendorInstallRunsSetupAndRefreshesWithoutSaveDialog(){
         auto value=app("xmusic","Music","vendor");value["name"]="XMusic";packet["apps"]=QJsonArray{value};save();

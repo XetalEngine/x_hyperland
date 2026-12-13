@@ -107,6 +107,21 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(self.local()['apps'],value['apps'])
         self.repo('extra',{'new':desc('new')});self.assertEqual([a['package'] for a in self.local()['apps']],['new'])
 
+    def test_installed_state_is_current_even_in_first_cached_packet_and_repository_failure(self):
+        self.local()
+        self.install('alpha','5')
+        (self.db/'sync/extra.db').write_bytes(b'not an archive')
+        with patch.object(catalog,'emit') as emit:
+            catalog.local_catalog()
+        for call in emit.call_args_list:
+            packet=call.args[0]
+            self.assertEqual(packet['installed_packages'],{'alpha':'5'})
+            values={a['package']:a for a in packet['apps']}
+            self.assertEqual(values['alpha']['installed_version'],'5')
+            self.assertTrue(values['alpha']['installed'])
+            self.assertFalse(values['library']['installed'])
+        self.assertEqual(len(emit.call_args_list),2)
+
     def test_invalid_icon_paths_and_urls_are_not_followed(self):
         self.assertEqual(catalog.safe_url('file:///etc/passwd'),'');self.assertEqual(catalog.safe_url('javascript:alert(1)'),'')
         self.assertEqual(catalog.safe_url('https://user:pass@example.com'),'');self.assertEqual(catalog.safe_url('https://['),'');self.assertEqual(catalog.safe_url(7),'')
@@ -126,11 +141,37 @@ class CatalogTests(unittest.TestCase):
         urls=[]
         def opener(request,timeout):urls.append(request.full_url);self.assertEqual(timeout,12);return io.BytesIO(json.dumps(response).encode())
         value=catalog.aur_search('hello app',opener=opener)
-        self.assertEqual([a['package'] for a in value['apps']],['hello-app']);self.assertIn('hello%20app',urls[0])
-        again=catalog.aur_search('hello app',opener=lambda *a,**kw:self.fail('Warm search fetched again'))
-        self.assertTrue(again['cached']);self.assertEqual(again['apps'],value['apps'])
+        self.assertEqual([a['package'] for a in value['apps']],['hello-app']);self.assertIn('/search/hello?',urls[0])
+        self.assertFalse(value['apps'][0]['installed'])
+        self.install('hello-app','2')
+        again=catalog.aur_search('HELLO   app',opener=lambda *a,**kw:self.fail('Warm search fetched again'))
+        self.assertTrue(again['cached']);self.assertEqual(again['apps'][0]['installed_version'],'2')
         failed=catalog.aur_search('hello app',True,opener=lambda *a,**kw:(_ for _ in ()).throw(OSError('offline')))
-        self.assertIn('saved results',failed['warning']);self.assertEqual(failed['apps'],value['apps'])
+        self.assertIn('saved results',failed['warning']);self.assertEqual(failed['apps'],again['apps'])
+        catalog.aur_search('c++',opener=opener)
+        self.assertIn('/search/c%2B%2B?',urls[-1])
+
+    def test_aur_filters_and_ranks_before_limit_and_migrates_warm_search(self):
+        candidates=[{'Name':f'aaa-{n}','Description':'GitHub Desktop tool'} for n in range(502)]
+        candidates+= [{'Name':'github-cli'}, {'Name':'github-desktop-git'}, {'Name':'github-desktop'},
+                      {'Name':'github-desktop-bin'}, {'Name':'invalid package','Description':'GitHub Desktop'}]
+        urls=[]
+        def opener(request,timeout):
+            urls.append(request.full_url)
+            return io.BytesIO(json.dumps({'version':5,'type':'search','results':candidates}).encode())
+        value=catalog.aur_search('github desktop',opener=opener)
+        names=[a['package'] for a in value['apps']]
+        self.assertEqual(names[:3],['github-desktop','github-desktop-bin','github-desktop-git'])
+        self.assertNotIn('github-cli',names);self.assertNotIn('invalid package',names)
+        self.assertEqual(len(names),500);self.assertTrue(value['truncated'])
+        path=next(catalog.cache_root().glob('aur-*.json'))
+        old=json.loads(path.read_text());old.pop('search_version');old['apps']=[]
+        path.write_text(json.dumps(old))
+        self.assertEqual(catalog.aur_search('github desktop',opener=opener)['apps'],value['apps'])
+        self.assertEqual(len(urls),2)
+        candidates[:502]=[{'Name':f'bbb-{n}','Description':'GitHub utility'} for n in range(502)]
+        narrow=catalog.aur_search('github desktop',True,opener=opener)
+        self.assertEqual(len(narrow['apps']),3);self.assertFalse(narrow['truncated'])
 
     def test_aur_errors_and_oversized_results_remain_explicit(self):
         for text in ('x','\nhello','x'*101):
@@ -139,6 +180,20 @@ class CatalogTests(unittest.TestCase):
             catalog.aur_search('hello',opener=lambda *a,**kw:io.BytesIO(b'x'*(4*1024*1024+1)))
         with self.assertRaisesRegex(RuntimeError,'unexpected'):
             catalog.aur_search('hello',opener=lambda *a,**kw:io.BytesIO(b'{"results":[]}'))
+
+    def test_multiword_aur_query_recovers_from_overbroad_first_word(self):
+        urls=[]
+        def opener(request,timeout):
+            urls.append(request.full_url)
+            if '/search/go?' in request.full_url:
+                data={'type':'error','error':'Too many package results.'}
+            else:
+                data={'version':5,'results':[{'Name':'tiny-compiler','Description':'Go toolchain'},
+                                            {'Name':'other-compiler','Description':'C toolchain'}]}
+            return io.BytesIO(json.dumps(data).encode())
+        result=catalog.aur_search('go compiler',opener=opener)
+        self.assertEqual([a['package'] for a in result['apps']],['tiny-compiler'])
+        self.assertEqual(len(urls),2);self.assertIn('/search/compiler?',urls[-1])
 
     def test_vendor_release_uses_current_host_linux_artifacts_without_execution(self):
         artifact=lambda name:dict(file=name,sha256='a'*64,size=123456)

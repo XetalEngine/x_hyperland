@@ -38,6 +38,7 @@ from tabs_procedure import ProcedureTab
 from tabs_tpm import TpmTab
 from tabs_wizard import WizardTab
 from tabs_virtual import VirtualGPUTab
+from tabs_split import SplitGPUTab
 from tabs_dual import DualGPUTab
 from tabs_opencore import OpenCoreTab
 import launcher
@@ -124,7 +125,8 @@ class VMStart2(QMainWindow):
         if key == self.profile_id:
             return
         if (virtual_gpu.service_active()
-                or any(getattr(tab, "_submitting", False) for tab in (self.tab_virtual, self.tab_dual))
+                or any(getattr(tab, "_submitting", False) for tab in (self.tab_virtual, self.tab_dual, self.tab_split))
+                or time.monotonic() < self.tab_split._submission_deadline
                 or (not virtual_gpu.status(self.tab_dual.run)
                     and time.monotonic() < self.tab_dual._submission_deadline)):
             self.profile_buttons[self.profile_id].setChecked(True)
@@ -413,6 +415,8 @@ class VMStart2(QMainWindow):
         self.tab_virtual.changed.connect(self._refresh_all)
         self.tab_dual = DualGPUTab(self.cfg)
         self.tab_dual.changed.connect(self._refresh_all)
+        self.tab_split = SplitGPUTab(self.cfg)
+        self.tab_split.changed.connect(self._refresh_all)
         self.tab_wizard.changed.connect(self._refresh_all)
         self.tab_wizard.goto_tab.connect(self._select_tab_by_name)
         self.tab_wizard.config_reloaded.connect(self._rebuild_tabs)
@@ -437,6 +441,7 @@ class VMStart2(QMainWindow):
         self.tabs.addTab(self.tab_dual, "Dual GPU")
         self.tab_boot_arguments = self._tab_boot_arguments()
         self.tabs.addTab(self.tab_boot_arguments, "Boot Arguments")
+        self.tabs.addTab(self.tab_split, "Split GPU")
         self.tabs.currentChanged.connect(lambda *_: self._refresh_all())
         self.tabs.currentChanged.connect(self._page_changed)
 
@@ -463,6 +468,7 @@ class VMStart2(QMainWindow):
         self.navigation.set_profile(self.cfg.profile)
         self.tabs.setTabVisible(self.tabs.indexOf(self.tab_tpm), self.cfg.profile != "macos")
         self.tabs.setTabVisible(self.tabs.indexOf(self.tab_boot_arguments), self.cfg.profile == "macos")
+        self.tabs.setTabVisible(self.tabs.indexOf(self.tab_split), self.cfg.profile == "windows")
         self.tab_virtual.before_launch = self._before_mac_launch
         self.tab_dual.before_launch = self._before_mac_launch
         for i in range(self.tabs.count()):
@@ -755,7 +761,7 @@ class VMStart2(QMainWindow):
         self.tab_wizard.btn_next.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _select_tab_by_name(self, name):
-        if ((self.cfg.profile == "macos" and name == "TPM") or
+        if ((self.cfg.profile == "macos" and name in ("TPM", "Split GPU")) or
                 (self.cfg.profile != "macos" and name == "Boot Arguments")):
             return
         # Ampersands are stripped on both sides so a caller can ask for
@@ -1205,6 +1211,7 @@ class VMStart2(QMainWindow):
     def redetect(self):
         self._detect_host()
         self.tab_dual.refresh_gpus()
+        self.tab_split.refresh_gpus()
         self._refresh_all()
         self.status.setText(tr_ui("host re-detected"))
 
@@ -1674,6 +1681,7 @@ class VMStart2(QMainWindow):
                                  ("tab_paths", PathsTab, "Paths && Tools"),
                                  ("tab_tpm", TpmTab, "TPM"),
                                  ("tab_virtual", VirtualGPUTab, "Virtual GPU"),
+                                 ("tab_split", SplitGPUTab, "Split GPU"),
                                  ("tab_dual", DualGPUTab, "Dual GPU")):
             old = getattr(self, attr)
             idx = self.tabs.indexOf(old)
@@ -1692,6 +1700,7 @@ class VMStart2(QMainWindow):
         self.tab_tpm.changed.connect(self._refresh_all)
         self.tab_virtual.changed.connect(self._refresh_all)
         self.tab_dual.changed.connect(self._refresh_all)
+        self.tab_split.changed.connect(self._refresh_all)
         self.tab_proc.cfg = self.cfg
         self.tab_proc.refresh()
         # The wizard is not rebuilt (it has no per-config child widgets to leak),

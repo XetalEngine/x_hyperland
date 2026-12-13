@@ -106,16 +106,20 @@ Page::Page(QWidget *parent) : QWidget(parent), model(this) {
     header->addWidget(new QLabel(FusionI18n::text("Environment")));prefixChoice=new QComboBox;prefixChoice->setObjectName("protonPrefix");
     prefixChoice->setMinimumWidth(150);prefixChoice->setMaximumWidth(290);prefixChoice->setMinimumHeight(36);
     prefixChoice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    prefixChoice->setToolTip(FusionI18n::text("Choose the Windows environment whose apps you want to use. Manage environments in Settings."));
+    prefixChoice->setToolTip(FusionI18n::text("Choose the Windows environment whose apps you want to use."));
     prefixChoice->setAccessibleName(FusionI18n::text("Windows environment"));header->addWidget(prefixChoice);layout->addLayout(header);
     tabs=new QTabWidget; tabs->setObjectName("protonSections"); layout->addWidget(tabs,1);
-    buildLibrary(); buildTools(); buildDependencies(); buildProcesses(); buildSettings();
-    const QStringList tabIcons={"view-grid","download","applications-system","utilities-system-monitor","preferences-system"};
+    buildLibrary(); buildTools(); buildDependencies(); buildProcesses(); buildPrefixManager(); buildSettings();
+    const QStringList tabIcons={"view-grid","download","applications-system","utilities-system-monitor","drive-harddisk","preferences-system"};
     for(int i=0;i<tabs->count();++i)tabs->setTabIcon(i,icon(tabIcons[i]));
     auto *jobRow=new QHBoxLayout; progress=new QProgressBar; progress->setObjectName("protonProgress"); jobRow->addWidget(progress,1);
     cancelButton=button(FusionI18n::text("Cancel"),"protonCancel",jobRow,[this]{model.cancel();}); layout->addLayout(jobRow);
-    status=hint(FusionI18n::text("Get Proton in Downloads, then create an environment in Settings."),layout); status->setObjectName("protonStatus");
-    connect(prefixChoice,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int i){if(!refreshing && i>=0) model.selectPrefix(prefixChoice->itemData(i).toString().toStdString());});
+    status=hint(FusionI18n::text("Get Proton in Downloads, then create an environment in Prefix Manager."),layout); status->setObjectName("protonStatus");
+    connect(prefixChoice,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int i){
+        if (refreshing || i < 0) return;
+        if (model.selectPrefix(prefixChoice->itemData(i).toString().toStdString())) prefixList->setCurrentRow(prefixChoice->currentIndex());
+        else { const QSignalBlocker block(prefixChoice); prefixChoice->setCurrentIndex(prefixChoice->findData(text(model.current))); }
+    });
     connect(protonChoice,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int i){if(!refreshing && i>=0) model.selectProton(protonChoice->itemData(i).toString().toStdString());});
     connect(&model,&Controller::changed,this,&Page::refresh);
     connect(&model,&Controller::taskChanged,this,&Page::refreshTask);
@@ -134,6 +138,7 @@ void Page::showEvent(QShowEvent *event) {
 void Page::focusSearch() {tabs->setCurrentIndex(0);librarySearch->setFocus();librarySearch->selectAll();}
 void Page::refresh() {
     refreshing=true;
+    const bool activePrefixChanged = prefixChoice->currentData().toString() != text(model.current);
     prefixChoice->clear(); for(const auto &p:model.prefixes) prefixChoice->addItem(text(p.name),text(p.path));
     prefixChoice->setCurrentIndex(prefixChoice->findData(text(model.current)));
     protonChoice->clear(); for(const auto &p:model.discovery.protons) protonChoice->addItem(text(p.name)+" · "+text(p.version),text(p.dir));
@@ -148,9 +153,9 @@ void Page::refresh() {
     for(const auto *name:{"protonManagePrefix","protonDriveC","protonRunOnce","protonHelpers","protonInit"})findChild<QPushButton *>(name)->setEnabled(!model.current.empty());
     discoverSteam->setChecked(model.config.discover_steam); iconSize->setValue(std::clamp(model.config.icon_size,32,128));
     settingsPaths->setText("Prefixes: "+text(model.config.prefixes_root)+"\nTools and runtimes: "+text(util::data_dir())+"\nConfiguration: "+text(config_path()));
-    if(model.notice.isEmpty())status->setText(model.current.empty() ? "Get Proton in Downloads, then create an environment in Settings." : "Double-click an app to launch it.");
+    if(model.notice.isEmpty())status->setText(model.current.empty() ? FusionI18n::text("Get Proton in Downloads, then create an environment in Prefix Manager.") : FusionI18n::text("Double-click an app to launch it."));
     refreshing=false;
-    refreshLibrary();refreshTools();refreshDependencies();refreshProcesses();refreshTask();
+    refreshLibrary();refreshPrefixManager(activePrefixChanged);refreshTools();refreshDependencies();refreshProcesses();refreshTask();
 }
 void Page::refreshTask() {
     progress->setVisible(model.busy()); cancelButton->setVisible(model.busy()); cancelButton->setEnabled(model.task!=Controller::Remove);
@@ -160,6 +165,9 @@ void Page::refreshTask() {
     providers->setEnabled(!model.busy()); older->setEnabled(!model.busy() && model.more);
     removeInstalled->setEnabled(!model.busy() && installedTable->currentRow()>=0);
     useInstalled->setEnabled(!model.current.empty() && installedTable->currentRow()>=0);
+    const auto *prefix = prefixList->currentItem();
+    prefixRemove->setEnabled(!model.busy() && prefix && prefix->isSelected() && (prefix->data(RegisteredPrefix).toBool() ||
+                                                         !prefix->data(DeletionTarget).toString().isEmpty()));
     selectDownload();selectDependency();
 }
 bool Page::confirm(const QString &title,const QString &text) {
@@ -220,8 +228,8 @@ void Page::buildSettings() {
     auto *environment=section(FusionI18n::text("Windows environment"));
     hint(FusionI18n::text("Each environment (a Wine prefix) keeps its own apps, Windows files and settings. Choose the active one at the top of this page."),environment);
     auto *prefixRow=new QHBoxLayout;
-    auto *create=button(FusionI18n::text("New…"),"protonNewPrefix",prefixRow,[this]{bool ok=false;const auto name=QInputDialog::getText(this,FusionI18n::text("New Windows environment"),FusionI18n::text("Name:"),QLineEdit::Normal,{},&ok);if(ok)model.createPrefix(name);});decorate(create,"list-add");
-    auto *import=button(FusionI18n::text("Import…"),"protonImportPrefix",prefixRow,[this]{const auto path=QFileDialog::getExistingDirectory(this,FusionI18n::text("Import Proton environment"),text(model.config.prefixes_root));if(!path.isEmpty())model.importPrefix(path);});decorate(import,"document-open");
+    auto *create=button(FusionI18n::text("New…"),"protonNewPrefix",prefixRow,[this]{newPrefix();});decorate(create,"list-add");
+    auto *import=button(FusionI18n::text("Import…"),"protonImportPrefix",prefixRow,[this]{importPrefix();});decorate(import,"document-open");
     auto *manage=button(FusionI18n::text("Manage…"),"protonManagePrefix",prefixRow,[this]{managePrefix();});decorate(manage,"preferences-system");
     auto *reload=button(FusionI18n::text("Reload"),"protonReload",prefixRow,[this]{if(!model.busy())model.reload();});decorate(reload,"view-refresh","Reload environments and installed Proton versions",true);
     prefixRow->addStretch();environment->addLayout(prefixRow);

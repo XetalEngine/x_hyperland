@@ -42,6 +42,8 @@ public:
     bool importPrefix(const QString &path);
     bool renamePrefix(const QString &name);
     bool removePrefix(bool deleteFiles);
+    QString prefixDeletionTarget(const std::string &path) const;
+    bool removePrefix(std::string path, const QString &filesToDelete);
     bool addShortcut(const QString &path, bool launch, const std::string &group = {});
     bool updateShortcut(const Shortcut &shortcut);
     bool removeShortcut(const std::string &id);

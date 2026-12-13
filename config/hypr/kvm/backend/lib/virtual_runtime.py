@@ -315,7 +315,7 @@ class Runtime:
         return rc
 
 
-def main():
+def main(runtime_class=Runtime):
     plan = json.loads(Path(sys.argv[1]).read_text())
     os.umask(0o077)
 
@@ -330,7 +330,7 @@ def main():
         os.dup2(output.fileno(), 1)
         os.dup2(output.fileno(), 2)
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-            return Runtime(plan).run()
+            return runtime_class(plan).run()
 
 
 if __name__ == "__main__":

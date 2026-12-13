@@ -291,7 +291,7 @@ SoftwareCatalogPage::SoftwareCatalogPage(const QString &root,const QString &term
         "QLineEdit#softwareAppSearch {padding:9px 14px;border-radius:11px;}"
         "QSplitter::handle {background:transparent;}"
         "QPushButton#catalogManage {background:transparent;border:0;text-align:left;padding:4px;color:palette(link);}"
-        "QLabel#catalogNotice {color:palette(placeholder-text);}"
+        "QLabel#catalogNotice,QLabel#softwareAurStatus {color:palette(placeholder-text);}"
         "QPushButton#catalogAction {background:palette(highlight);color:palette(highlighted-text);font-weight:650;}");
     auto *outer=new QVBoxLayout(this);outer->setContentsMargins(0,10,0,0);outer->setSpacing(10);
     splitter=new QSplitter;splitter->setObjectName("softwareCatalogSplitter");splitter->setChildrenCollapsible(false);splitter->setHandleWidth(14);outer->addWidget(splitter,1);
@@ -333,13 +333,14 @@ SoftwareCatalogPage::SoftwareCatalogPage(const QString &root,const QString &term
     results->addWidget(grid);
     auto *emptyPage=new QWidget;auto *emptyLayout=new QVBoxLayout(emptyPage);emptyLayout->addStretch();empty=words("Choose a category to start exploring.","catalogHeading");empty->setAlignment(Qt::AlignCenter);emptyLayout->addWidget(empty);emptyLayout->addStretch();results->addWidget(emptyPage);
     notice=words({},"catalogNotice");notice->hide();body->addWidget(notice);
+    aurNotice=words({},"softwareAurStatus");aurNotice->hide();body->addWidget(aurNotice);
     cacheStatus=words("Preparing your local app catalog…");cacheStatus->setObjectName("softwareCatalogStatus");body->addWidget(cacheStatus);
     splitter->addWidget(content);splitter->setStretchFactor(1,1);splitter->setSizes({settings.value("software/catalog/sidebarWidth",250).toInt(),1000});
     connect(splitter,&QSplitter::splitterMoved,this,[this]{QSettings s("XetalHyperland","ControlPanel");s.setValue("software/catalog/sidebarWidth",splitter->sizes().value(0,230));});
     filterDelay.setSingleShot(true);filterDelay.setInterval(120);connect(&filterDelay,&QTimer::timeout,this,[this]{refilter(true);});
     aurDelay.setSingleShot(true);aurDelay.setInterval(650);connect(&aurDelay,&QTimer::timeout,this,[this]{requestAur();});
-    connect(search,&QLineEdit::textChanged,this,[this]{filterDelay.start();aurDelay.start();});
-    connect(search,&QLineEdit::returnPressed,this,[this]{filterDelay.stop();refilter(true);aurDelay.stop();requestAur();});
+    connect(search,&QLineEdit::textChanged,this,[this]{scheduleAur();filterDelay.start();});
+    connect(search,&QLineEdit::returnPressed,this,[this]{filterDelay.stop();aurDelay.stop();requestAur();refilter(true);});
     connect(tree,&QTreeWidget::currentItemChanged,this,[this](QTreeWidgetItem *item){if(!item)return;category=item->data(0,Qt::UserRole).toString();refilter(true);if(lastRead.isValid()&&lastRead.secsTo(QDateTime::currentDateTime())>60)requestCatalog();});
     connect(&localWorker,&QProcess::readyReadStandardOutput,this,&SoftwareCatalogPage::receiveCatalog);
     connect(&localWorker,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus){
@@ -351,7 +352,9 @@ SoftwareCatalogPage::SoftwareCatalogPage(const QString &root,const QString &term
     localDeadline.setSingleShot(true);localDeadline.setInterval(45000);connect(&localDeadline,&QTimer::timeout,this,[this]{localWorker.kill();notice->setText(FusionI18n::text("Catalog refresh timed out. The previous app list is kept."));notice->show();});
     connect(&aurWorker,&QProcess::readyReadStandardOutput,this,[this]{aurBuffer+=aurWorker.readAllStandardOutput();if(aurBuffer.size()>8*1024*1024)aurWorker.kill();});
     connect(&aurWorker,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&SoftwareCatalogPage::finishAur);
-    connect(&aurWorker,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){if(error==QProcess::FailedToStart){aurDeadline.stop();notice->setText(FusionI18n::text("Could not start the AUR search helper. Local results are still available."));notice->show();}});
+    connect(&aurWorker,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){
+        if(error==QProcess::FailedToStart)finishAur(-1,QProcess::NormalExit);
+    });
     aurDeadline.setSingleShot(true);aurDeadline.setInterval(18000);connect(&aurDeadline,&QTimer::timeout,this,[this]{aurWorker.kill();});
     QFile seed(root+"/control_panel/software/catalog.json");const auto document=seed.open(QIODevice::ReadOnly)?QJsonDocument::fromJson(seed.readAll()).object():QJsonObject();
     buildTree(document["categories"].toArray());for (const auto &value:document["apps"].toArray()) apps<<SoftwareApp::fromJson(value.toObject(),root);
@@ -455,6 +458,7 @@ void SoftwareCatalogPage::applyCatalog(const QJsonObject &value) {
     if(!value["apps"].isArray()||value["apps"].toArray().size()>60000)return;
     QVector<SoftwareApp> incoming;for(const auto &entry:value["apps"].toArray())incoming<<SoftwareApp::fromJson(entry.toObject(),root);
     apps=std::move(incoming);loaded=true;lastRead=QDateTime::currentDateTime();installedPackages=value["installed_packages"].toObject();
+    const auto previousHelper=aurHelper();
     const auto helpers=value["helpers"].toObject();
     hasPacman=helpers["pacman"].toBool();needsSync=value["needs_sync"].toBool();syncButton->setEnabled(hasPacman&&!repositorySyncRunning);
     for(const auto &pair:{qMakePair(yay,QString("yay")),qMakePair(paru,QString("paru"))}){
@@ -465,6 +469,7 @@ void SoftwareCatalogPage::applyCatalog(const QJsonObject &value) {
     notice->setText(warnings.join(" · "));notice->setVisible(!warnings.isEmpty());
     cacheStatus->setText(QString("Local app catalog · %1%2 · refreshed %3")
         .arg(value["cached"].toBool()?"cached":"up to date",value["multilib"].toBool()?" · multilib enabled":"",QDateTime::fromSecsSinceEpoch(qint64(value["generated"].toDouble())).toString("MMM d, HH:mm")));
+    if(previousHelper.isEmpty()!=aurHelper().isEmpty())scheduleAur();
     refilter();QTimer::singleShot(0,this,&SoftwareCatalogPage::offerRepositorySync);
 }
 QString SoftwareCatalogPage::aurHelper() const {
@@ -482,15 +487,20 @@ QString SoftwareCatalogPage::actionText(const SoftwareApp &app) const {
 }
 void SoftwareCatalogPage::refilter(bool resetScroll) {
     const auto selected=grid->currentIndex().data(AppRole).toString();const int scroll=grid->verticalScrollBar()->value();
-    const auto query=search->text().trimmed().toCaseFolded();const auto terms=query.split(' ',Qt::SkipEmptyParts);
+    const auto query=search->text().simplified().toCaseFolded();
+    const auto terms=query.split(' ',Qt::SkipEmptyParts);
+    const auto packageQuery=terms.join('-');
     QTreeWidgetItem *current=tree->currentItem();const auto tags=current?current->data(0,Qt::UserRole+1).toStringList():QStringList();
     heading->setText(query.isEmpty()?(category=="top"?"Find your next favorite.":current?current->text(0):"Apps"):"Search results");
     subtitle->setText(!query.isEmpty()?"Apps and packages matching “"+search->text().trimmed()+"”":category=="top"?"Hand-picked essentials. Ready for your desktop.":category=="packages"?"Every package in your enabled repositories, including libraries and tools.":"Explore apps from your selected sources.");
     QVector<SoftwareApp> candidates=apps;QSet<QString> known;
-    const bool includeAur=!query.isEmpty()&&query==aurResultsQuery.toCaseFolded();
+    const bool includeAur=!query.isEmpty()&&query==aurResultsQuery;
     if(includeAur)for(const auto &app:apps)known.insert(app.id);
     if(includeAur)for(auto app:aurApps){
-        app.installed=installedPackages.contains(app.package);app.installedVersion=installedPackages[app.package].toString();if(app.installed)app.installedPackage=app.package;
+        const auto version=installedPackages.value(app.package);
+        app.installed=version.isString();
+        app.installedVersion=version.toString();
+        app.installedPackage=app.installed?app.package:QString();
         if(!known.contains(app.id))candidates<<app;
         else for(auto &curated:candidates)if(curated.id==app.id){curated.version=app.version;if(curated.license.isEmpty())curated.license=app.license;break;}
     }
@@ -507,11 +517,21 @@ void SoftwareCatalogPage::refilter(bool resetScroll) {
             else for(const auto &node:categories)if(belongs(app,node.first,node.second))counts[node.first]++;
         }
         if(query.isEmpty()){if(!belongs(app,category,tags))continue;}
-        else {bool match=true;for(const auto &term:terms)if(!app.searchText.contains(term)){match=false;break;}if(!match)continue;}
+        else {
+            if(!std::all_of(terms.cbegin(),terms.cend(),[&](const QString &term){return app.searchText.contains(term);}))continue;
+            const auto name=app.name.toCaseFolded(),package=app.package.toCaseFolded();
+            if(name==query||package==packageQuery)app.searchRank=0;
+            else if(name.startsWith(query)||package.startsWith(packageQuery))app.searchRank=1;
+            else if(std::all_of(terms.cbegin(),terms.cend(),[&](const QString &term){return name.contains(term)||package.contains(term);}))app.searchRank=2;
+            else app.searchRank=3;
+        }
         app.action=actionText(app);shown<<app;
     }
     std::stable_sort(shown.begin(),shown.end(),[&](const SoftwareApp &a,const SoftwareApp &b){
-        if(!query.isEmpty()){const bool ax=a.package.compare(query,Qt::CaseInsensitive)==0||a.name.compare(query,Qt::CaseInsensitive)==0;const bool bx=b.package.compare(query,Qt::CaseInsensitive)==0||b.name.compare(query,Qt::CaseInsensitive)==0;if(ax!=bx)return ax;}
+        if(!query.isEmpty()){
+            if(a.searchRank!=b.searchRank)return a.searchRank<b.searchRank;
+            if(a.installed!=b.installed)return a.installed;
+        }
         if(category=="top"&&query.isEmpty()){
             if(a.featured!=b.featured)return a.featured;
             if(a.featured&&a.featuredOrder!=b.featuredOrder)return a.featuredOrder<b.featuredOrder;
@@ -523,34 +543,65 @@ void SoftwareCatalogPage::refilter(bool resetScroll) {
     for(QTreeWidgetItemIterator i(tree);*i;++i){auto *node=*i;const auto id=node->data(0,Qt::UserRole).toString();node->setData(0,Qt::UserRole+2,id=="top"?QString():QLocale().toString(counts[id]));}
     count->setText(QString::number(model->rowCount())+(category=="packages"||!query.isEmpty()?" results":" apps"));
     results->setCurrentIndex(model->rowCount()?0:1);
-    empty->setText(!pacman->isChecked()&&aurHelper().isEmpty()?"Choose a software source on the left.":query.isEmpty()?"No apps in this category yet.":"No matches. Try another name or enable an AUR helper.");
+    if(aurDelay.isActive()||!aurQuery.isEmpty())empty->setText(FusionI18n::text("Searching…"));
+    else empty->setText(!pacman->isChecked()&&aurHelper().isEmpty()?"Choose a software source on the left.":query.isEmpty()?"No apps in this category yet.":"No matches. Try another name or enable an AUR helper.");
     fitGrid();
     if(!resetScroll){for(int i=0;i<model->entries.size();++i)if(model->entries[i].id==selected)grid->setCurrentIndex(model->index(i));grid->verticalScrollBar()->setValue(scroll);}
     else grid->scrollToTop();
 }
 void SoftwareCatalogPage::sourceChanged() {
     QSettings settings("XetalHyperland","ControlPanel");settings.setValue("software/catalog/pacman",pacman->isChecked());settings.setValue("software/catalog/yay",yay->isChecked());settings.setValue("software/catalog/paru",paru->isChecked());
-    refilter(true);aurDelay.start();
+    scheduleAur();refilter(true);
+}
+QString SoftwareCatalogPage::aurSearchTerm() const {
+    const auto query=search->text().simplified().toCaseFolded();
+    return query.size()>=2&&!aurHelper().isEmpty()?query:QString();
+}
+void SoftwareCatalogPage::scheduleAur() {
+    const auto query=aurSearchTerm();
+    if(query!=aurQuery){
+        aurForcePending=false;
+        if(!aurQuery.isEmpty()){aurQuery.clear();aurWorker.kill();}
+    }
+    if(query.isEmpty()||query!=aurResultsQuery){
+        aurResultsQuery.clear();aurApps.clear();aurNotice->hide();
+    }
+    if(!query.isEmpty()&&query!=aurResultsQuery&&query!=aurQuery)aurDelay.start();
+    else aurDelay.stop();
 }
 void SoftwareCatalogPage::requestAur(bool force) {
-    const auto query=search->text().trimmed();
-    if(aurHelper().isEmpty()||query.size()<2){aurApps.clear();aurResultsQuery.clear();aurForcePending=false;refilter();return;}
-    if(aurWorker.state()!=QProcess::NotRunning){aurForcePending|=force;aurDelay.start();return;}
-    force|=aurForcePending;aurForcePending=false;
-    if(!force&&query==aurResultsQuery)return;
-    aurQuery=query;aurBuffer.clear();QStringList args{root+"/control_panel/software_catalog.py","--aur",query};if(force)args<<"--refresh";
+    const auto query=aurSearchTerm();
+    if(query.isEmpty())return;
+    aurDelay.stop();
+    aurForcePending|=force;
+    if(aurWorker.state()!=QProcess::NotRunning)return;
+    if(!aurForcePending&&query==aurResultsQuery)return;
+    aurQuery=query;aurBuffer.clear();
+    QStringList args{root+"/control_panel/software_catalog.py"};
+    if(query.startsWith('-'))args<<"--aur="+query;
+    else args<<"--aur"<<query;
+    if(aurForcePending)args<<"--refresh";
+    aurForcePending=false;
     aurDeadline.start();aurWorker.start("python3",args);
 }
 void SoftwareCatalogPage::finishAur(int code,QProcess::ExitStatus exit) {
     aurDeadline.stop();aurBuffer+=aurWorker.readAllStandardOutput();
-    if(search->text().trimmed()!=aurQuery||aurHelper().isEmpty()){aurDelay.start();return;}
+    const auto query=aurQuery;
+    aurQuery.clear();
+    if(query.isEmpty()||query!=aurSearchTerm()){
+        if(!aurDelay.isActive())requestAur();
+        return;
+    }
     const auto value=QJsonDocument::fromJson(aurBuffer.trimmed()).object();
-    if(value["type"]=="aur"){
-        aurResultsQuery=aurQuery;aurApps.clear();for(const auto &v:value["apps"].toArray())aurApps<<SoftwareApp::fromJson(v.toObject(),root);
-        const auto message=value["warning"].toString();notice->setText(message.isEmpty()?(value["truncated"].toBool()?"Showing the first 500 AUR results. Narrow your search.":"AUR results included · Yay and Paru share this community catalog."):message);notice->show();refilter();
-    }else{notice->setText(value["message"].toString(exit!=QProcess::NormalExit?"AUR search timed out. Local results are still available.":"Could not search the AUR. Local results are still available."));notice->show();}
-    if(aurForcePending)aurDelay.start();
-    Q_UNUSED(code)
+    if(code==0&&exit==QProcess::NormalExit&&value["type"]=="aur"&&value["apps"].isArray()){
+        aurResultsQuery=query;aurApps.clear();for(const auto &v:value["apps"].toArray())aurApps<<SoftwareApp::fromJson(v.toObject(),root);
+        const auto message=value["warning"].toString();
+        aurNotice->setText(message.isEmpty()?(value["truncated"].toBool()?"Showing the first 500 AUR results. Narrow your search.":"AUR results included · Yay and Paru share this community catalog."):message);
+    }else{
+        aurNotice->setText(value["message"].toString(exit!=QProcess::NormalExit?"AUR search timed out. Local results are still available.":"Could not search the AUR. Local results are still available."));
+    }
+    aurNotice->show();refilter();
+    if(aurForcePending)requestAur();
 }
 void SoftwareCatalogPage::details(const SoftwareApp &app) {
     QDialog dialog(this);dialog.setObjectName("softwareAppDetails");dialog.setWindowTitle(app.name);dialog.setMinimumWidth(520);dialog.resize(680,460);dialog.setProperty("xetalWindowSized",true);
@@ -646,7 +697,7 @@ void SoftwareCatalogPage::activate(const SoftwareApp &app) {
 void SoftwareCatalogPage::uninstall(const SoftwareApp &app) {
     if(!app.installed)return;
     QString package=app.installedPackage;
-    if(package.isEmpty()&&installedPackages.contains(app.package))package=app.package;
+    if(package.isEmpty()&&installedPackages.value(app.package).isString())package=app.package;
     if(package.isEmpty()&&!app.desktopFile.isEmpty()){
         QProcess owner;owner.start("pacman",{"-Qqo","--",app.desktopFile});
         if(owner.waitForFinished(2000)&&owner.exitCode()==0)package=QString::fromUtf8(owner.readAllStandardOutput()).trimmed();

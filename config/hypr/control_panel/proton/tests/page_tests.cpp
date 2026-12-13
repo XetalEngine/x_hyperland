@@ -46,7 +46,9 @@ private slots:
     void pageIsLazyAndHasEverySectionAndProvider() {
         Page page;QVERIFY(!QFileInfo::exists(Ui::text(config_path())));QVERIFY(!page.controller()->loaded);
         show(page);QVERIFY(!QFileInfo::exists(Ui::text(config_path())));
-        QCOMPARE(page.findChild<QTabWidget *>("protonSections")->count(),5);
+        auto *sections = page.findChild<QTabWidget *>("protonSections");
+        QCOMPARE(sections->count(),6);
+        QCOMPARE(sections->tabText(sections->indexOf(page.findChild<QWidget *>("protonPrefixManager"))), QString("Prefix Manager"));
         QCOMPARE(page.findChild<QTabWidget *>("protonToolTabs")->count(),3);
         QCOMPARE(page.findChild<QComboBox *>("protonProviders")->count(),int(toolstore::providers().size()));
         QCOMPARE(page.findChild<QTableWidget *>("protonDependencies")->rowCount(),int(dependencies::catalog().size()));
@@ -94,9 +96,121 @@ private slots:
         const auto external=fixture->path()+"/imported";QDir().mkpath(external+"/pfx");QVERIFY(model.importPrefix(external));QVERIFY(!model.removePrefix(true));QVERIFY(QFileInfo(external+"/pfx").isDir());
         QVERIFY(model.createPrefix("Delete"));const auto removed=model.current;QVERIFY(model.removePrefix(true));QTRY_VERIFY(!model.busy());QVERIFY(!QFileInfo::exists(Ui::text(removed)));
     }
+    void prefixManagerDeletesOnlyTheConfirmedTileAndUpdatesTheDropdown() {
+        Page page; show(page);
+        auto &model = *page.controller();
+        auto *tabs = page.findChild<QTabWidget *>("protonSections");
+        tabs->setCurrentWidget(page.findChild<QWidget *>("protonPrefixManager"));
+        auto *grid = page.findChild<QListWidget *>("protonPrefixList");
+        auto *dropdown = page.findChild<QComboBox *>("protonPrefix");
+        auto *remove = page.findChild<QPushButton *>("protonManagerDelete");
+        QVERIFY(!remove->isEnabled());
+        QVERIFY(model.createPrefix("First"));
+        const auto first = model.current;
+        QVERIFY(model.createPrefix("Test games"));
+        const auto games = model.current;
+        const QString saveFile = Ui::text(games) + "/pfx/drive_c/game/save.dat";
+        write(saveFile, "save");
+        const auto outside = fixture->filePath("keep-me.txt");
+        write(outside, "outside");
+        QVERIFY(QFile::link(outside, Ui::text(games) + "/pfx/drive_c/documents-link"));
+        QVERIFY(model.addShortcut(saveFile, false));
+        QVERIFY(!model.createGroup("Games").empty());
+        QVERIFY(model.createPrefix("Active"));
+        const auto active = model.current;
+        QCOMPARE(grid->count(), dropdown->count());
+        QCOMPARE(grid->count(), 3);
+        QCOMPARE(grid->currentIndex().data(Qt::UserRole), dropdown->currentData());
+        for (int i = 0; i < grid->count(); ++i) {
+            QCOMPARE(grid->item(i)->data(Qt::UserRole), dropdown->itemData(i));
+            QVERIFY(!grid->item(i)->icon().isNull());
+            QCOMPARE(grid->visualItemRect(grid->item(i)).size(), grid->gridSize());
+        }
+        const auto screenshots = qEnvironmentVariable("XETALPROTON_TEST_SCREENSHOTS");
+        if (!screenshots.isEmpty()) { QDir().mkpath(screenshots); page.grab().save(screenshots + "/prefix-manager.png"); }
+
+        auto answer = [&](const std::string &path, bool accept) {
+            const int row = dropdown->findData(Ui::text(path));
+            grid->setCurrentRow(row);
+            const auto name = grid->currentItem()->text();
+            QVERIFY(remove->isEnabled());
+            bool correctPrompt = false;
+            QTimer::singleShot(0, &page, [&] {
+                auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                if (!box) return;
+                correctPrompt = box->defaultButton() == box->button(QMessageBox::Cancel) &&
+                    box->text().contains(name) && box->informativeText().contains(Ui::text(path));
+                for (auto *button : box->buttons())
+                    if (accept && box->buttonRole(button) == QMessageBox::DestructiveRole) { button->click(); return; }
+                box->button(QMessageBox::Cancel)->click();
+            });
+            QTest::mouseClick(remove, Qt::LeftButton);
+            QVERIFY(correctPrompt);
+        };
+        answer(games, false);
+        QCOMPARE(model.current, active); QCOMPARE(grid->count(), 3);
+        QVERIFY(QFileInfo::exists(saveFile)); QCOMPARE(model.config.shortcuts.size(), size_t(1));
+        answer(games, true);
+        QCOMPARE(grid->count(), 2); QCOMPARE(dropdown->findData(Ui::text(games)), -1);
+        QCOMPARE(dropdown->currentData().toString(), Ui::text(active));
+        QVERIFY(model.config.shortcuts.empty()); QVERIFY(model.config.library_groups.empty());
+        QTRY_VERIFY(!model.busy());
+        QVERIFY(!QFileInfo::exists(Ui::text(games))); QVERIFY(QFileInfo::exists(outside));
+        QVERIFY(model.reload()); QCOMPARE(model.current, active); QCOMPARE(grid->count(), 2);
+        answer(active, true);
+        QTRY_VERIFY(!model.busy()); QCOMPARE(model.config.last_prefix, first);
+        answer(first, true);
+        QTRY_VERIFY(!model.busy()); QVERIFY(model.reload());
+        QCOMPARE(dropdown->count(), 0); QCOMPARE(grid->count(), 0); QVERIFY(!remove->isEnabled());
+        QVERIFY(model.current.empty()); QVERIFY(model.config.last_prefix.empty());
+    }
+    void prefixManagerProtectsImportedSiblingsAndRestoresFilesOnSaveConflict() {
+        Controller model; QVERIFY(model.reload());
+        const auto imported = fixture->filePath("External");
+        const auto windows = imported + "/pfx";
+        write(windows + "/saved.dat", "saved");
+        write(imported + "/unrelated", "keep");
+        write(imported + "/.xetalproton-dependencies.json", "{}");
+        QVERIFY(model.importPrefix(imported));
+        const auto path = model.current;
+        QCOMPARE(model.prefixDeletionTarget(path), windows);
+        QVERIFY(!model.removePrefix(path, imported));
+        Controller other; QVERIFY(other.reload()); QVERIFY(other.renamePrefix("Renamed"));
+        QVERIFY(!model.removePrefix(path, windows));
+        QVERIFY(QFileInfo::exists(windows + "/saved.dat"));
+        QVERIFY(QFileInfo::exists(imported + "/.xetalproton-dependencies.json"));
+        QVERIFY(model.reload());
+        QVERIFY(model.removePrefix(path, windows));
+        QTRY_VERIFY(!model.busy());
+        QVERIFY(!QFileInfo::exists(windows)); QVERIFY(QFileInfo::exists(imported + "/unrelated"));
+        QVERIFY(!QFileInfo::exists(imported + "/.xetalproton-dependencies.json"));
+        QVERIFY(model.reload()); QVERIFY(model.prefixes.empty());
+    }
+    void steamPrefixDeletionWaitsForExternalWineAndPreservesTheGame() {
+        const auto previousHome = qgetenv("HOME");
+        const auto restoreHome = qScopeGuard([&] { qputenv("HOME", previousHome); });
+        qputenv("HOME", fixture->path().toUtf8());
+        const auto library = fixture->filePath(".local/share/Steam/steamapps");
+        const auto game = library + "/common/Example/game.exe";
+        const auto folder = library + "/compatdata/42";
+        const auto windows = folder + "/pfx";
+        write(game, "installed by Steam"); write(windows + "/user.reg", "Windows registry");
+        Controller model; QVERIFY(model.reload());
+        auto next = model.config; next.discover_steam = true; QVERIFY(model.save(next));
+        QCOMPARE(model.prefixes.size(), size_t(1)); QVERIFY(!model.prefixes.front().custom);
+        QCOMPARE(model.prefixDeletionTarget(folder.toStdString()), windows);
+        QProcess process;
+        auto env = QProcessEnvironment::systemEnvironment(); env.insert("WINEPREFIX", windows);
+        process.setProcessEnvironment(env); process.start("sleep", {"15"}); QVERIFY(process.waitForStarted());
+        QVERIFY(!model.removePrefix(folder.toStdString(), windows)); QVERIFY(QFileInfo::exists(windows + "/user.reg"));
+        process.terminate(); QVERIFY(process.waitForFinished());
+        QVERIFY(model.removePrefix(folder.toStdString(), windows)); QTRY_VERIFY(!model.busy());
+        QVERIFY(QFileInfo::exists(game)); QVERIFY(!QFileInfo::exists(windows));
+        QVERIFY(model.reload()); QVERIFY(model.prefixes.empty());
+    }
     void newPrefixAndShortcutEditorUseNativeControls() {
         tool("Fixture");Page page;show(page);
-        page.findChild<QTabWidget *>("protonSections")->setCurrentIndex(4);
+        page.findChild<QTabWidget *>("protonSections")->setCurrentWidget(page.findChild<QScrollArea *>("protonSettings"));
         QTimer::singleShot(30,[]{auto *dialog=qobject_cast<QInputDialog *>(QApplication::activeModalWidget());if(dialog){dialog->setTextValue("Editor fixture");dialog->accept();}});
         QTest::mouseClick(page.findChild<QPushButton *>("protonNewPrefix"),Qt::LeftButton);
         QCOMPARE(page.controller()->prefixes.size(),size_t(1));
@@ -297,9 +411,8 @@ private slots:
         QVERIFY(!page.findChild<QPlainTextEdit *>("protonCommand"));
         auto *empty=page.findChild<QPushButton *>("protonEmptyAction");QVERIFY(empty->isVisible());
         QTest::mouseClick(empty,Qt::LeftButton);
-        QCOMPARE(page.findChild<QTabWidget *>("protonSections")->currentIndex(),4);
-        QVERIFY(page.findChild<QComboBox *>("protonVersion")->isVisible());
-        QVERIFY(page.findChild<QPushButton *>("protonNewPrefix")->isVisible());
+        QCOMPARE(page.findChild<QTabWidget *>("protonSections")->currentWidget(),page.findChild<QWidget *>("protonPrefixManager"));
+        QVERIFY(page.findChild<QPushButton *>("protonManagerNew")->isVisible());
     }
     void deleteKeyRemovesOnlyTheConfirmedLibraryEntry() {
         Page page; show(page);

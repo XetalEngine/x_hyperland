@@ -51,7 +51,7 @@ void Page::buildLibrary() {
     auto heading=emptyTitle->font();heading.setPointSize(17);heading.setBold(true);emptyTitle->setFont(heading);emptyLayout->addWidget(emptyTitle);
     emptyDescription=hint({},emptyLayout);emptyDescription->setAlignment(Qt::AlignCenter);
     auto *emptyRow=new QHBoxLayout;emptyRow->addStretch();emptyAction=button(FusionI18n::text("Add app"),"protonEmptyAction",emptyRow,[this]{
-        if(!librarySearch->text().isEmpty())librarySearch->clear();else if(model.current.empty())tabs->setCurrentIndex(4);else addShortcut();
+        if(!librarySearch->text().isEmpty())librarySearch->clear();else if(model.current.empty())tabs->setCurrentWidget(prefixManager);else addShortcut();
     });emptyRow->addStretch();emptyLayout->addLayout(emptyRow);emptyLayout->addStretch();libraryStack->addWidget(empty);
     split->addWidget(gallery);
     auto *sidebar=new QWidget;sidebar->setMinimumWidth(260);sidebar->setMaximumWidth(340);auto *sideLayout=new QVBoxLayout(sidebar);sideLayout->setContentsMargins(0,0,0,0);
@@ -138,7 +138,7 @@ void Page::filterLibrary() {
     const bool searching=!query.isEmpty();
     emptyTitle->setText(FusionI18n::text(searching?"No matching apps":model.current.empty()?"Make room for your Windows apps":"Add your first app"));
     emptyDescription->setText(FusionI18n::text(searching?"Try another name or clear your search.":model.current.empty()?
-        "Create an environment in Settings, then add your apps here.":"Add a Windows app or installer, or drop its file into this window."));
+        "Create an environment in Prefix Manager, then add your apps here.":"Add a Windows app or installer, or drop its file into this window."));
     emptyAction->setText(FusionI18n::text(searching?"Clear search":model.current.empty()?"Set up an environment":"Add app"));
 }
 void Page::selectShortcut() {

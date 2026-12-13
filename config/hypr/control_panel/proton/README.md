@@ -14,10 +14,9 @@ usable; close its editor before changing shared settings in Control Panel.
 1. Under **Downloads → Available**, select a provider and **Load releases**.
    Select a compatible build and **Download & install**. UMU is prepared
    automatically. Steam is optional.
-2. Under **Settings → Windows environment**, click **New** and select a Proton
-   version. An environment (a Wine prefix) has its own Windows files, registry
-   and installed dependencies. Create separate environments for independent
-   applications, or share one for a launcher and game.
+2. Open **Prefix Manager → New prefix…** to create a Windows environment. Each
+   prefix has its own Windows files, registry and installed dependencies. Choose
+   its Proton version under **Settings → Windows environment**.
 3. Return to **Library**. **Add app** selects an installer or Windows program. The default is to
    launch it immediately; disable that in Settings if desired. Installers write
    into the selected prefix's `pfx/drive_c`.
@@ -29,6 +28,14 @@ field or **Ctrl+F** to find an app; select it and press **Enter**, double-click
 its icon, or click **Launch**. The **Environment** selector switches libraries.
 Hover over icon buttons for their labels, including **Task Manager** beside
 **Add app** and **App folder** in the selected app's card.
+
+**Prefix Manager** shows one tile per entry in **Environment**. Double-click a
+tile to open its library. To delete a prefix, select its tile, click **Delete
+prefix…**, and confirm the displayed folder. This removes its Windows apps,
+saves and library shortcuts. For imported prefixes outside the managed folder
+and Steam environments, the displayed folder is the Windows `pfx/` directory.
+Steam can recreate a prefix the next time its game launches. Close programs
+using the prefix before deleting it.
 
 Choose **+ New group** to add a named strip to the current environment. Drag
 apps onto its title or beside another icon, or choose **More → Move to group**.

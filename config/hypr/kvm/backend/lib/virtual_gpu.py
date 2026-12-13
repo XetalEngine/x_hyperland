@@ -420,7 +420,7 @@ def probe_console_port(port):
         probe.listen(1)
 
 
-def preflight(plan):
+def preflight(plan, *, nvidia_vf=None):
     vm = VMConfig(plan["config"])
     out = vm.validate()
     opts, binary = plan["options"], plan["argv"][0]
@@ -446,6 +446,9 @@ def preflight(plan):
     for dev in vm.devices:
         if dev.get("driver") == "vfio-pci":
             slot = _slot(dev["host"])
+            if slot == nvidia_vf:
+                # Split GPU validates this VF and its vendor driver separately.
+                continue
             driver = os.path.basename(os.path.realpath(f"/sys/bus/pci/devices/{slot}/driver"))
             if driver != "vfio-pci":
                 out.append(("error", f"PCI {slot} is using {driver}. Virtual mode never rebinds host devices; "
@@ -601,20 +604,29 @@ def launch(cfg):
             current_path().parent.mkdir(parents=True,exist_ok=True)
             current_path().write_text(json.dumps(run))
             return run
-    workdir = tempfile.mkdtemp(prefix="vmstart2-virtual-")
-    plan = prepare(cfg, workdir=workdir, token=uuid.uuid4().hex)
+    return submit(cfg, prepare, "virtual", "virtual_runtime.py", current_path())
+
+
+def submit(cfg, make_plan, mode, runtime_file, record):
+    """Submit an authenticated desktop-preserving launch to the shared VM unit."""
+    workdir = tempfile.mkdtemp(prefix=f"vmstart2-{mode}-")
+    try:
+        plan = make_plan(cfg, workdir=workdir, token=uuid.uuid4().hex)
+    except Exception:
+        os.rmdir(workdir)
+        raise
     payload = Path(workdir) / "plan.json"
     payload.write_text(json.dumps(plan, indent=2))
     payload.chmod(0o600)
     (Path(workdir) / "output.log").touch(mode=0o600)
-    runtime = str(Path(__file__).with_name("virtual_runtime.py"))
+    runtime = str(Path(__file__).with_name(runtime_file))
     import edition_runtime
     # Exactly the same unit as Single GPU: systemd atomically rejects another
     # launch before either runtime can touch disks, TPM state, or host devices.
     prefix = [] if os.geteuid() == 0 else ["sudo", "-n"]
     subprocess.run(prefix + ["systemctl", "reset-failed", UNIT], capture_output=True, timeout=10)
     result = subprocess.run(prefix + ["systemd-run", "--unit", UNIT,
-                            "--description=vmstart_2 virtual GPU guest", "--property=KillMode=mixed",
+                            f"--description=vmstart_2 {mode} GPU guest", "--property=KillMode=mixed",
                             "--setenv=XETAL_KVM_DATA=" + str(data_root()),
                             "--setenv=XETAL_KVM_EDITION=" + cfg.data.get('_meta',{}).get('vm_edition','stock'),
                             "--property=TimeoutStopSec=120", "--service-type=exec", *runtime_log_properties(workdir),
@@ -623,8 +635,9 @@ def launch(cfg):
     if result.returncode:
         raise RuntimeError((result.stdout + result.stderr).strip() or "systemd-run failed")
     run = dict(workdir=workdir, options=plan["options"], qmp=plan["qmp"], agent_chardev=plan["agent_chardev"])
-    current_path().parent.mkdir(parents=True, exist_ok=True)
-    current_path().write_text(json.dumps(run))
+    from settings_defaults import atomic_write
+    record.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(str(record), json.dumps(run).encode())
     return run
 
 

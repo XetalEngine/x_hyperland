@@ -7,7 +7,7 @@ from ui_language import tr_ui
 from PyQt6.QtCore import Qt, QSize, QEvent, pyqtSignal
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QLineEdit, QListWidget,
-                             QListWidgetItem, QLabel, QAbstractItemView)
+                             QListWidgetItem, QLabel, QAbstractItemView, QPushButton, QStyledItemDelegate)
 
 
 # Keep the original tab names as keys: wizard links and configuration reloads
@@ -15,6 +15,8 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QLineEdit, QListWidget,
 PAGES = [
     ("Single GPU", "START", "Single GPU", "Launch with GPU passthrough and the start / revert scripts.",
      "overview launch preflight test history log gaming"),
+    ("Split GPU", "START", "Split GPU", "Share an NVIDIA GPU between Linux and Windows.",
+     "nvidia vgpu sr-iov sriov vf virtual function profile video memory hardware acceleration"),
     ("Virtual GPU", "START", "Virtual GPU", "Run the same guest in a virtual display while keeping Linux available.",
      "launch desktop spice vnc bochs qxl virtio graphics testing"),
     ("Dual GPU", "START", "Dual GPU", "Give the guest an unused GPU while Linux keeps its desktop GPU.",
@@ -48,13 +50,19 @@ PAGES = [
 ]
 
 PAGE_ICONS = {
-    "Single GPU": "gpu", "Virtual GPU": "virtual-display", "Dual GPU": "dual-display",
+    "Single GPU": "gpu", "Split GPU": "split-gpu", "Virtual GPU": "virtual-display", "Dual GPU": "dual-display",
     "Wizard": "wand", "CPU Pinning": "cpu-pin", "CPU Features": "cpu-settings",
     "Memory": "memory", "Disks": "storage", "PCI / USB": "usb",
     "Machine": "network", "SMBIOS": "identity", "Boot Arguments": "terminal", "TPM": "shield",
     "Paths && Tools": "tools", "Launch Procedure": "checklist", "Command Preview": "terminal",
 }
 ICON_DIR = Path(__file__).resolve().parents[1] / "assets" / "sidebar"
+
+
+class _ButtonRow(QStyledItemDelegate):
+    def updateEditorGeometry(self, editor, option, index):
+        # Cover the row's icon and label with a single accessible button.
+        editor.setGeometry(option.rect)
 
 
 class PageNavigation(QWidget):
@@ -105,6 +113,21 @@ class PageNavigation(QWidget):
             item.setToolTip(tr_ui(description))
             item.setSizeHint(QSize(0, 36))
             self.items[key] = item
+        split = self.items["Split GPU"]
+        self.list.setItemDelegateForRow(self.list.row(split), _ButtonRow(self.list))
+        self.split_button = QPushButton(split.icon(), split.text())
+        self.split_button.setAccessibleName(split.text())
+        self.split_button.setToolTip(split.toolTip())
+        self.split_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.split_button.setCheckable(True)
+        self.split_button.setStyleSheet(
+            "QPushButton { text-align: left; padding-left: 10px; background: #173e30;"
+            " color: #c6f6db; border: 1px solid #32845c; border-radius: 6px; }"
+            "QPushButton:hover { background: #21563d; }"
+            "QPushButton:checked { background: #206443; color: white; border: 1px solid #69cc92; }")
+        self.list.setItemWidget(split, self.split_button)
+        self.split_button.clicked.connect(lambda: self._activate(split))
+        self.list.currentItemChanged.connect(lambda current, _: self.split_button.setChecked(current is split))
         self.list.itemClicked.connect(self._activate)
         self.list.installEventFilter(self)
         self.search.textChanged.connect(self._filter)
@@ -116,6 +139,8 @@ class PageNavigation(QWidget):
             return
         key = item.data(Qt.ItemDataRole.UserRole)
         if key and key not in self.blocked_pages:
+            if key == "Split GPU":
+                self.split_button.setChecked(True)
             self.activated.emit(key)
 
     def eventFilter(self, obj, event):
@@ -166,7 +191,7 @@ class PageNavigation(QWidget):
 
     def set_profile(self, profile):
         self.profile = profile
-        self.blocked_pages = {"TPM"} if profile == "macos" else {"Boot Arguments"}
+        self.blocked_pages = {"TPM", "Split GPU"} if profile == "macos" else {"Boot Arguments"}
         item = self.items["SMBIOS"]
         item.setText(tr_ui("Mac & OpenCore") if profile == "macos" else tr_ui("SMBIOS identity"))
         item.setToolTip(tr_ui("Edit and validate Mac boot settings, identity and security.") if profile == "macos" else

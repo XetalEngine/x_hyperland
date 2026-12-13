@@ -91,9 +91,9 @@ def _nodes(slots):
             minor = re.search(r"Device Minor:\s*(\d+)", info)
             if minor:
                 names.add(str(DEV / ("nvidia" + minor[1])))
-            else:
-                # Without the per-device mapping, any NVIDIA user is a reason
-                # to leave the device alone.
+            elif not (PCI / slot / "physfn").is_symlink():
+                # Fail closed on physical GPUs. A vendor-bound VF can lack a
+                # dedicated /dev/nvidiaN while the desktop uses its parent.
                 names.update(str(p) for p in DEV.glob("nvidia[0-9]*"))
         if identity(slot)["vendor"] == "0x1002" and pci_class(slot) >> 16 == 3:
             names.add(str(DEV / "kfd"))  # ROCm's compute node covers all AMD GPUs.
@@ -174,12 +174,15 @@ def display_use(slot):
 
 def discover(audio=True, inspect_users=True):
     labels = {d["slot"]: d for d in hostinfo.pci_devices()}
-    slots = sorted(p.name for p in PCI.glob("*") if pci_class(p.name) >> 16 == 3)
+    slots = sorted(p.name for p in PCI.glob("*") if pci_class(p.name) >> 16 == 3
+                   and not (p / "physfn").is_symlink())
     results = []
     for slot in slots:
         selected = functions(slot, audio)
         reasons = display_use(slot)
         warnings = []
+        if any((PCI / slot).glob("virtfn[0-9]*")):
+            reasons.append("This GPU provides SR-IOV virtual functions. Use Split GPU to share it.")
         if len(slots) < 2:
             reasons.append("no second GPU is visible; enable the iGPU in BIOS and reboot")
         others = [other for other in slots if other != slot and driver(other) not in ("", "vfio-pci")

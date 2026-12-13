@@ -12,10 +12,13 @@
 #include <QProcess>
 #include <QImage>
 #include <QStandardPaths>
+#include <QStorageInfo>
+#include <QTemporaryDir>
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <filesystem>
 #include <set>
+#include <sys/file.h>
 
 namespace fs = std::filesystem;
 namespace XetalProton {
@@ -24,6 +27,23 @@ QString q(const std::string &s) { return QString::fromStdString(s); }
 std::string normalized(const QString &path) {
     QFileInfo info(path);
     return (info.exists() ? info.canonicalFilePath() : QDir::cleanPath(info.absoluteFilePath())).toStdString();
+}
+// Steam and Wine can also start programs outside the panel's prefix lock.
+bool runningOutsidePanel(const QString &prefix) {
+    const auto directories = QDir("/proc").entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const auto &pid : directories) {
+        if (!pid.front().isDigit()) continue;
+        QFile environment("/proc/" + pid + "/environ");
+        if (!environment.open(QIODevice::ReadOnly)) continue;
+        for (const auto &entry : environment.readAll().split('\0')) {
+            if (!entry.startsWith("WINEPREFIX=") && !entry.startsWith("STEAM_COMPAT_DATA_PATH=")) continue;
+            const auto value = QFile::decodeName(entry.mid(entry.indexOf('=') + 1));
+            if (!QDir::isAbsolutePath(value)) continue;
+            const auto directory = QFileInfo(value).canonicalFilePath();
+            if (directory == prefix || directory == prefix + "/pfx") return true;
+        }
+    }
+    return false;
 }
 QByteArray encode(const Config &c, const QByteArray &previous) {
     using J = nlohmann::json;
@@ -185,36 +205,105 @@ bool Controller::renamePrefix(const QString &name) {
     for (auto &p:next.prefixes) if (p.path==current) { p.name=name.trimmed().toStdString(); return save(next); }
     return false;
 }
+QString Controller::prefixDeletionTarget(const std::string &path) const {
+    const auto prefix = std::find_if(prefixes.begin(), prefixes.end(), [&](const auto &p) { return p.path == path; });
+    const QFileInfo folder(q(path)), windows(q(path) + "/pfx");
+    if (prefix == prefixes.end() || !folder.isAbsolute() || folder.isSymLink() ||
+        !windows.isDir() || windows.isSymLink()) return {};
+    const auto base = folder.canonicalFilePath();
+    if (base.isEmpty()) return {};
+    QString target = windows.canonicalFilePath();
+    if (prefix->custom && QFileInfo(base).absolutePath() == QFileInfo(q(config.prefixes_root)).canonicalFilePath())
+        target = base;
+    // A prefix may contain links to home or another drive. Never follow a top-level
+    // alias or recursively remove a directory containing another known environment.
+    auto contains = [&target](const QString &other) {
+        return other == target || other.startsWith(target + '/');
+    };
+    if (target.isEmpty() || target == "/" || contains(QDir::home().canonicalPath()) ||
+        contains(q(normalized(q(util::data_dir())))) || contains(q(normalized(q(config_path()))))) return {};
+    for (const auto &other : prefixes)
+        if (other.path != path && contains(q(normalized(q(other.path))))) return {};
+    return target;
+}
+
 bool Controller::removePrefix(bool deleteFiles) {
-    if (busy()) { report("Wait for the current Proton operation to finish before removing a prefix."); return false; }
-    if (current.empty() || dependencies::busy(current)) { report("Close this prefix's programs and installers first."); return false; }
-    if (std::none_of(config.prefixes.begin(),config.prefixes.end(),[&](const auto &p){return p.path==current;}))
-        { report("Steam prefixes are managed by Steam."); return false; }
-    const auto path=current;
-    if (deleteFiles) {
-        const fs::path root=normalized(q(config.prefixes_root)), target=normalized(q(path));
-        if (target.parent_path()!=root || fs::is_symlink(path) || !fs::is_directory(target/"pfx"))
-            { report("Only a prefix directly inside your prefixes folder can be deleted here. Imported folders can be removed from the list while keeping their files."); return false; }
-        // Move first so a failed configuration save can restore the complete prefix.
-        const fs::path retired=root/(".removed-"+new_id());
-        std::error_code ec; fs::rename(target,retired,ec);
-        if (ec) { report("Cannot move this prefix for removal: "+q(ec.message())); return false; }
-        auto next=config; std::erase_if(next.prefixes,[&](const auto &p){return p.path==path;});
-        std::erase_if(next.library_groups, [&](const auto &group) { return group.prefix == path; });
-        std::erase_if(next.shortcuts,[&](const auto &s){return s.prefix==path;}); next.prefix_proton.erase(path); next.last_prefix.clear();
-        if (!save(next)) { fs::rename(retired,target,ec); if (ec) report("The prefix remains at "+q(retired.string())+"; restore it manually."); return false; }
-        start(Remove,[retired](auto &job){
-            job.report("Removing prefix files");
-            std::error_code ec; fs::remove_all(retired,ec); TaskResult result;
-            result.message=ec ? "Prefix removed from the list; some files remain at "+retired.string() : "Prefix and its Windows files removed.";
-            return result;
-        });
-        return true;
+    // The original Settings dialog offers full-folder removal for managed prefixes only.
+    if (deleteFiles && (current.empty() || prefixDeletionTarget(current) != q(normalized(q(current))))) {
+        report("Only a managed prefix folder can be deleted here. Open Prefix Manager to delete an imported Windows environment.");
+        return false;
     }
-    auto next=config; std::erase_if(next.prefixes,[&](const auto &p){return p.path==path;});
-    std::erase_if(next.library_groups, [&](const auto &group) { return group.prefix == path; });
-    std::erase_if(next.shortcuts,[&](const auto &s){return s.prefix==path;}); next.prefix_proton.erase(path); next.last_prefix.clear();
-    return save(next);
+    return removePrefix(current, deleteFiles ? q(normalized(q(current))) : QString());
+}
+
+bool Controller::removePrefix(std::string path, const QString &filesToDelete) {
+    if (busy()) { report("Wait for the current Proton operation to finish before removing a prefix."); return false; }
+    const auto prefix = std::find_if(prefixes.begin(), prefixes.end(), [&](const auto &p) { return p.path == path; });
+    if (path.empty() || prefix == prefixes.end()) { report("This prefix is no longer in the environment list."); return false; }
+    if (filesToDelete.isEmpty() && !prefix->custom) { report("Steam discovers this prefix from its Windows files."); return false; }
+    if (dependencies::busy(path) || std::any_of(dependencyJobs.begin(), dependencyJobs.end(),
+            [&](const auto &entry) { return entry.second.prefix == path; })) {
+        report("Close this prefix's programs and installers first."); return false;
+    }
+    auto next = config;
+    std::erase_if(next.prefixes, [&](const auto &p) { return p.path == path; });
+    std::erase_if(next.library_groups, [&](const auto &g) { return g.prefix == path; });
+    std::erase_if(next.shortcuts, [&](const auto &s) { return s.prefix == path; });
+    next.prefix_proton.erase(path);
+    next.last_prefix = current;
+    if (current == path) {
+        const auto remaining = std::find_if(prefixes.begin(), prefixes.end(), [&](const auto &p) { return p.path != path; });
+        next.last_prefix = remaining == prefixes.end() ? "" : remaining->path;
+    }
+    if (filesToDelete.isEmpty()) return save(next);
+    if (filesToDelete != prefixDeletionTarget(path)) {
+        report("The prefix folder changed. Reload the environments and select it again."); return false;
+    }
+    for (const auto &volume : QStorageInfo::mountedVolumes()) {
+        if (volume.rootPath() == filesToDelete || volume.rootPath().startsWith(filesToDelete + '/')) {
+            report("Unmount the drive inside this prefix before deleting it: " + volume.rootPath()); return false;
+        }
+    }
+    const auto base = q(normalized(q(path)));
+    QFile lock(base + "/.xetalproton.lock");
+    if (!lock.open(QIODevice::ReadWrite) || flock(lock.handle(), LOCK_EX | LOCK_NB) != 0 || runningOutsidePanel(base)) {
+        report("Close this prefix's programs and installers and check that its folder is writable."); return false;
+    }
+
+    // Stage on the same filesystem. A competing configuration write must leave every file recoverable.
+    QTemporaryDir staging(QFileInfo(filesToDelete).absolutePath() + "/.removed-XXXXXX");
+    if (!staging.isValid()) { report("Cannot prepare the prefix folder for deletion."); return false; }
+    staging.setAutoRemove(false);
+    QStringList contents{filesToDelete};
+    const QString records = base + "/.xetalproton-dependencies.json";
+    if (filesToDelete != base && QFileInfo::exists(records)) contents.append(records);
+    QStringList moved;
+    auto staged = [&](const QString &file) { return staging.filePath(QFileInfo(file).fileName()); };
+    auto restore = [&] {
+        for (const auto &file : moved) {
+            if (!QDir().rename(staged(file), file)) {
+                report("Could not restore all prefix files. The remaining files are in " + staging.path());
+                return;
+            }
+        }
+        QDir().rmdir(staging.path());
+    };
+    for (const auto &file : contents) {
+        if (!QDir().rename(file, staged(file))) {
+            report("Cannot move the prefix files for removal."); restore(); return false;
+        }
+        moved.append(file);
+    }
+    if (!save(next)) { restore(); return false; }
+    start(Remove, [retired = staging.path().toStdString()](auto &job) {
+        job.report("Removing prefix files");
+        std::error_code ec;
+        fs::remove_all(retired, ec);
+        TaskResult result;
+        result.message = ec ? "Prefix removed from the list; some files remain at " + retired : "Prefix and its Windows files removed.";
+        return result;
+    });
+    return true;
 }
 Shortcut *Controller::shortcut(const std::string &id) {
     for (auto &s:config.shortcuts) if (s.id==id) return &s;

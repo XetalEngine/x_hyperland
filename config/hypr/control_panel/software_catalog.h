@@ -23,7 +23,7 @@ struct SoftwareApp {
             version, installedVersion, installedPackage, license, website, desktopFile, searchText, action, accent, tagline,
             debId, debNote;
     QStringList categories;
-    int featuredOrder=100;
+    int featuredOrder=100, searchRank=0;
     bool installed=false, available=false, featured=false, essential=false;
     static SoftwareApp fromJson(const QJsonObject &value, const QString &root);
 };
@@ -47,7 +47,7 @@ private:
     QTreeWidget *tree;
     QLineEdit *search;
     QCheckBox *pacman, *yay, *paru;
-    QLabel *heading, *subtitle, *count, *notice, *cacheStatus, *empty;
+    QLabel *heading, *subtitle, *count, *notice, *aurNotice, *cacheStatus, *empty;
     QListView *grid;
     SoftwareAppModel *model;
     QStackedWidget *results;
@@ -68,6 +68,8 @@ private:
     void applyCatalog(const QJsonObject &value);
     void refilter(bool resetScroll=false);
     void sourceChanged();
+    QString aurSearchTerm() const;
+    void scheduleAur();
     void requestAur(bool force=false);
     void finishAur(int code,QProcess::ExitStatus status);
     QString aurHelper() const;

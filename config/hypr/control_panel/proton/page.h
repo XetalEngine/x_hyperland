@@ -25,6 +25,11 @@ private:
     QPushButton *cancelButton, *older, *download, *removeInstalled, *useInstalled;
     QPushButton *dependencyInstall, *dependencyStop;
     LibraryBoard *libraryBoard;
+    QWidget *prefixManager;
+    enum PrefixRole { PrefixPath = Qt::UserRole, RegisteredPrefix, DeletionTarget };
+    QListWidget *prefixList;
+    QLabel *prefixDetails;
+    QPushButton *prefixRemove;
     QPlainTextEdit *processLog, *events;
     QLineEdit *releaseSearch, *dependencySearch, *librarySearch;
     QStackedWidget *libraryStack;
@@ -45,6 +50,12 @@ private:
     void buildTools();
     void buildDependencies();
     void buildProcesses();
+    void buildPrefixManager();
+    void refreshPrefixManager(bool selectActive);
+    void selectManagedPrefix();
+    void removeSelectedPrefix();
+    void newPrefix();
+    void importPrefix();
     void buildSettings();
     void refresh();
     void refreshLibrary();

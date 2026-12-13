@@ -180,7 +180,7 @@ class KVMSettings(VMStart2):
     def set_editor_polling(self, active):
         # The resident editor only needs these UI updates while it is open.
         for timer in (self._dirty_timer, self._hist_timer, self.issue_timer,
-                      self.tab_virtual.timer, self.tab_dual.timer):
+                      self.tab_virtual.timer, self.tab_dual.timer, self.tab_split.timer):
             if active: timer.start()
             else: timer.stop()
         if not active: self.issue_delegate.timer.stop()
@@ -211,8 +211,10 @@ class KVMSettings(VMStart2):
         self._mount_components(self.tab_wizard.component_host)
         self.tab_virtual.before_launch=lambda:self._ready(self.tab_virtual._launch,mode='virtual')
         self.tab_dual.before_launch=lambda:self._ready(self.tab_dual._launch)
+        self.tab_split.before_launch=lambda:self._ready(self.tab_split._launch,mode='split')
         import launch_permission,launch_wait
         self.tab_virtual.run_operation=lambda work:launch_wait.run(work,self)
+        self.tab_split.run_operation=lambda work:launch_wait.run(work,self)
         self.remember_launch=QCheckBox(tr_ui('Do not ask for sudo again for this VM setup'))
         self.remember_launch.setChecked(launch_permission.preferred())
         self.remember_launch.setEnabled(self.cfg.profile=='windows')
@@ -227,7 +229,7 @@ class KVMSettings(VMStart2):
         permission_layout.addLayout(permission_row)
         from module_warning import ModuleWarning
         self.module_warnings=[ModuleWarning(button,self._install_compatible_kernel) for button in
-                              (self.btn_launch,self.tab_virtual.btn_launch,self.tab_dual.btn_launch)]
+                              (self.btn_launch,self.tab_virtual.btn_launch,self.tab_dual.btn_launch,self.tab_split.btn_launch)]
         self._refresh_module_status()
         self.tab_hw.capture_gpu_rom=self._capture_gpu_rom
         self.tab_wizard.capture_gpu_rom=self._capture_gpu_rom
@@ -556,7 +558,7 @@ class KVMSettings(VMStart2):
 
     def _busy(self):
         if virtual_gpu.service_active():return True
-        for panel in (self.tab_virtual,self.tab_dual):
+        for panel in (self.tab_virtual,self.tab_dual,self.tab_split):
             if getattr(panel,'_submitting',False) or time.monotonic()<getattr(panel,'_submission_deadline',0):return True
             if supervisor_active(virtual_gpu.status(panel.run)):return True
         return False
@@ -660,7 +662,7 @@ class KVMSettings(VMStart2):
 
     def _wizard_finished(self):
         if self.save_session(quiet=True):
-            self.status.setText(tr_ui('Setup saved. Choose Virtual GPU, Single GPU or Dual GPU to continue.'))
+            self.status.setText(tr_ui('Setup saved. Choose a GPU launch mode to continue.'))
             self._select_tab_by_name('Virtual GPU')
 
     def _open_wizard(self):
