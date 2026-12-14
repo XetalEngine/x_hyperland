@@ -182,18 +182,20 @@ NetworkView::NetworkView(QWidget *parent,NetworkDiscovery *scanner,NetworkComput
   auto *identity=new QVBoxLayout(headingBody); identity->setContentsMargins(0,0,0,0); identity->setSpacing(2);
   auto *title=new QLabel(FusionI18n::text("Network")); title->setObjectName("networkHeading"); auto font=title->font(); font.setPixelSize(22); font.setBold(true); title->setFont(font);
   identity->addWidget(title);
-  auto *subtitle=new QLabel(FusionI18n::text("Computers and shared folders")); subtitle->setObjectName("networkSubtitle"); identity->addWidget(subtitle);
+  auto *subtitle=new QLabel(FusionI18n::text("Computers and shared folders")); subtitle->setObjectName("networkSubtitle"); subtitle->setWordWrap(true); identity->addWidget(subtitle);
   actions=new QWidget; actions->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
   actionsLayout=new QGridLayout(actions); actionsLayout->setContentsMargins(0,0,0,0); actionsLayout->setSpacing(6);
-  auto *connectButton=new QPushButton(FusionI18n::text("Connect to computer…"),actions); connectButton->setObjectName("networkConnect");
+  connectButton=new QPushButton(FusionI18n::text("Connect to computer…"),actions); connectButton->setObjectName("networkConnect");
+  connectButton->setToolTip(FusionI18n::text("Connect to computer…"));
   connect(connectButton,&QPushButton::clicked,this,&NetworkView::connectRequested);
-  auto *credentials=new QPushButton(FusionI18n::text("Saved Credentials"),actions); credentials->setObjectName("networkSavedCredentials");
+  credentials=new QPushButton(FusionI18n::text("Saved Credentials"),actions); credentials->setObjectName("networkSavedCredentials");
   credentials->setIcon(Fusion::icon("dialog-password","preferences-desktop-user-password"));
   credentials->setToolTip(FusionI18n::text("Forget remembered network usernames and passwords"));
   connect(credentials,&QPushButton::clicked,this,[this] {
     auto *dialog=new NetworkCredentialsDialog(known,this); dialog->setAttribute(Qt::WA_DeleteOnClose); dialog->open();
   });
   rescan=new QPushButton(FusionI18n::text("Scan again"),actions); rescan->setObjectName("networkScan");
+  rescan->setToolTip(FusionI18n::text("Scan again") + " · F5");
   connect(rescan,&QPushButton::clicked,this,[this] { if (busy) stop(); else scan(); });
   viewButtons=new QWidget; viewButtons->setObjectName("networkViewButtons"); viewButtons->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
   viewButtonsLayout=new QGridLayout(viewButtons); viewButtonsLayout->setContentsMargins(0,0,0,0); viewButtonsLayout->setSpacing(4);
@@ -252,11 +254,11 @@ NetworkView::NetworkView(QWidget *parent,NetworkDiscovery *scanner,NetworkComput
     for (const auto &key : entries.keys())
       if (key!=helpKey && key!=driveKey && !entries[key]->data(EntryRole).value<NetworkEntry>().computer) delete entries.take(key);
     known->refreshAvailability(); scheduleSizing();
-    rescan->setText(FusionI18n::text("Stop scan")); progress->show(); updateStatus(); layoutHeader(); emit selectionChanged();
+    rescan->setText(FusionI18n::text("Stop scan")); rescan->setToolTip(FusionI18n::text("Stop scan")); progress->show(); updateStatus(); layoutHeader(); emit selectionChanged();
   });
   connect(discovery,&NetworkDiscovery::found,this,&NetworkView::addEntry);
   connect(discovery,&NetworkDiscovery::finished,this,[this](const QString &message) {
-    busy=false; outcome=message; progress->hide(); rescan->setText(FusionI18n::text("Scan again")); applyPlace(); updateStatus(); layoutHeader();
+    busy=false; outcome=message; progress->hide(); rescan->setText(FusionI18n::text("Scan again")); rescan->setToolTip(FusionI18n::text("Scan again") + " · F5"); applyPlace(); updateStatus(); layoutHeader();
   });
   connect(known,&NetworkComputers::changed,this,&NetworkView::syncComputers);
   NetworkEntry help; help.key=helpKey; help.name="Help"; help.description="Windows & Linux sharing"; help.icon="help-about";
@@ -331,6 +333,9 @@ void NetworkView::changeEvent(QEvent *event) {
 }
 void NetworkView::layoutHeader() {
   if (!headerLayout || !viewChoices) return;
+  const bool compact = width() < 220;
+  connectButton->setText(compact ? FusionI18n::text("Connect…") : FusionI18n::text("Connect to computer…"));
+  credentials->setText(compact ? FusionI18n::text("Credentials") : FusionI18n::text("Saved Credentials"));
   QList<QWidget *> actionItems, choices;
   for (auto *button : actions->findChildren<QPushButton *>(QString(),Qt::FindDirectChildrenOnly)) actionItems << button;
   for (auto *button : viewButtons->findChildren<QToolButton *>(QString(),Qt::FindDirectChildrenOnly))
@@ -339,7 +344,7 @@ void NetworkView::layoutHeader() {
     int width=0; for (const auto *widget : widgets) width+=widget->sizeHint().width();
     return width+qMax(0,widgets.size()-1)*gap;
   };
-  const int available=qMax(160,width()-28), identity=headingBody->sizeHint().width();
+  const int available=qMax(1,width()-28), identity=headingBody->sizeHint().width();
   const bool beside=identity+12+qMax(widthOf(actionItems,6),widthOf(choices,4))<=available;
   QString signature=QString::number(available)+':'+QString::number(identity);
   for (auto *widget : actionItems) signature+=':'+QString::number(widget->sizeHint().width())+'x'+QString::number(widget->sizeHint().height());

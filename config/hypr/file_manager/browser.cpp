@@ -741,7 +741,7 @@ Browser::~Browser() {
   for (auto *child : findChildren<QObject *>())
     disconnect(child, nullptr, this, nullptr);
   model->dirLister()->stop();
-  // FilesWindow hosts this tab's address controls in its shared toolbar.
+  // FilesWindow hosts this tab's address controls in its pane's toolbar.
   if (navigationRow) delete navigationRow;
 }
 void Browser::navigate(const QUrl &url) {
@@ -765,7 +765,7 @@ void Browser::load(const QUrl &url) {
   closeSearch();
   pendingSelection.clear();
   notice->hide();
-  applyFolderView(url);
+  applyViewState(preferences->folderView(url));
   filter->setText(pendingPlace.value("filter").toString());
   listingBusy = !Fusion::isComputer(url) && !Fusion::isNetwork(url);
   ++accessGeneration;
@@ -880,15 +880,27 @@ void Browser::selectUrl(const QUrl &url) {
       index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
   view()->scrollTo(index);
 }
+QVariantMap Browser::viewState() const {
+  return {{"view", viewMode}, {"columns", details->header()->saveState()},
+          {"hidden", model->dirLister()->showHiddenFiles()}, {"thumbnails", thumbnailsVisible},
+          {"preview", previewVisible}, {"previewWidth", previewWidth}};
+}
 void Browser::saveView() {
   if (applyingView || loadedUrl.isEmpty()) return;
-  preferences->setFolderView(loadedUrl, {{"view", viewMode}, {"columns", details->header()->saveState()},
-      {"hidden", model->dirLister()->showHiddenFiles()}, {"thumbnails", thumbnailsVisible},
-      {"preview", previewVisible}, {"previewWidth", previewWidth}});
+  const auto current = viewState();
+  if (current == savedView) return;
+  // Another tab can have the same folder open. Only write changes made here.
+  auto stored = preferences->folderView(loadedUrl);
+  for (auto it = current.cbegin(); it != current.cend(); ++it)
+    if (savedView.value(it.key()) != it.value()) stored.insert(it.key(), it.value());
+  preferences->setFolderView(loadedUrl, stored);
+  savedView = current;
 }
-void Browser::applyFolderView(const QUrl &url) {
+void Browser::copyViewFrom(const Browser &source) {
+  applyViewState(source.viewState());
+}
+void Browser::applyViewState(const QVariantMap &state) {
   applyingView = true;
-  const auto state = preferences->folderView(url);
   const auto columns = state.value("columns", defaultColumns).toByteArray();
   if (!details->header()->restoreState(columns)) details->header()->restoreState(defaultColumns);
   details->setColumnHidden(KDirModel::Name, false);
@@ -897,6 +909,7 @@ void Browser::applyFolderView(const QUrl &url) {
   model->dirLister()->setShowHiddenFiles(state.value("hidden", false).toBool());
   setThumbnails(state.value("thumbnails", true).toBool());
   setView(state.value("view", 2).toInt());
+  savedView = viewState();
   applyingView = false;
 }
 void Browser::setPreview(bool visible, int width) {
@@ -944,13 +957,17 @@ void Browser::editAddress() {
   navigator->editor()->setFocus();
   navigator->editor()->lineEdit()->selectAll();
 }
-bool Browser::searchActive() const { return search && !search->isHidden(); }
+bool Browser::searchActive() const { return searchViewport && !searchViewport->isHidden(); }
 void Browser::beginSearch() {
   if (Fusion::isNetwork(location())) { filter->setFocus(); return; }
   if (!search) {
-    search = new SearchPane(this);
-    static_cast<QVBoxLayout *>(layout())->addWidget(search, 1);
-    search->hide();
+    searchViewport = new QScrollArea(this);
+    searchViewport->setWidgetResizable(true);
+    searchViewport->setFrameShape(QFrame::NoFrame);
+    search = new SearchPane;
+    searchViewport->setWidget(search);
+    static_cast<QVBoxLayout *>(layout())->addWidget(searchViewport, 1);
+    searchViewport->hide();
     connect(search, &SearchPane::closeRequested, this, &Browser::closeSearch);
     connect(search, &SearchPane::selectionChanged, this, &Browser::selectionChanged);
     connect(search, &SearchPane::openRequested, this, [this](const QUrl &url, bool directory) {
@@ -964,16 +981,17 @@ void Browser::beginSearch() {
   if (!searchActive()) search->setLocation(location());
   stack->hide();
   notice->hide();
-  search->show();
+  searchViewport->show();
   search->focusQuery();
   emit selectionChanged();
 }
 void Browser::closeSearch() {
   if (!searchActive()) return;
+  const bool focused = search->isAncestorOf(QApplication::focusWidget());
   search->cancel();
-  search->hide();
+  searchViewport->hide();
   stack->show();
-  view()->setFocus();
+  if (focused) view()->setFocus();
   emit selectionChanged();
   updateStatus();
 }
@@ -1118,12 +1136,14 @@ void Browser::updateFolderMessage() {
           "The desktop will ask for your credentials. The mounted system’s login password is not used.\n\n" + listingError);
       folderSymbol->setPixmap(Fusion::icon("folder-locked", "dialog-password").pixmap(48, 48));
       folderAction->setText(FusionI18n::text("Unlock folder…"));
+      folderAction->setToolTip({});
       currentFolderAction = FolderAction::Unlock;
     } else {
       folderHeading->setText(FusionI18n::text("Could not open this folder"));
       folderExplanation->setText(listingError);
       folderSymbol->setPixmap(Fusion::icon("dialog-warning").pixmap(48, 48));
       folderAction->setText(FusionI18n::text("Try again"));
+      folderAction->setToolTip(FusionI18n::text("Try again") + " · F5");
       currentFolderAction = FolderAction::Retry;
     }
   } else if (!listingBusy && proxy->rowCount() == 0 && filter->text().isEmpty() &&
@@ -1134,6 +1154,7 @@ void Browser::updateFolderMessage() {
       folderExplanation->setText(QString("%1 hidden item(s) are available here. Linux settings and app data often have names beginning with a dot.\n\nShow hidden files to see them · Ctrl+H").arg(all.size()));
       folderSymbol->setPixmap(Fusion::icon("folder-hidden", "folder").pixmap(48, 48));
       folderAction->setText(FusionI18n::text("Show hidden files"));
+      folderAction->setToolTip(FusionI18n::text("Show hidden files") + " · Ctrl+H / Alt+.");
       currentFolderAction = FolderAction::ShowHidden;
     }
   }

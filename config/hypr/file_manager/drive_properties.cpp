@@ -220,6 +220,7 @@ DrivePreview::DrivePreview(QWidget *parent) : QScrollArea(parent) {
   }
   auto *properties = new QPushButton(FusionI18n::text("Full properties…"));
   properties->setObjectName("drivePreviewProperties");
+  properties->setToolTip(FusionI18n::text("Drive properties") + " · Alt+Enter");
   properties->setCursor(Qt::PointingHandCursor);
   connect(properties, &QPushButton::clicked, this, [this] {
     if (!volume.device.isEmpty()) emit propertiesRequested(volume);

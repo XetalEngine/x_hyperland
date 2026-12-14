@@ -113,6 +113,7 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   row->addWidget(settingsButton);
   searchButton = new QPushButton(FusionI18n::text("Search"));
   searchButton->setObjectName("searchStart");
+  searchButton->setToolTip(FusionI18n::text("Start search from the query field") + " · Enter");
   row->addWidget(searchButton);
   auto *close = new QToolButton;
   close->setText("×");
@@ -168,6 +169,7 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   auto *open = new QPushButton(FusionI18n::text("Open file"));
   auto *reveal = new QPushButton(FusionI18n::text("Show in folder"));
   auto *copy = new QPushButton(FusionI18n::text("Copy paths"));
+  copy->setToolTip(FusionI18n::text("Copy paths") + " · Ctrl+Shift+C");
   exportButton = new QPushButton(FusionI18n::text("Export CSV…"));
   for (auto *button : {open, reveal, copy}) {
     button->setEnabled(false);
@@ -198,6 +200,7 @@ SearchPane::SearchPane(QWidget *parent) : QWidget(parent) {
   footer->addWidget(status, 1);
   stopButton = new QPushButton(FusionI18n::text("Stop"));
   stopButton->setObjectName("searchStop");
+  stopButton->setToolTip(FusionI18n::text("Stop search") + " · Escape");
   stopButton->setEnabled(false);
   footer->addWidget(stopButton);
   layout->addLayout(footer);

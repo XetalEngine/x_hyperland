@@ -71,7 +71,7 @@ signals:
   void changed();
   void message(const QString &text);
   void populateFileMenu(QMenu *menu, const Volume &volume);
-  void browse(const QUrl &url);
+  void browse(const QUrl &url, QWidget *origin);
 
 private:
   QProcess scan, operation;
@@ -80,6 +80,7 @@ private:
   QTimer timer, operationTimeout;
   AutoMountPolicy autoMountPolicy;
   QString openAfterMount;
+  QPointer<QWidget> mountOrigin;
   bool refreshAgain = false;
   bool scanningEnabled = true;
   bool automaticMounting = false;

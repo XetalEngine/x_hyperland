@@ -212,7 +212,7 @@ DriveShelf::DriveShelf(Fusion::Preferences *settings, Drives *service, QWidget *
   headingBody = new QWidget;
   auto *identity = new QVBoxLayout(headingBody); identity->setContentsMargins(0, 0, 0, 0); identity->setSpacing(2);
   auto *title = new QLabel(FusionI18n::text("This PC")); title->setObjectName("computerHeading"); identity->addWidget(title);
-  auto *subtitle = new QLabel(FusionI18n::text("Storage and devices")); subtitle->setObjectName("computerSubtitle"); identity->addWidget(subtitle);
+  auto *subtitle = new QLabel(FusionI18n::text("Storage and devices")); subtitle->setObjectName("computerSubtitle"); subtitle->setWordWrap(true); identity->addWidget(subtitle);
   showUnmounted = new QCheckBox(FusionI18n::text("Show unmounted drives"), this); showUnmounted->setObjectName("showUnmountedDrives");
   showUnmounted->setToolTip(FusionI18n::text("Show the Unmounted devices section. Connected removable devices stay visible."));
   showUnmounted->setChecked(preferences->settings.value("computer/showUnmounted", true).toBool());
@@ -256,6 +256,32 @@ DriveShelf::DriveShelf(Fusion::Preferences *settings, Drives *service, QWidget *
     preferences->settings.setValue("computer/viewMode", viewModes.value(mode, "win7-themed"));
     preferences->settings.setValue("computer/listView", mode == 1);
     topologyChanged = true; refresh();
+  });
+  displayMenu = new QToolButton(this);
+  displayMenu->setObjectName("computerDisplayMenu");
+  displayMenu->setText(FusionI18n::text("Display"));
+  displayMenu->setIcon(Fusion::symbolicIcon("view-grid"));
+  displayMenu->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  displayMenu->setToolTip(FusionI18n::text("Drive layout and visibility"));
+  displayMenu->setPopupMode(QToolButton::InstantPopup);
+  auto *compactMenu = new QMenu(displayMenu);
+  displayMenu->setMenu(compactMenu);
+  connect(compactMenu, &QMenu::aboutToShow, this, [this, compactMenu] {
+    compactMenu->clear();
+    if (preferences->settings.value("computer/showUnmountedControl", true).toBool()) {
+      auto *filter = compactMenu->addAction(showUnmounted->text(), showUnmounted, &QAbstractButton::click);
+      filter->setCheckable(true);
+      filter->setChecked(showUnmounted->isChecked());
+      compactMenu->addSeparator();
+    }
+    if (preferences->settings.value("computer/showViewButtons", true).toBool())
+      for (int i = 0; i < viewModes.size(); ++i) {
+        auto *button = viewChoices->button(i);
+        if (button->isHidden()) continue;
+        auto *item = compactMenu->addAction(button->icon(), button->accessibleName(), button, &QAbstractButton::click);
+        item->setCheckable(true);
+        item->setChecked(button->isChecked());
+      }
   });
   layout->addLayout(headerLayout); layoutHeader();
   scroll = new QScrollArea; scroll->setObjectName("computerDrivesScroll"); scroll->setWidgetResizable(true);
@@ -314,17 +340,19 @@ void DriveShelf::layoutHeader() {
   standardButtons->setVisible(showStandard); themedButtons->setVisible(showThemed);
   const bool showButtons = (showStandard || showThemed) && preferences->settings.value("computer/showViewButtons", true).toBool();
   const bool showFilter = preferences->settings.value("computer/showUnmountedControl", true).toBool();
-  showUnmounted->setVisible(showFilter);
-  viewButtons->setVisible(showButtons);
   const int available = width() - 28, title = headingBody->sizeHint().width();
   const int standard = showStandard ? standardButtons->sizeHint().width() : 0, themed = showThemed ? themedButtons->sizeHint().width() : 0;
   const int gap = showStandard && showThemed ? 12 : 0;
   const bool wrap = showStandard && showThemed && standard + themed + gap > available;
   const int controls = showButtons ? (wrap ? qMax(standard, themed) : standard + themed + gap) : 0;
   const int filter = showFilter ? showUnmounted->sizeHint().width() : 0;
+  const bool compact = (showButtons && controls > available) || (showFilter && filter > available);
+  displayMenu->setVisible(compact);
+  viewButtons->setVisible(showButtons && !compact);
+  showUnmounted->setVisible(showFilter && !compact);
   const int next = title + filter + controls + 36 <= available ? 0 : title + filter + 12 <= available ? 1 : 2;
   const int state = next + (wrap ? 3 : 0) + (showButtons ? 6 : 0) + (showFilter ? 12 : 0)
-      + (showStandard ? 24 : 0) + (showThemed ? 48 : 0);
+      + (showStandard ? 24 : 0) + (showThemed ? 48 : 0) + (compact ? 96 : 0);
   if (headerMode == state) return;
   headerMode = state;
   while (auto *item = viewButtonsLayout->takeAt(0)) delete item;
@@ -334,7 +362,9 @@ void DriveShelf::layoutHeader() {
   viewButtonsLayout->setColumnMinimumWidth(1, 0);
   while (auto *item = headerLayout->takeAt(0)) delete item;
   headerLayout->addWidget(headingBody, 0, 0);
-  if (next == 0) {
+  if (compact) {
+    headerLayout->addWidget(displayMenu, 1, 0, Qt::AlignLeft);
+  } else if (next == 0) {
     headerLayout->addWidget(showUnmounted, 0, 1, Qt::AlignRight | Qt::AlignVCenter);
     headerLayout->addWidget(viewButtons, 0, 2, Qt::AlignRight | Qt::AlignVCenter);
   } else {

@@ -187,6 +187,26 @@ The compact toolbar contains the address and folder filter. Choose **Details**
 on the right or press **Alt+P** to show or hide the details pane. The **+** beside
 the last tab opens This PC in a new tab, as does **Ctrl+T**.
 
+**Split View** (**F3**) opens a second pane at the current location with its
+navigation history and Details setting. Each pane has its own tabs, tree,
+address, filter and preview. Both toolbars have **Back**, **Forward**, **Up**,
+**Refresh**, **New folder**, **Folder view** and **Details**. The address and
+filter share a second row when the pane is narrow. **Split View** and the
+settings menu appear once in the window toolbar. Click a pane or press **F6**
+to send keyboard shortcuts to it. Drag the center divider to resize the two
+sides. Returning to one view keeps the focused tab selected and retains the
+other locations as tabs.
+
+Right-click a tab to move it with **Send to View 1** or **Send to View 2**,
+or choose **Close tab**. Sending to View 2 opens a second pane if needed.
+Moving the only tab in a pane leaves **This PC** on that side.
+
+Under **Configure Fusion Files → Split View**, you can start new browser
+windows in Split View, hide the second navigation tree, or automatically
+collapse and restore Details as a pane changes width. New windows start with
+one pane by default. The second tree starts visible, and automatic collapse
+is opt-in. Toolbar buttons show their assigned shortcuts on hover.
+
 This PC keeps physical disks and their partitions grouped in compact cards with
 symbolic icons and thin capacity bars. The card view uses fixed 380 × 120 tiles,
 including prefixes and standalone

@@ -147,7 +147,7 @@ Drives::Drives(QObject *parent, bool automatic, bool autoMount,
           const QString requested = std::exchange(openAfterMount, QString());
           for (const auto &volume : volumes)
             if (volume.device == requested && volume.mounted())
-              emit browse(QUrl::fromLocalFile(volume.mount));
+              emit browse(QUrl::fromLocalFile(volume.mount), mountOrigin);
         }
         if (automaticMounting) mountAutomatically();
       });
@@ -286,7 +286,7 @@ void Drives::operate(const Volume &snapshot, const QString &action,
   if (action == "open" && volume.mounted()) {
     const auto location = mountedLocation(volume);
     if (!location.isEmpty())
-      emit browse(location);
+      emit browse(location, parent);
     return;
   }
   if ((action == "mount" || action == "force" || action == "open") &&
@@ -319,8 +319,10 @@ void Drives::operate(const Volume &snapshot, const QString &action,
     if (volume.mounted())
       return;
     args = FusionVolumes::mount(volume.device, action == "force");
-    if (action == "open")
+    if (action == "open") {
       openAfterMount = volume.device;
+      mountOrigin = parent;
+    }
   } else if (action == "eject" && volume.usb() && !volume.mounted()) {
     args = {"power-off", "-b", volume.device};
   } else

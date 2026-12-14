@@ -73,6 +73,7 @@ private:
   QGridLayout *grid;
   QLabel *empty = nullptr, *hint = nullptr;
   QToolButton *originalButton = nullptr, *shelfButton = nullptr, *listButton = nullptr;
+  QToolButton *displayMenu = nullptr;
   QButtonGroup *viewChoices = nullptr;
   QCheckBox *showUnmounted = nullptr;
   QStackedWidget *viewStack = nullptr;

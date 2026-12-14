@@ -43,12 +43,32 @@
 #include <KPropertiesDialog>
 #include <KService>
 #include <memory>
+#include <utility>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
 #include <QAccessibilityHints>
 #endif
 
 namespace {
 enum PlaceRole { UrlRole = Qt::UserRole, PinRole, VolumeRole, SectionRole, NetworkComputerRole };
+class FolderTabMenu final : public QMenu {
+public:
+  using QMenu::QMenu;
+protected:
+  void keyPressEvent(QKeyEvent *event) override {
+    // A popup takes keyboard input from the window. Honor the shortcut here
+    // so Ctrl+W acts on the tab under the menu, even if it is a background tab.
+    const QKeySequence key(event->keyCombination());
+    for (auto *action : actions()) {
+      if (!action->shortcut().isEmpty() && action->shortcut() == key && action->isEnabled()) {
+        close();
+        action->trigger();
+        return;
+      }
+    }
+    QMenu::keyPressEvent(event);
+  }
+};
+
 class FolderTabs final : public QTabWidget {
 protected:
   void initStyleOption(QStyleOptionTabWidgetFrame *option) const override {
@@ -420,6 +440,43 @@ bool isTextEditing() {
          qobject_cast<QPlainTextEdit *>(focus);
 }
 } // namespace
+struct FilesWindow::Pane : QSplitter {
+  explicit Pane(FilesWindow *owner) : owner(owner) {}
+  FilesWindow *const owner;
+  QWidget *frame = nullptr;
+  QToolBar *localToolbar = nullptr, *addressToolbar = nullptr, *toolbar = nullptr;
+  QStackedWidget *addressHost = nullptr;
+  QToolButton *views = nullptr, *emptyTrash = nullptr;
+  QActionGroup *viewActions = nullptr;
+  QAction *back = nullptr, *forward = nullptr, *up = nullptr, *refresh = nullptr;
+  QAction *addressAction = nullptr, *emptyTrashAction = nullptr, *newFolder = nullptr;
+  QAction *viewMenuAction = nullptr, *detailsAction = nullptr;
+  QTabWidget *tabs = nullptr;
+  QTreeWidget *places = nullptr;
+  QTreeWidgetItem *quickRoot = nullptr, *networkRoot = nullptr, *googleDrivePlace = nullptr;
+  XetalPreview::Pane *preview = nullptr;
+  DrivePreview *drivePreview = nullptr;
+  QLabel *remotePreview = nullptr;
+  QStackedWidget *previewStack = nullptr;
+  QPointer<QWidget> lastFocus;
+  bool split = false, focused = false, forceDetails = false;
+  int treeWidth = 210, splitPreviewWidth = 0;
+
+  Browser *browser() const { return qobject_cast<Browser *>(tabs->currentWidget()); }
+  void resizeEvent(QResizeEvent *event) override {
+    QSplitter::resizeEvent(event);
+    if (split && owner->secondary && event->oldSize().width() != width()) owner->layoutPane(this);
+  }
+  void paintEvent(QPaintEvent *event) override {
+    QSplitter::paintEvent(event);
+    if (split) {
+      QPainter painter(this);
+      painter.fillRect(0, 0, width(), contentsMargins().top(),
+                       focused ? palette().highlight() : palette().mid());
+    }
+  }
+};
+
 FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
                          const QString &settingsPath, const QString &geometryKey)
     : preferences(settingsPath), geometryKey(geometryKey.isEmpty()
@@ -448,73 +505,30 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   drives = new Drives(this, scanDrives);
   connect(drives, &Drives::populateFileMenu, this,
           &FilesWindow::addVolumeActions);
-  auto *toolbar = addToolBar("Navigation");
+  auto *toolbar = windowToolbar = addToolBar("Navigation");
   toolbar->setObjectName("filesToolbar");
   toolbar->setMovable(false);
   toolbar->setIconSize({18, 18});
-  auto tool = [&](const QString &icon, const QString &label,
-                  const std::function<void()> &call) {
-    auto *a = toolbar->addAction(Fusion::icon(icon), label);
-    a->setProperty("fusionIcon", icon);
-    connect(a, &QAction::triggered, this, call);
-    return a;
-  };
-  backAction =
-      tool("go-previous", "Back", [this] { browser()->navigator->goBack(); });
-  forwardAction =
-      tool("go-next", "Forward", [this] { browser()->navigator->goForward(); });
-  upAction = tool("go-up", "Up", [this] { browser()->navigator->goUp(); });
-  tool("view-refresh", "Refresh", [this] { browser()->refresh(); });
-  toolbar->addSeparator();
+  brandSeparator = toolbar->addSeparator();
   auto *brand = new QLabel(FusionI18n::text("Fusion Files"));
   brand->setObjectName("filesBrand");
   QFont brandFont = font();
   brandFont.setPointSize(10);
   brandFont.setBold(true);
   brand->setFont(brandFont);
-  toolbar->addWidget(brand)->setObjectName("filesBrandAction");
-  addressHost = new QStackedWidget;
-  addressHost->setObjectName("navigationHost");
-  addressHost->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-  toolbar->addWidget(addressHost);
-  auto *empty = new QToolButton;
-  empty->setObjectName("emptyTrashButton");
-  empty->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  empty->setText(FusionI18n::text("Empty Trash")); empty->setIcon(Fusion::icon("user-trash"));
-  connect(empty, &QToolButton::clicked, this, [this] { Fusion::emptyTrash(this); });
-  emptyTrashAction = toolbar->addWidget(empty);
-  emptyTrashAction->setVisible(false);
-  auto *folder =
-      tool("folder-new", "New folder", [this] { runAction("newFolder"); });
-  folder->setToolTip(FusionI18n::text("New folder · Ctrl+Shift+N"));
-  views = new QToolButton;
-  views->setObjectName("viewMode");
-  views->setPopupMode(QToolButton::InstantPopup);
-  views->setToolButtonStyle(Qt::ToolButtonIconOnly);
-  views->setAccessibleName(FusionI18n::text("Folder view"));
-  auto *viewMenu = new QMenu(views);viewMenu->setObjectName("folderViewMenu");views->setMenu(viewMenu);
-  viewActions = new QActionGroup(this);viewActions->setExclusive(true);
-  const QStringList viewNames{"Small icons", "Medium icons", "Large icons", "List", "Details"};
-  for (int mode=0;mode<viewNames.size();++mode) {
-    const QString icon = mode==4 ? "view-list-details" : mode==3 ? "view-list-icons" : "view-grid";
-    auto *action=viewMenu->addAction(Fusion::icon(icon),FusionI18n::text(viewNames[mode]));
-    action->setProperty("fusionIcon",icon);action->setObjectName("folderView"+QString::number(mode));
-    action->setData(mode);action->setCheckable(true);viewActions->addAction(action);
-  }
-  toolbar->addWidget(views);
-  previewAction = toolbar->addAction(Fusion::symbolicIcon("sidebar-show-right-symbolic"),
-      FusionI18n::text("Details"), this, [this](bool visible) {
-        if (browser()) browser()->setPreview(visible,
-            previewStack->isVisible() ? previewStack->width() : -1);
-        updateCurrent();
-      });
-  previewAction->setObjectName("previewPaneAction");
-  previewAction->setCheckable(true);
-  previewAction->setChecked(preferences.settings.value("preview", true).toBool());
-  previewAction->setToolTip(FusionI18n::text("Show or hide the details pane") + " · Alt+P");
-  auto *detailsButton = qobject_cast<QToolButton *>(toolbar->widgetForAction(previewAction));
-  detailsButton->setObjectName("detailsPaneButton");
-  detailsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  brandAction = toolbar->addWidget(brand);
+  brandAction->setObjectName("filesBrandAction");
+  auto *spacer = new QWidget;
+  spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  windowSpacer = toolbar->addWidget(spacer);
+  windowSpacer->setVisible(false);
+  splitAction = toolbar->addAction(Fusion::symbolicIcon("view-columns"), FusionI18n::text("Split View"));
+  splitAction->setObjectName("splitViewAction");
+  splitAction->setCheckable(true);
+  connect(splitAction, &QAction::triggered, this, &FilesWindow::setSplitView);
+  auto *splitButton = qobject_cast<QToolButton *>(toolbar->widgetForAction(splitAction));
+  splitButton->setObjectName("splitViewButton");
+  splitButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   auto *menuButton = new QToolButton;
   menuButton->setProperty("fusionIcon", "application-menu");
   menuButton->setIcon(Fusion::icon("application-menu"));
@@ -524,7 +538,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   auto *menu = new QMenu(menuButton);
   menuButton->setMenu(menu);
   menu->setObjectName("fileOptionsMenu");
-  toolbar->addWidget(menuButton);
+  optionsAction = toolbar->addWidget(menuButton);
   windowControlsSeparator = toolbar->addSeparator();
   windowControlsAction = toolbar->addWidget(new FusionChrome::Controls(this));
   updateWindowControls();
@@ -563,167 +577,22 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   auto *layout = new QVBoxLayout(body);
   layout->setContentsMargins(0, 0, 0, 0);
   setCentralWidget(body);
-  splitter = new QSplitter;
-  splitter->setHandleWidth(6);
-  layout->addWidget(splitter);
-  auto *tree = new PlacesTree;
-  places = tree;
-  places->setObjectName("places");
-  places->setHeaderHidden(true);
-  places->setIndentation(17);
-  places->setIconSize({21, 21});
-  places->setMinimumWidth(165);
-  places->setContextMenuPolicy(Qt::CustomContextMenu);
-  places->setDragEnabled(true);
-  places->setAcceptDrops(true);
-  places->setDropIndicatorShown(true);
-  splitter->addWidget(places);
-  tree->pin = [this](const QUrl &url) { pin(url); };
-  tree->transfer = [this](KJob *job) { track(job); };
-  tree->reorder = [this](int from, int to) {
-    preferences.settings.sync();
-    auto list = preferences.places();
-    // A second Files window may have edited the bookmarks during this drag.
-    bool sameOrder = quickRoot->childCount() == list.size();
-    for (int i = 0; sameOrder && i < list.size(); ++i)
-      sameOrder = quickRoot->child(i)->data(0, UrlRole).toString() == list[i].value("url").toString();
-    if (!sameOrder || from < 0 || to < 0 || from >= list.size() || to >= list.size()) {
-      rebuildPlaces();
-      return false;
-    }
-    list.move(from, to);
-    preferences.setPlaces(list);
-    rebuildPlaces();
-    return true;
-  };
-  tabs = new FolderTabs;
-  tabs->setObjectName("folderTabs");
-  tabs->tabBar()->setObjectName("folderTabBar");
-  // The shared theme supplies the tab borders. Qt's document frame draws a
-  // second baseline at a different height beneath the corner (+) button.
-  tabs->setDocumentMode(false);
-  tabs->tabBar()->setDrawBase(false);
-  tabs->tabBar()->setExpanding(false);
-  tabs->setTabsClosable(true);
-  tabs->setMovable(true);
-  tabs->setTabBarAutoHide(false);
-  splitter->addWidget(tabs);
-  auto *tabCorner = new QWidget;
-  auto *cornerLayout = new QHBoxLayout(tabCorner);
-  cornerLayout->setContentsMargins(2, 0, 3, 0);
-  cornerLayout->setSpacing(2);
-  auto *newTab = new QToolButton;
-  newTab->setObjectName("newTabButton");
-  newTab->setText("+");
-  newTab->setAccessibleName(FusionI18n::text("New tab"));
-  newTab->setAutoRaise(true);
-  newTab->setToolTip(FusionI18n::text("New tab · Ctrl+T"));
-  newTab->setFixedWidth(28);
-  newTab->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
-  cornerLayout->addWidget(newTab);
-  cornerLayout->addStretch();
-  tabs->setCornerWidget(tabCorner);
-  connect(newTab, &QToolButton::clicked, this, [this] { runAction("newTab"); });
-  previewStack = new QStackedWidget;
-  previewStack->setObjectName("previewStack");
-  previewStack->setMinimumWidth(240);
-  previewStack->setMaximumWidth(420);
-  splitter->addWidget(previewStack);
-  preview = new XetalPreview::Pane(previewStack);
-  preview->setObjectName("filePreview");
-  preview->setMaximumWidth(QWIDGETSIZE_MAX);
-  previewStack->addWidget(preview);
-  drivePreview = new DrivePreview(previewStack);
-  previewStack->addWidget(drivePreview);
-  connect(drivePreview, &DrivePreview::propertiesRequested, this, [this](const Volume &volume) {
-    drives->showProperties(volume, this);
-  });
-  remotePreview = new QLabel;
-  remotePreview->setWordWrap(true);
-  remotePreview->setTextFormat(Qt::PlainText);
-  remotePreview->setContentsMargins(18, 18, 18, 18);
-  remotePreview->setAlignment(Qt::AlignTop);
-  previewStack->addWidget(remotePreview);
-  previewStack->setVisible(previewAction->isChecked());
-  splitter->setStretchFactor(0, 0);
-  splitter->setStretchFactor(1, 1);
-  splitter->setStretchFactor(2, 0);
-  splitter->setSizes({210, 720, 270});
-  // Pickers already remember geometry per application and operation. Keep
-  // their panel widths there too, rather than inheriting a collapsed Files
-  // sidebar or overwriting the main window's layout when the dialog closes.
-  if (preferences.settings.contains(splitterKey))
-    splitter->restoreState(
-        preferences.settings.value(splitterKey).toByteArray());
-  // Navigation is part of every Files window, including This PC, external
-  // folder windows and pickers. Repair old collapsed layouts after restoring
-  // them, and keep the divider from hiding the tree again.
-  splitter->setCollapsible(0, false);
-  // A checked Preview action must mean a usable pane, not Qt's saved
-  // zero-width collapsed state. Hide it through the action, never by dragging
-  // the divider past its minimum. restoreState also restores handle width.
-  splitter->setCollapsible(2, false);
-  splitter->setHandleWidth(6);
-  auto sizes = splitter->sizes();
-  if (sizes.first() < places->minimumWidth()) {
-    sizes[0] = 210;
-    splitter->setSizes(sizes);
-  }
-  ensurePreviewWidth();
-  if (splitter->sizes().value(2) >= 240)
-    preferences.defaultPreviewWidth = qMin(420, splitter->sizes().value(2));
-  connect(splitter, &QSplitter::splitterMoved, this, [this] {
-    if (browser() && previewAction->isChecked()) browser()->setPreview(true, splitter->sizes().value(2));
-  });
-  connect(tabs, &QTabWidget::currentChanged, this, [this] { updateCurrent(); });
-  connect(tabs, &QTabWidget::tabCloseRequested, this, [this](int index) {
-    if (tabs->count() == 1) {
-      close();
-      return;
-    }
-    auto *tab = static_cast<Browser *>(tabs->widget(index));
-    closedTabs.prepend(tab->session());
-    while (closedTabs.size() > 20) closedTabs.removeLast();
-    reopenTabAction->setEnabled(true);
-    addressHost->removeWidget(tab->navigationRow);
-    tab->navigationRow->setParent(tab);
-    tabs->removeTab(index);
-    tab->deleteLater();
-  });
-  connect(viewActions, &QActionGroup::triggered, this, [this](QAction *action) {
-    if (browser()) {
-      browser()->setView(action->data().toInt());
-      updateCurrent();
-    }
-  });
-  connect(places, &QTreeWidget::itemClicked, this,
-          [this](QTreeWidgetItem *item) {
-            if (item == googleDrivePlace)
-              openGoogleDrive();
-            else if (item->data(0, VolumeRole).isValid())
-              drives->operate(item->data(0, VolumeRole).value<Volume>(), "open",
-                              this);
-            else if (!item->data(0, UrlRole).toString().isEmpty())
-              openLocation(QUrl(item->data(0, UrlRole).toString()));
-          });
-  connect(places, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
-    if (item == googleDrivePlace) openGoogleDrive();
-  });
-  connect(places, &QWidget::customContextMenuRequested, this,
-          &FilesWindow::placeMenu);
-  auto saveExpansion = [this](QTreeWidgetItem *item) {
-    const auto section = item->data(0, SectionRole).toString();
-    if (!section.isEmpty()) {
-      preferences.settings.setValue("sidebar/" + section, item->isExpanded());
-      preferences.settings.sync();
-    }
-  };
-  connect(places, &QTreeWidget::itemExpanded, this, saveExpansion);
-  connect(places, &QTreeWidget::itemCollapsed, this, saveExpansion);
-  connect(drives, &Drives::changed, this, &FilesWindow::rebuildPlaces);
+  paneDivider = new QSplitter(Qt::Horizontal);
+  paneDivider->setObjectName("splitViewDivider");
+  paneDivider->setChildrenCollapsible(false);
+  paneDivider->setHandleWidth(7);
+  layout->addWidget(paneDivider);
+  connect(drives, &Drives::changed, this, [this] { rebuildPlaces(); });
   connect(drives, &Drives::message, this, &FilesWindow::message);
-  connect(drives, &Drives::browse, this,
-          [this](const QUrl &url) { openLocation(url); });
+  connect(drives, &Drives::browse, this, [this](const QUrl &url, QWidget *origin) {
+    for (auto *owner = origin; owner; owner = owner->parentWidget()) {
+      if (auto *tab = qobject_cast<Browser *>(owner)) {
+        if (paneFor(tab)) tab->navigate(url);
+        return;
+      }
+      if (owner == this) { openLocation(url); return; }
+    }
+  });
   auto *undo = Fusion::TransferHistory::self();
   auto refreshUndo = [this, undo] { undoAction->setEnabled(undo->available()); undoAction->setText(undo->text()); };
   connect(undo, &Fusion::TransferHistory::changed, undoAction, refreshUndo);
@@ -745,6 +614,10 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
                           {"forward", "Alt+Right"},
                           {"up", "Alt+Up"},
                           {"preview", "Alt+P"},
+                          {"splitView", "F3"},
+                          {"otherPane", "F6"},
+                          {"viewMenu", "Ctrl+Alt+V"},
+                          {"optionsMenu", "F10"},
                           {"newTab", "Ctrl+T"},
                           {"closeTab", "Ctrl+W"},
                           {"reopenTab", "Ctrl+Shift+T"},
@@ -756,10 +629,19 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
                           {"filter", "Ctrl+Shift+F"},
                           {"copyPath", "Ctrl+Shift+C"}})
     bind(binding[0], binding[1]);
+  splitAction->setToolTip(FusionI18n::text("Open or close Split View") +
+                          " · " + shortcuts["splitView"]->shortcut().toString(QKeySequence::NativeText));
+  splitAction->setToolTip(splitAction->toolTip() + '\n' + FusionI18n::text("Switch between panes") +
+                         " · " + shortcuts["otherPane"]->shortcut().toString(QKeySequence::NativeText));
+  menuButton->setToolTip(FusionI18n::text("File manager options") + " · " + shortcuts["optionsMenu"]->shortcut().toString(QKeySequence::NativeText));
+  shortcuts["otherPane"]->setEnabled(false);
   networkComputers = NetworkComputers::forSettings(preferences.settings.fileName());
-  connect(networkComputers,&NetworkComputers::changed,this,&FilesWindow::rebuildPlaces);
-  connect(GoogleDrive::instance(), &GoogleDrive::changed, this, &FilesWindow::refreshGoogleDrivePlace);
-  addTab(initial);
+  connect(networkComputers,&NetworkComputers::changed,this,[this] { rebuildPlaces(); });
+  connect(GoogleDrive::instance(), &GoogleDrive::changed, this, [this] { refreshGoogleDrivePlace(); });
+  primary = active = createPane();
+  placePaneTools(primary);
+  paneDivider->addWidget(primary->frame);
+  addTab(primary, initial);
   rebuildPlaces();
   auto *watcher = new QFileSystemWatcher(this);
   const auto preferencesPath = preferences.settings.fileName();
@@ -771,6 +653,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
       watcher->addPath(preferencesPath);
     preferences.settings.sync();
     updateWindowControls();
+    applySplitPreferences();
     refreshGoogleDrivePlace();
     for (auto *tab : findChildren<Browser *>()) {
       tab->refreshIconLabels();
@@ -806,70 +689,683 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
               for (auto *page:findChildren<Browser *>()) page->refreshIcons();
             update();
           });
+  qApp->installEventFilter(this);
+}
+void FilesWindow::createPaneTools(Pane *pane) {
+  auto tip = [this](const QString &label, const QString &id) {
+    return FusionI18n::text(label) + " · " + shortcuts[id]->shortcut().toString(QKeySequence::NativeText);
+  };
+  auto tool = [&](const QString &id, const QString &icon, const QString &label, const QString &description) {
+    auto *action = new QAction(Fusion::icon(icon), FusionI18n::text(label), pane);
+    action->setProperty("fusionIcon", icon);
+    action->setToolTip(tip(description, id));
+    connect(action, &QAction::triggered, pane, [this, pane, id] {
+      activatePane(pane);
+      runAction(id);
+    });
+    return action;
+  };
+  pane->back = tool("back", "go-previous", "Back", "Back");
+  pane->forward = tool("forward", "go-next", "Forward", "Forward");
+  pane->up = tool("up", "go-up", "Up", "Up one folder");
+  pane->refresh = tool("refresh", "view-refresh", "Refresh", "Refresh");
+  pane->newFolder = tool("newFolder", "folder-new", "New folder", "New folder");
+
+  // The same controls can live in the window toolbar or above their own pane.
+  auto widgetAction = [pane](QWidget *widget) {
+    auto *action = new QWidgetAction(pane->frame);
+    action->setDefaultWidget(widget);
+    return action;
+  };
+  pane->addressHost = new QStackedWidget;
+  pane->addressHost->setObjectName("navigationHost");
+  pane->addressHost->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  pane->addressAction = widgetAction(pane->addressHost);
+  auto *empty = pane->emptyTrash = new QToolButton;
+  empty->setObjectName("emptyTrashButton");
+  empty->setText(FusionI18n::text("Empty Trash"));
+  empty->setToolTip(empty->text());
+  empty->setIcon(Fusion::icon("user-trash"));
+  connect(empty, &QToolButton::clicked, pane, [this, pane] { activatePane(pane); Fusion::emptyTrash(this); });
+  pane->emptyTrashAction = widgetAction(empty);
+  pane->emptyTrashAction->setVisible(false);
+
+  auto *views = pane->views = new QToolButton;
+  views->setObjectName("viewMode");
+  views->setPopupMode(QToolButton::InstantPopup);
+  views->setAccessibleName(FusionI18n::text("Folder view"));
+  auto *menu = new QMenu(views);
+  menu->setObjectName("folderViewMenu");
+  views->setMenu(menu);
+  pane->viewActions = new QActionGroup(menu);
+  const QStringList names{"Small icons", "Medium icons", "Large icons", "List", "Details"};
+  for (int mode = 0; mode < names.size(); ++mode) {
+    const QString icon = mode == 4 ? "view-list-details" : mode == 3 ? "view-list-icons" : "view-grid";
+    auto *action = menu->addAction(Fusion::icon(icon), FusionI18n::text(names[mode]));
+    action->setProperty("fusionIcon", icon);
+    action->setObjectName("folderView" + QString::number(mode));
+    action->setData(mode);
+    action->setCheckable(true);
+    pane->viewActions->addAction(action);
+  }
+  connect(pane->viewActions, &QActionGroup::triggered, pane, [this, pane](QAction *action) {
+    activatePane(pane);
+    pane->browser()->setView(action->data().toInt());
+  });
+  pane->viewMenuAction = widgetAction(views);
+
+  auto *details = new QToolButton;
+  details->setObjectName("detailsPaneButton");
+  auto *preview = pane->detailsAction = widgetAction(details);
+  preview->setObjectName("previewPaneAction");
+  preview->setIcon(Fusion::symbolicIcon("sidebar-show-right-symbolic"));
+  preview->setText(FusionI18n::text("Details"));
+  preview->setToolTip(tip("Show or hide the details pane", "preview"));
+  preview->setCheckable(true);
+  details->setDefaultAction(preview);
+  connect(preview, &QAction::triggered, pane, [this, pane](bool visible) {
+    activatePane(pane);
+    pane->forceDetails = visible;
+    const int width = !secondary && pane->previewStack->isVisible() ? pane->previewStack->width() : -1;
+    pane->browser()->setPreview(visible, width);
+    updateCurrent(pane);
+  });
+}
+
+void FilesWindow::placePaneTools(Pane *pane) {
+  const QList<QAction *> navigation{pane->back, pane->forward, pane->up, pane->refresh};
+  const QList<QAction *> folder{pane->addressAction, pane->emptyTrashAction, pane->newFolder, pane->viewMenuAction};
+  if (pane->toolbar) {
+    for (auto *action : navigation + folder) pane->toolbar->removeAction(action);
+    pane->toolbar->removeAction(pane->detailsAction);
+    pane->addressToolbar->removeAction(pane->addressAction);
+  }
+  auto *bar = pane->toolbar = pane->split ? pane->localToolbar : windowToolbar;
+  bar->insertActions(pane->split ? nullptr : brandSeparator, navigation);
+  bar->insertActions(pane->split ? nullptr : splitAction, folder);
+  bar->insertAction(pane->split ? nullptr : optionsAction, pane->detailsAction);
+  pane->addressToolbar->hide();
+  pane->localToolbar->setVisible(pane->split);
+  updateWindowControls();
+  bar->layout()->activate();
+  layoutPaneTools(pane);
+}
+
+void FilesWindow::layoutPaneTools(Pane *pane) {
+  if (!pane->toolbar) return;
+  const int available = pane->split ? pane->frame->width() : width();
+  const bool compact = available < (pane->split ? 700 : 880);
+  const auto style = compact ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon;
+  auto *details = qobject_cast<QToolButton *>(pane->toolbar->widgetForAction(pane->detailsAction));
+  if (!details) return;
+  details->setToolButtonStyle(style);
+  pane->emptyTrash->setToolButtonStyle(style);
+  if (!pane->split) return;
+
+  // Give the fields their own row before Qt sends any pane controls into overflow.
+  int inlineWidth = qMax(340, pane->addressHost->minimumSizeHint().width()) + 24;
+  for (auto *action : pane->localToolbar->actions()) {
+    if (action == pane->addressAction || !action->isVisible()) continue;
+    if (auto *button = pane->localToolbar->widgetForAction(action))
+      inlineWidth += button->sizeHint().width() + qMax(4, pane->localToolbar->layout()->spacing());
+  }
+  const bool wrap = available < inlineWidth;
+  if (wrap == !pane->addressToolbar->isHidden()) return;
+  QPointer<QWidget> focus = QApplication::focusWidget();
+  const bool editing = focus && pane->addressHost->isAncestorOf(focus);
+  if (wrap) {
+    pane->localToolbar->removeAction(pane->addressAction);
+    pane->addressToolbar->addAction(pane->addressAction);
+  } else {
+    pane->addressToolbar->removeAction(pane->addressAction);
+    pane->localToolbar->insertAction(pane->emptyTrashAction, pane->addressAction);
+  }
+  pane->addressToolbar->setVisible(wrap);
+  pane->frame->layout()->activate();
+  (wrap ? pane->addressToolbar : pane->localToolbar)->layout()->activate();
+  pane->addressHost->show();
+  if (editing && focus && focus->isVisible()) focus->setFocus(Qt::OtherFocusReason);
+}
+
+FilesWindow::Pane *FilesWindow::createPane() {
+  auto *pane = new Pane(this);
+  pane->frame = new QWidget;
+  auto *column = new QVBoxLayout(pane->frame);
+  column->setContentsMargins(0, 0, 0, 0);
+  column->setSpacing(0);
+  column->addWidget(pane, 1);
+  pane->localToolbar = new QToolBar(FusionI18n::text("Navigation"));
+  pane->localToolbar->setObjectName("filesToolbar");
+  pane->addressToolbar = new QToolBar(FusionI18n::text("Address"));
+  pane->addressToolbar->setObjectName("paneAddressToolbar");
+  for (auto *bar : {pane->addressToolbar, pane->localToolbar}) {
+    bar->setMovable(false);
+    bar->setIconSize({18, 18});
+    bar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    column->insertWidget(0, bar);
+    bar->hide();
+  }
+  createPaneTools(pane);
+  pane->setObjectName("filePane");
+  pane->setChildrenCollapsible(false);
+  pane->setHandleWidth(6);
+  auto *tree = new PlacesTree;
+  auto *places = pane->places = tree;
+  places->setObjectName("places");
+  places->setHeaderHidden(true);
+  places->setIndentation(17);
+  places->setIconSize({21, 21});
+  places->setMinimumWidth(165);
+  places->setContextMenuPolicy(Qt::CustomContextMenu);
+  places->setDragEnabled(true);
+  places->setAcceptDrops(true);
+  places->setDropIndicatorShown(true);
+  pane->addWidget(places);
+  tree->pin = [this](const QUrl &url) { pin(url); };
+  tree->transfer = [this](KJob *job) { track(job); };
+  tree->reorder = [this, pane](int from, int to) {
+    preferences.settings.sync();
+    auto list = preferences.places();
+    // A second Files window may have edited the bookmarks during this drag.
+    bool sameOrder = pane->quickRoot->childCount() == list.size();
+    for (int i = 0; sameOrder && i < list.size(); ++i)
+      sameOrder = pane->quickRoot->child(i)->data(0, UrlRole).toString() == list[i].value("url").toString();
+    if (!sameOrder || from < 0 || to < 0 || from >= list.size() || to >= list.size()) {
+      rebuildPlaces();
+      return false;
+    }
+    list.move(from, to);
+    preferences.setPlaces(list);
+    rebuildPlaces();
+    return true;
+  };
+  auto *tabs = pane->tabs = new FolderTabs;
+  tabs->setObjectName("folderTabs");
+  tabs->tabBar()->setObjectName("folderTabBar");
+  // The shared theme supplies the tab borders. Qt's document frame draws a
+  // second baseline at a different height beneath the corner (+) button.
+  tabs->setDocumentMode(false);
+  tabs->tabBar()->setDrawBase(false);
+  tabs->tabBar()->setExpanding(false);
+  tabs->setTabsClosable(true);
+  tabs->setMovable(true);
+  tabs->setTabBarAutoHide(false);
+  tabs->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(tabs->tabBar(), &QWidget::customContextMenuRequested, this,
+          [this, pane](const QPoint &point) { tabMenu(pane, point); });
+  pane->addWidget(tabs);
+  auto *tabCorner = new QWidget;
+  auto *cornerLayout = new QHBoxLayout(tabCorner);
+  cornerLayout->setContentsMargins(2, 0, 3, 0);
+  cornerLayout->setSpacing(2);
+  auto *newTab = new QToolButton;
+  newTab->setObjectName("newTabButton");
+  newTab->setText("+");
+  newTab->setAccessibleName(FusionI18n::text("New tab"));
+  newTab->setAutoRaise(true);
+  newTab->setToolTip(FusionI18n::text("New tab · Ctrl+T"));
+  newTab->setFixedWidth(28);
+  newTab->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+  cornerLayout->addWidget(newTab);
+  cornerLayout->addStretch();
+  tabs->setCornerWidget(tabCorner);
+  connect(newTab, &QToolButton::clicked, this, [this, pane] { activatePane(pane); runAction("newTab"); });
+  auto *previewStack = pane->previewStack = new QStackedWidget;
+  previewStack->setObjectName("previewStack");
+  previewStack->setMinimumWidth(240);
+  previewStack->setMaximumWidth(420);
+  pane->addWidget(previewStack);
+  auto *preview = pane->preview = new XetalPreview::Pane(previewStack);
+  preview->setObjectName("filePreview");
+  preview->setMaximumWidth(QWIDGETSIZE_MAX);
+  previewStack->addWidget(preview);
+  auto *drivePreview = pane->drivePreview = new DrivePreview(previewStack);
+  previewStack->addWidget(drivePreview);
+  connect(drivePreview, &DrivePreview::propertiesRequested, this, [this, pane](const Volume &volume) {
+    drives->showProperties(volume, pane->browser());
+  });
+  auto *remotePreview = pane->remotePreview = new QLabel;
+  remotePreview->setWordWrap(true);
+  remotePreview->setTextFormat(Qt::PlainText);
+  remotePreview->setContentsMargins(18, 18, 18, 18);
+  remotePreview->setAlignment(Qt::AlignTop);
+  previewStack->addWidget(remotePreview);
+
+  pane->setStretchFactor(0, 0);
+  pane->setStretchFactor(1, 1);
+  pane->setStretchFactor(2, 0);
+  pane->setSizes({210, 720, 270});
+  // Pickers already remember geometry per application and operation. Keep
+  // their panel widths there too, rather than inheriting a collapsed Files
+  // sidebar or overwriting the main window's layout when the dialog closes.
+  if (!primary && preferences.settings.contains(splitterKey))
+    pane->restoreState(
+        preferences.settings.value(splitterKey).toByteArray());
+  // Navigation is part of every Files window, including This PC, external
+  // folder windows and pickers. Repair old collapsed layouts after restoring
+  // them, and keep the divider from hiding the tree again.
+  pane->setCollapsible(0, false);
+  // A checked Preview action must mean a usable pane, not Qt's saved
+  // zero-width collapsed state. Hide it through the action, never by dragging
+  // the divider past its minimum. restoreState also restores handle width.
+  pane->setCollapsible(2, false);
+  pane->setHandleWidth(6);
+  auto sizes = pane->sizes();
+  if (sizes.first() < places->minimumWidth()) {
+    sizes[0] = 210;
+    pane->setSizes(sizes);
+  }
+  if (sizes[2] < previewStack->minimumWidth()) {
+    sizes[2] = 270;
+    pane->setSizes(sizes);
+  }
+  if (!primary && pane->sizes().value(2) >= 240)
+    preferences.defaultPreviewWidth = qMin(420, pane->sizes().value(2));
+  connect(pane, &QSplitter::splitterMoved, this, [pane](int, int handle) {
+    if (handle == 1) pane->treeWidth = pane->places->width();
+    if (handle == 2 && pane->browser() && pane->previewStack->isVisible()) {
+      if (pane->split) pane->splitPreviewWidth = pane->previewStack->width();
+      else pane->browser()->setPreview(true, pane->previewStack->width());
+    }
+  });
+  connect(tabs, &QTabWidget::currentChanged, this, [this, pane] {
+    pane->forceDetails = false;
+    pane->splitPreviewWidth = 0;
+    updateCurrent(pane);
+  });
+  connect(tabs, &QTabWidget::tabCloseRequested, this, [this, pane](int index) { closeTab(pane, index); });
+  connect(places, &QTreeWidget::itemClicked, this,
+          [this, pane](QTreeWidgetItem *item) {
+            activatePane(pane);
+            if (item == pane->googleDrivePlace)
+              openGoogleDrive();
+            else if (item->data(0, VolumeRole).isValid())
+              drives->operate(item->data(0, VolumeRole).value<Volume>(), "open",
+                              pane->browser());
+            else if (!item->data(0, UrlRole).toString().isEmpty())
+              openLocation(QUrl(item->data(0, UrlRole).toString()));
+          });
+  connect(places, &QTreeWidget::itemActivated, this, [this, pane](QTreeWidgetItem *item) {
+    activatePane(pane);
+    if (item == pane->googleDrivePlace) openGoogleDrive();
+  });
+  connect(places, &QWidget::customContextMenuRequested, this,
+          [this, pane](const QPoint &point) { activatePane(pane); placeMenu(point); });
+  auto saveExpansion = [this](QTreeWidgetItem *item) {
+    const auto section = item->data(0, SectionRole).toString();
+    if (!section.isEmpty()) {
+      preferences.settings.setValue("sidebar/" + section, item->isExpanded());
+      preferences.settings.sync();
+    }
+  };
+  connect(places, &QTreeWidget::itemExpanded, this, saveExpansion);
+  connect(places, &QTreeWidget::itemCollapsed, this, saveExpansion);
+  return pane;
 }
 Browser *FilesWindow::browser() const {
-  return tabs ? qobject_cast<Browser *>(tabs->currentWidget()) : nullptr;
+  return active ? active->browser() : nullptr;
 }
 FilesWindow::~FilesWindow() {
+  qApp->removeEventFilter(this);
+  active = primary = secondary = nullptr;
   delete appearance;
   appearance = nullptr;
   for (auto *child : findChildren<QObject *>())
     disconnect(child, nullptr, this, nullptr);
   // Destroy views while their settings and drive service still exist.
   delete takeCentralWidget();
-  tabs = nullptr;
   delete drives;
   drives = nullptr;
 }
-void FilesWindow::addTab(const QUrl &url) {
-  auto *tab = new Browser(&preferences, drives, this);
-  addressHost->addWidget(tab->navigationRow);
-  connect(tab, &Browser::viewSettingsChanged, this, [this, tab] {
-    if (tab == browser()) updateCurrent();
+FilesWindow::Pane *FilesWindow::paneFor(const QWidget *widget) const {
+  if (!widget) return nullptr;
+  for (auto *pane : {primary, secondary})
+    if (pane && (pane->frame == widget || pane->frame->isAncestorOf(widget) ||
+                 pane->addressHost->isAncestorOf(widget))) return pane;
+  return nullptr;
+}
+
+void FilesWindow::activatePane(Pane *pane) {
+  if (!pane || active == pane || (pane != primary && pane != secondary)) return;
+  active = pane;
+  for (auto *side : {primary, secondary}) if (side) {
+    side->focused = side == active;
+    side->update();
+  }
+  updateWindowActions();
+}
+
+bool FilesWindow::eventFilter(QObject *watched, QEvent *event) {
+  if (secondary && event->type() == QEvent::Resize) {
+    // Move the address editor before the old toolbar hides it for overflow.
+    for (auto *pane : {primary, secondary})
+      if (watched == pane->frame) layoutPaneTools(pane);
+  }
+  if (event->type() == QEvent::ToolTip) {
+    auto *button = qobject_cast<QAbstractButton *>(watched);
+    if (button && (button->window() == this || isAncestorOf(button->window()))) {
+      QList<QKeySequence> keys{button->shortcut()};
+      auto *tool = qobject_cast<QToolButton *>(button);
+      if (tool && tool->defaultAction()) keys.append(tool->defaultAction()->shortcuts());
+      QString tip = button->toolTip();
+      if (tip.isEmpty()) tip = button->accessibleName().isEmpty() ? button->text() : button->accessibleName();
+      QStringList missing;
+      for (const auto &key : keys) {
+        const auto name = key.toString(QKeySequence::NativeText);
+        if (!name.isEmpty() && !tip.contains(name) && !missing.contains(name)) missing << name;
+      }
+      if (!missing.isEmpty()) {
+        QToolTip::showText(static_cast<QHelpEvent *>(event)->globalPos(),
+                           tip + " · " + missing.join(" / "), button);
+        return true;
+      }
+    }
+  }
+  if (secondary && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::FocusIn)) {
+    auto *widget = qobject_cast<QWidget *>(watched);
+    if (auto *pane = paneFor(widget)) {
+      if (event->type() == QEvent::FocusIn) pane->lastFocus = widget;
+      // Toolbar buttons can leave keyboard focus in the opposite pane's editor.
+      if (event->type() == QEvent::MouseButtonPress && active != pane &&
+          qobject_cast<QToolButton *>(widget) && pane->localToolbar->isAncestorOf(widget))
+        focusPane(pane);
+      else
+        activatePane(pane);
+    }
+  }
+  return QMainWindow::eventFilter(watched, event);
+}
+
+void FilesWindow::focusPane(Pane *pane) {
+  activatePane(pane);
+  if (pane->lastFocus && paneFor(pane->lastFocus) == pane &&
+      pane->lastFocus->isVisibleTo(this) && pane->lastFocus->isEnabled()) {
+    pane->lastFocus->setFocus(Qt::ShortcutFocusReason);
+    return;
+  }
+  auto *tab = pane->browser();
+  if (tab->searchActive()) tab->search->results->setFocus();
+  else if (Fusion::isComputer(tab->location())) {
+    const auto device = tab->selectedVolume().device;
+    if (device.isEmpty()) tab->stack->currentWidget()->setFocus();
+    else tab->findChild<DriveShelf *>()->selectDevice(device, true);
+  }
+  else tab->view()->setFocus();
+}
+
+void FilesWindow::setSplitView(bool enabled) {
+  if (enabled == bool(secondary) || !splitAction->isEnabled()) return;
+  if (!enabled) {
+    auto *other = active == primary ? secondary : primary;
+    Browser *duplicate = nullptr;
+    if (splitSource && splitCopy && splitSource->location() == splitCopy->location() &&
+        splitSource->navigator->historyIndex() == splitCopy->navigator->historyIndex() &&
+        splitSource->navigator->session().value("urls") == splitCopy->navigator->session().value("urls") &&
+        !splitSource->searchActive() && !splitCopy->searchActive()) {
+      // Retain the focused copy, including its selection and view settings.
+      duplicate = paneFor(splitCopy) == other ? splitCopy.data() : splitSource.data();
+    }
+    finishSplit(active, duplicate);
+    return;
+  }
+  splitSource = browser();
+  const auto session = splitSource->session();
+  createSecondPane();
+  splitCopy = addTab(secondary, splitSource->location(), session);
+  splitCopy->copyViewFrom(*splitSource);
+  focusPane(secondary);
+  layoutPane(primary);
+  layoutPane(secondary);
+}
+
+void FilesWindow::createSecondPane() {
+  singlePaneState = primary->saveState();
+  primary->treeWidth = primary->places->width();
+  if (auto *focus = QApplication::focusWidget(); paneFor(focus) == primary) primary->lastFocus = focus;
+  secondary = createPane();
+  secondary->treeWidth = primary->treeWidth;
+  for (auto *pane : {primary, secondary}) {
+    pane->split = true;
+    pane->setContentsMargins(0, 3, 0, 0);
+    pane->setMinimumWidth(300);
+    pane->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    pane->tabs->setMinimumWidth(100);
+    pane->tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    pane->frame->setMinimumWidth(300);
+    pane->frame->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    placePaneTools(pane);
+  }
+  primary->frame->setAccessibleName(FusionI18n::text("Left file pane"));
+  secondary->frame->setAccessibleName(FusionI18n::text("Right file pane"));
+  // Relax the side-column minima before adding a second widget to the window.
+  // Otherwise Qt can enlarge the top-level window to fit two full-size trees.
+  applySplitPreferences();
+  paneDivider->addWidget(secondary->frame);
+  const int half = paneDivider->width() / 2;
+  paneDivider->setSizes({half, half});
+  rebuildPlaces(secondary);
+  splitAction->setChecked(true);
+  shortcuts["otherPane"]->setEnabled(true);
+}
+
+void FilesWindow::finishSplit(Pane *keep, Browser *discard) {
+  auto *other = keep == primary ? secondary : primary;
+  auto *current = keep->browser();
+  // Keep independently opened tabs alive, including searches and pending jobs.
+  // Only the redundant duplicate or an explicitly closed tab is discarded.
+  {
+    QSignalBlocker blockOther(other->tabs), blockKeep(keep->tabs);
+    while (other->tabs->count()) {
+      auto *tab = static_cast<Browser *>(other->tabs->widget(0));
+      other->tabs->removeTab(0);
+      if (tab != discard) attachTab(keep, tab);
+      else {
+        other->addressHost->removeWidget(tab->navigationRow);
+        tab->navigationRow->setParent(tab);
+      }
+    }
+    keep->tabs->setCurrentWidget(current);
+  }
+  active = primary = keep;
+  secondary = nullptr;
+  splitSource.clear();
+  splitCopy.clear();
+  other->split = false;
+  other->frame->hide();
+  other->frame->setParent(centralWidget());
+  other->frame->deleteLater();
+  keep->split = keep->focused = keep->forceDetails = false;
+  keep->frame->setMinimumWidth(0);
+  keep->frame->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+  placePaneTools(keep);
+  keep->setContentsMargins(0, 0, 0, 0);
+  keep->setMinimumWidth(0);
+  keep->frame->setAccessibleName({});
+  keep->tabs->setMinimumWidth(0);
+  keep->tabs->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+  keep->places->setMinimumWidth(165);
+  keep->places->show();
+  keep->preview->setMinimumWidth(240);
+  keep->previewStack->setMinimumWidth(240);
+  keep->restoreState(singlePaneState);
+  splitAction->setChecked(false);
+  shortcuts["otherPane"]->setEnabled(false);
+  updateCurrent(keep);
+  focusPane(keep);
+}
+
+void FilesWindow::applySplitPreferences() {
+  if (!secondary) return;
+  secondary->places->setVisible(preferences.settings.value("splitView/secondTree", true).toBool());
+  for (auto *pane : {primary, secondary}) layoutPane(pane);
+}
+
+void FilesWindow::layoutPane(Pane *pane) {
+  layoutPaneTools(pane);
+  auto *tab = pane->browser();
+  if (pane->split) {
+    const bool tree = !pane->places->isHidden();
+    const int width = pane->contentsRect().width();
+    const int treeMin = qBound(72, width / 5, 165);
+    const int previewMin = qBound(90, width / 4, 240);
+    pane->places->setMinimumWidth(treeMin);
+    pane->preview->setMinimumWidth(previewMin);
+    pane->previewStack->setMinimumWidth(previewMin);
+    if (!tab) return;
+    const bool tight = width < 240 + 250 + (tree ? treeMin : 0) + 2 * pane->handleWidth();
+    if (!tight) pane->forceDetails = false;
+    const bool autoHide = preferences.settings.value("splitView/autoDetails", false).toBool() && tight;
+    const bool details = tab->previewVisible && (!autoHide || pane->forceDetails);
+    const bool wasHidden = pane->previewStack->isHidden();
+    pane->previewStack->setVisible(details);
+    const int handles = (int(tree) + int(details)) * pane->handleWidth();
+    // Reserve reading space in the center before distributing the side columns.
+    const int centerMin = qBound(120, width * 2 / 5, 270);
+    const int available = width - handles - centerMin;
+    const int preferred = pane->splitPreviewWidth > 0 ? pane->splitPreviewWidth : tab->previewWidth;
+    const int combined = pane->treeWidth + (details ? preferred : 0);
+    const int wantedTree = combined > available ? pane->treeWidth * available / qMax(1, combined) : pane->treeWidth;
+    const int sidebar = tree ? qBound(treeMin, wantedTree, qMax(treeMin, available - (details ? previewMin : 0))) : 0;
+    const int previewWidth = details ? qBound(previewMin, preferred, qMax(previewMin, available - sidebar)) : 0;
+    pane->setSizes({sidebar, qMax(100, width - sidebar - previewWidth - handles), previewWidth});
+    pane->detailsAction->setChecked(details);
+    if (wasHidden && details) updatePreview(pane);
+  } else if (tab) {
+    pane->previewStack->setVisible(tab->previewVisible);
+    pane->detailsAction->setChecked(tab->previewVisible);
+    if (tab->previewVisible && isVisible()) {
+      auto sizes = pane->sizes();
+      sizes[2] = tab->previewWidth;
+      sizes[1] = qMax(180, pane->width() - sizes[0] - sizes[2] - 2 * pane->handleWidth());
+      pane->setSizes(sizes);
+    }
+  }
+}
+
+void FilesWindow::closeTab(Pane *pane, int index) {
+  auto *tab = qobject_cast<Browser *>(pane->tabs->widget(index));
+  if (!tab) return;
+  if (pane->tabs->count() == 1 && !secondary) { close(); return; }
+  closedTabs.prepend(tab->session());
+  while (closedTabs.size() > 20) closedTabs.removeLast();
+  reopenTabAction->setEnabled(true);
+  if (pane->tabs->count() == 1) {
+    finishSplit(pane == primary ? secondary : primary, tab);
+    return;
+  }
+  pane->addressHost->removeWidget(tab->navigationRow);
+  tab->navigationRow->setParent(tab);
+  pane->tabs->removeTab(index);
+  tab->deleteLater();
+}
+
+void FilesWindow::tabMenu(Pane *pane, const QPoint &point) {
+  auto *tabs = pane->tabs;
+  auto *bar = tabs->tabBar();
+  auto *tab = qobject_cast<Browser *>(tabs->widget(bar->tabAt(point)));
+  if (!tab || !tabs->tabsClosable()) return;
+
+  auto *menu = new FolderTabMenu(bar);
+  menu->setObjectName("folderTabMenu");
+  menu->setAttribute(Qt::WA_DeleteOnClose);
+  auto move = [this, pane, tab] { moveTabToOtherPane(pane, tab); };
+  auto *first = menu->addAction(bar->style()->standardIcon(QStyle::SP_ArrowBack, nullptr, bar),
+                                FusionI18n::text("Send to View 1"), tab, move);
+  auto *second = menu->addAction(bar->style()->standardIcon(QStyle::SP_ArrowForward, nullptr, bar),
+                                 FusionI18n::text("Send to View 2"), tab, move);
+  (pane == primary ? first : second)->setEnabled(false);
+  menu->addSeparator();
+  auto *close = menu->addAction(Fusion::icon("tab-close", "window-close"), FusionI18n::text("Close tab"),
+                                tab, [this, pane, tab] {
+    closeTab(pane, pane->tabs->indexOf(tab));
+    if (secondary) focusPane(pane);
   });
-  connect(tab, &Browser::locationChanged, this, [this, tab](const QUrl &url) {
-    tabs->setTabText(tabs->indexOf(tab), Fusion::title(url));
-    tabs->setTabToolTip(tabs->indexOf(tab), Fusion::displayPath(url));
-    if (tab == browser())
-      updateCurrent();
-  });
-  connect(tab, &Browser::selectionChanged, this, [this, tab] {
-    if (tab == browser())
-      updatePreview();
-  });
-  connect(tab, &Browser::contextRequested, this, &FilesWindow::fileMenu);
-  connect(tab, &Browser::computerContextRequested, this,
-          &FilesWindow::computerMenu);
-  connect(tab, &Browser::openRequested, this, &FilesWindow::openItem);
-  connect(tab, &Browser::connectNetworkRequested, this, [this] { runAction("connect"); });
-  connect(tab, &Browser::jobStarted, this, &FilesWindow::track);
-  connect(tab, &Browser::hiddenFilesRequested, this, [this] {
-    hiddenAction->setChecked(true);
-  });
-  connect(tab, &Browser::statusChanged, this, [this, tab](const QString &text) {
-    if (tab == browser())
-      statusBar()->showMessage(text);
-  });
-  connect(tab->navigator, &PathBar::historyChanged, this, [this, tab] {
-    if (tab == browser())
-      updateCurrent();
-  });
-  tabs->setCurrentIndex(tabs->addTab(tab, Fusion::title(url)));
+  close->setShortcut(shortcuts["closeTab"]->shortcut());
+  close->setShortcutContext(Qt::WidgetShortcut);
+  close->setShortcutVisibleInContextMenu(true);
+  menu->popup(bar->mapToGlobal(point));
+}
+
+void FilesWindow::moveTabToOtherPane(Pane *source, Browser *tab) {
+  if (source->tabs->indexOf(tab) < 0) return;
+  if (!secondary) createSecondPane();
+  auto *destination = source == primary ? secondary : primary;
+  // Both panes stay usable when the user sends the last tab on one side.
+  if (source->tabs->count() == 1) addTab(source, Fusion::computerUrl());
+  if (tab == splitSource || tab == splitCopy) {
+    splitSource.clear();
+    splitCopy.clear();
+  }
+  source->tabs->removeTab(source->tabs->indexOf(tab));
+  attachTab(destination, tab);
+  destination->tabs->setCurrentWidget(tab);
+  destination->lastFocus.clear();
+  focusPane(destination);
+}
+
+void FilesWindow::attachTab(Pane *pane, Browser *tab) {
+  auto *tabs = pane->tabs;
+  pane->addressHost->addWidget(tab->navigationRow);
+  const int index = tabs->addTab(tab, Fusion::title(tab->location()));
+  tabs->setTabToolTip(index, Fusion::displayPath(tab->location()));
   auto *close = new QToolButton;
   close->setObjectName("closeFolderTab");
   close->setText("×");
-  close->setToolTip(FusionI18n::text("Close tab"));
+  close->setToolTip(FusionI18n::text("Close tab") + " · " + shortcuts["closeTab"]->shortcut().toString(QKeySequence::NativeText));
   close->setAutoRaise(true);
   close->setFixedSize(18, 18);
-  tabs->tabBar()->setTabButton(tabs->indexOf(tab), QTabBar::RightSide, close);
-  connect(close, &QToolButton::clicked, this,
-          [this, tab] { emit tabs->tabCloseRequested(tabs->indexOf(tab)); });
-  tab->navigate(url);
-  updateCurrent();
+  tabs->tabBar()->setTabButton(index, QTabBar::RightSide, close);
+  connect(close, &QToolButton::clicked, this, [this, pane, tab] { closeTab(pane, pane->tabs->indexOf(tab)); });
+}
+
+Browser *FilesWindow::addTab(Pane *pane, const QUrl &url, const QVariantMap &session) {
+  auto *tab = new Browser(&preferences, drives, this);
+  connect(tab, &Browser::viewSettingsChanged, this, [this, tab] {
+    if (auto *side = paneFor(tab); side && side->browser() == tab) updateCurrent(side);
+  });
+  connect(tab, &Browser::locationChanged, this, [this, tab](const QUrl &url) {
+    auto *side = paneFor(tab);
+    if (!side) return;
+    const int i = side->tabs->indexOf(tab);
+    side->tabs->setTabText(i, Fusion::title(url));
+    side->tabs->setTabToolTip(i, Fusion::displayPath(url));
+    if (side->browser() == tab) {
+      side->forceDetails = false;
+      side->splitPreviewWidth = 0;
+      updateCurrent(side);
+    }
+  });
+  connect(tab, &Browser::selectionChanged, this, [this, tab] {
+    if (auto *side = paneFor(tab); side && side->browser() == tab) updatePreview(side);
+  });
+  connect(tab, &Browser::contextRequested, this, [this, tab](const QPoint &p) { activatePane(paneFor(tab)); fileMenu(p); });
+  connect(tab, &Browser::computerContextRequested, this, [this, tab](const QPoint &p) { activatePane(paneFor(tab)); computerMenu(p); });
+  connect(tab, &Browser::openRequested, this, [this, tab](const KFileItem &item, bool newTab) {
+    auto *side = paneFor(tab);
+    if (!side) return;
+    if (secondary && item.isDir() && newTab) addTab(side, item.url());
+    else { activatePane(side); openItem(item, newTab); }
+  });
+  connect(tab, &Browser::connectNetworkRequested, this, [this, tab] { activatePane(paneFor(tab)); runAction("connect"); });
+  connect(tab, &Browser::jobStarted, this, &FilesWindow::track);
+  connect(tab, &Browser::hiddenFilesRequested, this, [tab] { tab->setHidden(true); });
+  connect(tab, &Browser::statusChanged, this, [this, tab](const QString &text) {
+    tab->setProperty("statusText", text);
+    if (tab == browser()) statusBar()->showMessage(text);
+  });
+  connect(tab->navigator, &PathBar::historyChanged, this, [this, tab] {
+    if (auto *side = paneFor(tab); side && side->browser() == tab) updateCurrent(side);
+  });
+  attachTab(pane, tab);
+  pane->tabs->setCurrentWidget(tab);
+  if (session.isEmpty()) tab->navigate(url);
+  else tab->restoreSession(session);
+  updateCurrent(pane);
+  return tab;
 }
 void FilesWindow::openLocation(const QUrl &url, bool newTab) {
   if (newTab)
-    addTab(url);
+    addTab(active, url);
   else
     browser()->navigate(url);
   show();
@@ -880,65 +1376,60 @@ void FilesWindow::reveal(const QUrl &url) {
   openLocation(url.adjusted(QUrl::RemoveFilename));
   browser()->selectUrl(url);
 }
-void FilesWindow::updateCurrent() {
-  if (!browser())
-    return;
-  const QUrl url = browser()->location();
-  addressHost->setCurrentWidget(browser()->navigationRow);
-  {
-    QSignalBlocker blocked(hiddenAction);
-    hiddenAction->setChecked(browser()->model->dirLister()->showHiddenFiles());
-  }
-  previewAction->setChecked(browser()->previewVisible);
-  previewStack->setVisible(browser()->previewVisible);
-  // Before first show, the splitter still has its temporary construction
-  // size. Resizing it there would shrink a restored sidebar to its minimum.
-  if (browser()->previewVisible && isVisible()) {
-    auto sizes = splitter->sizes();
-    const int width = browser()->previewWidth;
-    sizes[2] = width;
-    sizes[1] = qMax(180, splitter->width() - sizes[0] - width - 2 * splitter->handleWidth());
-    splitter->setSizes(sizes);
-  }
-  emptyTrashAction->setVisible(url.scheme() == "trash");
-  setWindowTitle(Fusion::title(url) + " — Fusion Files");
+void FilesWindow::updateCurrent(Pane *pane) {
+  auto *tab = pane->browser();
+  if (!tab) return;
+  const QUrl url = tab->location();
+  pane->addressHost->setCurrentWidget(tab->navigationRow);
+  pane->emptyTrashAction->setVisible(url.scheme() == "trash");
+  const auto *navigator = tab->navigator;
+  pane->back->setEnabled(navigator->historyIndex() + 1 < navigator->historySize());
+  pane->forward->setEnabled(navigator->historyIndex() > 0);
+  pane->up->setEnabled(!Fusion::isComputer(url));
+  auto *views = pane->views;
   views->setEnabled(!Fusion::isComputer(url) && !Fusion::isNetwork(url));
-  auto *viewAction=viewActions->actions().at(browser()->viewMode);viewAction->setChecked(true);
-  views->setProperty("fusionIcon",viewAction->property("fusionIcon"));views->setIcon(viewAction->icon());
-  views->setToolTip(Fusion::isComputer(url) ? "Folder view · open a folder to change its layout" : "Folder view · "+viewAction->text());
-  const auto *navigator = browser()->navigator;
-  backAction->setEnabled(navigator->historyIndex() + 1 <
-                         navigator->historySize());
-  forwardAction->setEnabled(navigator->historyIndex() > 0);
-  upAction->setEnabled(!Fusion::isComputer(url));
-  updatePreview();
+  auto *viewAction = pane->viewActions->actions().at(tab->viewMode);
+  viewAction->setChecked(true);
+  views->setProperty("fusionIcon", viewAction->property("fusionIcon"));
+  views->setIcon(viewAction->icon());
+  views->setToolTip((views->isEnabled() ? FusionI18n::text("Folder view") + " · " + viewAction->text()
+                                       : FusionI18n::text("Open a folder to change its layout"))
+                    + " · " + shortcuts["viewMenu"]->shortcut().toString(QKeySequence::NativeText));
+  layoutPane(pane);
+  updatePreview(pane);
+  auto *places = pane->places;
   for (QTreeWidgetItemIterator it(places); *it; ++it)
     if ((*it)->data(0, UrlRole).toString() == url.toString() ||
-        (*it == googleDrivePlace && GoogleDrive::instance()->owns(url))) {
+        (*it == pane->googleDrivePlace && GoogleDrive::instance()->owns(url))) {
       QSignalBlocker blocked(places);
       places->setCurrentItem(*it);
       break;
     }
+  if (pane == active) updateWindowActions();
 }
-void FilesWindow::ensurePreviewWidth() {
-  if (!previewAction->isChecked()) return;
-  auto sizes = splitter->sizes();
-  if (sizes.size() == 3 && sizes[2] < previewStack->minimumWidth()) {
-    sizes[2] = 270;
-    splitter->setSizes(sizes);
-  }
+void FilesWindow::updateWindowActions() {
+  auto *tab = browser();
+  if (!tab) return;
+  statusBar()->showMessage(tab->property("statusText").toString());
+  setWindowTitle(Fusion::title(tab->location()) + " — Fusion Files");
+  QSignalBlocker blocked(hiddenAction);
+  hiddenAction->setChecked(tab->model->dirLister()->showHiddenFiles());
 }
-
-void FilesWindow::updatePreview() {
-  if (!browser() || !previewAction->isChecked())
+void FilesWindow::updatePreview(Pane *pane) {
+  auto *tab = pane->browser();
+  auto *previewStack = pane->previewStack;
+  auto *preview = pane->preview;
+  auto *drivePreview = pane->drivePreview;
+  auto *remotePreview = pane->remotePreview;
+  if (!tab || previewStack->isHidden())
     return;
-  if (Fusion::isComputer(browser()->location()) && !browser()->searchActive()) {
+  if (Fusion::isComputer(tab->location()) && !tab->searchActive()) {
     if (previewStack->currentWidget() != drivePreview) preview->select({});
-    drivePreview->setVolume(browser()->selectedVolume());
+    drivePreview->setVolume(tab->selectedVolume());
     previewStack->setCurrentWidget(drivePreview);
     return;
   }
-  const auto items = browser()->selectedItems();
+  const auto items = tab->selectedItems();
   if (items.size() == 1 && !items[0].url().isLocalFile()) {
     previewStack->setCurrentWidget(remotePreview);
     remotePreview->setText(items[0].name() + "\n\n" + items[0].mimetype() +
@@ -952,7 +1443,13 @@ void FilesWindow::updatePreview() {
   }
 }
 void FilesWindow::rebuildPlaces() {
-  const QUrl current = browser() ? browser()->location() : QUrl();
+  for (auto *pane : {primary, secondary}) if (pane) rebuildPlaces(pane);
+}
+void FilesWindow::rebuildPlaces(Pane *pane) {
+  auto *places = pane->places;
+  auto *&quickRoot = pane->quickRoot;
+  auto *&networkRoot = pane->networkRoot;
+  const QUrl current = pane->browser() ? pane->browser()->location() : QUrl();
   QSignalBlocker blocker(places);
   const int scroll = places->verticalScrollBar()->value();
   const bool expanded =
@@ -965,7 +1462,7 @@ void FilesWindow::rebuildPlaces() {
       places->currentItem()
           ? places->currentItem()->data(0, VolumeRole).value<Volume>().device
           : QString();
-  googleDrivePlace = nullptr;
+  pane->googleDrivePlace = nullptr;
   networkRoot = nullptr;
   places->clear();
   auto add = [&](QTreeWidgetItem *parent, const QString &name,
@@ -1027,7 +1524,7 @@ void FilesWindow::rebuildPlaces() {
     if (entry.state==NetworkState::Offline) item->setForeground(0,QColor("#df8e9c"));
   }
   networkRoot->setExpanded(preferences.settings.value("sidebar/network",true).toBool());
-  refreshGoogleDrivePlace();
+  refreshGoogleDrivePlace(pane);
   add(nullptr, FusionI18n::text("Trash"), "user-trash", QUrl("trash:/"));
   for (const auto &kind : {QString("wine-prefix"), QString("steam-prefix")}) {
     QTreeWidgetItem *prefixes = nullptr;
@@ -1056,6 +1553,12 @@ void FilesWindow::rebuildPlaces() {
   places->verticalScrollBar()->setValue(scroll);
 }
 void FilesWindow::refreshGoogleDrivePlace() {
+  for (auto *pane : {primary, secondary}) if (pane) refreshGoogleDrivePlace(pane);
+}
+void FilesWindow::refreshGoogleDrivePlace(Pane *pane) {
+  auto *networkRoot = pane->networkRoot;
+  auto *&googleDrivePlace = pane->googleDrivePlace;
+  auto *places = pane->places;
   if (!networkRoot) return;
   auto *drive = GoogleDrive::instance();
   if (!drive->signedIn() || !preferences.settings.value("network/connections/google-drive", true).toBool()) {
@@ -1068,13 +1571,18 @@ void FilesWindow::refreshGoogleDrivePlace() {
   googleDrivePlace->setData(0, UrlRole, drive->rootUrl().toString());
   googleDrivePlace->setIcon(0, Fusion::icon(drive->icon(), "network-workgroup"));
   googleDrivePlace->setToolTip(0, drive->description());
-  if (browser() && drive->owns(browser()->location()) && places->currentItem() != googleDrivePlace && networkRoot->isExpanded())
+  if (pane->browser() && drive->owns(pane->browser()->location()) && places->currentItem() != googleDrivePlace && networkRoot->isExpanded())
     places->setCurrentItem(googleDrivePlace);
 }
 void FilesWindow::openGoogleDrive(bool newTab) {
   auto *drive = GoogleDrive::instance();
   if (drive->signedIn())
-    drive->open(this, [this, newTab](const QUrl &url) { openLocation(url, newTab); });
+    drive->open(this, [this, origin = QPointer<Browser>(browser()), newTab](const QUrl &url) {
+      if (auto *pane = paneFor(origin); pane && origin) {
+        if (newTab) addTab(pane, url);
+        else origin->navigate(url);
+      }
+    });
 }
 void FilesWindow::pin(const QUrl &url) {
   if (!url.isValid() || Fusion::isComputer(url))
@@ -1093,19 +1601,20 @@ void FilesWindow::pin(const QUrl &url) {
   rebuildPlaces();
 }
 void FilesWindow::placeMenu(const QPoint &point) {
+  auto *places = active->places;
   auto *item = places->itemAt(point);
   if (!item)
     return;
   if (item->data(0, VolumeRole).isValid()) {
     drives->menu(item->data(0, VolumeRole).value<Volume>(),
-                 places->viewport()->mapToGlobal(point), this);
+                 places->viewport()->mapToGlobal(point), browser());
     return;
   }
   QMenu menu(this);
   const QUrl url(item->data(0, UrlRole).toString());
   if (url.scheme() == "trash")
     menu.addAction(Fusion::menuIcon("user-trash"), FusionI18n::text("Empty Trash…"), this, [this] { Fusion::emptyTrash(this); });
-  if (item == googleDrivePlace) {
+  if (item == active->googleDrivePlace) {
     menu.addAction(Fusion::menuIcon("tab-new"), FusionI18n::text("Open in new tab"), this, [this] { openGoogleDrive(true); });
     menu.addAction(FusionI18n::text("Open Drive on the web"), this, [this] { GoogleDrive::openWebsite(this); });
     menu.addAction(FusionI18n::text("Log out"), this, [this] { GoogleDrive::instance()->logout(this); });
@@ -1250,11 +1759,19 @@ void FilesWindow::runAction(const QString &id) {
   auto *tab = browser();
   if (!tab)
     return;
+  auto *tabs = active->tabs;
+  auto *places = active->places;
+  if (id == "splitView") { splitAction->trigger(); return; }
+  if (id == "otherPane") {
+    if (secondary) focusPane(active == primary ? secondary : primary);
+    return;
+  }
+  if (id == "viewMenu") { if (active->views->isEnabled()) active->views->showMenu(); return; }
+  if (id == "optionsMenu") { findChild<QToolButton *>("fileOptions")->showMenu(); return; }
   if (id == "reopenTab") {
     if (closedTabs.isEmpty()) return;
     const auto saved = closedTabs.takeFirst();
-    addTab(Fusion::computerUrl());
-    browser()->restoreSession(saved);
+    addTab(active, Fusion::computerUrl(), saved);
     reopenTabAction->setEnabled(!closedTabs.isEmpty());
     return;
   }
@@ -1268,7 +1785,7 @@ void FilesWindow::runAction(const QString &id) {
     return;
   }
   if (id == "newTab") {
-    addTab(Fusion::computerUrl());
+    addTab(active, Fusion::computerUrl());
     return;
   }
   if (id == "closeTab") {
@@ -1310,7 +1827,7 @@ void FilesWindow::runAction(const QString &id) {
     return;
   }
   if (id == "preview") {
-    previewAction->trigger();
+    active->detailsAction->trigger();
     return;
   }
   if (id == "filter") {
@@ -1359,7 +1876,7 @@ void FilesWindow::runAction(const QString &id) {
   }
   if (id == "open" || id == "openTab") {
     if (Fusion::isComputer(location) && !tab->selectedVolume().device.isEmpty())
-      drives->operate(tab->selectedVolume(), "open", this);
+      drives->operate(tab->selectedVolume(), "open", tab);
     else if (id == "open")
       openAssociated(items);
     else
@@ -1391,13 +1908,13 @@ void FilesWindow::runAction(const QString &id) {
     if (places->hasFocus() && places->currentItem() &&
         places->currentItem()->data(0, VolumeRole).isValid()) {
       drives->showProperties(
-          places->currentItem()->data(0, VolumeRole).value<Volume>(), this);
+          places->currentItem()->data(0, VolumeRole).value<Volume>(), tab);
       return;
     }
     if (Fusion::isComputer(location)) {
       const auto volume = tab->selectedVolume();
       if (!volume.device.isEmpty())
-        drives->showProperties(volume, this);
+        drives->showProperties(volume, tab);
       return;
     }
     auto *dialog = Fusion::propertiesDialog(
@@ -1468,8 +1985,12 @@ void FilesWindow::runAction(const QString &id) {
       }
     }
     auto *job = new Fusion::RemovalJob(items, permanent ? "delete" : "trash", this);
-    connect(job, &Fusion::RemovalJob::removed, this, [this, artwork, location](const QList<QUrl> &removed) {
-      if (!browser() || browser()->location() != location) return;
+    connect(job, &Fusion::RemovalJob::removed, this, [this, artwork, location, tab = QPointer<Browser>(tab)](const QList<QUrl> &removed) {
+      auto *side = paneFor(tab);
+      if (!side || !tab || tab->location() != location) return;
+      tab->refresh();
+      if (side->browser() != tab || !side->places->isVisible()) return;
+      auto *places = side->places;
       QList<Fusion::TrashIcon> succeeded;
       for (const auto &icon : artwork) if (removed.contains(icon.url)) succeeded << icon;
       QPoint target(places->viewport()->width()/2, places->viewport()->height()-24);
@@ -1481,7 +2002,6 @@ void FilesWindow::runAction(const QString &id) {
         }
       }
       Fusion::animateTrash(this, succeeded, mapFromGlobal(places->viewport()->mapToGlobal(target)));
-      browser()->refresh();
     });
     track(job);
     return;
@@ -1814,7 +2334,7 @@ void FilesWindow::configure() {
   auto *displayLayout = new QVBoxLayout(display);
   auto *pane = new QCheckBox(FusionI18n::text("Show the preview pane"));
   pane->setObjectName("configurePreview");
-  pane->setChecked(previewAction->isChecked());
+  pane->setChecked(browser()->previewVisible);
   displayLayout->addWidget(pane);
   auto *thumbnails = new QCheckBox(FusionI18n::text("Show picture thumbnails on file icons"));
   thumbnails->setObjectName("configureThumbnails");
@@ -1846,6 +2366,28 @@ void FilesWindow::configure() {
     visibilityControls.insert(setting, toggle);
     return toggle;
   };
+  if (splitAction->isEnabled()) {
+    auto *splitPage = new QWidget;
+    auto *column = new QVBoxLayout(splitPage);
+    auto *group = new QGroupBox(FusionI18n::text("Side-by-side browsing"));
+    auto *options = new QVBoxLayout(group);
+    const QString treeKey = "splitView/secondTree", detailsKey = "splitView/autoDetails";
+    options->addWidget(visibilityToggle("configureStartSplit", "splitView/startSplit",
+        FusionI18n::text("Open new Fusion Files windows in Split View"),
+        preferences.settings.value("splitView/startSplit", false).toBool()));
+    options->addWidget(visibilityToggle("configureSecondTree", treeKey,
+        FusionI18n::text("Show the navigation tree in the second pane"), preferences.settings.value(treeKey, true).toBool()));
+    options->addWidget(visibilityToggle("configureAutoDetails", detailsKey,
+        FusionI18n::text("Collapse Details when a pane is narrow and restore it when wider"),
+        preferences.settings.value(detailsKey, false).toBool()));
+    auto *hint = new QLabel(FusionI18n::text("F3 opens a second view of the current folder. Click a pane or press F6 to use its toolbar and shortcuts."));
+    hint->setWordWrap(true);
+    hint->setObjectName("muted");
+    options->addWidget(hint);
+    column->addWidget(group);
+    column->addStretch();
+    pages->insertTab(pages->indexOf(networkScroll) + 1, splitPage, FusionI18n::text("Split View"));
+  }
   auto addViewControls = [&](QVBoxLayout *page, bool network) {
     const QString section = network ? "network/" : "computer/";
     const QString name = network ? "configureNetworkView" : "configureComputerView";
@@ -1938,7 +2480,12 @@ void FilesWindow::configure() {
       preferences.settings.setValue(it.key(), it.value()->isChecked());
   preferences.settings.setValue("trashAnimation", animation->isChecked());
   labels->values().save(preferences.settings);
-  if (pane->isChecked() != previewAction->isChecked()) previewAction->trigger();
+  if (pane->isChecked() != browser()->previewVisible) {
+    active->forceDetails = pane->isChecked();
+    browser()->setPreview(pane->isChecked());
+    updateCurrent(active);
+  }
+  applySplitPreferences();
   hiddenAction->setChecked(hidden->isChecked());
   browser()->setThumbnails(thumbnails->isChecked());
   preferences.settings.sync();
@@ -1952,6 +2499,12 @@ void FilesWindow::configure() {
   reloadTheme();
 }
 void FilesWindow::updateWindowControls() {
+  windowSpacer->setVisible(secondary != nullptr);
+  brandSeparator->setVisible(!secondary);
+  const bool roomForLabels = secondary || width() >= 960;
+  brandAction->setVisible(roomForLabels);
+  auto *split = qobject_cast<QToolButton *>(windowToolbar->widgetForAction(splitAction));
+  split->setToolButtonStyle(roomForLabels ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
   const bool visible = preferences.settings.value("appearance/showWindowControls", true).toBool();
   // Hide the toolbar actions as well as the controls so their layout space
   // and separator disappear. The expanding address field reclaims the width.
@@ -1969,7 +2522,7 @@ void FilesWindow::showShortcuts() {
       "Ctrl+Shift+F — Filter current folder\nEscape — Stop / close search\n"
       "Ctrl+Shift+C — Copy full path\nCtrl+T / Ctrl+W — New / "
       "close tab\nCtrl+Shift+T — Reopen closed tab\nCtrl+Tab / Ctrl+Shift+Tab — Switch tabs\nCtrl+N — New "
-      "window\nAlt+Enter — Properties"));
+      "window\nF3 — Split View\nF6 — Focus the other pane\nF10 — File manager options\nCtrl+Alt+V — Folder view\nAlt+Enter — Properties"));
 }
 void FilesWindow::reloadTheme() {
   appearance->reload();
@@ -2004,18 +2557,21 @@ void FilesWindow::setVisible(bool visible) {
 void FilesWindow::showEvent(QShowEvent *event) {
   QMainWindow::showEvent(event);
   networkComputers->refreshAvailability(false);
-  if (auto *brand = findChild<QAction *>("filesBrandAction")) brand->setVisible(width() >= 960);
-  updateCurrent();
+  if (std::exchange(firstShow, false) && splitAction->isEnabled() && preferences.settings.value("splitView/startSplit", false).toBool())
+    setSplitView(true);
+  updateCurrent(active);
 }
 void FilesWindow::resizeEvent(QResizeEvent *event) {
   QMainWindow::resizeEvent(event);
-  if (auto *brand = findChild<QAction *>("filesBrandAction")) brand->setVisible(width() >= 960);
+  if (primary) {
+    updateWindowControls();
+    if (!secondary) layoutPaneTools(primary);
+  }
 }
 void FilesWindow::closeEvent(QCloseEvent *event) {
-  if (browser() && previewStack->isVisible())
-    browser()->setPreview(true, previewStack->width());
-  for (int i = 0; i < tabs->count(); ++i) {
-    auto *tab = static_cast<Browser *>(tabs->widget(i));
+  if (!secondary && browser() && primary->previewStack->isVisible())
+    browser()->setPreview(true, primary->previewStack->width());
+  for (auto *tab : findChildren<Browser *>()) {
     tab->saveView();
     if (tab->search) tab->search->cancel();
   }
@@ -2023,12 +2579,16 @@ void FilesWindow::closeEvent(QCloseEvent *event) {
     preferences.settings.setValue("external/size", size());
   else if (geometryKey != "geometry")
     preferences.settings.setValue(geometryKey, saveGeometry());
-  preferences.settings.setValue(splitterKey, splitter->saveState());
+  preferences.settings.setValue(splitterKey, secondary ? singlePaneState : primary->saveState());
   preferences.settings.sync();
   QMainWindow::closeEvent(event);
 }
 
 void FilesWindow::preparePicker() {
+  splitAction->setEnabled(false);
+  splitAction->setVisible(false);
+  shortcuts["splitView"]->setEnabled(false);
+  auto *tabs = primary->tabs;
   tabs->setTabsClosable(false);
   tabs->tabBar()->setTabButton(0, QTabBar::RightSide, nullptr);
   tabs->cornerWidget()->hide();

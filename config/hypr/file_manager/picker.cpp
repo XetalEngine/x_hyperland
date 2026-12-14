@@ -134,9 +134,11 @@ PickerWindow::PickerWindow(const QJsonObject &value, const QString &settingsPath
   layout->addWidget(hint, row, 0, 1, 2);
   auto *cancel = new QPushButton(FusionI18n::text("Cancel"));
   cancel->setObjectName("pickerCancel");
+  cancel->setToolTip(FusionI18n::text("Cancel") + " · Escape");
   auto *accept = new QPushButton(label(value.value("accept_label").toString(saving ? "Save" : directory ? "Select folder" : "Open")));
   accept->setObjectName("pickerAccept");
   accept->setDefault(true);
+  accept->setToolTip(accept->text().remove('&') + " · Enter");
   accept->setMinimumWidth(110);
   layout->addWidget(cancel, row, 2);
   layout->addWidget(accept, row, 3);

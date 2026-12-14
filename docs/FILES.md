@@ -24,10 +24,31 @@ window memory.
 
 ## Navigation and layout
 
-The top toolbar combines navigation, the editable address and folder filter.
-Slim tabs sit directly below it, with the preview toggle and new-tab button
-side by side. The sidebar groups volumes under **This PC**, bookmarks under
+The top toolbar combines navigation, the editable address, the folder filter,
+**Split View** and **Details**. Tabs and their **+** button sit just below it.
+The sidebar groups volumes under **This PC**, bookmarks under
 **Quick access**, and saved computers and your connected Google Drive under **Network**.
+
+Click **Split View** or press **F3** to open the current location on both sides
+of the window. Each side has its own tree, tabs, address bar and folder filter.
+Use **Back**, **Forward**, **Up**, **Refresh**, **New folder**, **Folder view**
+and **Details** above the side you want to change. When a pane gets narrow, its
+address and filter move below its buttons. **Split View** and the settings menu
+stay at the top of the window. Click a side or press **F6** to use keyboard
+shortcuts there. For example, copy a file with
+**Ctrl+C**, switch to the destination pane with **F6**, then press **Ctrl+V**.
+Drag the middle divider to give either side more room.
+
+Right-click a tab and choose **Send to View 1** (left) or **Send to View 2**
+(right) to move it with its history and search. Sending a tab to View 2 opens
+Split View if needed. Moving the last tab on a side leaves **This PC** there.
+Choose **Close tab** from the same menu to close the tab you clicked.
+
+Press **F3** again to return to one view. The focused tab stays selected, and
+folders opened on the other side remain available as tabs. Under **Configure
+Fusion Files → Split View**, you can start new windows already split, hide the
+second navigation tree, or have Details collapse when a pane gets narrow and
+return when it widens.
 
 This PC groups volumes by physical disk in a responsive **Drive shelf**.
 Quiet disk headings show the model, device path, capacity and USB connection

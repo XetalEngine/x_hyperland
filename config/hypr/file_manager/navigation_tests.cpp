@@ -34,6 +34,20 @@ class NavigationTests : public QObject {
       tab->view()->selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
     }
   }
+  static QMenu *tabMenuAt(QTabBar *bar, const QPoint &point) {
+    QContextMenuEvent event(QContextMenuEvent::Mouse, point, bar->mapToGlobal(point));
+    QApplication::sendEvent(bar, &event);
+    return qobject_cast<QMenu *>(QApplication::activePopupWidget());
+  }
+  static QMenu *rightClickTab(QTabWidget *tabs, QWidget *tab) {
+    auto *bar = tabs->tabBar();
+    const auto point = bar->tabRect(tabs->indexOf(tab)).center();
+    QTest::mouseClick(bar, Qt::RightButton, Qt::NoModifier, point);
+    return tabMenuAt(bar, point);
+  }
+  static void choose(QMenu *menu, QAction *action) {
+    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(action).center());
+  }
 private slots:
   void initTestCase() {
     QVERIFY(temporary.isValid());
@@ -257,6 +271,449 @@ private slots:
     QTest::mouseClick(add, Qt::LeftButton);
     QCOMPARE(tabs->count(), 9);
     QCOMPARE(window.browser()->location(), Fusion::computerUrl());
+    window.close();
+  }
+  void splitPanesKeepTheirOwnTreePreviewAndHistory() {
+    FilesWindow window(Fusion::computerUrl(), false, temporary.path() + "/split-panes.ini");
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    window.resize(1640, 890);
+    window.show();
+    QTRY_VERIFY(window.isVisible());
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto *left = window.browser();
+    auto *split = window.findChild<QToolButton *>("splitViewButton");
+    auto *details = window.findChild<QToolButton *>("detailsPaneButton");
+    auto *divider = window.findChild<QSplitter *>("splitViewDivider");
+    auto *toolbar = window.findChild<QToolBar *>("filesToolbar");
+    QVERIFY(split && !split->icon().isNull() && split->isVisible());
+    QCOMPARE(toolbar->actions().indexOf(split->defaultAction()) + 1, toolbar->actions().indexOf(details->defaultAction()));
+    for (const auto &[button, shortcut] : QList<QPair<QString,QString>>{
+             {"splitViewButton","F3"}, {"detailsPaneButton","Alt+P"}, {"newTabButton","Ctrl+T"},
+             {"closeFolderTab","Ctrl+W"}, {"fileOptions","F10"}, {"viewMode","Ctrl+Alt+V"}})
+      QVERIFY2(window.findChild<QToolButton *>(button)->toolTip().contains(shortcut), qPrintable(button));
+    for (const auto &[label, key] : QList<QPair<QString,QString>>{
+             {"Back","Alt+Left"}, {"Forward","Alt+Right"}, {"Up","Alt+Up"}, {"Refresh","F5"}, {"New folder","Ctrl+Shift+N"}}) {
+      auto actions = toolbar->actions();
+      auto action = std::find_if(actions.begin(), actions.end(), [&](QAction *a) { return a->text() == label; });
+      QVERIFY(action != actions.end());
+      QVERIFY(toolbar->widgetForAction(*action)->toolTip().contains(key));
+    }
+
+    window.drives->volumes = Drives::parse(R"({"blockdevices":[
+      {"path":"/dev/split-a","type":"part","fstype":"ext4","label":"Left disk","size":10000},
+      {"path":"/dev/split-b","type":"part","fstype":"ext4","label":"Right disk","size":20000}]})");
+    emit window.drives->changed();
+    left->findChild<DriveShelf *>()->selectDevice("/dev/split-a");
+    QTest::keyClick(&window, Qt::Key_F3);
+    auto *right = window.browser();
+    QVERIFY(right != left && split->isChecked());
+    QCOMPARE(right->location(), left->location());
+    QCOMPARE(divider->count(), 2);
+    QTRY_VERIFY(qAbs(divider->sizes()[0] - divider->sizes()[1]) < 12);
+    for (int i = 0; i < 2; ++i) {
+      QVERIFY(divider->widget(i)->findChild<QTreeWidget *>("places")->isVisible());
+      QVERIFY(divider->widget(i)->findChild<QStackedWidget *>("previewStack")->isVisible());
+    }
+    QTRY_COMPARE(right->selectedVolume().device, QString("/dev/split-a"));
+    const auto artifacts = qEnvironmentVariable("FUSION_FILES_ARTIFACTS");
+    if (!artifacts.isEmpty()) QVERIFY(window.grab().save(artifacts + "/split-computer.png"));
+    right->findChild<DriveShelf *>()->selectDevice("/dev/split-b");
+    QCOMPARE(divider->widget(0)->findChild<QLabel *>("drivePreviewName")->text(), QString("Left disk"));
+    QCOMPARE(divider->widget(1)->findChild<QLabel *>("drivePreviewName")->text(), QString("Right disk"));
+    auto *rightDetails = divider->widget(1)->findChild<QToolButton *>("detailsPaneButton");
+    QVERIFY(rightDetails && rightDetails != details);
+    QTest::mouseClick(rightDetails, Qt::LeftButton);
+    QVERIFY(!divider->widget(1)->findChild<QStackedWidget *>("previewStack")->isVisible());
+    QVERIFY(divider->widget(0)->findChild<QStackedWidget *>("previewStack")->isVisible());
+    QTest::keyClick(&window, Qt::Key_F6);
+    QCOMPARE(window.browser(), left);
+    QVERIFY(details->isChecked());
+    const auto a = folder("split-left"), b = folder("split-right");
+    window.openLocation(a);
+    QTest::keyClick(&window, Qt::Key_F6);
+    QCOMPARE(window.browser(), right);
+    window.openLocation(b);
+    QTest::mouseClick(left->view()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(4,4));
+    QTRY_COMPARE(window.browser(), left);
+    QCOMPARE(left->location(), a);
+    QCOMPARE(right->location(), b);
+    QVERIFY(left->navigationRow->isVisible() && right->navigationRow->isVisible());
+    QCOMPARE(window.windowTitle(), Fusion::title(a) + " — Fusion Files");
+    // A delayed drive mount completes in the tab that initiated it.
+    emit window.drives->browse(Fusion::computerUrl(), right);
+    QCOMPARE(right->location(), Fusion::computerUrl());
+    QCOMPARE(window.browser(), left);
+    right->navigate(b);
+    QTest::mouseClick(split, Qt::LeftButton);
+    QCOMPARE(divider->count(), 1);
+    QCOMPARE(window.browser(), left);
+    auto *tabs = divider->widget(0)->findChild<QTabWidget *>("folderTabs");
+    QCOMPARE(tabs->count(), 2);
+    tabs->setCurrentWidget(right);
+    QCOMPARE(window.browser()->location(), b);
+    QVERIFY(right->navigator->goBack());
+    QCOMPARE(right->location(), Fusion::computerUrl());
+    window.close();
+  }
+
+  void splitToolbarsOperateOnTheirOwnFolders() {
+    const auto original = folder("pane-tools"), child = folder("pane-tools/child"), other = folder("pane-other");
+    FilesWindow window(original, false, temporary.path() + "/pane-tools.ini");
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    window.resize(1600, 850);
+    window.show();
+    QTRY_VERIFY(window.isVisible());
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto *left = window.browser();
+    auto *shared = window.findChild<QToolBar *>("filesToolbar");
+    window.runAction("splitView");
+    auto *right = window.browser();
+    auto *divider = window.findChild<QSplitter *>("splitViewDivider");
+    const auto bar = [&](int side) { return divider->widget(side)->findChild<QToolBar *>("filesToolbar"); };
+    const auto button = [](QToolBar *toolbar, const QString &text) -> QToolButton * {
+      for (auto *action : toolbar->actions())
+        if (action->text() == text) return qobject_cast<QToolButton *>(toolbar->widgetForAction(action));
+      return nullptr;
+    };
+    for (int side = 0; side < 2; ++side) {
+      auto *tab = side ? right : left;
+      QVERIFY(bar(side)->isVisible() && bar(side)->isAncestorOf(tab->navigationRow));
+      for (const auto *name : {"Back", "Forward", "Up", "Refresh", "New folder", "Details"}) {
+        auto *control = button(bar(side), name);
+        QVERIFY2(control && control->isVisible(), name);
+        QVERIFY(!button(shared, name));
+      }
+      QVERIFY(bar(side)->findChild<QToolButton *>("viewMode")->isVisible());
+      QTRY_VERIFY(tab->navigator->editor()->isVisible() && tab->filter->isVisible());
+    }
+    for (const auto *name : {"splitViewButton", "fileOptions"}) {
+      QCOMPARE(window.findChildren<QToolButton *>(name).size(), 1);
+      QVERIFY(shared->findChild<QToolButton *>(name)->isVisible());
+    }
+
+    right->navigate(other);
+    auto *editor = left->navigator->editor()->lineEdit();
+    QTest::mouseClick(editor, Qt::LeftButton);
+    editor->selectAll();
+    QTest::keyClicks(editor, child.toLocalFile());
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTRY_COMPARE(left->location(), child);
+    QCOMPARE(right->location(), other);
+    QTest::mouseClick(right->filter, Qt::LeftButton);
+    QTest::keyClicks(right->filter, "receipt");
+    QCOMPARE(window.browser(), right);
+    QVERIFY(left->filter->text().isEmpty());
+    QTest::mouseClick(button(bar(0), "Back"), Qt::LeftButton);
+    QCOMPARE(left->location(), original);
+    QCOMPARE(window.browser(), left);
+    QVERIFY(divider->widget(0)->isAncestorOf(QApplication::focusWidget()));
+    QVERIFY(button(bar(0), "Forward")->isEnabled() && !button(bar(1), "Forward")->isEnabled());
+    QTest::mouseClick(button(bar(0), "Forward"), Qt::LeftButton);
+    QCOMPARE(left->location(), child);
+    QTest::mouseClick(button(bar(0), "Up"), Qt::LeftButton);
+    QCOMPARE(left->location().adjusted(QUrl::StripTrailingSlash), original);
+    left->notice->show();
+    QTest::mouseClick(button(bar(0), "Refresh"), Qt::LeftButton);
+    QVERIFY(left->notice->isHidden());
+    auto *leftView = bar(0)->findChild<QAction *>("folderView4");
+    auto *rightView = bar(1)->findChild<QAction *>("folderView3");
+    QVERIFY(leftView && rightView);
+    leftView->trigger();
+    rightView->trigger();
+    QCOMPARE(left->viewMode, 4);
+    QCOMPARE(right->viewMode, 3);
+    QVERIFY(leftView->isChecked() && rightView->isChecked());
+    QTest::mouseClick(button(bar(0), "Details"), Qt::LeftButton);
+    QVERIFY(!left->previewVisible && right->previewVisible);
+    QTest::mouseClick(button(bar(1), "New folder"), Qt::LeftButton);
+    auto *dialog = window.findChild<QInputDialog *>();
+    QVERIFY(dialog);
+    dialog->setTextValue("created-on-right");
+    dialog->accept();
+    QTRY_VERIFY(QFileInfo::exists(other.toLocalFile() + "/created-on-right"));
+    QVERIFY(!QFileInfo::exists(original.toLocalFile() + "/created-on-right"));
+    QCOMPARE(right->filter->text(), QString("receipt"));
+
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QTest::mouseClick(right->filter, Qt::LeftButton);
+    QTRY_VERIFY(right->filter->hasFocus());
+    window.resize(760, 580);
+    QTRY_COMPARE(window.width(), 760);
+    for (int side = 0; side < 2; ++side) {
+      auto *frame = divider->widget(side);
+      auto *tab = side ? right : left;
+      auto *fields = frame->findChild<QToolBar *>("paneAddressToolbar");
+      QTRY_VERIFY(fields->isVisible() && fields->isAncestorOf(tab->navigationRow));
+      for (QWidget *widget : QList<QWidget *>{tab->navigator->editor(), tab->filter, button(bar(side), "Details"),
+                                             button(bar(side), "Refresh"), button(bar(side), "New folder")}) {
+        const auto hit = [&] { return frame->childAt(widget->mapTo(frame, widget->rect().center())); };
+        QTRY_VERIFY(widget->isVisible() && (hit() == widget || widget->isAncestorOf(hit())));
+        QVERIFY(frame->rect().contains(QRect(widget->mapTo(frame, QPoint()), widget->size())));
+      }
+    }
+    QTRY_VERIFY(right->filter->hasFocus());
+    const auto artifacts = qEnvironmentVariable("FUSION_FILES_ARTIFACTS");
+    if (!artifacts.isEmpty()) QVERIFY(window.grab().save(artifacts + "/narrow-folder-toolbars.png"));
+    window.resize(1600, 850);
+    QTRY_VERIFY(bar(0)->isAncestorOf(left->navigationRow) && bar(1)->isAncestorOf(right->navigationRow));
+    QTRY_VERIFY(right->filter->hasFocus());
+    window.runAction("splitView");
+    QCOMPARE(divider->count(), 1);
+    QCOMPARE(window.browser(), right);
+    QTRY_VERIFY(shared->isAncestorOf(right->navigationRow) && right->filter->isVisible());
+    QVERIFY(shared->findChild<QToolButton *>("detailsPaneButton")->isChecked());
+    QCOMPARE(right->filter->text(), QString("receipt"));
+  }
+
+  void folderTabMenuMovesAndClosesTheClickedTab() {
+    const auto start = folder("tab-menu-start"), next = folder("tab-menu-next");
+    const auto other = folder("tab-menu-other");
+    FilesWindow window(start, false, temporary.path() + "/tab-menu.ini");
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    window.resize(1550, 800);
+    window.show();
+    QTRY_VERIFY(window.isVisible());
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto *divider = window.findChild<QSplitter *>("splitViewDivider");
+    auto *left = divider->widget(0)->findChild<QTabWidget *>("folderTabs");
+    auto *moving = window.browser();
+    moving->navigate(next);
+    moving->filter->setText("report");
+    moving->beginSearch();
+    moving->search->query->setText("quarterly");
+    window.openLocation(other, true);
+    auto *staying = window.browser();
+
+    QVERIFY(!tabMenuAt(left->tabBar(), QPoint(-1, left->tabBar()->height() / 2)));
+    auto *menu = rightClickTab(left, moving);
+    QVERIFY(menu);
+    QCOMPARE(left->currentWidget(), staying);
+    QCOMPARE(menu->actions().size(), 4);
+    QCOMPARE(menu->actions()[0]->text(), QString("Send to View 1"));
+    QCOMPARE(menu->actions()[1]->text(), QString("Send to View 2"));
+    QVERIFY(!menu->actions()[0]->isEnabled() && menu->actions()[1]->isEnabled());
+    QVERIFY(menu->actions()[2]->isSeparator());
+    QCOMPARE(menu->actions()[3]->text(), QString("Close tab"));
+    choose(menu, menu->actions()[1]);
+    QCOMPARE(divider->count(), 2);
+    auto *right = divider->widget(1)->findChild<QTabWidget *>("folderTabs");
+    QCOMPARE(left->count(), 1);
+    QCOMPARE(right->count(), 1);
+    QCOMPARE(left->currentWidget(), staying);
+    QCOMPARE(right->currentWidget(), moving);
+    QCOMPARE(divider->widget(0)->findChild<QStackedWidget *>("navigationHost")->currentWidget(), staying->navigationRow.data());
+    QCOMPARE(divider->widget(1)->findChild<QStackedWidget *>("navigationHost")->currentWidget(), moving->navigationRow.data());
+    QTRY_COMPARE(window.browser(), moving);
+    QVERIFY(moving->searchActive());
+    QCOMPARE(moving->search->query->text(), QString("quarterly"));
+    QCOMPARE(moving->filter->text(), QString("report"));
+
+    window.openLocation(Fusion::computerUrl(), true);
+    auto *rightNeighbor = window.browser();
+    menu = rightClickTab(right, moving);
+    QVERIFY(menu && menu->actions()[0]->isEnabled() && !menu->actions()[1]->isEnabled());
+    choose(menu, menu->actions()[0]);
+    QTRY_COMPARE(window.browser(), moving);
+    QCOMPARE(left->count(), 2);
+    QCOMPARE(left->currentWidget(), moving);
+    QCOMPARE(right->count(), 1);
+    QCOMPARE(right->currentWidget(), rightNeighbor);
+    QCOMPARE(divider->widget(0)->findChild<QStackedWidget *>("navigationHost")->currentWidget(), moving->navigationRow.data());
+    QCOMPARE(divider->widget(1)->findChild<QStackedWidget *>("navigationHost")->currentWidget(), rightNeighbor->navigationRow.data());
+    QVERIFY(moving->navigator->goBack());
+    QCOMPARE(moving->location(), start);
+
+    menu = rightClickTab(left, staying);
+    QVERIFY(menu);
+    choose(menu, menu->actions().last());
+    QCOMPARE(left->count(), 1);
+    QCOMPARE(left->currentWidget(), moving);
+    QCOMPARE(right->currentWidget(), rightNeighbor);
+    QCOMPARE(window.browser(), moving);
+    window.runAction("reopenTab");
+    QCOMPARE(left->count(), 2);
+    QCOMPARE(window.browser()->location(), other);
+
+    auto *reopened = window.browser();
+    menu = rightClickTab(left, moving);
+    QVERIFY(menu);
+    QTest::keyClick(menu, Qt::Key_W, Qt::ControlModifier);
+    QTRY_COMPARE(left->count(), 1);
+    QCOMPARE(left->currentWidget(), reopened);
+  }
+
+  void folderTabMenuSendsTheOnlyTab() {
+    FilesWindow window(folder("last-moving-tab"), false, temporary.path() + "/last-tab-menu.ini");
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    window.show();
+    QTRY_VERIFY(window.isVisible());
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto *divider = window.findChild<QSplitter *>("splitViewDivider");
+    auto *left = divider->widget(0)->findChild<QTabWidget *>("folderTabs");
+    auto *onlyTab = window.browser();
+    auto *menu = rightClickTab(left, onlyTab);
+    QVERIFY(menu);
+    choose(menu, menu->actions()[1]);
+    QCOMPARE(divider->count(), 2);
+    QCOMPARE(left->count(), 1);
+    QCOMPARE(static_cast<Browser *>(left->currentWidget())->location(), Fusion::computerUrl());
+    auto *right = divider->widget(1)->findChild<QTabWidget *>("folderTabs");
+    QCOMPARE(right->currentWidget(), onlyTab);
+    menu = rightClickTab(left, left->currentWidget());
+    QVERIFY(menu);
+    choose(menu, menu->actions().last());
+    QCOMPARE(divider->count(), 1);
+    QCOMPARE(window.browser(), onlyTab);
+  }
+
+  void splitPreferencesFitTheWindowAndRestoreDetails() {
+    const auto path = temporary.path() + "/split-layout.ini";
+    FilesWindow window(Fusion::computerUrl(), false, path);
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    window.resize(1600, 800);
+    window.show();
+    QTRY_VERIFY(window.isVisible());
+    auto *divider = window.findChild<QSplitter *>("splitViewDivider");
+    auto configure = [&](bool save) {
+      bool visited = false;
+      QTimer::singleShot(0, &window, [&] {
+        auto *dialog = window.findChild<QDialog *>("filesConfiguration");
+        if (!dialog) return;
+        auto *tree = dialog->findChild<QCheckBox *>("configureSecondTree");
+        auto *automatic = dialog->findChild<QCheckBox *>("configureAutoDetails");
+        auto *startup = dialog->findChild<QCheckBox *>("configureStartSplit");
+        if (tree && automatic && startup) {
+          tree->setChecked(false);
+          automatic->setChecked(true);
+          startup->setChecked(true);
+          visited = true;
+        }
+        if (save) dialog->accept(); else dialog->reject();
+      });
+      window.findChild<QAction *>("configureFiles")->trigger();
+      QVERIFY(visited);
+    };
+    window.runAction("preview");
+    window.runAction("splitView");
+    for (int i = 0; i < 2; ++i) QVERIFY(!divider->widget(i)->findChild<QStackedWidget *>("previewStack")->isVisible());
+    window.runAction("splitView");
+    QCOMPARE(divider->count(), 1);
+    QCOMPARE(window.findChild<QTabWidget *>("folderTabs")->count(), 1);
+    window.runAction("preview");
+    auto *left = window.browser();
+    window.runAction("splitView");
+    auto *right = window.browser();
+    auto *leftPreview = divider->widget(0)->findChild<QStackedWidget *>("previewStack");
+    auto *rightPreview = divider->widget(1)->findChild<QStackedWidget *>("previewStack");
+    auto *rightTree = divider->widget(1)->findChild<QTreeWidget *>("places");
+    configure(false);
+    QVERIFY(rightTree->isVisible());
+    window.resize(800, 650);
+    QTRY_COMPARE(window.width(), 800);
+    QVERIFY(leftPreview->isVisible() && rightPreview->isVisible());
+    auto *display = right->findChild<QToolButton *>("computerDisplayMenu");
+    QTRY_VERIFY(display->isVisible());
+    emit display->menu()->aboutToShow();
+    QVERIFY(display->menu()->actions().size() > 2);
+    QVERIFY(display->menu()->actions().first()->isChecked());
+    QTRY_VERIFY(window.findChild<QToolButton *>("windowClose")->isVisible());
+    QTRY_VERIFY(window.findChild<QLabel *>("filesBrand")->isVisible());
+    const auto artifacts = qEnvironmentVariable("FUSION_FILES_ARTIFACTS");
+    if (!artifacts.isEmpty()) QVERIFY(window.grab().save(artifacts + "/split-narrow.png"));
+    configure(true);
+    QVERIFY(!rightTree->isVisible());
+    QVERIFY(left->previewVisible && right->previewVisible);
+    QTRY_VERIFY(!leftPreview->isVisible() && !rightPreview->isVisible());
+    window.runAction("preview");
+    QVERIFY(rightPreview->isVisible());
+    window.resize(1600, 800);
+    QTRY_VERIFY(leftPreview->isVisible() && rightPreview->isVisible());
+    auto *tabs = divider->widget(1)->findChild<QTabWidget *>("folderTabs");
+    QCOMPARE(tabs->count(), 1);
+    window.runAction("closeTab");
+    QCOMPARE(divider->count(), 1);
+    QCOMPARE(window.browser(), left);
+    window.runAction("reopenTab");
+    QCOMPARE(divider->widget(0)->findChild<QTabWidget *>("folderTabs")->count(), 2);
+    window.runAction("splitView");
+    QVERIFY(!divider->widget(1)->findChild<QTreeWidget *>("places")->isVisible());
+    window.close();
+    FilesWindow reopened(Fusion::computerUrl(), false, path);
+    reopened.setAttribute(Qt::WA_DeleteOnClose, false);
+    reopened.resize(760, 520);
+    reopened.show();
+    QTRY_VERIFY(reopened.isVisible());
+    auto *sides = reopened.findChild<QSplitter *>("splitViewDivider");
+    QCOMPARE(sides->count(), 2);
+    QTRY_COMPARE(reopened.width(), 760);
+    QVERIFY(!sides->widget(1)->findChild<QTreeWidget *>("places")->isVisible());
+    QVERIFY(!sides->widget(1)->findChild<QStackedWidget *>("previewStack")->isVisible());
+    reopened.close();
+    PickerWindow picker({{"method", "OpenFile"}, {"app_id", "split.test"}}, path, false);
+    picker.setAttribute(Qt::WA_DeleteOnClose, false);
+    picker.show();
+    QTRY_VERIFY(picker.isVisible());
+    QVERIFY(!picker.findChild<QToolButton *>("splitViewButton")->isVisible());
+    picker.runAction("splitView");
+    QCOMPARE(picker.findChild<QSplitter *>("splitViewDivider")->count(), 1);
+    auto *pickerTabs = picker.findChild<QTabWidget *>("folderTabs");
+    QVERIFY(!tabMenuAt(pickerTabs->tabBar(), pickerTabs->tabBar()->tabRect(0).center()));
+    picker.close();
+  }
+
+  void copyBetweenSplitPanes() {
+    const auto source = folder("split-copy-from"), destination = folder("split-copy-to");
+    const auto sourceUrl = file(source, 1);
+    QFile original(sourceUrl.toLocalFile());
+    QVERIFY(original.open(QIODevice::WriteOnly)); original.write("split view"); original.close();
+    FilesWindow window(source, false, temporary.path()+"/split-copy.ini");
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    window.show();
+    QTRY_VERIFY(window.isVisible());
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto *left = window.browser();
+    QTRY_VERIFY_WITH_TIMEOUT(left->model->indexForUrl(sourceUrl).isValid(), 10000);
+    left->setView(4);
+    left->filter->setText("File");
+    left->selectUrl(sourceUrl);
+    window.runAction("splitView");
+    auto *right = window.browser();
+    QTRY_COMPARE(right->selectedUrls(), QList<QUrl>{sourceUrl});
+    QCOMPARE(right->filter->text(), QString("File"));
+    QCOMPARE(right->viewMode, 4);
+    window.openLocation(destination);
+    left->view()->setFocus();
+    QTRY_COMPARE(window.browser(), left);
+    QTest::keyClick(left->view(), Qt::Key_C, Qt::ControlModifier);
+    QCOMPARE(QApplication::clipboard()->mimeData()->urls(), QList<QUrl>{sourceUrl});
+    QTest::keyClick(left->view(), Qt::Key_F6);
+    QCOMPARE(window.browser(), right);
+    QTest::keyClick(right->view(), Qt::Key_V, Qt::ControlModifier);
+    QFile copy(file(destination, 1).toLocalFile());
+    QTRY_VERIFY_WITH_TIMEOUT(copy.exists(), 15000);
+    QVERIFY(copy.open(QIODevice::ReadOnly)); QCOMPARE(copy.readAll(), QByteArray("split view"));
+    QVERIFY(original.exists());
+    const auto second = file(source, 2);
+    QFile dragged(second.toLocalFile());
+    QVERIFY(dragged.open(QIODevice::WriteOnly)); dragged.write("dragged"); dragged.close();
+    QMimeData mime;
+    mime.setUrls({second});
+    auto *target = right->view()->viewport();
+    const QPoint point(target->width()/2, target->height()-8);
+    QDragEnterEvent enter(point, Qt::CopyAction, &mime, Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(target, &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(point, Qt::CopyAction, &mime, Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(target, &drop);
+    QVERIFY(drop.isAccepted());
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(file(destination, 2).toLocalFile()), 15000);
+    QVERIFY(dragged.exists());
     window.close();
   }
   void folderPreviewFollowsTabsAndKeepsItsWidth() {

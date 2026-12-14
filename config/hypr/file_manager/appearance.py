@@ -279,10 +279,10 @@ def appearance(theme='follow'):
     # Keep Files' navigation compact after the theme's shape/color rules.
     # The sidebar keeps its existing spacing and theme treatment.
     style += '''
-    QToolBar#filesToolbar {padding:4px 6px; spacing:4px;}
+    QToolBar#filesToolbar, QToolBar#paneAddressToolbar {padding:4px 6px; spacing:4px;}
     QToolBar#filesToolbar QToolButton {padding:4px;}
     QLabel#filesBrand {padding:0 6px;}
-    QToolBar#filesToolbar QFrame#addressRow {background:transparent; border:none;}
+    QToolBar#filesToolbar QFrame#addressRow, QToolBar#paneAddressToolbar QFrame#addressRow {background:transparent; border:none;}
     QComboBox#pathEditor {padding:4px 6px; min-height:20px;}
     QLineEdit#folderFilter {min-width:80px; max-width:170px; padding:4px 8px; min-height:20px;}
     QTabWidget#folderTabs::pane {border:0; margin:0;}

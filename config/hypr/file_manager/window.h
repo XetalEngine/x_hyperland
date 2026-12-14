@@ -3,11 +3,7 @@
 #include <QEventLoopLocker>
 #include <memory>
 namespace Fusion { class Appearance; }
-namespace XetalPreview {
-class Pane;
-}
 class KJob;
-class DrivePreview;
 
 class FilesWindow : public QMainWindow {
   Q_OBJECT
@@ -31,37 +27,50 @@ protected:
   void showEvent(QShowEvent *) override;
   void resizeEvent(QResizeEvent *) override;
   void closeEvent(QCloseEvent *) override;
+  bool eventFilter(QObject *, QEvent *) override;
   virtual void openItem(const KFileItem &item, bool newTab = false);
   void preparePicker();
 
 private:
   QString geometryKey, splitterKey;
-  QTabWidget *tabs;
-  QStackedWidget *addressHost;
+  struct Pane;
+  Pane *primary = nullptr, *secondary = nullptr, *active = nullptr;
+  QSplitter *paneDivider = nullptr;
+  QByteArray singlePaneState;
+  QPointer<Browser> splitSource, splitCopy;
   QList<QVariantMap> closedTabs;
   QAction *reopenTabAction;
-  QTreeWidget *places;
-  QTreeWidgetItem *quickRoot;
-  QTreeWidgetItem *networkRoot = nullptr, *googleDrivePlace = nullptr;
-  QSplitter *splitter;
-  XetalPreview::Pane *preview;
-  DrivePreview *drivePreview;
-  QLabel *remotePreview;
-  QStackedWidget *previewStack;
-  QToolButton *views;
-  QActionGroup *viewActions;
-  QAction *backAction, *forwardAction, *upAction, *previewAction, *hiddenAction,
-      *undoAction, *emptyTrashAction;
+  QToolBar *windowToolbar;
+  QAction *brandSeparator, *brandAction, *windowSpacer, *splitAction, *optionsAction;
+  QAction *hiddenAction, *undoAction;
   QAction *windowControlsAction, *windowControlsSeparator;
   Fusion::Appearance *appearance = nullptr;
   NetworkComputers *networkComputers = nullptr;
-  bool showWhenStyled = false;
+  bool showWhenStyled = false, firstShow = true;
   std::unique_ptr<QEventLoopLocker> pendingShowLock;
   QJsonArray themeChoices;
   QHash<QString, QAction *> shortcuts;
-  void addTab(const QUrl &url);
+  Pane *createPane();
+  void createPaneTools(Pane *pane);
+  void placePaneTools(Pane *pane);
+  void layoutPaneTools(Pane *pane);
+  Pane *paneFor(const QWidget *widget) const;
+  void activatePane(Pane *pane);
+  void focusPane(Pane *pane);
+  void setSplitView(bool enabled);
+  void createSecondPane();
+  void finishSplit(Pane *keep, Browser *discard);
+  void applySplitPreferences();
+  void layoutPane(Pane *pane);
+  Browser *addTab(Pane *pane, const QUrl &url, const QVariantMap &session = {});
+  void attachTab(Pane *pane, Browser *tab);
+  void closeTab(Pane *pane, int index);
+  void tabMenu(Pane *pane, const QPoint &point);
+  void moveTabToOtherPane(Pane *source, Browser *tab);
   void rebuildPlaces();
+  void rebuildPlaces(Pane *pane);
   void refreshGoogleDrivePlace();
+  void refreshGoogleDrivePlace(Pane *pane);
   void openGoogleDrive(bool newTab = false);
   void pin(const QUrl &url);
   void placeMenu(const QPoint &point);
@@ -74,9 +83,9 @@ private:
   void configure();
   void updateWindowControls();
   void populateThemeChoices(QComboBox *choice);
-  void updateCurrent();
-  void updatePreview();
-  void ensurePreviewWidth();
+  void updateCurrent(Pane *pane);
+  void updateWindowActions();
+  void updatePreview(Pane *pane);
   void openAssociated(const KFileItemList &items);
   void chooseApplication(const KFileItemList &items);
   void execute(const QUrl &url);

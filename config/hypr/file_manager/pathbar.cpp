@@ -1,4 +1,5 @@
 #include "pathbar.h"
+#include "../language/translation.hpp"
 #include "core.h"
 #include <KUrlCompletion>
 
@@ -9,6 +10,7 @@ PathBar::PathBar(QWidget *parent)
   setMinimumWidth(160);
   input = new KUrlComboBox(KUrlComboBox::Directories, true);
   input->setObjectName("pathEditor");
+  input->setToolTip(FusionI18n::text("Edit full path") + " · Ctrl+L / Alt+D");
   input->setInsertPolicy(QComboBox::NoInsert);
   input->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
   completion = new KUrlCompletion(KUrlCompletion::DirCompletion);

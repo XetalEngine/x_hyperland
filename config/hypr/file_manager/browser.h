@@ -45,6 +45,7 @@ public:
   void setPickerFilter(const QJsonArray &patterns, bool directoriesOnly);
   void selectUrl(const QUrl &url);
   void saveView();
+  void copyViewFrom(const Browser &source);
   void setPreview(bool visible, int width = -1);
   QVariantMap session();
   void restoreSession(const QVariantMap &saved);
@@ -87,9 +88,12 @@ private:
   QVariantMap pendingPlace;
   void rememberPlace();
   void restorePlace();
-  void applyFolderView(const QUrl &url);
+  QVariantMap savedView;
+  QVariantMap viewState() const;
+  void applyViewState(const QVariantMap &state);
   QWidget *folderMessage;
   QFrame *administratorBar;
+  QScrollArea *searchViewport = nullptr;
   QLabel *folderHeading, *folderExplanation, *folderSymbol;
   QPushButton *folderAction;
   bool listingBusy = false, listingFailed = false, privateFolder = false;

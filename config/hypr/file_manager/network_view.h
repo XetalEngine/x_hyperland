@@ -70,7 +70,7 @@ private:
   NetworkComputers *known;
   QListWidget *computers = nullptr, *connections = nullptr;
   QLabel *status, *empty, *hint;
-  QPushButton *rescan;
+  QPushButton *rescan, *connectButton, *credentials;
   QProgressBar *progress;
   QHash<QString, QListWidgetItem *> entries;
   QSet<QString> hiddenConnections;
