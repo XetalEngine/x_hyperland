@@ -1,6 +1,7 @@
 #include "../language/translation.hpp"
 #include "window.h"
 #include "window_size.h"
+#include "google_drive.h"
 #include "icon_labels.h"
 #include "appearance.h"
 #include "properties.h"
@@ -368,6 +369,7 @@ private:
     if (!item) return {};
     const QUrl url(item->data(0,UrlRole).toString());
     if (url.isEmpty() || Fusion::isComputer(url) || url.scheme()=="trash" || url.scheme()=="network") return {};
+    if (GoogleDrive::contains(url) && !GoogleDrive::instance()->isMounted(url)) return {};
     if (url.isLocalFile() && !QFileInfo(url.toLocalFile()).isDir()) return {};
     return url;
   }
@@ -696,12 +698,17 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   });
   connect(places, &QTreeWidget::itemClicked, this,
           [this](QTreeWidgetItem *item) {
-            if (item->data(0, VolumeRole).isValid())
+            if (item == googleDrivePlace)
+              openGoogleDrive();
+            else if (item->data(0, VolumeRole).isValid())
               drives->operate(item->data(0, VolumeRole).value<Volume>(), "open",
                               this);
             else if (!item->data(0, UrlRole).toString().isEmpty())
               openLocation(QUrl(item->data(0, UrlRole).toString()));
           });
+  connect(places, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
+    if (item == googleDrivePlace) openGoogleDrive();
+  });
   connect(places, &QWidget::customContextMenuRequested, this,
           &FilesWindow::placeMenu);
   auto saveExpansion = [this](QTreeWidgetItem *item) {
@@ -751,6 +758,7 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
     bind(binding[0], binding[1]);
   networkComputers = NetworkComputers::forSettings(preferences.settings.fileName());
   connect(networkComputers,&NetworkComputers::changed,this,&FilesWindow::rebuildPlaces);
+  connect(GoogleDrive::instance(), &GoogleDrive::changed, this, &FilesWindow::refreshGoogleDrivePlace);
   addTab(initial);
   rebuildPlaces();
   auto *watcher = new QFileSystemWatcher(this);
@@ -763,7 +771,11 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
       watcher->addPath(preferencesPath);
     preferences.settings.sync();
     updateWindowControls();
-    for (auto *tab : findChildren<Browser *>()) tab->refreshIconLabels();
+    refreshGoogleDrivePlace();
+    for (auto *tab : findChildren<Browser *>()) {
+      tab->refreshIconLabels();
+      tab->network->refreshPreferences();
+    }
   };
   if (QFileInfo::exists(preferencesPath)) watcher->addPath(preferencesPath);
   connect(watcher, &QFileSystemWatcher::directoryChanged, this, preferenceChanged);
@@ -901,7 +913,8 @@ void FilesWindow::updateCurrent() {
   upAction->setEnabled(!Fusion::isComputer(url));
   updatePreview();
   for (QTreeWidgetItemIterator it(places); *it; ++it)
-    if ((*it)->data(0, UrlRole).toString() == url.toString()) {
+    if ((*it)->data(0, UrlRole).toString() == url.toString() ||
+        (*it == googleDrivePlace && GoogleDrive::instance()->owns(url))) {
       QSignalBlocker blocked(places);
       places->setCurrentItem(*it);
       break;
@@ -952,6 +965,8 @@ void FilesWindow::rebuildPlaces() {
       places->currentItem()
           ? places->currentItem()->data(0, VolumeRole).value<Volume>().device
           : QString();
+  googleDrivePlace = nullptr;
+  networkRoot = nullptr;
   places->clear();
   auto add = [&](QTreeWidgetItem *parent, const QString &name,
                  const QString &icon, const QUrl &url) {
@@ -1002,7 +1017,7 @@ void FilesWindow::rebuildPlaces() {
     item->setFlags(item->flags() | Qt::ItemIsDragEnabled |
                    Qt::ItemIsDropEnabled);
   }
-  auto *networkRoot = add(nullptr, FusionI18n::text("Network"), "network-workgroup", QUrl("remote:/"));
+  networkRoot = add(nullptr, FusionI18n::text("Network"), "network-workgroup", QUrl("remote:/"));
   networkRoot->setData(0, SectionRole, "network");
   for (const auto &entry : networkComputers->entries()) {
     auto *item=add(networkRoot,entry.name,"computer",NetworkComputers::connectionUrl(entry));
@@ -1012,6 +1027,7 @@ void FilesWindow::rebuildPlaces() {
     if (entry.state==NetworkState::Offline) item->setForeground(0,QColor("#df8e9c"));
   }
   networkRoot->setExpanded(preferences.settings.value("sidebar/network",true).toBool());
+  refreshGoogleDrivePlace();
   add(nullptr, FusionI18n::text("Trash"), "user-trash", QUrl("trash:/"));
   for (const auto &kind : {QString("wine-prefix"), QString("steam-prefix")}) {
     QTreeWidgetItem *prefixes = nullptr;
@@ -1038,6 +1054,27 @@ void FilesWindow::rebuildPlaces() {
   if (unmounted)
     unmounted->setExpanded(unmountedExpanded);
   places->verticalScrollBar()->setValue(scroll);
+}
+void FilesWindow::refreshGoogleDrivePlace() {
+  if (!networkRoot) return;
+  auto *drive = GoogleDrive::instance();
+  if (!drive->signedIn() || !preferences.settings.value("network/connections/google-drive", true).toBool()) {
+    delete googleDrivePlace;
+    googleDrivePlace = nullptr;
+    return;
+  }
+  if (!googleDrivePlace) googleDrivePlace = new QTreeWidgetItem(networkRoot);
+  googleDrivePlace->setText(0, FusionI18n::text("My Google Drive"));
+  googleDrivePlace->setData(0, UrlRole, drive->rootUrl().toString());
+  googleDrivePlace->setIcon(0, Fusion::icon(drive->icon(), "network-workgroup"));
+  googleDrivePlace->setToolTip(0, drive->description());
+  if (browser() && drive->owns(browser()->location()) && places->currentItem() != googleDrivePlace && networkRoot->isExpanded())
+    places->setCurrentItem(googleDrivePlace);
+}
+void FilesWindow::openGoogleDrive(bool newTab) {
+  auto *drive = GoogleDrive::instance();
+  if (drive->signedIn())
+    drive->open(this, [this, newTab](const QUrl &url) { openLocation(url, newTab); });
 }
 void FilesWindow::pin(const QUrl &url) {
   if (!url.isValid() || Fusion::isComputer(url))
@@ -1068,7 +1105,11 @@ void FilesWindow::placeMenu(const QPoint &point) {
   const QUrl url(item->data(0, UrlRole).toString());
   if (url.scheme() == "trash")
     menu.addAction(Fusion::menuIcon("user-trash"), FusionI18n::text("Empty Trash…"), this, [this] { Fusion::emptyTrash(this); });
-  if (url.isValid())
+  if (item == googleDrivePlace) {
+    menu.addAction(Fusion::menuIcon("tab-new"), FusionI18n::text("Open in new tab"), this, [this] { openGoogleDrive(true); });
+    menu.addAction(FusionI18n::text("Open Drive on the web"), this, [this] { GoogleDrive::openWebsite(this); });
+    menu.addAction(FusionI18n::text("Log out"), this, [this] { GoogleDrive::instance()->logout(this); });
+  } else if (url.isValid())
     menu.addAction(Fusion::menuIcon("tab-new"), FusionI18n::text("Open in new tab"), this,
                    [this, url] { openLocation(url, true); });
   if (item->data(0,NetworkComputerRole).isValid()) {
@@ -1718,6 +1759,7 @@ void FilesWindow::configure() {
   layout->addWidget(intro);
   auto *pages = new QTabWidget;
   pages->setObjectName("filesSettingsTabs");
+  pages->tabBar()->setStyleSheet("QTabBar::tab { min-width: 54px; padding-left: 12px; padding-right: 12px; }");
   layout->addWidget(pages, 1);
   auto *general = new QWidget;
   auto *generalLayout = new QVBoxLayout(general);
@@ -1738,6 +1780,14 @@ void FilesWindow::configure() {
   computerScroll->setWidgetResizable(true); computerScroll->setFrameShape(QFrame::NoFrame);
   computerScroll->setWidget(computerPage);
   pages->addTab(computerScroll, FusionI18n::text("This PC"));
+  auto *networkPage = new QWidget;
+  auto *networkLayout = new QVBoxLayout(networkPage);
+  auto *networkScroll = new QScrollArea;
+  networkScroll->setObjectName("networkSettingsScroll");
+  networkScroll->setWidgetResizable(true); networkScroll->setFrameShape(QFrame::NoFrame);
+  networkScroll->setWidget(networkPage);
+  pages->addTab(networkScroll, FusionI18n::text("Network"));
+  if (Fusion::isNetwork(browser()->location())) pages->setCurrentWidget(networkScroll);
   auto *filesMenu = new Fusion::MenuEditor(preferences, "menu");
   auto *desktopMenu = new Fusion::MenuEditor(preferences, "desktopMenu");
   pages->addTab(filesMenu, FusionI18n::text("Files menu"));
@@ -1787,38 +1837,66 @@ void FilesWindow::configure() {
   generalLayout->addWidget(behavior);
   generalLayout->addStretch();
 
-  auto *viewControls = new QGroupBox(FusionI18n::text("View buttons"));
-  auto *viewControlsLayout = new QVBoxLayout(viewControls);
-  auto *computerButtons = new QCheckBox(FusionI18n::text("Show view buttons in This PC"));
-  computerButtons->setObjectName("configureComputerViewButtons");
-  computerButtons->setChecked(preferences.settings.value("computer/showViewButtons", true).toBool());
-  viewControlsLayout->addWidget(computerButtons);
-  auto *viewHint = new QLabel(FusionI18n::text("Choose which buttons to show. Hiding a button keeps your current layout."));
-  viewHint->setWordWrap(true); viewHint->setObjectName("muted"); viewControlsLayout->addWidget(viewHint);
-  auto *viewOptions = new QWidget;
-  viewOptions->setObjectName("configureComputerViewChoices");
-  auto *viewGrid = new QGridLayout(viewOptions);
-  viewGrid->setContentsMargins(0, 10, 0, 4); viewGrid->setHorizontalSpacing(18); viewGrid->setVerticalSpacing(14);
-  viewGrid->addWidget(new QLabel(FusionI18n::text("Fusion")), 0, 0);
-  viewGrid->addWidget(new QLabel(FusionI18n::text("Windows")), 1, 0);
-  viewGrid->addWidget(new QLabel(FusionI18n::text("Theme colors")), 2, 0);
-  QMap<QString, QCheckBox *> viewToggles;
-  const auto availableViews = DriveShelf::viewOptions();
-  const QList<int> viewOrder{2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10};
-  for (int position = 0; position < viewOrder.size(); ++position) {
-    const auto &[key, label] = availableViews[viewOrder[position]];
+  QMap<QString, QCheckBox *> visibilityControls;
+  auto visibilityToggle = [&](const QString &name, const QString &setting, const QString &label, bool enabled) {
     auto *toggle = new QCheckBox(label);
-    toggle->setObjectName("configureComputerView_" + key);
-    toggle->setAccessibleName("Show " + label + " view button");
-    toggle->setChecked(preferences.settings.value("computer/viewButtons/" + key, true).toBool());
-    viewToggles.insert(key, toggle);
-    const int row = position < 3 ? 0 : position < 7 ? 1 : 2;
-    const int column = position < 3 ? position : (position - 3) % 4;
-    viewGrid->addWidget(toggle, row, column + 1);
+    toggle->setObjectName(name);
+    toggle->setChecked(enabled);
+    toggle->setProperty("originalValue", enabled);
+    visibilityControls.insert(setting, toggle);
+    return toggle;
+  };
+  auto addViewControls = [&](QVBoxLayout *page, bool network) {
+    const QString section = network ? "network/" : "computer/";
+    const QString name = network ? "configureNetworkView" : "configureComputerView";
+    auto *group = new QGroupBox(FusionI18n::text("View buttons"));
+    auto *column = new QVBoxLayout(group);
+    const auto masterKey = section + "showViewButtons";
+    auto *master = visibilityToggle(name + "Buttons", masterKey,
+        network ? FusionI18n::text("Show view buttons in Network") : FusionI18n::text("Show view buttons in This PC"),
+        preferences.settings.value(masterKey, true).toBool());
+    column->addWidget(master);
+    auto *hint = new QLabel(FusionI18n::text("Choose which buttons to show. Hiding a button keeps your current layout."));
+    hint->setWordWrap(true); hint->setObjectName("muted"); column->addWidget(hint);
+    auto *choices = new QWidget;
+    choices->setObjectName(name + "Choices");
+    auto *grid = new QGridLayout(choices);
+    grid->setContentsMargins(0, 10, 0, 4); grid->setHorizontalSpacing(18); grid->setVerticalSpacing(14);
+    const int windowsRow = network ? 0 : 1;
+    if (!network) grid->addWidget(new QLabel(FusionI18n::text("Fusion")), 0, 0);
+    grid->addWidget(new QLabel(FusionI18n::text("Windows")), windowsRow, 0);
+    grid->addWidget(new QLabel(FusionI18n::text("Theme colors")), windowsRow + 1, 0);
+    const auto views = DriveShelf::viewOptions();
+    const QList<int> order{2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10};
+    for (int i = network ? 3 : 0; i < order.size(); ++i) {
+      const auto &[mode, label] = views[order[i]];
+      const auto key = section + "viewButtons/" + mode;
+      auto *toggle = visibilityToggle(name + "_" + mode, key, label, network
+          ? NetworkView::viewButtonEnabled(preferences.settings, mode) : preferences.settings.value(key, true).toBool());
+      toggle->setAccessibleName("Show " + label + " view button");
+      const int row = i < 3 ? 0 : windowsRow + (i >= 7);
+      grid->addWidget(toggle, row, 1 + (i < 3 ? i : (i - 3) % 4));
+    }
+    choices->setEnabled(master->isChecked());
+    connect(master, &QCheckBox::toggled, choices, &QWidget::setEnabled);
+    column->addWidget(choices);
+    page->addWidget(group);
+  };
+  addViewControls(computerLayout, false);
+  addViewControls(networkLayout, true);
+  auto *connections = new QGroupBox(FusionI18n::text("Other connections"));
+  auto *connectionGrid = new QGridLayout(connections);
+  int position = 0;
+  for (const auto &[id, label] : NetworkView::connectionOptions()) {
+    const auto key = "network/connections/" + id;
+    auto *toggle = visibilityToggle("configureNetworkConnection_" + id, key, FusionI18n::text(label),
+                                   preferences.settings.value(key, true).toBool());
+    if (id == "google-drive") toggle->setToolTip(FusionI18n::text("Show the Network tile and the sidebar shortcut for your connected account."));
+    connectionGrid->addWidget(toggle, position / 2, position % 2);
+    ++position;
   }
-  viewOptions->setEnabled(computerButtons->isChecked());
-  connect(computerButtons, &QCheckBox::toggled, viewOptions, &QWidget::setEnabled);
-  viewControlsLayout->addWidget(viewOptions); computerLayout->addWidget(viewControls);
+  networkLayout->addWidget(connections);
+  networkLayout->addStretch();
   auto *filterControls = new QGroupBox(FusionI18n::text("Drive filter"));
   auto *filterLayout = new QVBoxLayout(filterControls);
   auto *unmountedControl = new QCheckBox(FusionI18n::text("Show the “Show unmounted drives” switch"));
@@ -1833,7 +1911,7 @@ void FilesWindow::configure() {
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  // Fit both settings pages up front; retain scrolling only when the screen
+  // Fit the settings pages up front; retain scrolling only when the screen
   // or enlarged system fonts cannot accommodate their full contents.
   dialog.ensurePolished();
   const auto available = dialog.screen()->availableGeometry().size() - QSize(48, 48);
@@ -1845,7 +1923,8 @@ void FilesWindow::configure() {
   const int chrome = layout->contentsMargins().top() + layout->contentsMargins().bottom()
       + header->sizeHint().height() + qMax(intro->sizeHint().height(), intro->heightForWidth(pageWidth))
       + pages->tabBar()->sizeHint().height() + buttons->sizeHint().height() + 3 * layout->spacing() + 24;
-  dialog.resize(width, qMin(available.height(), qMax(720, chrome + qMax(pageHeight(general), pageHeight(computerPage)))));
+  const int contentHeight = qMax(pageHeight(networkPage), qMax(pageHeight(general), pageHeight(computerPage)));
+  dialog.resize(width, qMin(available.height(), qMax(720, chrome + contentHeight)));
   if (dialog.exec() != QDialog::Accepted) return;
   if (filesMenu->entries() != savedFilesMenu)
     preferences.setMenu(filesMenu->entries());
@@ -1853,10 +1932,10 @@ void FilesWindow::configure() {
     preferences.setMenu(desktopMenu->entries(), "desktopMenu");
   if (themeChoice->isEnabled()) preferences.settings.setValue("appearance/theme", themeChoice->currentData());
   preferences.settings.setValue("appearance/showWindowControls", windowButtons->isChecked());
-  preferences.settings.setValue("computer/showViewButtons", computerButtons->isChecked());
   preferences.settings.setValue("computer/showUnmountedControl", unmountedControl->isChecked());
-  for (auto it = viewToggles.cbegin(); it != viewToggles.cend(); ++it)
-    preferences.settings.setValue("computer/viewButtons/" + it.key(), it.value()->isChecked());
+  for (auto it = visibilityControls.cbegin(); it != visibilityControls.cend(); ++it)
+    if (it.value()->isChecked() != it.value()->property("originalValue").toBool())
+      preferences.settings.setValue(it.key(), it.value()->isChecked());
   preferences.settings.setValue("trashAnimation", animation->isChecked());
   labels->values().save(preferences.settings);
   if (pane->isChecked() != previewAction->isChecked()) previewAction->trigger();
@@ -1864,7 +1943,11 @@ void FilesWindow::configure() {
   browser()->setThumbnails(thumbnails->isChecked());
   preferences.settings.sync();
   updateWindowControls();
-  for (auto *tab : findChildren<Browser *>()) tab->refreshIconLabels();
+  refreshGoogleDrivePlace();
+  for (auto *tab : findChildren<Browser *>()) {
+    tab->refreshIconLabels();
+    tab->network->refreshPreferences();
+  }
   for (auto *shelf : findChildren<DriveShelf *>()) shelf->refresh();
   reloadTheme();
 }

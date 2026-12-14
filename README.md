@@ -232,7 +232,7 @@ The repository and installer source include the desktop integrations and the new
 <!-- Feature showcase: shared with config/hypr/FEATURES.md. Keep both copies aligned. -->
 ## Highlighted features
 
-- **[Fusion Files](#fusion-files)** — eleven This PC layouts, theme gradients, drive previews, Wine/Proton drives and controls you can make your own.
+- **[Fusion Files](#fusion-files)** — eleven This PC layouts, Wine/Proton drives, network shares and My Google Drive.
 - **[Alt+F9 screen recording](#altf9-screen-recording)** — capture a monitor with audio, automatic GPU encoding and MP4 saving.
 - **[Four window modes](#four-window-modes)** — Individual, Force tiling, Force floating and KDE mode, chosen per workspace.
 - **[One cube per monitor](#one-cube-per-monitor)** — 4–10 independent workspace sides on each display, with live windows and optional 3D depth.
@@ -257,12 +257,12 @@ The repository and installer source include the desktop integrations and the new
 - **Click a drive to understand it.** The slim preview shows its label, model, capacity, filesystem and location. Mounted drives add a space-usage chart; unmounted drives show the information already available. Open **Full properties…** for the complete overview.
 - **Find your Windows-app files.** Custom prefixes from **Control Panel → Proton**, Wine and Steam appear as browsable **C:** drives. Connected CD/DVD and ZIP media come before USB devices; the Linux system disk keeps its little penguin.
 - **Keep the theme you love.** Follow the current desktop theme or pick a separate theme for Files in **⋮ → Configure Fusion Files… → Browsing → Appearance**. The D layouts carry that palette and gradient into This PC.
-- **Choose what stays visible.** The **Show unmounted drives** switch filters the final section while connected removable media stays available. The new **This PC** settings tab lets you show or hide each layout button, the entire button set, or the filter switch. All controls start visible; hiding them keeps your selected view and filter.
+- **Choose what stays visible in This PC.** The **Show unmounted drives** switch filters the final section while connected removable media stays available. All This PC controls start visible. You can hide individual layout buttons, the entire set or the filter switch and keep your selected view and filter.
 
 <details>
 <summary><strong>See the new This PC settings</strong></summary>
 
-Open **⋮ → Configure Fusion Files… → This PC**, choose the controls you want, then **Save**. The larger dialog gives Browsing and This PC their own pages, and your choices survive reopening.
+Open **⋮ → Configure Fusion Files… → This PC**, choose the controls you want, then **Save**.
 
 [![Fusion Files This PC settings with individual Original, Cards, List, ME, 7, 10, 11, MED, 7D, 10D and 11D visibility checkboxes](config/hypr/docs/features/fusion-files/this-pc-settings.png)](config/hypr/docs/features/fusion-files/this-pc-settings.png)
 
@@ -271,6 +271,16 @@ Open **⋮ → Configure Fusion Files… → This PC**, choose the controls you 
 **More than a drive browser:** tabs with reopen-closed-tab support, five folder views, remembered folder settings, local thumbnails, image/text previews, name and content search, network locations, configurable menus and the bundled **7-Zip** archive manager. Copy, Cut/Paste and Move use [Fusion's streaming transfer engine](#copy-cut-and-move-with-fusion-files), with an attention queue and Undo.
 
 *Screenshots show the actual native application with sample drives and usage figures.* [Compare the layouts →](docs/GALLERY.md#fusion-files) · [Fusion Files guide →](docs/FILES.md)
+
+#### Network and My Google Drive
+
+Open **Network → Other connections → My Google Drive** to connect a Google account. In Google Cloud, choose **Download JSON** when you create the Desktop app. In Fusion Files, choose **Import JSON…** beside the credential fields, then **Connect** to sign in through your browser. [Drive setup walkthrough](docs/FILES.md#my-google-drive)
+
+Once connected, **My Google Drive** appears under **Network** in the sidebar with your account picture when available. Click it to browse, copy files in either direction, or drag files onto the mounted Drive shortcut. Right-click the shortcut or tile for **Open in new tab** or **Log out**.
+
+[![Fusion Files Network in the 11D layout, with My Google Drive in the sidebar and beside Help and Shared Folders](config/hypr/docs/features/fusion-files/network-drive.png)](config/hypr/docs/features/fusion-files/network-drive.png)
+
+Open **⋮ → Configure Fusion Files… → Network** to choose which view buttons and connection tiles appear. **MED, 7D, 10D and 11D** show by default. You can also enable **ME, 7, 10 or 11**, or hide the whole selector. All seven connection shortcuts start enabled. The screenshot uses a sample account with three shortcuts visible.
 
 ### Alt+F9 screen recording
 
@@ -896,7 +906,7 @@ Your hotkeys, monitor arrangement, chosen wallpapers, private Dolphin Places and
 | [Workspace modes](config/hypr/workspaces/README.md) | Per-workspace layouts, mode cycling and independent button settings |
 | [Window controls](config/hypr/effects/window_close/README.md) | KDE title bars, Super overlays, app/window overrides and live previews |
 | [Window appearance and testing](docs/VISUALS-057.md) | Shape, spacing and persistent focus styling with an interactive preview |
-| [Fusion Files](docs/FILES.md) | Eleven This PC layouts, drive previews, themes, control visibility, browsing, search and the transfer engine |
+| [Fusion Files](docs/FILES.md) | This PC layouts, drive previews, Network controls, My Google Drive, search and file transfers |
 | [Start here: project and AI guide](IA_START_HERE.html) | Offline architecture map, source/live paths, development, privacy, testing and releases; open the HTML in a browser or read its source |
 | [Full gallery](docs/GALLERY.md) | Fusion Files layout comparisons, themes, panels, menus, transfer cards and wallpapers |
 | [AI theme creation guide](AI_Theme_creation.md) | Complete theme integration map, three-wallpaper requirement, builds and verification |

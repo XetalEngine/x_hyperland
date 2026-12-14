@@ -26,7 +26,8 @@ window memory.
 
 The top toolbar combines navigation, the editable address and folder filter.
 Slim tabs sit directly below it, with the preview toggle and new-tab button
-side by side. The left navigation tree retains its existing layout.
+side by side. The sidebar groups volumes under **This PC**, bookmarks under
+**Quick access**, and saved computers and your connected Google Drive under **Network**.
 
 This PC groups volumes by physical disk in a responsive **Drive shelf**.
 Quiet disk headings show the model, device path, capacity and USB connection
@@ -52,12 +53,12 @@ desktop theme or the specific theme selected in Files settings. The original
 **ME**, **7**, **10** and **11** views keep their white backgrounds and colors.
 **7D is the default on fresh installs.** Existing saved view choices are kept.
 
-All controls are visible by default. Open **Configure Fusion Files → This PC**
+All This PC view controls are visible by default. Open **Configure Fusion Files → This PC**
 to choose individual view buttons, hide the whole set, or hide the
 **Show unmounted drives** switch. Your selected layout and drive filter stay
 active. Save applies these choices to open tabs; the same settings bring the
-controls back. The larger settings dialog fits the Browsing and This PC pages
-without scrolling when screen space allows.
+controls back. The Browsing, This PC and Network settings pages fit without
+scrolling when screen space allows.
 
 **Show unmounted drives** hides or shows the final Unmounted devices section.
 It starts enabled and remembers your choice. Connected USB/CD devices and
@@ -114,6 +115,8 @@ names. Back, Forward and Up work across folder and This PC navigation. Network
 locations accept URLs such as `smb://server/share` and `sftp://host/path`, using
 the installed KIO protocol workers and their authentication dialogs.
 
+### Network
+
 **Network** automatically searches for Windows, Linux/Samba and NAS computers,
 showing them directly on the page. Double-click a computer to browse its shared
 folders. **Scan again** refreshes the list; **Stop scan** cancels the current
@@ -123,11 +126,19 @@ and the full SMB browser remain available under **Other connections**. These
 destinations preserve Back/Forward history, including when a worker redirects
 a shortcut to its actual address.
 
-The page matches **This PC** with collapsible sections and flat icon tiles.
-Choose **ME, 7, 10 or 11** for the standard layouts, or **MED, 7D, 10D or 11D**
-to use Fusion Files' colors and background. ME includes an information panel;
-7 and 10 use compact tiles, while 11 provides more space. Network remembers
-its own style and collapsed sections separately from This PC.
+Network shows **MED, 7D, 10D and 11D** by default. These four view buttons use
+the colors and background of your Files theme. Open **⋮ → Configure Fusion
+Files… → Network** to enable the original-color **ME, 7, 10 and 11** buttons,
+choose individual buttons, or turn off **Show view buttons in Network**.
+Hiding a button keeps the current layout. Network remembers its own layout
+and collapsed sections separately from This PC.
+
+The same settings page has a checkbox for each **Other connections** shortcut.
+**Apple Devices**, **Bluetooth**, **Help**, **KDE Connect Devices**, **MTP Devices**,
+**Shared Folders (SMB)** and **My Google Drive** all start enabled. Choose
+**Save** to apply your choices across open Files windows and future sessions.
+The **My Google Drive** checkbox controls both its tile and its sidebar shortcut.
+Hiding them keeps you signed in.
 
 Discovered computers stay saved between sessions, including when offline.
 They also appear below **Network** in the sidebar, expanded by default. A red
@@ -156,6 +167,29 @@ whose name matches the local computer. The saved computer identity keeps its
 hostname, and a new scan updates changed addresses. Session-login removal offers
 both forms of address.
 Browsing the Network page does not change share permissions.
+
+### My Google Drive
+
+Double-click **Network → Other connections → My Google Drive** to open setup.
+If you already have a Google **Desktop app** client JSON, go straight to step 2.
+
+1. Choose **Illustrated setup guide…** to create or select your Google Cloud project. Enable the **Google Drive API**. For a personal account, choose **External** and add your sign-in email under **Audience → Test users** while the app is in Testing. Under **Data Access**, add the `https://www.googleapis.com/auth/drive` scope. Under **Clients**, create a **Desktop app**. Click **Download JSON before clicking OK** and keep the file somewhere private.
+2. In Fusion Files, click **Import JSON…** just above **Client ID**. Select the downloaded file, or enter the **Client ID** and **Client secret** manually. The **App name** is an optional label.
+3. Click **Connect** and approve access in your default browser. Files opens the mounted Drive when sign-in finishes. If setup offers **Install Drive support…**, it uses your system package manager to install rclone and FUSE 3.
+
+Click **My Google Drive** under **Network** in the sidebar to reopen it. The
+sidebar shortcut and the tile use your Google account picture when available.
+Copy and paste files between Drive and local folders, or drag files onto the
+sidebar shortcut while Drive is mounted. Right-click either entry for **Open
+in new tab**, **Open Drive on the web** or **Log out**.
+
+Finish transfers and close open Drive files before logging out. Logout unmounts
+Drive, forgets the locally saved connection and returns open Drive tabs to
+Network. Your files stay on Google Drive. Files encrypts saved credentials and
+keeps the encryption key in your desktop keyring. If the keyring is unavailable,
+the sign-in lasts for the current desktop session. [Illustrated setup and sign-in help](../config/hypr/network_help/google-drive.html)
+
+### Tabs and folder views
 
 Back and Forward restore each visit's selected files, current item, folder
 filter and horizontal/vertical scroll position after the folder finishes

@@ -2,6 +2,7 @@
 #include "network_view.h"
 #include "core.h"
 #include "network_credentials.h"
+#include "google_drive.h"
 #include "drive_shelf.h"
 #include "../network_help/guide.h"
 #include <KIO/ListJob>
@@ -11,7 +12,24 @@
 
 namespace {
 constexpr int EntryRole = Qt::UserRole + 1;
+constexpr int ConnectionRole = Qt::UserRole + 2;
 const QString helpKey = "action:help";
+const QString driveKey = "action:google-drive";
+QString connectionType(const NetworkEntry &entry) {
+  if (entry.key == helpKey) return "help";
+  if (entry.key == driveKey) return "google-drive";
+  if (entry.computer || !entry.url.host().isEmpty()) return {};
+  // Some KIO workers supply the remoteview desktop link instead of the target URL.
+  if (entry.url.scheme() == "remote" && entry.url.path().count('/') == 1) {
+    auto name = entry.url.fileName();
+    if (name.endsWith(".desktop")) name.chop(8);
+    if (name.endsWith("-network")) name.chop(8);
+    if (name == "help" || name == "google-drive") return {};
+    return name;
+  }
+  if (!entry.url.path().isEmpty() && entry.url.path() != "/") return {};
+  return entry.url.scheme() == "obexftp" ? QStringLiteral("bluetooth") : entry.url.scheme();
+}
 QStringList viewModes() {
   QStringList result;
   for (const auto &option : DriveShelf::viewOptions()) if (option.first.startsWith("win")) result << option.first;
@@ -144,6 +162,16 @@ std::optional<NetworkEntry> NetworkDiscovery::entry(const KIO::UDSEntry &value,c
   return item;
 }
 
+const QList<QPair<QString, QString>> &NetworkView::connectionOptions() {
+  static const QList<QPair<QString, QString>> options{
+      {"afc", "Apple Devices"}, {"bluetooth", "Bluetooth"}, {"help", "Help"},
+      {"kdeconnect", "KDE Connect Devices"}, {"mtp", "MTP Devices"}, {"smb", "Shared Folders (SMB)"},
+      {"google-drive", "My Google Drive"}};
+  return options;
+}
+bool NetworkView::viewButtonEnabled(const QSettings &settings, const QString &mode) {
+  return settings.value("network/viewButtons/" + mode, mode.endsWith("-themed")).toBool();
+}
 NetworkView::NetworkView(QWidget *parent,NetworkDiscovery *scanner,NetworkComputers *saved,Fusion::Preferences *settings) : QWidget(parent),
     preferences(settings ? settings->settings.fileName() : QString()),
     discovery(scanner ? scanner : new NetworkDiscovery(this)), known(saved ? saved : NetworkComputers::forSettings(preferences.settings.fileName())) {
@@ -216,13 +244,13 @@ NetworkView::NetworkView(QWidget *parent,NetworkDiscovery *scanner,NetworkComput
   auto *lower=new QVBoxLayout(connectionBody); lower->setContentsMargins(0,0,0,0); lower->setSpacing(0);
   connections=makeList("networkConnections"); lower->addWidget(connections);
   sections->addStretch(); columns->addWidget(groups,1); scroll->setWidget(body); layout->addWidget(scroll,1);
-  auto *hint=new QLabel(FusionI18n::text("Double-click to open · Right-click for more options · Use Help for Windows and Linux sharing setup"));
+  hint=new QLabel;
   hint->setObjectName("networkHint"); hint->setWordWrap(true); layout->addWidget(hint);
   connect(discovery,&NetworkDiscovery::started,this,[this] {
     busy=true; resume=false; outcome.clear();
     if (pendingPlace.isEmpty()) pendingPlace=place();
     for (const auto &key : entries.keys())
-      if (key!=helpKey && !entries[key]->data(EntryRole).value<NetworkEntry>().computer) delete entries.take(key);
+      if (key!=helpKey && key!=driveKey && !entries[key]->data(EntryRole).value<NetworkEntry>().computer) delete entries.take(key);
     known->refreshAvailability(); scheduleSizing();
     rescan->setText(FusionI18n::text("Stop scan")); progress->show(); updateStatus(); layoutHeader(); emit selectionChanged();
   });
@@ -232,6 +260,9 @@ NetworkView::NetworkView(QWidget *parent,NetworkDiscovery *scanner,NetworkComput
   });
   connect(known,&NetworkComputers::changed,this,&NetworkView::syncComputers);
   NetworkEntry help; help.key=helpKey; help.name="Help"; help.description="Windows & Linux sharing"; help.icon="help-about";
+  connect(GoogleDrive::instance(), &GoogleDrive::changed, this, &NetworkView::updateGoogleDrive);
+  refreshPreferences();
+  updateGoogleDrive();
   updateEntry(help); syncComputers(); applyView(); updateInformation(); scheduleSizing();
 }
 QListWidget *NetworkView::makeList(const QString &name) {
@@ -262,7 +293,16 @@ QListWidget *NetworkView::makeList(const QString &name) {
       menu.addAction(entry.key==helpKey ? "Open help" : "Open",this,[this,entry] { activate(entry); });
       if (entry.key!=helpKey) {
         menu.addAction(FusionI18n::text("Open in new tab"),this,[this,entry] { activate(entry,true); });
-        menu.addAction(FusionI18n::text("Copy address"),this,[entry] { QApplication::clipboard()->setText(Fusion::displayPath(NetworkComputers::connectionUrl(entry))); });
+        if (entry.key == driveKey) {
+          auto *drive = GoogleDrive::instance();
+          menu.addAction(FusionI18n::text("Open Drive on the web"), this, [this] { GoogleDrive::openWebsite(this); });
+          if (drive->signedIn()) menu.addAction(FusionI18n::text("Log out"), this, [this, drive] { drive->logout(this); });
+          else menu.addAction(FusionI18n::text("Use my own Google app…"), this, [this, drive] {
+            drive->setUpApp(this, [this](const QUrl &url) { emit locationRequested(url, false); });
+          });
+        } else {
+          menu.addAction(FusionI18n::text("Copy address"),this,[entry] { QApplication::clipboard()->setText(Fusion::displayPath(NetworkComputers::connectionUrl(entry))); });
+        }
       }
       if (entry.computer) menu.addAction(FusionI18n::text("Forget computer"),this,[this,entry] { known->forget(entry.key); });
       menu.addSeparator();
@@ -275,11 +315,15 @@ QListWidget *NetworkView::makeList(const QString &name) {
 void NetworkView::scan() { discovery->start(); }
 void NetworkView::stop() { discovery->stop(); }
 void NetworkView::activate(const NetworkEntry &entry,bool newTab) {
+  const auto *item = entries.value(entry.key);
+  if (!item || item->isHidden()) return;
   if (entry.key==helpKey) FusionNetworkHelp::open(this,Fusion::root());
-  else emit locationRequested(NetworkComputers::connectionUrl(entry),newTab);
+  else if (entry.key == driveKey) {
+    GoogleDrive::instance()->open(this, [this, newTab](const QUrl &url) { emit locationRequested(url, newTab); });
+  } else emit locationRequested(NetworkComputers::connectionUrl(entry),newTab);
 }
 void NetworkView::hideEvent(QHideEvent *event) { resume=busy; stop(); QWidget::hideEvent(event); }
-void NetworkView::showEvent(QShowEvent *event) { QWidget::showEvent(event); applyView(); if (resume) scan(); }
+void NetworkView::showEvent(QShowEvent *event) { QWidget::showEvent(event); GoogleDrive::instance()->refresh(); refreshPreferences(); applyView(); if (resume) scan(); }
 void NetworkView::resizeEvent(QResizeEvent *event) { QWidget::resizeEvent(event); layoutHeader(); scheduleSizing(); }
 void NetworkView::changeEvent(QEvent *event) {
   QWidget::changeEvent(event);
@@ -289,7 +333,8 @@ void NetworkView::layoutHeader() {
   if (!headerLayout || !viewChoices) return;
   QList<QWidget *> actionItems, choices;
   for (auto *button : actions->findChildren<QPushButton *>(QString(),Qt::FindDirectChildrenOnly)) actionItems << button;
-  for (auto *button : viewButtons->findChildren<QToolButton *>(QString(),Qt::FindDirectChildrenOnly)) choices << button;
+  for (auto *button : viewButtons->findChildren<QToolButton *>(QString(),Qt::FindDirectChildrenOnly))
+    if (!button->isHidden()) choices << button;
   auto widthOf=[](const QList<QWidget *> &widgets,int gap) {
     int width=0; for (const auto *widget : widgets) width+=widget->sizeHint().width();
     return width+qMax(0,widgets.size()-1)*gap;
@@ -298,6 +343,7 @@ void NetworkView::layoutHeader() {
   const bool beside=identity+12+qMax(widthOf(actionItems,6),widthOf(choices,4))<=available;
   QString signature=QString::number(available)+':'+QString::number(identity);
   for (auto *widget : actionItems) signature+=':'+QString::number(widget->sizeHint().width())+'x'+QString::number(widget->sizeHint().height());
+  for (auto *widget : choices) signature += ':' + widget->property("viewMode").toString();
   if (signature==headerState) return;
   headerState=signature;
   auto arrange=[](QGridLayout *grid,const QList<QWidget *> &widgets,int available,int gap) {
@@ -314,13 +360,36 @@ void NetworkView::layoutHeader() {
   arrange(actionsLayout,actionItems,room,6); arrange(viewButtonsLayout,choices,room,4);
   while (auto *item=headerLayout->takeAt(0)) delete item;
   if (beside) {
-    headerLayout->addWidget(headingBody,0,0,2,1);
-    headerLayout->addWidget(actions,0,1); headerLayout->addWidget(viewButtons,1,1);
+    headerLayout->addWidget(headingBody,0,0,choices.isEmpty() ? 1 : 2,1);
+    headerLayout->addWidget(actions,0,1);
+    if (!choices.isEmpty()) headerLayout->addWidget(viewButtons,1,1);
   } else {
     headerLayout->addWidget(headingBody,0,0,1,2);
-    headerLayout->addWidget(actions,1,0,1,2); headerLayout->addWidget(viewButtons,2,0,1,2);
+    headerLayout->addWidget(actions,1,0,1,2);
+    if (!choices.isEmpty()) headerLayout->addWidget(viewButtons,2,0,1,2);
   }
   headerLayout->setColumnStretch(0,beside ? 0 : 1); headerLayout->setColumnStretch(1,beside ? 1 : 0);
+}
+void NetworkView::refreshPreferences() {
+  preferences.settings.sync();
+  const bool showButtons = preferences.settings.value("network/showViewButtons", true).toBool();
+  bool anyButtons = false;
+  for (auto *button : viewChoices->buttons()) {
+    const bool visible = showButtons && viewButtonEnabled(preferences.settings, button->property("viewMode").toString());
+    button->setVisible(visible);
+    anyButtons |= visible;
+  }
+  viewButtons->setVisible(anyButtons);
+  layoutHeader();
+  QSet<QString> hidden;
+  for (const auto &option : connectionOptions())
+    if (!preferences.settings.value("network/connections/" + option.first, true).toBool()) hidden.insert(option.first);
+  if (hidden != hiddenConnections) {
+    hiddenConnections = hidden;
+    setFilter(filterText);
+  }
+  hint->setText(hiddenConnections.contains("help") ? FusionI18n::text("Double-click to open · Right-click for more options")
+      : FusionI18n::text("Double-click to open · Right-click for more options · Use Help for Windows and Linux sharing setup"));
 }
 void NetworkView::applyView() {
   if (!viewChoices) return;
@@ -374,10 +443,21 @@ void NetworkView::updateEntry(const NetworkEntry &entry) {
   auto *item=entries.value(entry.key);
   if (!item) item=new QListWidgetItem(list);
   item->setText(entry.name); item->setData(EntryRole,QVariant::fromValue(entry));
-  item->setToolTip(entry.computer ? NetworkComputers::tooltip(entry) : entry.key==helpKey ? "Windows and Linux sharing setup · illustrated offline guide" : entry.name+"\n"+Fusion::displayPath(entry.url));
+  item->setData(ConnectionRole, connectionType(entry));
+  item->setToolTip(entry.computer ? NetworkComputers::tooltip(entry) : entry.key==helpKey ? "Windows and Linux sharing setup · illustrated offline guide" : entry.name+"\n"+(entry.key==driveKey ? entry.description : Fusion::displayPath(entry.url)));
   item->setData(Qt::AccessibleTextRole,entry.name+" · "+(entry.computer ? NetworkComputers::stateText(entry) : entry.description));
   entries.insert(entry.key,item);
   list->sortItems(); setFilter(filterText); applyPlace(); updateStatus(); scheduleSizing();
+}
+void NetworkView::updateGoogleDrive() {
+  auto *drive = GoogleDrive::instance();
+  NetworkEntry entry;
+  entry.key = driveKey;
+  entry.name = FusionI18n::text("My Google Drive");
+  entry.description = drive->description();
+  entry.icon = drive->icon();
+  updateEntry(entry);
+  updateInformation();
 }
 void NetworkView::syncComputers() {
   QSet<QString> saved;
@@ -416,7 +496,9 @@ void NetworkView::setFilter(const QString &text) {
   filterText=text;
   for (auto *item : std::as_const(entries)) {
     const auto entry=item->data(EntryRole).value<NetworkEntry>();
-    item->setHidden(!entry.name.contains(text,Qt::CaseInsensitive) && !entry.url.host().contains(text,Qt::CaseInsensitive));
+    const bool disabled = hiddenConnections.contains(item->data(ConnectionRole).toString());
+    if (disabled && item->listWidget()->currentItem() == item) item->listWidget()->setCurrentItem(nullptr);
+    item->setHidden(disabled || (!entry.name.contains(text,Qt::CaseInsensitive) && !entry.url.host().contains(text,Qt::CaseInsensitive)));
   }
   updateStatus(); updateInformation();
   scheduleSizing();
@@ -429,7 +511,11 @@ void NetworkView::updateStatus() {
   for (const auto &entry : known->entries()) { online += entry.state==NetworkState::Online; offline += entry.state==NetworkState::Offline; }
   const auto summary=QString("%1 saved computer(s) · %2 online · %3 offline").arg(count).arg(online).arg(offline);
   computerHeading->setText(QString("Computers and shared folders (%1)").arg(count));
-  connectionHeading->setText(QString("Other connections (%1)").arg(connections->count()));
+  int enabledConnections = 0;
+  for (int i = 0; i < connections->count(); ++i)
+    if (!hiddenConnections.contains(connections->item(i)->data(ConnectionRole).toString())) ++enabledConnections;
+  connectionHeading->setText(QString("Other connections (%1)").arg(enabledConnections));
+  connectionHeading->parentWidget()->setVisible(enabledConnections > 0);
   status->setText(!known->errorString().isEmpty() ? known->errorString() : busy ? "Looking for computers… · "+summary
                      : !outcome.isEmpty() ? outcome : summary+" · Scan again to refresh");
   int visible=0; for (int i=0;i<count;++i) if (!computers->item(i)->isHidden()) ++visible;
@@ -440,9 +526,11 @@ void NetworkView::updateStatus() {
 }
 KFileItemList NetworkView::selectedItems() const {
   KFileItemList result;
-  if (activeList) for (auto *item : activeList->selectedItems())
-    if (!item->isHidden() && !item->listWidget()->parentWidget()->isHidden() && item->data(EntryRole).value<NetworkEntry>().key!=helpKey)
-      result << KFileItem(NetworkComputers::connectionUrl(item->data(EntryRole).value<NetworkEntry>()),"inode/directory",S_IFDIR);
+  if (activeList) for (auto *item : activeList->selectedItems()) {
+    const auto entry = item->data(EntryRole).value<NetworkEntry>();
+    if (!item->isHidden() && !item->listWidget()->parentWidget()->isHidden() && entry.key!=helpKey && entry.key!=driveKey)
+      result << KFileItem(NetworkComputers::connectionUrl(entry),"inode/directory",S_IFDIR);
+  }
   return result;
 }
 QAbstractItemView *NetworkView::itemView() const { return activeList ? activeList.data() : computers; }

@@ -16,6 +16,7 @@ target_sources(fusion-files-ui PRIVATE drop_feedback.cpp drop_feedback.h)
 target_sources(fusion-files-ui PRIVATE icon_labels.cpp icon_labels.h)
 target_sources(fusion-files-ui PRIVATE network_view.cpp network_view.h network_computers.cpp network_computers.h)
 target_sources(fusion-files-ui PRIVATE netbios_discovery.cpp netbios_discovery.h)
+target_sources(fusion-files-ui PRIVATE google_drive.cpp google_drive.h google_drive_setup.cpp google_drive_setup.h)
 target_sources(fusion-files-ui PRIVATE network_credentials.cpp network_credentials.h)
 target_link_libraries(fusion-files-ui PUBLIC Qt6::Widgets Qt6::DBus Qt6::Concurrent Qt6::Network
     KF6::KIOCore KF6::KIOGui KF6::KIOWidgets KF6::KIOFileWidgets KF6::Service KF6::JobWidgets KF6::CoreAddons KF6::WindowSystem KF6::Wallet)

@@ -1,5 +1,6 @@
 #include "../language/translation.hpp"
 #include "transfers.h"
+#include "google_drive.h"
 #include "transfer_view.h"
 #include "native_transfer.h"
 #include "transfer_issues.h"
@@ -278,7 +279,12 @@ public:
   void start() override {
     if (started || cancelled->load()) return;
     started = true;
-    const auto local = [](const QUrl &url) { return Fusion::ordinaryFileUrl(url).isLocalFile(); };
+    // The streaming Drive mount supports KIO copies. It cannot atomically publish
+    // the native worker's temporary files with Linux RENAME_NOREPLACE.
+    const auto local = [](const QUrl &url) {
+      const auto file = Fusion::ordinaryFileUrl(url);
+      return file.isLocalFile() && !GoogleDrive::contains(file);
+    };
     if (!undoJournal.isEmpty() || (operation != Fusion::TransferOperation::Link && local(destination) &&
         std::all_of(sources.begin(), sources.end(), local))) {
       if (isSuspended()) pendingNative = true;

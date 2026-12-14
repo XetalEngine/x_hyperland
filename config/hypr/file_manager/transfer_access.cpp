@@ -1,4 +1,5 @@
 #include "transfer_access.h"
+#include "google_drive.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -53,7 +54,7 @@ bool protectedTree(const QString &path, bool removing,
   return false;
 }
 QUrl administratorUrl(QUrl url) {
-  if (url.isLocalFile()) url.setScheme("admin");
+  if (url.isLocalFile() && !GoogleDrive::contains(url)) url.setScheme("admin");
   return url;
 }
 }
@@ -67,7 +68,7 @@ Fusion::TransferAccess Fusion::transferAccess(const QList<QUrl> &sources,
     const QUrl &destination, TransferOperation operation,
     const std::shared_ptr<std::atomic_bool> &cancelled) {
   TransferAccess plan{sources, destination, destination.scheme() == "admin"};
-  if (destination.isLocalFile() && denied(destination.toLocalFile(), W_OK | X_OK)) {
+  if (destination.isLocalFile() && !GoogleDrive::contains(destination) && denied(destination.toLocalFile(), W_OK | X_OK)) {
     plan.destination = administratorUrl(destination);
     plan.administrator = true;
   }
@@ -77,7 +78,7 @@ Fusion::TransferAccess Fusion::transferAccess(const QList<QUrl> &sources,
   for (qsizetype i = 0; i < sources.size() && !cancelled->load(); ++i) {
     const auto &source = sources[i];
     if (source.scheme() == "admin") plan.administrator = true;
-    if (!source.isLocalFile() || operation == TransferOperation::Link) continue;
+    if (!source.isLocalFile() || GoogleDrive::contains(source) || operation == TransferOperation::Link) continue;
     const auto path = source.toLocalFile();
     struct stat info;
     bool needsAdmin = false;

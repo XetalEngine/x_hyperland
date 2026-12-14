@@ -43,6 +43,9 @@ public:
   void stop();
   void setFilter(const QString &text);
   void refreshIcons();
+  void refreshPreferences();
+  static bool viewButtonEnabled(const QSettings &settings, const QString &mode);
+  static const QList<QPair<QString, QString>> &connectionOptions();
   QString statusText() const;
   KFileItemList selectedItems() const;
   QVariantMap place() const;
@@ -66,10 +69,11 @@ private:
   NetworkDiscovery *discovery;
   NetworkComputers *known;
   QListWidget *computers = nullptr, *connections = nullptr;
-  QLabel *status, *empty;
+  QLabel *status, *empty, *hint;
   QPushButton *rescan;
   QProgressBar *progress;
   QHash<QString, QListWidgetItem *> entries;
+  QSet<QString> hiddenConnections;
   QPointer<QListWidget> activeList;
   QScrollArea *scroll = nullptr;
   QWidget *information = nullptr, *computerBody = nullptr, *connectionBody = nullptr;
@@ -86,6 +90,7 @@ private:
   void addEntry(const NetworkEntry &entry);
   void updateEntry(const NetworkEntry &entry);
   void syncComputers();
+  void updateGoogleDrive();
   void sizeLists();
   void scheduleSizing();
   void applyView();

@@ -1,4 +1,8 @@
 #include "network_view.h"
+#include "google_drive.h"
+#include "google_drive_setup.h"
+#include "transfers.h"
+#include <KJob>
 #include "browser.h"
 #include "appearance.h"
 #include "window.h"
@@ -35,6 +39,8 @@ class NetworkTests : public QObject {
   static NetworkEntry computer(const QString &name,const QString &url) {
     return *NetworkDiscovery::entry(server(name,url),QUrl("smb://"));
   }
+signals:
+  void driveWebsite(const QUrl &url);
 private slots:
   void initTestCase() { QVERIFY(temporary.isValid()); qApp->setQuitOnLastWindowClosed(false); }
   void init() {
@@ -63,6 +69,376 @@ private slots:
     QVERIFY(openedHelp.isLocalFile()); QVERIFY(QFileInfo::exists(openedHelp.toLocalFile()));
     QVERIFY(openedHelp.toLocalFile().endsWith("/network_help/index.html"));
     QCOMPARE(openedHelp.fragment(),QString("windows")); QCOMPARE(navigate.count(),0);
+  }
+  void googleDriveImportsDesktopJsonAndLinksToItsProject() {
+    QWidget host;
+    GoogleDriveSetup form(&host);
+    form.show();
+    auto *importButton = form.findChild<QPushButton *>("googleDriveImportJson");
+    auto *overview = form.findChild<QPushButton *>("googleDriveAuthOverview");
+    auto *testers = form.findChild<QPushButton *>("googleDriveTestUsers");
+    auto *guide = form.findChild<QPushButton *>("googleDriveSetupGuide");
+    auto *submit = form.findChild<QPushButton *>("googleDriveConnect");
+    auto *feedback = form.findChild<QLabel *>("googleDriveSetupFeedback");
+    QVERIFY(importButton && overview && testers && guide && submit && feedback);
+    const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+    QSignalSpy urls(this, &NetworkTests::driveWebsite);
+    QDesktopServices::setUrlHandler("https", this, "driveWebsite");
+    overview->click();
+    QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/overview"));
+    const auto source = testPath + "/google-desktop.json";
+    auto selectJson = [&](const QByteArray &data) {
+      QFile file(source);
+      QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+      QCOMPARE(file.write(data), data.size()); file.close();
+      importButton->click();
+      QPointer<QFileDialog> picker(form.findChild<QFileDialog *>("googleDriveJsonPicker"));
+      QVERIFY(picker);
+      picker->setDirectory(testPath);
+      picker->selectFile(source);
+      QVERIFY(QMetaObject::invokeMethod(picker, "accept", Qt::QueuedConnection));
+      QTRY_VERIFY(picker.isNull());
+    };
+    selectJson(R"({"web":{"client_id":"fake.apps.googleusercontent.com","client_secret":"web-only"}})");
+    QVERIFY(!submit->isEnabled());
+    QVERIFY(feedback->text().contains("Desktop app"));
+    form.findChild<QLineEdit *>("googleDriveAppName")->setText("My laptop");
+    const QJsonObject desktop{{"client_id", "fake.apps.googleusercontent.com"}, {"client_secret", "secret-fixture"},
+                              {"project_id", "my-drive-123"}, {"auth_uri", "https://invalid.example/"}};
+    selectJson(QJsonDocument(QJsonObject{{"installed", desktop}}).toJson());
+    const auto imported = form.credentials();
+    QCOMPARE(imported.value("client_id").toString(), QString("fake.apps.googleusercontent.com"));
+    QVERIFY(imported.value("client_secret").toString() == "secret-fixture");
+    QCOMPARE(imported.value("app_name").toString(), QString("My laptop"));
+    QVERIFY(submit->isEnabled());
+    selectJson(QByteArray(65537, ' '));
+    QVERIFY(form.credentials() == imported);
+    selectJson(R"({"installed":{"client_id":"other.apps.googleusercontent.com","client_secret":"****abcd"}})");
+    QVERIFY(form.credentials() == imported);
+    testers->click();
+    QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/audience?project=my-drive-123"));
+    overview->click();
+    QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/overview?project=my-drive-123"));
+
+    QFile opener(testPath+"/xdg-open"); QVERIFY(opener.open(QIODevice::WriteOnly));
+    opener.write("#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$FUSION_HELP_TEST_OUTPUT\"\n"); opener.close();
+    QVERIFY(opener.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+    const auto oldPath = qgetenv("PATH");
+    const auto resetPath = qScopeGuard([&] { qputenv("PATH",oldPath); qunsetenv("FUSION_HELP_TEST_OUTPUT"); });
+    qputenv("PATH", testPath.toUtf8()+":"+oldPath);
+    qputenv("FUSION_HELP_TEST_OUTPUT", (testPath+"/guide-url").toUtf8());
+    guide->click();
+    QTRY_VERIFY(QFileInfo::exists(testPath+"/guide-url"));
+    QFile opened(testPath+"/guide-url"); QVERIFY(opened.open(QIODevice::ReadOnly));
+    const QUrl target(QString::fromUtf8(opened.readAll()).trimmed());
+    QVERIFY(target.isLocalFile() && QFileInfo::exists(target.toLocalFile()));
+    QVERIFY(target.toLocalFile().endsWith("/network_help/google-drive.html"));
+    QCOMPARE(target.fragment(), QString("project=my-drive-123"));
+    auto *id = form.findChild<QLineEdit *>("googleDriveClientId");
+    id->setFocus(); id->selectAll(); QTest::keyClicks(id, "other.apps.googleusercontent.com");
+    testers->click();
+    QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/audience"));
+  }
+  void googleDriveSetupKeepsTextReadableInShortWindows() {
+    const auto prefs = testPath + "/appearance.ini";
+    QSettings theme(prefs, QSettings::IniFormat);
+    theme.setValue("appearance/theme", "ghostspectre"); theme.sync();
+    Fusion::Appearance appearance(prefs);
+    QSignalSpy ready(&appearance, &Fusion::Appearance::initialized);
+    QTRY_VERIFY_WITH_TIMEOUT(!ready.isEmpty(), 15000);
+    QWidget host;
+    GoogleDriveSetup form(&host);
+    form.show();
+    auto editors = form.findChildren<QLineEdit *>();
+    QCOMPARE(editors.size(), 3);
+    auto *scroll = form.findChild<QScrollArea *>("googleDriveRegistrationScroll");
+    auto *testers = form.findChild<QPushButton *>("googleDriveTestUsers");
+    auto *submit = form.findChild<QPushButton *>("googleDriveConnect");
+    auto *importButton = form.findChild<QPushButton *>("googleDriveImportJson");
+    auto *notice = form.findChild<QLabel *>("googleDriveDownloadNotice");
+    auto *id = form.findChild<QLineEdit *>("googleDriveClientId");
+    QVERIFY(scroll && testers && submit && importButton && notice && id);
+    QCOMPARE(importButton->parentWidget(), id->parentWidget());
+    QCOMPARE(notice->parentWidget(), id->parentWidget());
+    QVERIFY(notice->text().contains("Download JSON"));
+    id->setText("fixture.apps.googleusercontent.com");
+    form.findChild<QLineEdit *>("googleDriveClientSecret")->setText("fixture-value");
+    form.findChild<QLineEdit *>("googleDriveAppName")->setText("Personal Drive");
+    for (const QSize size : {QSize(560,583), QSize(480,470), QSize(730,770)}) {
+      form.resize(size);
+      QCoreApplication::processEvents();
+      QCOMPARE(form.size(), size);
+      for (auto *editor : editors) {
+        QVERIFY2(editor->height() >= editor->sizeHint().height(), qPrintable(
+            QString("%1 is %2 px high, needs %3").arg(editor->objectName()).arg(editor->height()).arg(editor->sizeHint().height())));
+        QVERIFY(form.rect().contains(QRect(editor->mapTo(&form, QPoint()), editor->size())));
+      }
+      QVERIFY(notice->geometry().bottom() < importButton->geometry().top());
+      QVERIFY(importButton->geometry().bottom() < id->geometry().top());
+      QVERIFY(form.rect().contains(QRect(submit->mapTo(&form, QPoint()), submit->size())));
+      for (auto *label : form.findChildren<QLabel *>()) {
+        if (label->isVisible() && label->wordWrap())
+          QVERIFY2(label->height() >= label->heightForWidth(label->width()), qPrintable(label->text()));
+      }
+      if (size.height() <= 583) {
+        QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
+        scroll->ensureWidgetVisible(testers, 0, 0);
+        QVERIFY(scroll->viewport()->rect().contains(QRect(testers->mapTo(scroll->viewport(), QPoint()), testers->size())));
+        scroll->verticalScrollBar()->setValue(0);
+      }
+      const auto artifacts = qEnvironmentVariable("XETAL_TEST_ARTIFACTS");
+      if (!artifacts.isEmpty() && size == QSize(560,583))
+        QVERIFY(form.grab().save(artifacts + "/drive-setup-short.png"));
+      form.showError(FusionI18n::text("Choose the JSON saved when your Desktop app was created, then select your test account and connect again."));
+    }
+  }
+  void googleDriveTileOpensAndForgetsOnlyItsOwnAccount() {
+    const auto oldRoot = qgetenv("XETAL_FILES_ROOT"), oldConfig = qgetenv("XDG_CONFIG_HOME"), oldRuntime = qgetenv("XDG_RUNTIME_DIR");
+    const auto restore = qScopeGuard([&] {
+      QDesktopServices::unsetUrlHandler("https");
+      auto reset = [](const char *name, const QByteArray &value) { if (value.isNull()) qunsetenv(name); else qputenv(name, value); };
+      reset("XETAL_FILES_ROOT", oldRoot); reset("XDG_CONFIG_HOME", oldConfig); reset("XDG_RUNTIME_DIR", oldRuntime);
+      GoogleDrive::instance()->refresh();
+    });
+    const auto prefsPath = testPath + "/settings.ini";
+    FilesWindow window(Fusion::computerUrl(), false, prefsPath);
+    window.setAttribute(Qt::WA_DeleteOnClose, false); window.resize(1100, 740); window.show();
+    auto *tree = window.findChild<QTreeWidget *>("places"); QVERIFY(tree);
+    auto sidebarDrive = [&] {
+      return tree->findItems("My Google Drive", Qt::MatchExactly | Qt::MatchRecursive).value(0);
+    };
+    QVERIFY(!sidebarDrive());
+    qputenv("XETAL_FILES_ROOT", testPath.toUtf8());
+    qputenv("XDG_CONFIG_HOME", (testPath + "/config").toUtf8());
+    qputenv("XDG_RUNTIME_DIR", (testPath + "/run").toUtf8());
+    QVERIFY(QDir().mkpath(testPath + "/file_manager"));
+    QImage avatar(24, 24, QImage::Format_RGB32);
+    avatar.fill(QColor("#43b7a6"));
+    QVERIFY(avatar.save(testPath + "/file_manager/test-avatar.png"));
+    QFile helper(testPath + "/file_manager/google_drive.py");
+    QVERIFY(helper.open(QIODevice::WriteOnly));
+    helper.write(R"PY(import json, os, shutil, sys
+from pathlib import Path
+account = Path(os.environ['XDG_CONFIG_HOME']) / 'hyperfusion/google-drive/account'
+identity = 'a' * 32
+mount = Path(os.environ['XDG_RUNTIME_DIR']) / 'hyperfusion-google-drive' / identity / 'My Google Drive'
+if sys.argv[1:] == ['connect']:
+    details = json.load(sys.stdin)
+    assert details['client_id'] == 'fixture.apps.googleusercontent.com'
+    assert details['app_name'] == 'Personal Drive'
+    assert details['client_secret'] not in os.environ.values()
+    if details['client_secret'] == 'waiting-fixture':
+        import time
+        time.sleep(30)
+    if details['client_secret'] != 'fixture-value':
+        print(json.dumps(dict(error='Check your client secret.')))
+        sys.exit(1)
+    if not Path(__file__).with_name('tools-installed').is_file():
+        print(json.dumps(dict(missingTools=True, error='Install Drive support?')))
+        sys.exit(1)
+    account.mkdir(parents=True)
+    (account / 'profile.json').write_text(json.dumps(dict(id=identity, name='Example Person', app_name=details['app_name'])))
+    shutil.copyfile(Path(__file__).with_name('test-avatar.png'), account / 'avatar.png')
+    mount.mkdir(parents=True, exist_ok=True)
+    print(json.dumps(dict(path=str(mount))))
+elif sys.argv[1:] == ['install']:
+    Path(__file__).with_name('tools-installed').touch()
+    print(json.dumps(dict(installed=True)))
+elif sys.argv[1:] == ['open']:
+    if not account.exists():
+        print(json.dumps(dict(registrationUnavailable=True, error='Set up your own Google app.')))
+        sys.exit(1)
+    print(json.dumps(dict(path=str(mount))))
+elif sys.argv[1:] == ['logout']:
+    shutil.rmtree(account)
+    print(json.dumps(dict(loggedOut=True)))
+)PY"); helper.close();
+    FakeReachability probe; NetworkComputers saved(testPath + "/computers.json", &probe);
+    FakeDiscovery discovery; Fusion::Preferences prefs(prefsPath);
+    NetworkView view(nullptr, &discovery, &saved, &prefs);
+    view.resize(900, 640); view.show(); view.scan(); view.scan();
+    auto *list = view.findChild<QListWidget *>("networkConnections");
+    const auto matches = list->findItems("My Google Drive", Qt::MatchExactly);
+    QCOMPARE(matches.size(), 1);
+    auto *tile = matches.first();
+    list->setCurrentItem(tile);
+    QVERIFY(view.selectedItems().isEmpty());
+    QSignalSpy open(&view, &NetworkView::locationRequested);
+    QSignalSpy website(this, &NetworkTests::driveWebsite);
+    QDesktopServices::setUrlHandler("https", this, "driveWebsite");
+    QTest::keyClick(list, Qt::Key_Return);
+    QTRY_VERIFY(view.findChild<GoogleDriveSetup *>());
+    QPointer<GoogleDriveSetup> form = view.findChild<GoogleDriveSetup *>();
+    auto *cloud = form->findChild<QPushButton *>("googleDriveCloudConsole");
+    auto *name = form->findChild<QLineEdit *>("googleDriveAppName");
+    auto *id = form->findChild<QLineEdit *>("googleDriveClientId");
+    auto *secret = form->findChild<QLineEdit *>("googleDriveClientSecret");
+    auto *submit = form->findChild<QPushButton *>("googleDriveConnect");
+    auto *feedback = form->findChild<QLabel *>("googleDriveSetupFeedback");
+    QVERIFY(cloud && name && id && secret && submit && feedback);
+    QVERIFY(!submit->isEnabled());
+    QCOMPARE(secret->echoMode(), QLineEdit::Password);
+    cloud->click();
+    QTRY_COMPARE(website.size(), 1);
+    QCOMPARE(website.first().first().toUrl(), QUrl("https://console.cloud.google.com/apis/library/drive.googleapis.com"));
+    name->setText(" Personal Drive ");
+    id->setText("an-api-key");
+    secret->setText("incorrect-fixture");
+    QVERIFY(!submit->isEnabled());
+    id->setText("fixture.apps.googleusercontent.com");
+    QVERIFY(submit->isEnabled());
+    secret->setText("waiting-fixture");
+    submit->click();
+    QPointer<QProgressDialog> waiting(form->findChild<QProgressDialog *>());
+    QVERIFY(waiting);
+    auto *hint = waiting->findChild<QLabel *>("googleDriveBrowserInstructions");
+    QVERIFY(hint && hint->wordWrap() && hint->text().contains("/auth/audience"));
+    auto *cancel = waiting->findChild<QPushButton *>();
+    QVERIFY(cancel);
+    cancel->click();
+    QTRY_VERIFY(waiting.isNull());
+    QVERIFY(form->isVisible());
+    secret->setText("incorrect-fixture");
+    submit->click();
+    QTRY_COMPARE(feedback->text(), QString("Check your client secret."));
+    QVERIFY(form->isVisible());
+    QCOMPARE(open.size(), 0);
+    QVERIFY(!GoogleDrive::instance()->signedIn());
+
+    QTimer chooseInstall;
+    connect(&chooseInstall, &QTimer::timeout, this, [&] {
+      auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+      if (!box) return;
+      chooseInstall.stop();
+      for (auto *button : box->buttons()) {
+        if (button->text() == "Install Drive support…") { button->click(); return; }
+      }
+      box->reject();
+    });
+    chooseInstall.start(10);
+    secret->setText("fixture-value");
+    submit->click();
+    QTRY_COMPARE(open.size(), 1);
+    QTRY_VERIFY(form.isNull());
+    const auto url = open[0][0].toUrl();
+    QVERIFY(GoogleDrive::contains(url)); QVERIFY(GoogleDrive::instance()->owns(url));
+    QVERIFY(!open[0][1].toBool());
+    QVERIFY(tile->toolTip().contains("Example Person"));
+    QVERIFY(tile->toolTip().contains("Personal Drive"));
+    QVERIFY(GoogleDrive::instance()->icon().endsWith("/avatar.png"));
+    QTRY_VERIFY(sidebarDrive());
+    QCOMPARE(sidebarDrive()->parent()->text(0), QString("Network"));
+    QCOMPARE(sidebarDrive()->data(0, Qt::UserRole).toUrl(), url);
+    QVERIFY(sidebarDrive()->toolTip(0).contains("Example Person"));
+    QCOMPARE(sidebarDrive()->icon(0).pixmap(21, 21).toImage().pixelColor(10, 10), QColor("#43b7a6"));
+    QVERIFY(!GoogleDrive::instance()->isMounted(url)); // An ordinary directory cannot accept a sidebar drop as Drive.
+    tree->scrollToItem(sidebarDrive());
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(sidebarDrive()).center());
+    QTRY_COMPARE(window.browser()->location(), url);
+    QCOMPARE(tree->currentItem(), sidebarDrive());
+    prefs.settings.setValue("network/connections/google-drive", false); prefs.settings.sync();
+    QTRY_VERIFY(!sidebarDrive()); QVERIFY(GoogleDrive::instance()->signedIn());
+    QCOMPARE(window.browser()->location(), url);
+    prefs.settings.setValue("network/connections/google-drive", true); prefs.settings.sync();
+    QTRY_VERIFY(sidebarDrive());
+    const auto previousTabs = window.findChild<QTabWidget *>("folderTabs")->count();
+    bool sidebarHasLogout = false;
+    QTimer::singleShot(0, this, [&] {
+      if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+        QAction *newTab = nullptr;
+        for (auto *action : menu->actions()) {
+          if (action->text() == "Open in new tab") newTab = action;
+          if (action->text() == "Log out") sidebarHasLogout = true;
+        }
+        if (newTab) newTab->trigger();
+        menu->close();
+      }
+    });
+    tree->scrollToItem(sidebarDrive());
+    emit tree->customContextMenuRequested(tree->visualItemRect(sidebarDrive()).center());
+    QVERIFY(sidebarHasLogout);
+    QTRY_COMPARE(window.findChild<QTabWidget *>("folderTabs")->count(), previousTabs + 1);
+    QCOMPARE(window.browser()->location(), url);
+    for (auto *page : window.findChildren<Browser *>()) {
+      auto *scanner = page->network->findChild<NetworkDiscovery *>();
+      connect(scanner, &NetworkDiscovery::started, scanner, &NetworkDiscovery::stop);
+    }
+    QTest::mouseClick(list->viewport(), Qt::MiddleButton, Qt::NoModifier, list->visualItemRect(tile).center());
+    QTRY_COMPARE(open.size(), 2); QVERIFY(open[1][1].toBool());
+    bool choseLogout = false;
+    QTimer::singleShot(0, this, [&] {
+      auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      if (!menu) return;
+      for (auto *action : menu->actions()) {
+        if (action->text() == "Log out") { choseLogout = true; action->trigger(); break; }
+      }
+      menu->close();
+    });
+    emit list->customContextMenuRequested(list->visualItemRect(tile).center());
+    QVERIFY(choseLogout);
+    QTRY_VERIFY(!GoogleDrive::instance()->signedIn());
+    QVERIFY(!sidebarDrive()); QCOMPARE(window.browser()->location(), QUrl("remote:/"));
+    QVERIFY(!tile->toolTip().contains("Personal Drive"));
+    QVERIFY(!GoogleDrive::instance()->owns(url));
+    QCOMPARE(GoogleDrive::instance()->icon(), QString("google-drive"));
+
+    QFile client(testPath + "/file_manager/google-drive-client.json");
+    QVERIFY(client.open(QIODevice::WriteOnly));
+    client.write(R"({"installed":{"client_id":"fixture.apps.googleusercontent.com","client_secret":"fixture"}})");
+    client.close();
+    GoogleDrive::instance()->refresh();
+    QVERIFY(tile->toolTip().contains("Sign in"));
+    QTimer::singleShot(0, this, [&] {
+      auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      if (!menu) return;
+      for (auto *action : menu->actions()) {
+        if (action->text() == "Use my own Google app…") { action->trigger(); break; }
+      }
+      menu->close();
+    });
+    emit list->customContextMenuRequested(list->visualItemRect(tile).center());
+    QTRY_VERIFY(view.findChild<GoogleDriveSetup *>());
+    form = view.findChild<GoogleDriveSetup *>();
+    QVERIFY(form->findChild<QLineEdit *>("googleDriveClientSecret")->text().isEmpty());
+    form->reject();
+    QTRY_VERIFY(form.isNull());
+  }
+  void googleDriveTransferRoundTrip() {
+    const auto mount = QUrl::fromLocalFile(qEnvironmentVariable("FUSION_TEST_GOOGLE_DRIVE_MOUNT"));
+    if (!GoogleDrive::contains(mount)) QSKIP("Requires the disposable rclone mount from test_google_drive.py");
+    auto *drive = GoogleDrive::instance();
+    QCOMPARE(drive->rootUrl(), mount); QVERIFY(drive->isMounted(mount));
+    FilesWindow host(Fusion::computerUrl(), false, testPath + "/settings.ini");
+    host.setAttribute(Qt::WA_DeleteOnClose, false); host.show(); QTRY_VERIFY(host.isVisible());
+    const auto payload = QByteArray("Fusion Files copy round trip") + QByteArray(131072, char(0xd3));
+    const auto filename = QUuid::createUuid().toString(QUuid::WithoutBraces) + ".bin";
+    QFile source(testPath + "/" + filename);
+    QVERIFY(source.open(QFile::WriteOnly)); QCOMPARE(source.write(payload), payload.size()); source.close();
+    auto copy = [&](const QUrl &from, const QUrl &to) {
+      auto *job = Fusion::transferFiles({from}, to, Fusion::TransferOperation::Copy, &host);
+      QVERIFY(job);
+      QSignalSpy done(job, &KJob::result); int error = -1;
+      connect(job, &KJob::result, &host, [&](KJob *result) { error = result->error(); });
+      QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 15000); QCOMPARE(error, 0);
+    };
+    auto *tree = host.findChild<QTreeWidget *>("places");
+    auto *shortcut = tree->findItems("My Google Drive", Qt::MatchExactly | Qt::MatchRecursive).value(0);
+    QVERIFY(shortcut); tree->scrollToItem(shortcut);
+    const auto point = tree->visualItemRect(shortcut).center();
+    QMimeData mime; mime.setUrls({QUrl::fromLocalFile(source.fileName())});
+    QDragEnterEvent enter(point, Qt::CopyAction, &mime, Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(tree->viewport(), &enter); QVERIFY(enter.isAccepted());
+    QSignalSpy transferred(&host, &FilesWindow::operationFinished);
+    QDropEvent drop(point, Qt::CopyAction, &mime, Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(tree->viewport(), &drop); QVERIFY(drop.isAccepted());
+    QTRY_COMPARE_WITH_TIMEOUT(transferred.size(), 1, 15000); QCOMPARE(transferred.first().first().toInt(), 0);
+    const auto remote = QUrl::fromLocalFile(QDir(mount.toLocalFile()).filePath(filename));
+    const auto output = testPath + "/download";
+    QVERIFY(QDir().mkpath(output));
+    copy(remote, QUrl::fromLocalFile(output));
+    QFile downloaded(QDir(output).filePath(filename)); QVERIFY(downloaded.open(QFile::ReadOnly));
+    QCOMPARE(downloaded.readAll(), payload);
+    QVERIFY(QFile::remove(remote.toLocalFile()));
   }
   void discoversWindowsAndLinuxAndKeepsResolvableAddresses() {
     const auto windows=computer("OFFICE-PC","smb://OFFICE-PC.kio-discovery-wsd/");
@@ -189,7 +565,7 @@ private slots:
     qApp->setStyleSheet("QListWidget { padding: 14px; } QScrollBar:vertical { width: 12px; }");
     view.resize(1100,720); view.show(); view.scan();
     for (const auto &pair : {qMakePair("Bluetooth","bluetooth:/"),qMakePair("Apple Devices","afc:/"),
-         qMakePair("KDE Connect Devices","kdeconnect:/"),qMakePair("MTP Devices","mtp:/"),qMakePair("Shared Folders (SMB)","smb://")}) {
+         qMakePair("KDE Connect Devices","kdeconnect:/"),qMakePair("Shared Folders (SMB)","smb://")}) {
       auto value=server(pair.first,pair.second); value.fastInsert(KIO::UDSEntry::UDS_TARGET_URL,pair.second);
       emit discovery.found(*NetworkDiscovery::entry(value,QUrl("remote:/")));
     }
@@ -207,10 +583,128 @@ private slots:
     view.setFilter("Bluetooth"); QTRY_VERIFY(list->height()<170);
     view.setFilter(""); QTRY_VERIFY(list->viewport()->height()>=2*list->gridSize().height());
   }
+  void networkVisibilitySurvivesSearchAndDiscovery() {
+    Fusion::Preferences prefs(testPath + "/settings.ini");
+    prefs.settings.setValue("network/viewMode", "win7");
+    FakeReachability probe; NetworkComputers saved(testPath + "/computers.json", &probe);
+    FakeDiscovery discovery; NetworkView view(nullptr, &discovery, &saved, &prefs);
+    view.resize(950, 680); view.show(); view.scan();
+    auto *choices = view.findChild<QWidget *>("networkViewButtons");
+    auto *list = view.findChild<QListWidget *>("networkConnections");
+    auto *hosts = view.findChild<QListWidget *>("networkComputers");
+    auto *heading = view.findChild<QAbstractButton *>("networkSection_connections");
+    QCOMPARE(choices->findChildren<QToolButton *>().size(), 8);
+    for (auto *button : choices->findChildren<QToolButton *>())
+      QCOMPARE(button->isVisible(), button->property("viewMode").toString().endsWith("-themed"));
+    QVERIFY(view.findChild<QToolButton *>("networkView_win7")->isChecked());
+    auto discover = [&](const QString &name, const QString &url) {
+      const auto entry = NetworkDiscovery::entry(server(name, url), QUrl("remote:/"));
+      QVERIFY(entry); emit discovery.found(*entry);
+    };
+    const auto options = NetworkView::connectionOptions();
+    for (const auto &[id, label] : options)
+      if (id != "help" && id != "google-drive") discover(label, id + ":/");
+    QCOMPARE(list->count(), 7);
+    auto tile = [&](const QString &name) { return list->findItems(name, Qt::MatchExactly).value(0); };
+    for (const auto &[id, label] : options) { QVERIFY(tile(label)); QVERIFY(!tile(label)->isHidden()); }
+    discover("Personal server", "sftp://files.example.invalid/");
+    const auto group = NetworkDiscovery::entry(server("WORKGROUP", "smb://WORKGROUP/", "application/x-smb-workgroup"), QUrl("smb://"));
+    QVERIFY(group); emit discovery.found(*group);
+    emit discovery.found(computer("OFFICE", "smb://office.invalid/"));
+    list->setCurrentItem(tile("Shared Folders (SMB)"));
+    QCOMPARE(view.selectedItems().size(), 1);
+    for (const auto &[id, label] : options) prefs.settings.setValue("network/connections/" + id, false);
+    prefs.settings.setValue("network/showViewButtons", false);
+    view.refreshPreferences();
+    QVERIFY(choices->isHidden()); QCOMPARE(list->property("explorerMode").toString(), QString("win7"));
+    QVERIFY(!list->currentItem()); QVERIFY(view.selectedItems().isEmpty());
+    view.setFilter("Bluetooth"); view.setFilter("");
+    for (const auto &[id, label] : options) QVERIFY(tile(label)->isHidden());
+    QCOMPARE(heading->text(), QString("Other connections (2)"));
+    QVERIFY(!tile("WORKGROUP")->isHidden()); QVERIFY(!tile("Personal server")->isHidden());
+    QCOMPARE(hosts->count(), 1); QVERIFY(!hosts->item(0)->isHidden());
+    QVERIFY(!view.findChild<QLabel *>("networkHint")->text().contains("Use Help"));
+    view.scan();
+    discover("Appareils Apple", "remote:/afc-network.desktop");
+    discover("Nearby devices", "obexftp:/");
+    QVERIFY(tile("Appareils Apple")->isHidden()); QVERIFY(tile("Nearby devices")->isHidden());
+    QVERIFY(heading->parentWidget()->isHidden());
+    view.setFilter("apple");
+    prefs.settings.setValue("network/connections/bluetooth", true);
+    view.refreshPreferences();
+    QVERIFY(tile("Nearby devices")->isHidden());
+    view.setFilter("");
+    QVERIFY(!tile("Nearby devices")->isHidden()); QVERIFY(tile("Appareils Apple")->isHidden());
+    QCOMPARE(heading->text(), QString("Other connections (1)")); QVERIFY(heading->isVisible());
+    QCOMPARE(discovery.scans, 2);
+  }
+  void configureNetworkSavesChoicesAcrossWindows() {
+    const auto path = testPath + "/settings.ini";
+    FilesWindow window(Fusion::computerUrl(), false, path), other(Fusion::computerUrl(), false, path);
+    window.setAttribute(Qt::WA_DeleteOnClose, false); other.setAttribute(Qt::WA_DeleteOnClose, false);
+    for (auto *files : {&window, &other}) {
+      auto *discovery = files->browser()->network->findChild<NetworkDiscovery *>();
+      QVERIFY(discovery);
+      connect(discovery, &NetworkDiscovery::started, discovery, &NetworkDiscovery::stop);
+      files->openLocation(QUrl("remote:/")); files->show();
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!window.property("fusionTheme").toString().isEmpty(), 10000);
+    auto *action = window.findChild<QAction *>("configureFiles"); QVERIFY(action);
+    auto configure = [&](bool save) {
+      bool valid = false;
+      QTimer::singleShot(0, &window, [&] {
+        auto *dialog = window.findChild<QDialog *>("filesConfiguration");
+        if (!dialog) return;
+        const auto close = qScopeGuard([&] { if (valid && save) dialog->accept(); else dialog->reject(); });
+        auto *page = dialog->findChild<QScrollArea *>("networkSettingsScroll");
+        auto *tabs = dialog->findChild<QTabWidget *>("filesSettingsTabs");
+        auto *master = dialog->findChild<QCheckBox *>("configureNetworkViewButtons");
+        if (!tabs || !page || tabs->currentWidget() != page || !master || !master->isChecked()) return;
+        if (tabs->width() >= 690 && tabs->tabBar()->tabRect(tabs->count() - 1).right() >= tabs->width()) return;
+        for (const auto &[mode, label] : DriveShelf::viewOptions()) {
+          if (!mode.startsWith("win")) continue;
+          auto *toggle = page->findChild<QCheckBox *>("configureNetworkView_" + mode);
+          if (!toggle || toggle->isChecked() != mode.endsWith("-themed")) return;
+        }
+        for (const auto &[id, label] : NetworkView::connectionOptions()) {
+          auto *toggle = page->findChild<QCheckBox *>("configureNetworkConnection_" + id);
+          if (!toggle || !toggle->isChecked()) return;
+        }
+        const auto artifacts = qEnvironmentVariable("XETAL_TEST_ARTIFACTS");
+        if (!artifacts.isEmpty() && !dialog->grab().save(artifacts + "/configure-network.png")) return;
+        auto *classic = page->findChild<QCheckBox *>("configureNetworkView_win7");
+        auto *drive = page->findChild<QCheckBox *>("configureNetworkConnection_google-drive");
+        classic->setChecked(true); master->setChecked(false);
+        drive->setChecked(false);
+        valid = !classic->isEnabled() && drive->isEnabled();
+      });
+      action->trigger();
+      return valid;
+    };
+    auto driveHidden = [](FilesWindow &files) {
+      const auto tiles = files.browser()->network->findChild<QListWidget *>("networkConnections")->findItems("My Google Drive", Qt::MatchExactly);
+      return tiles.size() == 1 && tiles.first()->isHidden();
+    };
+    QVERIFY(configure(false));
+    QVERIFY(!driveHidden(window)); QVERIFY(!driveHidden(other));
+    QVERIFY(configure(true));
+    QVERIFY(driveHidden(window)); QTRY_VERIFY(driveHidden(other));
+    for (auto *files : {&window, &other}) QVERIFY(files->browser()->network->findChild<QWidget *>("networkViewButtons")->isHidden());
+    Fusion::Preferences reopened(path);
+    QVERIFY(!reopened.settings.value("network/showViewButtons", true).toBool());
+    QVERIFY(reopened.settings.value("network/viewButtons/win7", false).toBool());
+    QVERIFY(!reopened.settings.value("network/connections/google-drive", true).toBool());
+    QVERIFY(reopened.settings.value("computer/showViewButtons", true).toBool());
+    FilesWindow fresh(Fusion::computerUrl(), false, path);
+    fresh.setAttribute(Qt::WA_DeleteOnClose, false);
+    QVERIFY(driveHidden(fresh));
+  }
   void explorerLayoutsKeepSelectionActionsAndTheirOwnSavedPreference() {
     FakeReachability probe; NetworkComputers saved(testPath+"/computers.json",&probe);
     FakeDiscovery discovery; Fusion::Preferences settings(testPath+"/settings.ini");
     settings.settings.setValue("computer/viewMode","win11-themed");
+    for (const auto &[key, label] : DriveShelf::viewOptions())
+      if (key.startsWith("win")) settings.settings.setValue("network/viewButtons/"+key, true);
     NetworkView view(nullptr,&discovery,&saved,&settings); view.resize(1100,720); view.show(); view.scan();
     auto *choices=view.findChild<QWidget *>("networkViewButtons"); QVERIFY(choices);
     QCOMPARE(choices->findChildren<QToolButton *>().size(),8);
@@ -281,9 +775,17 @@ private slots:
     const auto artifacts=qEnvironmentVariable("XETAL_TEST_ARTIFACTS");
     if (artifacts.isEmpty()) QSKIP("Optional visual capture");
     FakeReachability probe; NetworkComputers saved(testPath+"/network-computers.json",&probe);
-    FakeDiscovery discovery; NetworkView view(nullptr,&discovery,&saved); view.resize(1170,760);
+    Fusion::Preferences settings(testPath+"/preview.ini");
+    for (const auto &[key, label] : DriveShelf::viewOptions())
+      if (key.startsWith("win")) settings.settings.setValue("network/viewButtons/"+key, true);
+    FakeDiscovery discovery; NetworkView view(nullptr,&discovery,&saved,&settings); view.resize(1170,760);
     Fusion::Appearance appearance(temporary.path()+"/preview.ini");
     QSignalSpy ready(&appearance,&Fusion::Appearance::initialized); QTRY_VERIFY_WITH_TIMEOUT(!ready.isEmpty(),15000);
+    {
+      GoogleDriveSetup setup(&view);
+      setup.show();
+      QVERIFY(setup.grab().save(artifacts+"/google-drive-setup.png"));
+    }
     view.show(); view.scan();
     emit discovery.found(computer("OFFICE-PC","smb://office-pc.kio-discovery-wsd/"));
     emit discovery.found(computer("Studio Linux","smb://studio.local/"));
@@ -296,8 +798,10 @@ private slots:
     emit discovery.finished(""); QCoreApplication::processEvents();
     auto *shortcuts=view.findChild<QListWidget *>("networkConnections");
     QTRY_VERIFY(shortcuts->viewport()->height()>=2*shortcuts->gridSize().height());
-    QTRY_VERIFY(!shortcuts->verticalScrollBar()->isVisible());
-    for (int i=0;i<shortcuts->count();++i) QVERIFY(shortcuts->viewport()->rect().contains(shortcuts->visualItemRect(shortcuts->item(i))));
+    const auto drive = shortcuts->findItems("My Google Drive", Qt::MatchExactly);
+    QCOMPARE(drive.size(), 1);
+    shortcuts->scrollToItem(drive.first(), QAbstractItemView::EnsureVisible);
+    QTRY_VERIFY(shortcuts->viewport()->rect().contains(shortcuts->visualItemRect(drive.first())));
     for (auto *button : view.findChild<QWidget *>("networkViewButtons")->findChildren<QToolButton *>()) {
       button->click(); QCoreApplication::processEvents(); QTest::qWait(40);
       const auto mode=button->property("viewMode").toString();

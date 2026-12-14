@@ -45,6 +45,7 @@ if __name__ == '__main__':
         subprocess.run([sys.executable, str(ROOT/'test_search_worker.py')], check=True, env=env)
         subprocess.run([sys.executable, str(ROOT/'test_execute.py')], check=True, env=env)
         subprocess.run([sys.executable, str(ROOT/'test_transfer_worker.py')], check=True, env=env)
+        subprocess.run([sys.executable, str(ROOT/'test_google_drive.py')], check=True, env=env)
         subprocess.run(['dbus-run-session', '--', str(build/'search-tests')], check=True, env=env)
         subprocess.run(['dbus-run-session', '--', str(build/'files-tests')], check=True, env=env)
         subprocess.run(['dbus-run-session', '--', str(build/'properties-tests')], check=True, env=env)

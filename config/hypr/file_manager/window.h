@@ -42,6 +42,7 @@ private:
   QAction *reopenTabAction;
   QTreeWidget *places;
   QTreeWidgetItem *quickRoot;
+  QTreeWidgetItem *networkRoot = nullptr, *googleDrivePlace = nullptr;
   QSplitter *splitter;
   XetalPreview::Pane *preview;
   DrivePreview *drivePreview;
@@ -60,6 +61,8 @@ private:
   QHash<QString, QAction *> shortcuts;
   void addTab(const QUrl &url);
   void rebuildPlaces();
+  void refreshGoogleDrivePlace();
+  void openGoogleDrive(bool newTab = false);
   void pin(const QUrl &url);
   void placeMenu(const QPoint &point);
   void fileMenu(const QPoint &point);

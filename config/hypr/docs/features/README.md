@@ -15,7 +15,7 @@ or recoloring.
 
 ## Fusion Files
 
-The `fusion-files/` captures were produced on **November 19, 2026** by the native
+The This PC captures in `fusion-files/` were produced on **November 19, 2026** by the native
 Qt application in an isolated profile, using the repository's
 `computer-view-tests` and `navigation-tests` capture paths. The test inventory
 supplies example disks, partitions, an optical disc, USB storage and a Wine
@@ -30,6 +30,7 @@ the pictures. Capacities and usage figures are demonstration data.
 | `fusion-files/7d-jade-light.png` | 7D with Files pinned to Killer Instinct · Jade Temple in light mode. |
 | `fusion-files/browsing-settings.png` | The larger configuration dialog's Browsing page, with all options visible. |
 | `fusion-files/this-pc-settings.png` | The dedicated This PC page, with the default visibility choices enabled. |
+| `fusion-files/network-drive.png` | Native Network view in the Ghost Spectre theme. An isolated profile supplies three sample computers and a demonstration Google account using the bundled arcade-cabinet avatar. Help, My Google Drive and Shared Folders are enabled. |
 
 The transfer speeds, counts and errors are demonstration data, not benchmark
 results. The cube picture shows one monitor's scene. Asset hashes are recorded

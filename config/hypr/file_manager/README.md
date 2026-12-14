@@ -34,17 +34,26 @@ SMB workgroups and the full SMB browser remain under **Other connections**.
 That list sizes itself for up to two complete rows, including theme padding;
 only additional rows scroll.
 
-Network uses the same Explorer presentation as **This PC**, with collapsible
-sections, flat icon tiles and **ME, 7, 10, 11, MED, 7D, 10D and 11D** buttons.
-ME centers small icons above their captions and adds an information panel;
-7/10 use compact tiles and 11 uses more spacious tiles. Standard variants keep
-a white browsing surface; D variants follow Fusion Files' colors and background.
+Network uses the same Explorer layouts as **This PC**, with collapsible
+sections and flat icon tiles. ME centers small icons above their captions
+and adds an information panel. 7 and 10 use compact tiles, and 11 uses
+more spacious tiles. Original-color layouts have a white browsing surface.
+The D variants follow Fusion Files' colors and background.
 The header wraps on narrow windows. Network's choice is saved separately at
 `network/viewMode`, initially following the selected Windows-style This PC
 view. Section expansion is remembered per Network style. Saved computers grow
 within the page's scroll area; Other connections retains its two-row limit.
 **Help** is an icon in Other connections. Double-click it or press Enter to open
 the illustrated offline sharing guide without leaving the Network page.
+
+**Configure Fusion Files → Network** controls the Network view buttons and
+each tile in **Other connections**. By default, the view selector shows
+**MED, 7D, 10D and 11D**. Enable **ME, 7, 10 or 11** to show the original-color
+buttons, or use **Show view buttons in Network** to hide the selector.
+All seven connection tiles start enabled. Save applies your choices across
+open Files windows and remembers them for future sessions. You can hide a
+button while continuing to use its layout. The **My Google Drive** checkbox
+controls both its tile and its sidebar shortcut. Hiding them keeps you signed in.
 
 Discovered computers are saved in `state/network-computers.json`. They remain
 in the upper list and as computer-icon children of the sidebar's **Network**
@@ -138,6 +147,26 @@ folder icon. It shows the selected path and walks through **Enable Server**,
 directly to Control Panel → Network → Shared folders. Opening this tab does not
 change sharing settings. Remote URLs, mounted network folders, regular files
 and multiple-item selections do not show it.
+
+## My Google Drive
+
+Open **Network → Other connections → My Google Drive**. If you already have a Desktop app JSON, choose **Import JSON…** just above the credential fields, then **Connect**. The JSON is read locally. The optional project ID makes the Google Cloud links open that client’s project. For a new client, the **Illustrated setup guide…** button opens the bundled walkthrough. [Google Drive setup with screenshots](../network_help/google-drive.html)
+
+1. Choose **Open Google Drive API…**, select or create a project, and enable the **Google Drive API**.
+2. Choose **Open Google Auth Platform…** in the same project. Set the app name and contact email, choose **External** for a personal account, and save your exact sign-in email under **Audience → Test users → Add users**. Under **Data Access**, add `https://www.googleapis.com/auth/drive`. Under **Clients**, create a **Desktop app** client. Choose **Download JSON** before closing the creation dialog and keep the file private. Google shows the full client secret only at creation. [Google consent setup](https://developers.google.com/workspace/guides/configure-oauth-consent) · [Google client secret handling](https://support.google.com/cloud/answer/15549257).
+3. Import the JSON or paste the **Client ID** and **Client secret**. The **App name** is an optional local label. Choose **Connect**, select the listed test account in your browser and allow Drive access. If Google blocks sign-in because only approved testers can access the app, save that account in **Test users**, cancel the waiting sign-in and connect again.
+
+Changing your Google password does not require a new Drive-only OAuth client. If access expires, reconnect with the same JSON. External apps in **Testing** receive Drive refresh tokens that expire after seven days. If a client secret was lost or exposed, add a replacement in **Clients** and save its new JSON. Disable an exposed secret after switching. [Google token expiration](https://developers.google.com/identity/protocols/oauth2#expiration) · [Managing OAuth clients](https://support.google.com/cloud/answer/15549257).
+
+Once you sign in, **My Google Drive** also appears under **Network** in the sidebar. The shortcut and the tile show your Google profile picture when available. Click the sidebar shortcut to open Drive or right-click it and choose **Open in new tab**. You can copy, paste or drag files between Drive and your other folders.
+
+To disconnect, finish transfers, close open Drive files and choose **Log out** from the sidebar shortcut or the Network tile. This unmounts Drive, removes the sidebar shortcut and forgets this connection’s OAuth credentials and local app details. Your files stay on Google Drive. Both menus also offer **Open Drive on the web**.
+
+Fusion Files uses rclone and FUSE 3. If either is missing, the setup offers to install Drive support. Each Linux account has its own private mount. After successful sign-in, the client credentials and OAuth tokens are stored in an encrypted rclone configuration. The desktop keyring holds the encryption key. If the keyring is unavailable, the sign-in lasts for the desktop session.
+
+### Optional registration for a distribution
+
+A distributor can supply a desktop OAuth client JSON at `/etc/hyperfusion/google-drive-client.json` or in the staged profile at `config/hypr/file_manager/google-drive-client.json`. Supply it from release storage. With that configuration the tile offers browser sign-in directly. Signed-out users can still right-click **Use my own Google app…**. Google has verification requirements for distributing an app with the restricted Drive scope, and organizations can set their own access policies. [Restricted scope verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification).
 
 ## Folder views and navigation memory
 

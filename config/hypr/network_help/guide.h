@@ -12,16 +12,20 @@
 namespace FusionNetworkHelp {
 inline QUrl url(const QString &profile, const QString &section = QStringLiteral("windows")) {
     const QDir guide(QDir(profile).filePath("network_help"));
-    const QString local = "index." + FusionI18n::activeLanguage() + ".html";
-    auto result = QUrl::fromLocalFile(guide.absoluteFilePath(guide.exists(local) ? local : QStringLiteral("index.html")));
-    result.setFragment(section);
+    const bool drive = section == QStringLiteral("google-drive");
+    const QString page = drive ? QStringLiteral("google-drive") : QStringLiteral("index");
+    const QString local = page + "." + FusionI18n::activeLanguage() + ".html";
+    auto result = QUrl::fromLocalFile(guide.absoluteFilePath(guide.exists(local) ? local : page + ".html"));
+    if (!drive) result.setFragment(section);
     return result;
 }
-inline QProcess *open(QWidget *parent, const QString &profile, const QString &section = QStringLiteral("windows")) {
-    const auto target = url(profile, section);
+inline QProcess *open(QWidget *parent, const QString &profile, const QString &section = QStringLiteral("windows"),
+                      const QString &driveProject = {}) {
+    auto target = url(profile, section);
+    if (section == QStringLiteral("google-drive") && !driveProject.isEmpty()) target.setFragment("project=" + driveProject);
     if (!QFileInfo::exists(target.toLocalFile())) {
-        QMessageBox::information(parent, QObject::tr("Network Sharing Help"),
-            QObject::tr("The local sharing guide is missing.\n\n%1")
+        QMessageBox::information(parent, QObject::tr("Network Help"),
+            QObject::tr("The local help page is missing.\n\n%1")
                 .arg(target.toLocalFile()));
         return nullptr;
     }
@@ -43,8 +47,8 @@ inline QProcess *open(QWidget *parent, const QString &profile, const QString &se
     auto failed = [process, owner, target] {
         if (process->property("reported").toBool()) return;
         process->setProperty("reported",true);
-        if (owner) QMessageBox::information(owner, QObject::tr("Network Sharing Help"),
-            QObject::tr("Could not open the sharing guide. Check your default web browser in Fusion Settings → Default Apps.\n\n%1")
+        if (owner) QMessageBox::information(owner, QObject::tr("Network Help"),
+            QObject::tr("Could not open the help page. Check your default web browser in Fusion Settings → Default Apps.\n\n%1")
                 .arg(target.toLocalFile()));
     };
     QObject::connect(process,&QProcess::errorOccurred,process,[process,failed](QProcess::ProcessError error) {

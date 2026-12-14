@@ -1,5 +1,6 @@
 #include "../language/translation.hpp"
 #include "browser.h"
+#include "google_drive.h"
 #include "icon_labels.h"
 #include "transfers.h"
 #include "drop_feedback.h"
@@ -550,6 +551,9 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   connect(network,&NetworkView::locationRequested,this,[this](const QUrl &url,bool newTab) {
     if (newTab) emit openRequested(KFileItem(url,"inode/directory",S_IFDIR),true);
     else navigate(url);
+  });
+  connect(GoogleDrive::instance(), &GoogleDrive::changed, this, [this] {
+    if (GoogleDrive::contains(location()) && !GoogleDrive::instance()->owns(location())) navigate(QUrl("remote:/"));
   });
   connect(network,&NetworkView::connectRequested,this,&Browser::connectNetworkRequested);
   connect(network,&NetworkView::backRequested,navigator,&PathBar::goBack);

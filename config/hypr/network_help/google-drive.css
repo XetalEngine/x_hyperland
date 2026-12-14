@@ -1,0 +1,68 @@
+.drive-help .masthead,
+.drive-help main {
+  width: min(940px, calc(100% - 48px));
+}
+.drive-help .brand { letter-spacing: normal; }
+.drive-help main { padding: 36px 0; }
+.drive-help .intro { max-width: 720px; margin-bottom: 28px; }
+.drive-help section {
+  margin-bottom: 20px;
+  padding: clamp(18px, 3.5vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.drive-help h2 { font-size: clamp(22px, 3.4vw, 29px); }
+.drive-help h3 { font-size: 20px; margin-top: 30px; }
+.drive-help p, .drive-help li { color: var(--muted); }
+.drive-help ol { padding-inline-start: 1.4em; }
+.drive-help li { padding-inline-start: .25em; margin-bottom: .45em; }
+.drive-help .cloud-action {
+  display: inline-block;
+  padding: 8px 14px;
+  background: var(--accent);
+  color: var(--bg);
+  border-radius: 7px;
+  font-weight: 650;
+  text-decoration: none;
+}
+#project-links { margin-top: 16px; }
+#project-links summary { cursor: pointer; color: var(--accent); }
+#project-links label { display: block; margin: 12px 0 4px; }
+#project-links input {
+  width: min(100%, 36em);
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+#project-links input:focus-visible { outline: 2px solid var(--accent); }
+#project-status { margin-top: 6px; font-size: 14px; }
+.drive-help .scope { overflow-wrap: anywhere; user-select: all; }
+.drive-help .shots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 24px;
+}
+.drive-help .shots.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.drive-help .wide { grid-column: 1 / -1; }
+.drive-help figure a { display: block; cursor: zoom-in; }
+.drive-help figure img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.drive-help figcaption { margin-top: 5px; }
+.drive-help .save-json {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
+  gap: 20px;
+  padding: clamp(14px, 2.5vw, 22px);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+}
+.save-json h3 { margin-top: 0; }
+@media (max-width: 650px) {
+  .drive-help .masthead, .drive-help main { width: calc(100% - 24px); }
+  .drive-help .shots, .drive-help .shots.three, .drive-help .save-json { grid-template-columns: minmax(0, 1fr); }
+  .drive-help .save-json figure { max-width: 270px; }
+}
