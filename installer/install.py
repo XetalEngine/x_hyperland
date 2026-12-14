@@ -50,7 +50,7 @@ def payload_ignored(directory, names):
         # installer. Copying the profile does not apply a boot theme.
         ignored.add('apply-this-machine.py')
     if relative == 'launcher':
-        ignored.update((*LAUNCHER_DEFAULTS, 'favorite-layout.json', 'floating-sizes.json', 'icons'))
+        ignored.update((*LAUNCHER_DEFAULTS, 'floating-sizes.json', 'icons'))
     if relative == 'workspaces':
         ignored.add('rules.json')
     if relative == 'icon_themes':
@@ -159,6 +159,9 @@ def render(stage, home, monitors, profile='auto', *, preserve_theme=False):
         path = stage/name; path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(defaults if isinstance(defaults, bytes) else (json.dumps(defaults, indent=2)+'\n').encode())
     for name, defaults in LAUNCHER_DEFAULTS.items():
+        # Existing desktops can intentionally have no saved tile layout.
+        if preserve_theme and name == 'favorite-layout.json':
+            continue
         (stage/'launcher'/name).write_text(json.dumps(defaults, indent=2)+'\n')
     # Cover every numbered workspace, including later +/Cube/monitor additions,
     # without copying the source checkout's personal per-workspace choices.

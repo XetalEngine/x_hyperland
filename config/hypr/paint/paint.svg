@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="wood" x2=".7" y2="1"><stop stop-color="#ffe4a7"/><stop offset="1" stop-color="#d69350"/></linearGradient>
+    <linearGradient id="handle" x2="1" y2="1"><stop stop-color="#95e1e8"/><stop offset="1" stop-color="#3d7baa"/></linearGradient>
+  </defs>
+  <g stroke="#503e51" stroke-width="2" stroke-linejoin="round">
+    <path fill="url(#wood)" fill-rule="evenodd" d="M32 7C15 5 4 17 4 34c0 14 12 24 28 25 9 0 15-4 14-10-1-4-9-5-8-10 1-6 16 1 18-10C59 17 45 8 32 7Zm-5 33c3 0 5 2 5 5s-3 5-6 5-5-2-5-5 3-5 6-5Z"/>
+    <circle cx="15" cy="29" r="4" fill="#4ab6ab"/><circle cx="22" cy="18" r="4" fill="#7898eb"/>
+    <circle cx="34" cy="15" r="4" fill="#df7e97"/><circle cx="44" cy="20" r="4" fill="#eebc49"/>
+    <path fill="url(#handle)" d="M31 38 54 6c2-3 6-2 5 1L38 42Z"/>
+    <path fill="#d3dbe2" d="m28 39 6-8 7 5-5 9Z"/>
+    <path fill="#8662b8" d="M30 38c-10 0-6 10-14 13 13 5 25-5 17-12Z"/>
+  </g>
+</svg>

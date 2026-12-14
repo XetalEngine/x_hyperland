@@ -158,7 +158,8 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(set(document['categories']), catalog.USER_IDS)
         files = {r['path']:r for r in document['files'] if r['scope'] == 'profile'}
         for name in ('control_center/displays.conf', 'control_center/input.conf', 'effects/window_close/behavior-settings.json',
-                     'theme/state.json', 'wallpaper/selection.json', 'launcher/bar-pins.json', 'waybar/options.json', 'effects/window_close/kde-rules.json',
+                     'theme/state.json', 'wallpaper/selection.json', 'launcher/bar-pins.json', 'launcher/favorites.json',
+                     'launcher/favorite-layout.json', 'waybar/options.json', 'effects/window_close/kde-rules.json',
                      *install.APP_INTERFACE_DEFAULTS):
             saved, actual = blobs[files[name]['sha256']], (self.stage/name).read_bytes()
             self.assertEqual(json.loads(saved) if name.endswith('.json') else saved,
@@ -296,9 +297,22 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
 
     def test_fresh_favorites_include_my_computer_and_bundled_apps(self):
         self.render()
-        expected = {'add': ['xetal-files-computer.desktop', 'kitty.desktop', 'xetal-calculator.desktop', 'xmusic.desktop'], 'hide': []}
+        with patch.object(sys, 'path', [str(self.stage/'launcher'), *sys.path]):
+            import favorite_layout
+        expected = {'add': ['xetal-files-computer.desktop', 'xetal-calculator.desktop', 'xetal-paint.desktop',
+                            'kitty.desktop', 'xmusic.desktop'], 'hide': []}
         self.assertEqual(json.loads((self.stage/'launcher/favorites.json').read_text()), expected)
         self.assertEqual(json.loads((install.PAYLOAD/'launcher/favorites.json').read_text()), expected)
+        store = favorite_layout.Store(self.stage/'launcher/favorite-layout.json')
+        for inherited in ([], ['recipient-browser.desktop'], ['xetal-paint.desktop', 'recipient-browser.desktop']):
+            with self.subTest(inherited=inherited):
+                layout, _ = store.load([*inherited, *expected['add']])
+                tiles = layout['groups'][0]['tiles']
+                positions = {app: (x, y, w) for app, x, y, w, _ in favorite_layout.packed(tiles)}
+                x, y, width = positions['xetal-calculator.desktop']
+                self.assertEqual(positions['xetal-paint.desktop'][:2], (x + width, y))
+                self.assertEqual(y, 0)
+                self.assertEqual(set(positions), set(inherited + expected['add']))
         self.assertEqual(json.loads((self.stage/'launcher/shortcuts.json').read_text()),
                          {'version': 1, 'overrides': {'xetal-calculator.desktop': {'floating': True}}, 'copies': {}})
         computer = (self.stage/'desktop/data/applications/xetal-files-computer.desktop').read_text()
@@ -326,7 +340,7 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         for name in install.LAUNCHER_DEFAULTS:
             (source/'launcher'/name).write_text('{"developer_only": true}')
         (source/'workspaces/rules.json').write_text('{"developer_only": true}')
-        private = ('launcher/favorite-layout.json', 'launcher/floating-sizes.json',
+        private = ('launcher/floating-sizes.json',
                    'launcher/icons/private.png', 'calculator/state/preferences.ini',
                    *install.APP_INTERFACE_DEFAULTS, 'runtime/window_memory/state/windows.json',
                    'control_panel/state/startup-screen.json', 'control_panel/state/desktop-welcome.json',
@@ -379,6 +393,7 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         transfer=self.target/'file_jobs/preferences.json';transfer.parent.mkdir(parents=True)
         transfer.write_text('{"version":1,"style":"follow"}')
         self.render(preserve_theme=True)
+        self.assertFalse((self.stage/'launcher/favorite-layout.json').exists())
         result=json.loads((self.stage/'theme/state.json').read_text())
         self.assertEqual({key:result[key] for key in saved},saved)
         self.assertEqual(json.loads((self.stage/'wallpaper/default.json').read_text()),choice)
@@ -572,6 +587,13 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         self.render()
         desktop=(self.stage/'desktop/data/applications/xetal-image-viewer.desktop').read_text()
         self.assertIn(f'Exec={self.target}/scripts/image-viewer.sh -- %F',desktop)
+        paint = (self.stage/'desktop/data/applications/xetal-paint.desktop').read_text()
+        self.assertIn(f'Exec=/usr/bin/python3 "{self.target}/paint/app.py" -- %f', paint)
+        self.assertIn(f'Icon={self.target}/paint/paint.svg', paint)
+        for name in ('app.py', 'window.py', 'canvas.py', 'document.py', 'drawing.py', 'icons.py', 'paint.svg'):
+            self.assertTrue((self.stage/'paint'/name).is_file(), name)
+        for fmt in ('image/png', 'image/bmp', 'image/jpeg'):
+            self.assertIn(fmt + ';', paint)
         associations=(self.stage/'desktop/config/mimeapps.list').read_text()
         for kind in ('png','jpeg','gif','webp','tiff','avif','svg+xml'):
             self.assertIn(f'image/{kind}=xetal-image-viewer.desktop;',associations)

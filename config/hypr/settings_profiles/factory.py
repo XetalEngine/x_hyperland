@@ -7,8 +7,13 @@ from effects.window_close.rules import KDE_APP_DEFAULTS
 from file_jobs.preferences import FACTORY_CHOICES as TRANSFER_DEFAULTS
 from icon_themes.model import DEFAULTS as ICON_DEFAULTS
 
+FIRST_FAVORITES_ROW = ('xetal-files-computer.desktop', 'xetal-calculator.desktop', 'xetal-paint.desktop')
 LAUNCHER_DEFAULTS = {
-    'favorites.json': {'add': ['xetal-files-computer.desktop', 'kitty.desktop', 'xetal-calculator.desktop', 'xmusic.desktop'], 'hide': []},
+    'favorites.json': {'add': [*FIRST_FAVORITES_ROW, 'kitty.desktop', 'xmusic.desktop'], 'hide': []},
+    'favorite-layout.json': {'version': 1, 'groups': [{
+        'id': 'pinned-apps', 'title': 'Pinned apps', 'column': 0,
+        'tiles': [{'app': app, 'size': 'medium'} for app in FIRST_FAVORITES_ROW],
+    }]},
     'shortcuts.json': {'version': 1, 'overrides': {'xetal-calculator.desktop': {'floating': True}}, 'copies': {}},
     'bar-pins.json': {'version': 1, 'pins': []},
     'bar-apps.json': {'version': 1, 'icons': {}, 'classes': {}},
@@ -72,7 +77,7 @@ def build(source, destination, home, *, rendered=False):
     put('effects/window_close/kde-rules.json', {'version': 1, 'apps': KDE_APP_DEFAULTS})
     for name, data in APP_INTERFACE_DEFAULTS.items(): put(name, data)
     # Always clear maintainer-owned choices which are explicitly not delivered.
-    for name in ('theme/custom-presets.json', 'launcher/favorite-layout.json', 'launcher/floating-sizes.json',
+    for name in ('theme/custom-presets.json', 'launcher/floating-sizes.json',
                  'desktop_menu/icons.json', 'file_manager/automount.json', 'wallpaper/profiles.json'):
         table.pop(name, None)
     theme = json.loads(blobs[table['theme/state.json']['sha256']]); theme.update(THEME_DEFAULTS)

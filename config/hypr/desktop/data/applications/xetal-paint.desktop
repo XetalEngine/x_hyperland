@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Paint
+GenericName=Bitmap Image Editor
+Comment=Draw, crop and edit images
+Exec=/usr/bin/python3 "@HYPR@/paint/app.py" -- %f
+Icon=@HYPR@/paint/paint.svg
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+Keywords=Drawing;Bitmap;Crop;
+MimeType=image/png;image/bmp;image/x-bmp;image/x-ms-bmp;image/jpeg;
+StartupNotify=true
+StartupWMClass=xetal-paint
