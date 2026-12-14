@@ -1,6 +1,8 @@
 #include "../../language/translation.hpp"
 #include "page.h"
 #include "library_board.h"
+#include "shortcut_packages.h"
+#include "shortcut_presets.h"
 #include "options.h"
 #include "desktop.h"
 #include "src/icons.h"
@@ -8,6 +10,7 @@
 #include <QDesktopServices>
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
+#include <algorithm>
 #include <string_view>
 
 namespace XetalProton {
@@ -218,34 +221,206 @@ void Page::managePrefix() {
     connect(remove,&QPushButton::clicked,&dialog,[this,removeFiles,&dialog]{if(confirm("Remove prefix",removeFiles->isChecked()?"Permanently delete this prefix and its installed Windows applications?":"Remove this prefix and its shortcuts from the list, keeping Windows files on disk?") && model.removePrefix(removeFiles->isChecked()))dialog.accept();});
     dialog.exec();
 }
+static QWidget *withInstallButton(QWidget *control, QPushButton *action) {
+    auto *row = new QWidget;
+    auto *layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    action->setAutoDefault(false);
+    const bool checkbox = qobject_cast<QCheckBox *>(control);
+    layout->addWidget(control, checkbox ? 0 : 1);
+    layout->addWidget(action);
+    if (checkbox) layout->addStretch();
+    row->setFocusProxy(control);
+    return row;
+}
+
+class ShortcutTabs final : public QTabWidget {
+    QComboBox *picker;
+public:
+    explicit ShortcutTabs(QComboBox *sectionPicker) : picker(sectionPicker) {
+        picker->setObjectName("protonEditorSectionPicker");
+        picker->setAccessibleName(FusionI18n::text("Settings section"));
+        picker->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+        picker->hide();
+        connect(this, &QTabWidget::currentChanged, picker, &QComboBox::setCurrentIndex);
+        connect(picker, qOverload<int>(&QComboBox::currentIndexChanged), this, &QTabWidget::setCurrentIndex);
+    }
+protected:
+    void tabInserted(int index) override {
+        QTabWidget::tabInserted(index);
+        QSignalBlocker block(picker);
+        picker->insertItem(index,tabText(index));
+        picker->setCurrentIndex(currentIndex());
+    }
+    void resizeEvent(QResizeEvent *event) override {
+        QTabWidget::resizeEvent(event);
+        const bool narrow = width() < tabBar()->sizeHint().width() + 8;
+        tabBar()->setVisible(!narrow);
+        picker->setVisible(narrow);
+    }
+};
+
+static QScrollArea *editorTab(QTabWidget *tabs, QWidget *content, const QString &title) {
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidget(content);
+    tabs->addTab(scroll, FusionI18n::text(title));
+    return scroll;
+}
+
+static QFormLayout *editorForm(QWidget *page) {
+    auto *form = new QFormLayout(page);
+    form->setContentsMargins(14, 10, 14, 12);
+    form->setVerticalSpacing(7);
+    form->setHorizontalSpacing(12);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setLabelAlignment(Qt::AlignLeading | Qt::AlignTop);
+    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    return form;
+}
+
+static void editorSection(QFormLayout *form, const QString &title) {
+    auto *row = new QHBoxLayout;
+    row->setContentsMargins(0, form->rowCount() ? 8 : 1, 0, 3);
+    row->setSpacing(10);
+    auto *label = new QLabel(FusionI18n::text(title));
+    label->setObjectName("protonEditorSection");
+    row->addWidget(label);
+    auto *rule = new QFrame;
+    rule->setObjectName("protonEditorRule");
+    rule->setFrameShape(QFrame::HLine);
+    rule->setFixedHeight(1);
+    row->addWidget(rule, 1);
+    form->addRow(row);
+}
+
+static QWidget *withPresets(QWidget *control, QWidget *presets) {
+    if (!presets) return control;
+    auto *field = new QWidget;
+    auto *stack = new QVBoxLayout(field);
+    stack->setContentsMargins(0, 0, 0, 0);
+    stack->setSpacing(4);
+    stack->addWidget(control);
+    stack->addWidget(presets);
+    field->setFocusProxy(control);
+    return field;
+}
+
 void Page::editShortcut(bool browserSignIn) {
     const auto *original=model.shortcut(selectedShortcut);if(!original)return;Shortcut draft=*original;
-    QDialog dialog(this);dialog.setWindowTitle(FusionI18n::text("Edit Proton shortcut"));dialog.setObjectName("protonShortcutEditor");dialog.resize(900,720);
-    auto *layout=new QVBoxLayout(&dialog);auto *pages=new QTabWidget;layout->addWidget(pages,1);
-    auto *general=new QWidget;auto *form=new QFormLayout(general);pages->addTab(general,FusionI18n::text("Program"));
+    QDialog dialog(this);dialog.setWindowTitle(FusionI18n::text("Edit Proton shortcut"));dialog.setObjectName("protonShortcutEditor");dialog.resize(1000,740);
+    dialog.setStyleSheet(R"(
+        QLabel#protonEditorApp { font-size: 18px; font-weight: 650; }
+        QLabel#protonEditorSection { font-weight: 650; color: palette(link); }
+        QFrame#protonEditorRule { border: 0; background: palette(mid); }
+        QLabel#protonPresetHelp { font-weight: 400; }
+        QPushButton#protonPreset { min-height: 21px; padding: 1px 8px; border-radius: 7px; }
+        QPushButton#protonPreset:focus { border: 1px solid palette(highlight); }
+    )");
+    if (!shortcutPackages) shortcutPackages = new ShortcutPackages(this);
+    shortcutPackages->refresh();
+    connect(qApp, &QGuiApplication::applicationStateChanged, &dialog, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive) shortcutPackages->refresh();
+    });
+    auto *layout=new QVBoxLayout(&dialog);
+    auto *heading=new QHBoxLayout;
+    auto *appIcon=new QLabel;
+    appIcon->setPixmap(shortcutIcon(draft).pixmap(32,32));
+    heading->addWidget(appIcon);
+    auto *appTitle=new QLabel(text(draft.name));
+    appTitle->setTextFormat(Qt::PlainText);
+    appTitle->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+    appTitle->setObjectName("protonEditorApp");
+    heading->addWidget(appTitle,1);
+    auto *sectionPicker = new QComboBox;
+    heading->addWidget(sectionPicker);
+    layout->addLayout(heading);
+    auto *pages=new ShortcutTabs(sectionPicker);layout->addWidget(pages,1);
+    auto *general=new QWidget;auto *form=editorForm(general);editorTab(pages,general,"Program");
+    editorSection(form,"Application");
     auto field=[&](const QString &label,const QString &name,const std::string &value,bool browse=false,bool directory=false){
         auto *edit=new QLineEdit(text(value));edit->setObjectName(name);
-        if(!browse)form->addRow(label,edit);else {auto *container=new QWidget;auto *row=new QHBoxLayout(container);row->setContentsMargins(0,0,0,0);row->addWidget(edit,1);
-            button(FusionI18n::text("Browse…"),name+"Browse",row,[this,edit,directory]{const auto chosen=directory?QFileDialog::getExistingDirectory(this,FusionI18n::text("Choose folder"),edit->text()):QFileDialog::getOpenFileName(this,FusionI18n::text("Choose file"),edit->text());if(!chosen.isEmpty())edit->setText(chosen);});form->addRow(label,container);}
+        if(!browse) {
+            auto *presets = name == "protonShortcutArgs" ? ShortcutPresets::buttons("arguments",edit) : nullptr;
+            form->addRow(FusionI18n::text(label),withPresets(edit,presets));
+        } else {auto *container=new QWidget;auto *row=new QHBoxLayout(container);row->setContentsMargins(0,0,0,0);row->addWidget(edit,1);
+            button(FusionI18n::text("Browse…"),name+"Browse",row,[edit,directory]{const auto chosen=directory?QFileDialog::getExistingDirectory(edit,FusionI18n::text("Choose folder"),edit->text()):QFileDialog::getOpenFileName(edit,FusionI18n::text("Choose file"),edit->text());if(!chosen.isEmpty())edit->setText(chosen);});form->addRow(FusionI18n::text(label),container);}
         return edit;
     };
     auto *name=field("Name:","protonShortcutName",draft.name),*exe=field("Executable:","protonShortcutExe",draft.exe,true),*args=field("Arguments:","protonShortcutArgs",draft.args),*workdir=field("Working folder:","protonShortcutWorkdir",draft.workdir,true,true),*icon=field("Icon override:","protonShortcutIcon",draft.icon_override,true);
+    connect(name,&QLineEdit::textChanged,appTitle,&QLabel::setText);
+    editorSection(form,"Runner and prefix");
     auto *prefix=new QComboBox;prefix->setObjectName("protonShortcutPrefix");for(const auto &p:model.prefixes)prefix->addItem(text(p.name),text(p.path));prefix->setCurrentIndex(prefix->findData(text(draft.prefix)));form->addRow(FusionI18n::text("Prefix:"),prefix);
     auto *runner=new QComboBox;runner->setObjectName("protonShortcutVersion");runner->addItem(FusionI18n::text("Use prefix default"),"");for(const auto &p:model.discovery.protons)runner->addItem(text(p.name),text(p.dir));
-    int runnerIndex=runner->findData(text(draft.proton));if(runnerIndex<0){runner->addItem("Unavailable: "+text(draft.proton),text(draft.proton));runnerIndex=runner->count()-1;}runner->setCurrentIndex(runnerIndex);form->addRow(FusionI18n::text("Proton override:"),runner);
+    int runnerIndex=runner->findData(text(draft.proton));if(runnerIndex<0){runner->addItem("Unavailable: "+text(draft.proton),text(draft.proton));runnerIndex=runner->count()-1;}runner->setCurrentIndex(runnerIndex);
+    auto *getProton = new QPushButton;
+    getProton->setObjectName("protonInstall_ge");
+    form->addRow(FusionI18n::text("Proton override:"), withInstallButton(runner, getProton));
     auto *verb=new QComboBox;verb->setObjectName("protonVerb");verb->addItems({"run","waitforexitandrun","runinprefix"});verb->setCurrentText(text(draft.verb));form->addRow(FusionI18n::text("Launch verb:"),verb);
-    auto *runtime=new QCheckBox(FusionI18n::text("Use the managed UMU runtime"));runtime->setObjectName("protonUseRuntime");runtime->setChecked(draft.use_runtime);form->addRow(runtime);
-    auto *softwareCursor=new QCheckBox(FusionI18n::text("Use software cursor (Hyprland)"));softwareCursor->setObjectName("protonSoftwareCursor");softwareCursor->setChecked(draft.env["@software_cursor"]=="1");form->addRow(softwareCursor);
+    auto *runtime=new QCheckBox(FusionI18n::text("Use the managed UMU runtime"));runtime->setObjectName("protonUseRuntime");runtime->setChecked(draft.use_runtime);
+    auto *getUmu = new QPushButton;
+    getUmu->setObjectName("protonInstall_umu");
+    form->addRow(withInstallButton(runtime, getUmu));
+    auto *softwareCursor=new QCheckBox(FusionI18n::text("Use software cursor (Hyprland)"));softwareCursor->setObjectName("protonSoftwareCursor");softwareCursor->setChecked(draft.env["@software_cursor"]=="1");
+    form->addRow(withInstallButton(softwareCursor, shortcutPackages->button("gamescope", &dialog, true)));
     softwareCursor->setToolTip(FusionI18n::text("Helps with missing or invisible cursors in games. Temporarily changes Hyprland's cursor rendering and restores your previous setting after the app session ends."));
-    auto *cursorHelp=new QLabel(FusionI18n::text("Restores your previous cursor setting when this app exits. For launcher shortcuts, quit the launcher too, including its tray icon. Other apps using this option keep it enabled until they finish."));cursorHelp->setWordWrap(true);form->addRow(cursorHelp);
+    auto *cursorHelp=new QLabel(FusionI18n::text("Hyprland handles the software cursor directly. To run this app inside Gamescope, enable it under Graphics / Direct3D. Your cursor setting is restored when the app and its launcher exit."));cursorHelp->setWordWrap(true);form->addRow(cursorHelp);
     auto *explain=new QLabel(FusionI18n::text("run allows related applications in the same prefix. waitforexitandrun waits for existing prefix programs to finish. runinprefix runs a Wine helper."));explain->setWordWrap(true);form->addRow(explain);
-    auto *integration=new QWidget;auto *integrationLayout=new QVBoxLayout(integration);pages->addTab(integration,FusionI18n::text("Browser sign-in"));
+    auto *downloadStatus = new QLabel;
+    downloadStatus->setWordWrap(true);
+    downloadStatus->hide();
+    form->addRow(downloadStatus);
+    QString pendingTool;
+    auto updateTools = [&] {
+        const bool hasProton = model.proton(prefix->currentData().toString().toStdString(),
+                                           runner->currentData().toString().toStdString());
+        const bool hasUmu = std::any_of(model.installed.begin(), model.installed.end(),
+            [](const auto &tool) { return tool.kind == toolstore::Kind::Launcher; });
+        const bool canChoose = !model.discovery.protons.empty();
+        getProton->setText(FusionI18n::text(hasProton ? "Proton installed" : canChoose ? "Proton installed · Choose version" : "Install GE-Proton"));
+        getUmu->setText(FusionI18n::text(hasUmu ? "UMU installed" : "Install UMU"));
+        getProton->setEnabled(!hasProton && !model.busy());
+        getUmu->setEnabled(!hasUmu && !model.busy());
+        if (!pendingTool.isEmpty() && model.busy()) {
+            (pendingTool == "ge" ? getProton : getUmu)->setText(FusionI18n::text("Installing…"));
+            downloadStatus->setText(model.phase);
+        }
+    };
+    auto installTool = [&](const QString &tool) {
+        pendingTool = tool;
+        downloadStatus->show();
+        model.installLatest(tool.toStdString());
+        if (!model.busy()) { downloadStatus->setText(model.notice); pendingTool.clear(); }
+    };
+    connect(getProton, &QPushButton::clicked, &dialog, [&] {
+        if (model.discovery.protons.empty()) installTool("ge");
+        else runner->showPopup();
+    });
+    connect(getUmu, &QPushButton::clicked, &dialog, [&] { installTool("umu-launcher"); });
+    connect(runner, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, updateTools);
+    connect(prefix, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, updateTools);
+    connect(&model, &Controller::taskChanged, &dialog, updateTools);
+    connect(&model, &Controller::changed, &dialog, [&] {
+        for (const auto &tool : model.discovery.protons) {
+            const auto index = runner->findData(text(tool.dir));
+            if (index < 0) runner->addItem(text(tool.name), text(tool.dir));
+            else runner->setItemText(index, text(tool.name));
+        }
+        if (!pendingTool.isEmpty() && !model.busy()) {
+            downloadStatus->setText(model.notice);
+            pendingTool.clear();
+        }
+        updateTools();
+    });
+    updateTools();
+    auto *integration=new QWidget;auto *integrationLayout=new QVBoxLayout(integration);auto *integrationTab=editorTab(pages,integration,"Browser sign-in");
     hint(FusionI18n::text("Let your Linux browser return sign-in links to this Windows app. Use the installed application's executable and start sign-in from that app."),integrationLayout);
     auto *receive=new QCheckBox(FusionI18n::text("Receive browser sign-in links for this app"));receive->setObjectName("protonHandleUrls");receive->setChecked(draft.desktop.enabled);integrationLayout->addWidget(receive);
-    auto *integrationFields=new QWidget;auto *integrationForm=new QFormLayout(integrationFields);integrationForm->setContentsMargins(0,0,0,0);integrationLayout->addWidget(integrationFields);
-    auto *schemes=new QLineEdit(text(draft.desktop.schemes));schemes->setObjectName("protonUrlSchemes");schemes->setPlaceholderText(FusionI18n::text("example-app, another-app"));integrationForm->addRow(FusionI18n::text("URL schemes:"),schemes);
+    auto *integrationFields=new QWidget;auto *integrationForm=editorForm(integrationFields);integrationForm->setContentsMargins(0,0,0,0);integrationLayout->addWidget(integrationFields);
+    auto *schemes=new QLineEdit(text(draft.desktop.schemes));schemes->setObjectName("protonUrlSchemes");schemes->setPlaceholderText(FusionI18n::text("example-app, another-app"));integrationForm->addRow(FusionI18n::text("URL schemes:"),withPresets(schemes,ShortcutPresets::buttons("schemes",schemes)));
     schemes->setToolTip(FusionI18n::text("Names before ://, separated by commas or spaces. For example-app:// links, enter example-app."));
-    auto *argument=new QLineEdit(text(draft.desktop.argument));argument->setObjectName("protonUrlArgument");integrationForm->addRow(FusionI18n::text("URL argument:"),argument);
+    auto *argument=new QLineEdit(text(draft.desktop.argument));argument->setObjectName("protonUrlArgument");integrationForm->addRow(FusionI18n::text("URL argument:"),withPresets(argument,ShortcutPresets::buttons("urlArgument",argument)));
     argument->setToolTip(FusionI18n::text("One argument containing {url}. Usually {url}; some apps need --url={url}. The link is passed intact."));
     auto *includeArgs=new QCheckBox(FusionI18n::text("Include the app's normal launch arguments"));includeArgs->setObjectName("protonUrlIncludeArgs");includeArgs->setChecked(draft.desktop.include_args);integrationForm->addRow(includeArgs);
     auto *makeDefault=new QCheckBox(FusionI18n::text("Keep this app as the default for these links in Hyprland"));makeDefault->setObjectName("protonUrlDefault");makeDefault->setChecked(draft.desktop.make_default);integrationForm->addRow(makeDefault);
@@ -254,37 +429,46 @@ void Page::editShortcut(bool browserSignIn) {
     integrationFields->setEnabled(receive->isChecked());connect(receive,&QCheckBox::toggled,integrationFields,&QWidget::setEnabled);
     hint(FusionI18n::text("Save installs the link handlers. Callbacks use the same prefix and runner as the app's latest launch. Disabling this option removes its handlers and restores defaults that are still owned by this shortcut."),integrationLayout);
     hint(FusionI18n::text("Changes apply to future launches. An already-open app may still be writing its existing log. Export .sh includes this sign-in setup."),integrationLayout);
-    integrationLayout->addStretch();if(browserSignIn)pages->setCurrentWidget(integration);
+    integrationLayout->addStretch();if(browserSignIn)pages->setCurrentWidget(integrationTab);
     std::map<std::string,QWidget *> options;
     for(const auto &group:OPTION_GROUPS) {
-        auto *scroll=new QScrollArea;scroll->setWidgetResizable(true);auto *content=new QWidget;auto *fields=new QFormLayout(content);fields->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);scroll->setWidget(content);pages->addTab(scroll,FusionI18n::text(group.name));
+        auto *content=new QWidget;auto *fields=editorForm(content);editorTab(pages,content,group.name);
         for(const auto &option:group.opts) {
+            static const QMap<QString,QString> headings{
+                {"@request_windowed","Window and display"}, {"PROTON_USE_WINED3D","Graphics drivers"},
+                {"DXVK_HUD","Direct3D performance"}, {"WINE_FULLSCREEN_FSR","Scaling and resolution"}, {"MANGOHUD","Overlay and capture"},
+                {"PROTON_NO_ESYNC","Synchronization"}, {"PROTON_FORCE_LARGE_ADDRESS_AWARE","CPU and memory"},
+                {"PROTON_USE_WOW64","Windows compatibility"}, {"WINEDLLOVERRIDES","Libraries and locale"},
+                {"PROTON_LOG","Wine and Proton logs"}, {"DXVK_LOG_LEVEL","Graphics logs"}, {"WINE_MONO_TRACE","Runtime diagnostics"}};
+            const auto heading=headings.constFind(option.key);
+            if(heading!=headings.cend())editorSection(fields,heading.value());
             QWidget *widget=nullptr;const auto value=draft.env[option.key];
-            if(option.kind==OptKind::Bool){auto *check=new QCheckBox(FusionI18n::text(option.label));check->setChecked(value=="1");widget=check;fields->addRow(check);}
-            else if(option.kind==OptKind::Choice){auto *choice=new QComboBox;choice->setEditable(true);choice->addItem(FusionI18n::text("Default"),"");for(const auto *item:option.choices)choice->addItem(item,item);if(!value.empty())choice->setCurrentText(text(value));widget=choice;fields->addRow(FusionI18n::text(option.label),choice);}
-            else {auto *edit=new QLineEdit(text(value));widget=edit;fields->addRow(FusionI18n::text(option.label),edit);}
+            if(option.kind==OptKind::Bool){auto *check=new QCheckBox(FusionI18n::text(option.label));check->setChecked(value=="1");widget=check;}
+            else if(option.kind==OptKind::Choice){auto *choice=new QComboBox;choice->setEditable(true);choice->addItem(FusionI18n::text("Default"),"");for(const auto *item:option.choices)choice->addItem(item,item);if(!value.empty())choice->setCurrentText(text(value));widget=choice;}
+            else {auto *edit=new QLineEdit(text(value));edit->setClearButtonEnabled(true);widget=edit;}
+            QWidget *field = widget;
+            if (option.package)
+                field = withInstallButton(widget, shortcutPackages->button(option.package, &dialog, std::string_view(option.key) == "PROTON_ENABLE_HDR"));
+            auto *presets = option.kind == OptKind::Bool ? nullptr : ShortcutPresets::buttons(option.key,widget);
+            field = withPresets(field,presets);
+            if (option.kind == OptKind::Bool) fields->addRow(field);
+            else fields->addRow(FusionI18n::text(option.label), field);
             widget->setObjectName(QString("protonOption_")+option.key);widget->setToolTip(FusionI18n::text(option.tip));options[option.key]=widget;
             if (std::string_view(option.key) == "@gamescope_args") {
                 auto *gamescope = qobject_cast<QCheckBox *>(options.at("@gamescope"));
                 auto *arguments = qobject_cast<QLineEdit *>(widget);
                 arguments->setPlaceholderText("-W 1024 -H 768");
-                for (auto *dependent : {options.at("@gamescope_borderless"), fields->labelForField(arguments), widget}) {
+                for (auto *dependent : {options.at("@gamescope_borderless"), fields->labelForField(field), widget, presets}) {
                     dependent->setEnabled(gamescope->isChecked());
                     connect(gamescope, &QCheckBox::toggled, dependent, &QWidget::setEnabled);
-                }
-                if (!util::which("gamescope")) {
-                    auto *missing = new QLabel(FusionI18n::text("Install the gamescope package to use Gamescope window options."));
-                    missing->setWordWrap(true);
-                    fields->addRow(missing);
-                    missing->setVisible(gamescope->isChecked());
-                    connect(gamescope, &QCheckBox::toggled, missing, &QWidget::setVisible);
                 }
             }
         }
     }
-    auto *advanced=new QWidget;auto *advancedForm=new QFormLayout(advanced);pages->addTab(advanced,FusionI18n::text("Environment"));
-    auto *wrapper=new QLineEdit(text(draft.env["@wrapper"]));wrapper->setObjectName("protonWrapper");advancedForm->addRow(FusionI18n::text("Wrapper command:"),wrapper);
-    auto *environment=new QPlainTextEdit(text(draft.custom_env));environment->setObjectName("protonCustomEnv");environment->setPlaceholderText(FusionI18n::text("KEY=VALUE, one per line"));advancedForm->addRow(FusionI18n::text("Extra environment:"),environment);
+    auto *advanced=new QWidget;auto *advancedForm=editorForm(advanced);editorTab(pages,advanced,"Environment");
+    editorSection(advancedForm,"Launch environment");
+    auto *wrapper=new QLineEdit(text(draft.env["@wrapper"]));wrapper->setObjectName("protonWrapper");advancedForm->addRow(FusionI18n::text("Wrapper command:"),withPresets(wrapper,ShortcutPresets::buttons("@wrapper",wrapper)));
+    auto *environment=new QPlainTextEdit(text(draft.custom_env));environment->setObjectName("protonCustomEnv");environment->setPlaceholderText(FusionI18n::text("KEY=VALUE, one per line"));environment->setMinimumHeight(100);advancedForm->addRow(FusionI18n::text("Extra environment:"),withPresets(environment,ShortcutPresets::buttons("environment",environment)));
     auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel);layout->addWidget(buttons);
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     connect(buttons,&QDialogButtonBox::accepted,&dialog,[&,this]{
@@ -296,7 +480,7 @@ void Page::editShortcut(bool browserSignIn) {
         for(const auto &[key,widget]:options) {
             std::string value;
             if(auto *check=qobject_cast<QCheckBox *>(widget))value=check->isChecked()?"1":"";
-            else if(auto *choice=qobject_cast<QComboBox *>(widget))value=(choice->currentIndex()==0 && choice->currentText()=="Default")?"":choice->currentText().toStdString();
+            else if(auto *choice=qobject_cast<QComboBox *>(widget))value=(choice->currentIndex()==0 && choice->currentText()==choice->itemText(0))?"":choice->currentText().toStdString();
             else value=qobject_cast<QLineEdit *>(widget)->text().toStdString();
             if(value.empty())draft.env.erase(key);else draft.env[key]=value;
         }

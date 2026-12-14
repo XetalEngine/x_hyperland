@@ -4,6 +4,7 @@
 
 namespace XetalProton {
 class LibraryBoard;
+class ShortcutPackages;
 class Page final : public QWidget {
     Q_OBJECT
 public:
@@ -46,6 +47,7 @@ private:
     std::map<std::string,bool> launchFeedback;
     QString activeLog;
     QHash<QString,QIcon> iconCache;
+    ShortcutPackages *shortcutPackages = nullptr;
     void buildLibrary();
     void buildTools();
     void buildDependencies();

@@ -67,6 +67,7 @@ public:
     void stopProcess(pid_t pid, bool force);
     void loadReleases(int number);
     void installRelease(const toolstore::Release &release);
+    void installLatest(const std::string &providerId);
     bool removeTool(const toolstore::Installation &installation);
     void checkUpdates();
     void cancel();

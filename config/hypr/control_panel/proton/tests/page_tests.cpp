@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QScopeGuard>
 #include <filesystem>
 
 using namespace XetalProton;
@@ -290,6 +291,80 @@ private slots:
         edit(true, true);
         QVERIFY(!model.shortcut(shortcut.id)->env.contains("@gamescope"));
         QCOMPARE(model.shortcut(shortcut.id)->env.at("@gamescope_args"), std::string("-W 800 -H 600"));
+    }
+    void shortcutInstallButtonsShareVerifiedStateWithoutEditingTheShortcut() {
+        tool("Runner");
+        Page page;
+        show(page);
+        auto &model = *page.controller();
+        QVERIFY(model.createPrefix("Packages"));
+        const auto exe = fixture->path() + "/Example.exe";
+        write(exe, "fixture");
+        QVERIFY(model.addShortcut(exe, false));
+        const auto root = qEnvironmentVariable("XETAL_HYPR_ROOT");
+        const auto helper = root + "/control_panel/proton/shortcut_packages.py";
+        write(helper, R"(import json, sys
+from pathlib import Path
+state = Path(__file__).with_name('installed')
+if sys.argv[1] == 'status':
+    print(json.dumps({'gamescope': 'installed' if state.exists() else 'missing',
+                      'mangohud': 'needs32', 'vkbasalt': 'installed', 'obs-vkcapture': 'missing',
+                      'gamemode': 'installed', 'steam': 'missing'}))
+elif sys.argv[1:] == ['install', 'gamescope'] and state.with_name('allow').exists():
+    state.touch()
+else:
+    sys.exit(1)
+)");
+        write(root + "/control_panel/terminal.py", R"(#!/bin/sh
+printf '%s\n' "$@" > "$XETAL_HYPR_ROOT/terminal-args"
+shift
+exec "$@"
+)", true);
+
+        bool finished = false;
+        QTimer::singleShot(0, &page, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto close = qScopeGuard([dialog] { dialog->reject(); });
+            auto adjacent = [dialog](const char *field, const char *package) -> QPushButton * {
+                auto *option = dialog->findChild<QWidget *>(field);
+                return option ? option->parentWidget()->findChild<QPushButton *>("protonInstall_" + QString(package), Qt::FindDirectChildrenOnly) : nullptr;
+            };
+            auto *program = adjacent("protonSoftwareCursor", "gamescope");
+            auto *graphics = adjacent("protonOption_@gamescope", "gamescope");
+            auto *overlay = adjacent("protonOption_MANGOHUD", "mangohud");
+            auto *mode = adjacent("protonOption_@gamemoderun", "gamemode");
+            auto *umu = adjacent("protonUseRuntime", "umu");
+            QVERIFY(program && graphics && overlay && mode && umu);
+            QVERIFY(adjacent("protonOption_@gamescope_args", "gamescope"));
+            QVERIFY(adjacent("protonOption_MANGOHUD_CONFIG", "mangohud"));
+            QVERIFY(adjacent("protonOption_ENABLE_VKBASALT", "vkbasalt"));
+            QVERIFY(adjacent("protonOption_OBS_VKCAPTURE", "obs-vkcapture"));
+            QVERIFY(adjacent("protonOption_PROTON_USE_EAC_LINUX", "eac"));
+            QTRY_COMPARE(program->text(), QString("Install Gamescope (optional)"));
+            QCOMPARE(graphics->text(), QString("Install Gamescope"));
+            QCOMPARE(overlay->text(), QString("MangoHud installed · Add 32-bit support"));
+            QCOMPARE(mode->text(), QString("GameMode installed"));
+            QVERIFY(!mode->isEnabled());
+            QCOMPARE(umu->text(), QString("Install UMU"));
+            program->click();
+            QTRY_COMPARE(program->text(), QString("Install Gamescope (optional)"));
+            QVERIFY(graphics->isEnabled());
+            write(QFileInfo(helper).path() + "/allow", "");
+            graphics->click();
+            QTRY_COMPARE(program->text(), QString("Gamescope installed"));
+            QCOMPARE(graphics->text(), program->text());
+            QVERIFY(!program->isEnabled() && !graphics->isEnabled());
+            QFile args(root + "/terminal-args");
+            QVERIFY(args.open(QIODevice::ReadOnly));
+            QCOMPARE(args.readAll(), ("-e\npython3\n" + helper + "\ninstall\ngamescope\n").toUtf8());
+            QVERIFY(!dialog->findChild<QCheckBox *>("protonSoftwareCursor")->isChecked());
+            QVERIFY(!dialog->findChild<QCheckBox *>("protonOption_@gamescope")->isChecked());
+            finished = true;
+        });
+        page.findChild<QAction *>("protonMenuEdit")->trigger();
+        QVERIFY(finished);
+        QVERIFY(!model.config.shortcuts.front().env.contains("@gamescope"));
     }
     void softwareCursorCheckboxIsInProgramAndSavesOnlyOnAccept() {
         tool("Fixture");Page page;show(page);auto &model=*page.controller();QVERIFY(model.createPrefix("Cursor"));
@@ -621,6 +696,161 @@ private slots:
         QVERIFY(!board->hasGroups());
         QCOMPARE(board->appCount(), 2);
         QVERIFY(QFileInfo::exists(other));
+    }
+    void argumentButtonsEditTheDraftAndWrapAtTheFieldWidth() {
+        tool("Fixture");
+        Page page;
+        show(page);
+        auto &model = *page.controller();
+        QVERIFY(model.createPrefix("Examples"));
+        const auto exe = fixture->filePath("Example.exe");
+        write(exe, "fixture");
+        QVERIFY(model.addShortcut(exe, false));
+        const auto original = model.config.shortcuts.front();
+        for (const bool save : {false, true}) {
+            bool inspected = false;
+            QTimer::singleShot(0, &page, [&] {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(dialog);
+                auto close = qScopeGuard([dialog] { dialog->reject(); });
+                auto preset = [dialog](const QString &key, const QString &value) -> QPushButton * {
+                    const auto *row = dialog->findChild<QWidget *>("protonPresets_" + key);
+                    if (row) for (auto *button : row->findChildren<QPushButton *>("protonPreset"))
+                        if (button->property("presetValue").toString() == value) return button;
+                    return nullptr;
+                };
+                auto add = [&](const QString &key, const QString &value) {
+                    auto *button = preset(key, value);
+                    QVERIFY2(button, qPrintable(key + " " + value));
+                    QVERIFY(button->isEnabled());
+                    button->click();
+                };
+                auto line = [dialog](const QString &name) { return dialog->findChild<QLineEdit *>(name); };
+                auto *args = line("protonShortcutArgs");
+                const QString typed = "--name 'two words' -fullscreen -- -windowed";
+                args->setText(typed);
+                add("arguments", "-windowed");
+                add("arguments", "-novid");
+                add("arguments", "-novid");
+                QCOMPARE(args->text(), QString("--name 'two words' -windowed -novid -- -windowed"));
+                args->undo();
+                QCOMPARE(args->text(), QString("--name 'two words' -windowed -- -windowed"));
+                args->setText("--name 'unfinished");
+                add("arguments", "-novid");
+                QCOMPARE(args->text(), QString("--name 'unfinished"));
+                args->setText(typed);
+                add("arguments", "-windowed");
+
+                auto *tabs = dialog->findChild<QTabWidget *>();
+                tabs->setCurrentIndex(2);
+                auto *gamescope = dialog->findChild<QCheckBox *>("protonOption_@gamescope");
+                QVERIFY(!preset("@gamescope_args", "-r 120")->isEnabled());
+                gamescope->setChecked(true);
+                auto *gameArgs = line("protonOption_@gamescope_args");
+                gameArgs->setText("--output-width=800  --custom 'a b' -W960 --output-height 540");
+                add("@gamescope_args", "-W 1920 -H 1080");
+                add("@gamescope_args", "-r 120");
+                add("@gamescope_args", "-r 120");
+                QCOMPARE(gameArgs->text(), QString("--custom 'a b' -W 1920 -H 1080 -r 120"));
+                auto *hud = line("protonOption_MANGOHUD_CONFIG");
+                hud->setText("font_file=custom\\,name.ttf,position=top-left");
+                add("MANGOHUD_CONFIG", "fps");
+                add("MANGOHUD_CONFIG", "fps");
+                add("MANGOHUD_CONFIG", "gpu_temp");
+                add("MANGOHUD_CONFIG", "position=top-right");
+                QCOMPARE(hud->text(),QString("font_file=custom\\,name.ttf,position=top-right,fps,gpu_temp"));
+                hud->setText("fps:gpu_temp;position=top-right");
+                add("MANGOHUD_CONFIG", "fps"); add("MANGOHUD_CONFIG", "position=bottom-left");
+                QCOMPARE(hud->text(),QString("fps:gpu_temp;position=bottom-left"));
+
+                const auto screenshots = qEnvironmentVariable("XETALPROTON_TEST_SCREENSHOTS");
+                const auto snap = [&](const QString &name) {
+                    if (!screenshots.isEmpty()) { QDir().mkpath(screenshots); dialog->grab().save(screenshots + "/" + name + ".png"); }
+                };
+                auto *scroll = qobject_cast<QScrollArea *>(tabs->currentWidget());
+                auto *first = preset("MANGOHUD_CONFIG", "fps");
+                auto *last = preset("MANGOHUD_CONFIG", "position=bottom-right");
+                int narrowRowsHeight = 0;
+                for (int width : {660, 1280}) {
+                    dialog->resize(width, 720);
+                    QCoreApplication::processEvents();
+                    scroll->ensureWidgetVisible(last);
+                    QCoreApplication::processEvents();
+                    const auto siblings = first->parentWidget()->findChildren<QPushButton *>("protonPreset", Qt::FindDirectChildrenOnly);
+                    for (const auto *a : siblings) {
+                        QVERIFY(a->parentWidget()->rect().contains(a->geometry()));
+                        for (const auto *b : siblings) if (a != b) QVERIFY(!a->geometry().intersects(b->geometry()));
+                    }
+                    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+                    auto *sectionPicker = dialog->findChild<QComboBox *>("protonEditorSectionPicker");
+                    QCOMPARE(sectionPicker->count(), tabs->count());
+                    if (width == 660) {
+                        narrowRowsHeight = last->y();
+                        QVERIFY(narrowRowsHeight > first->y()); QVERIFY(sectionPicker->isVisible());
+                        sectionPicker->setCurrentIndex(5); QCOMPARE(tabs->currentIndex(), 5);
+                        sectionPicker->setCurrentIndex(2);
+                    } else { QVERIFY(last->y() < narrowRowsHeight); QVERIFY(sectionPicker->isHidden()); }
+                    snap("properties-graphics-" + QString::number(width));
+                }
+                auto *receive = dialog->findChild<QCheckBox *>("protonHandleUrls");
+                QVERIFY(!preset("schemes", "battlenet")->isEnabled());
+                receive->setChecked(true);
+                line("protonUrlSchemes")->setText("custom;Another");
+                add("schemes", "battlenet"); add("schemes", "battlenet");
+                QCOMPARE(line("protonUrlSchemes")->text(), QString("custom;Another, battlenet"));
+                add("urlArgument", "--url={url}"); add("urlArgument", "{url}");
+                QCOMPARE(line("protonUrlArgument")->text(), QString("{url}"));
+                receive->setChecked(false);
+                auto *wine = dialog->findChild<QComboBox *>("protonOption_WINEDEBUG");
+                add("WINEDEBUG", "+seh"); add("WINEDEBUG", "+tid");
+                QCOMPARE(wine->currentText(), QString("+seh,+tid"));
+                line("protonOption_GST_DEBUG")->setText("GST_PADS:5");
+                add("GST_DEBUG", "*:2"); add("GST_DEBUG", "*:4");
+                QCOMPARE(line("protonOption_GST_DEBUG")->text(), QString("*:4,GST_PADS:5"));
+                line("protonOption_WINEDLLOVERRIDES")->setText("demo=n;dxgi=b");
+                add("WINEDLLOVERRIDES", "dxgi=n,b");
+                QCOMPARE(line("protonOption_WINEDLLOVERRIDES")->text(), QString("demo=n;dxgi=n,b"));
+                QTimer::singleShot(0, dialog, [] {
+                    auto *prompt = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+                    QVERIFY(prompt);
+                    prompt->setTextValue("https://store.steampowered.com/app/620/Portal_2/");
+                    prompt->accept();
+                });
+                add("STEAM_COMPAT_APP_ID", "");
+                QCOMPARE(line("protonOption_STEAM_COMPAT_APP_ID")->text(), QString("620"));
+                auto *env = dialog->findChild<QPlainTextEdit *>("protonCustomEnv");
+                env->setPlainText("# note\nMY_OPTION=one two\n");
+                add("environment", "DXVK_LOG_LEVEL=info"); add("environment", "DXVK_LOG_LEVEL=debug");
+                QCOMPARE(env->toPlainText(), QString("# note\nMY_OPTION=one two\nDXVK_LOG_LEVEL=debug"));
+                env->undo();
+                QCOMPARE(env->toPlainText(), QString("# note\nMY_OPTION=one two\nDXVK_LOG_LEVEL=info"));
+                for (int tab = 0; tab < tabs->count(); ++tab) {
+                    tabs->setCurrentIndex(tab);
+                    auto *tabScroll = qobject_cast<QScrollArea *>(tabs->currentWidget());
+                    QVERIFY(tabScroll);
+                    tabScroll->verticalScrollBar()->setValue(0);
+                    QCoreApplication::processEvents();
+                    snap("properties-tab-" + QString::number(tab));
+                }
+                inspected = true;
+                close.dismiss();
+                dialog->findChild<QDialogButtonBox *>()->button(save ? QDialogButtonBox::Save : QDialogButtonBox::Cancel)->click();
+            });
+            page.findChild<QAction *>("protonMenuEdit")->trigger();
+            QVERIFY(inspected);
+            QVERIFY(model.reload());
+            const auto saved = model.config.shortcuts.front();
+            if (!save) {
+                QCOMPARE(saved.args, original.args);
+                QCOMPARE(saved.custom_env, original.custom_env);
+                QCOMPARE(saved.env, original.env);
+            } else {
+                QCOMPARE(saved.args, std::string("--name 'two words' -windowed -- -windowed"));
+                QCOMPARE(saved.env.at("WINEDEBUG"), std::string("+seh,+tid"));
+                QCOMPARE(saved.env.at("@gamescope_args"), std::string("--custom 'a b' -W 1920 -H 1080 -r 120"));
+                QCOMPARE(saved.custom_env, std::string("# note\nMY_OPTION=one two\nDXVK_LOG_LEVEL=info"));
+            }
+        }
     }
     void advancedCommandIsAvailableFromTheAppMenu() {
         tool("Fixture");Page page;show(page);auto &model=*page.controller();QVERIFY(model.createPrefix("Personal"));

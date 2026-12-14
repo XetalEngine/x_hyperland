@@ -466,9 +466,9 @@ class VMStart2(QMainWindow):
 
     def _polish_pages(self):
         self.navigation.set_profile(self.cfg.profile)
-        self.tabs.setTabVisible(self.tabs.indexOf(self.tab_tpm), self.cfg.profile != "macos")
-        self.tabs.setTabVisible(self.tabs.indexOf(self.tab_boot_arguments), self.cfg.profile == "macos")
-        self.tabs.setTabVisible(self.tabs.indexOf(self.tab_split), self.cfg.profile == "windows")
+        for widget, key in ((self.tab_tpm, "TPM"), (self.tab_boot_arguments, "Boot Arguments"),
+                            (self.tab_split, "Split GPU")):
+            self.tabs.setTabVisible(self.tabs.indexOf(widget), key not in self.navigation.blocked_pages)
         self.tab_virtual.before_launch = self._before_mac_launch
         self.tab_dual.before_launch = self._before_mac_launch
         for i in range(self.tabs.count()):
@@ -761,15 +761,12 @@ class VMStart2(QMainWindow):
         self.tab_wizard.btn_next.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _select_tab_by_name(self, name):
-        if ((self.cfg.profile == "macos" and name in ("TPM", "Split GPU")) or
-                (self.cfg.profile != "macos" and name == "Boot Arguments")):
-            return
         # Ampersands are stripped on both sides so a caller can ask for
         # "Paths & Tools" without knowing the label carries a doubled & to
         # stop Qt reading it as a mnemonic.
         want = ("Single GPU" if name == "Overview" else name).replace("&", "")
         for i in range(self.tabs.count()):
-            if self.tabs.tabText(i).replace("&", "") == want:
+            if self.tabs.isTabVisible(i) and self.tabs.tabText(i).replace("&", "") == want:
                 self.tabs.setCurrentIndex(i)
                 return
 

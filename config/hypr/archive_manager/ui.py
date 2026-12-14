@@ -8,12 +8,12 @@ import os
 import tempfile
 import time
 
-from PyQt6.QtCore import QObject, QPoint, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QDesktopServices, QDrag, QKeySequence, QShortcut
+from PyQt6.QtCore import QObject, QPoint, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QDesktopServices, QDrag, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
     QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+    QSpinBox, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 from engine import FORMATS, LEVELS, ArchiveError
 from tasks import Task
@@ -293,10 +293,38 @@ class ArchiveBrowser(QWidget):
         layout = QVBoxLayout(self); layout.setContentsMargins(18,18,18,18); layout.setSpacing(10)
         heading = plain(self.archive.name); heading.setObjectName('settingsHeading'); layout.addWidget(heading)
         path = plain(str(self.archive)); path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse); layout.addWidget(path)
-        toolbar = QHBoxLayout(); layout.addLayout(toolbar)
-        for text, callback in (('Extract…',self.extract),('Test archive',lambda:self.submit('test')),
-                ('Add files…',self.add),('Add folder…',self.add_folder),('Delete selected',self.remove),('Rename…',self.rename),('Reload',self.reload)):
-            button=QPushButton(tr_ui(text)); button.clicked.connect(callback); toolbar.addWidget(button)
+        toolbar = QToolBar()
+        toolbar.setMovable(False)
+        toolbar.setFloatable(False)
+        toolbar.setIconSize(QSize(40, 40))
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        toolbar.setAccessibleName(tr_ui('7-Zip'))
+        toolbar.setStyleSheet("""
+            QToolBar { border: 0; padding: 0; spacing: 4px; }
+            QToolButton { padding: 3px 6px; }
+            QToolButton:!hover:!pressed:!focus { background: transparent; border-color: transparent; }
+            QToolButton#qt_toolbar_ext_button { padding: 0; }
+        """)
+        layout.addWidget(toolbar)
+        icons = Path(__file__).with_name('icons')
+        for label, symbol, callback in (
+            ('Extract…', 'extract', self.extract),
+            ('Test archive', 'test', lambda: self.submit('test')),
+            ('Add files…', 'add-files', self.add),
+            ('Add folder…', 'add-folder', self.add_folder),
+            ('Delete selected', 'delete', self.remove),
+            ('Rename…', 'rename', self.rename),
+            ('Reload', 'reload', self.reload),
+        ):
+            action = toolbar.addAction(QIcon(str(icons / f'{symbol}.svg')), tr_ui(label))
+            action.setIconText(action.text())
+            action.triggered.connect(callback)
+            button = toolbar.widgetForAction(action)
+            button.setAccessibleName(action.text())
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        overflow = toolbar.findChild(QToolButton, 'qt_toolbar_ext_button')
+        if overflow:
+            overflow.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.search=QLineEdit(); self.search.setPlaceholderText(tr_ui('Search files and paths inside this archive…')); self.search.setClearButtonEnabled(True); layout.addWidget(self.search)
         self.model=MemberModel(self); self.table=ArchiveTree(); self.table.setModel(self.model)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)

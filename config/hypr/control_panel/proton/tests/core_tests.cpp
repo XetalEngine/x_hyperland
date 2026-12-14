@@ -235,6 +235,17 @@ void offline_tests(const fs::path& root) {
     util::read_file((root / "launch.txt").string(), launch_output);
     check(launch_output.ends_with("extra arg\n"), "exported script appends arguments to launch");
     auto host = build_launch(info.protons[0], prefix, "winecfg", "", "runinprefix", false, {}, "", root.string(), "Host tool");
+    const auto eac = root / "EAC runtime";
+    fs::create_directories(eac / "v2/lib64");
+    util::write_file((eac / "v2/lib64/easyanticheat_x64.so").string(), "fixture");
+    setenv("PROTON_EAC_RUNTIME", eac.c_str(), 1);
+    const auto eac_game = build_launch(info.protons[0], prefix, "Game.exe", "", "run", false,
+        {{"PROTON_USE_EAC_LINUX", "1"}}, "", root.string(), "Game");
+    check(eac_game.env.at("PROTON_EAC_RUNTIME") == eac.string(), "opted-in game uses the installed EAC runtime");
+    const auto custom_eac = build_launch(info.protons[0], prefix, "Game.exe", "", "run", false,
+        {{"PROTON_USE_EAC_LINUX", "1"}}, "PROTON_EAC_RUNTIME=/custom/eac", root.string(), "Game");
+    check(custom_eac.env.at("PROTON_EAC_RUNTIME") == "/custom/eac", "explicit shortcut runtime wins");
+    unsetenv("PROTON_EAC_RUNTIME");
     const auto second_host = build_launch(info.protons[0], prefix, "winecfg", "", "runinprefix", false, {}, "", root.string(), "Host tool");
     check(host.log_path != second_host.log_path, "simultaneous launches have distinct logs");
     const auto invalid_environment = build_launch(info.protons[0], prefix, "winecfg", "", "runinprefix", false, {}, "BAD;COMMAND=value", root.string(), "Invalid environment");

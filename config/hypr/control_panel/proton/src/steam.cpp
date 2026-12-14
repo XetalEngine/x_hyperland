@@ -2,6 +2,7 @@
 #include "util.h"
 #include "tools.h"
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <set>
 
@@ -126,7 +127,7 @@ static void add_proton_dir(SteamInfo& info, const std::string& dir, const std::s
     info.protons.push_back(p);
 }
 
-SteamInfo scan_steam() {
+static SteamInfo steam_libraries() {
     SteamInfo info;
     std::string home = util::home_dir();
     for (const std::string& cand : { home + "/.local/share/Steam", home + "/.steam/root", home + "/.steam/steam",
@@ -144,6 +145,26 @@ SteamInfo scan_steam() {
             for (auto& [k, v] : l->children) { std::string p = v.value("path"); if (!p.empty() && util::dir_exists(p + "/steamapps")) libs.insert(p); }
     }
     info.libraries.assign(libs.begin(), libs.end());
+    return info;
+}
+
+std::string eac_runtime() {
+    const auto ready = [](const std::string &dir) {
+        return !dir.empty() && util::file_exists(dir + "/v2/lib64/easyanticheat_x64.so");
+    };
+    if (const char *path = std::getenv("PROTON_EAC_RUNTIME"); path && ready(path))
+        return path;
+    for (const auto &lib : steam_libraries().libraries) {
+        const auto path = lib + "/steamapps/common/Proton EasyAntiCheat Runtime";
+        if (ready(path)) return path;
+    }
+    return {};
+}
+
+SteamInfo scan_steam() {
+    auto info = steam_libraries();
+    if (info.root.empty()) return info;
+    const auto home = util::home_dir();
 
     // app manifests: appid -> (name, installdir, library)
     struct AppInfo { std::string name, installdir, library; };

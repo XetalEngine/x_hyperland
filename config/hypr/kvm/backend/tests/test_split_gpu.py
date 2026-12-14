@@ -345,6 +345,7 @@ def test_launch_button_honors_authentication_and_controls_only_its_guest(cfg, qt
 def test_windows_sidebar_and_preset_round_trip(host, cfg, monkeypatch, tmp_path, qt_app):
     from navigation import PageNavigation
     from tabs_split import SplitGPUTab
+    monkeypatch.setattr("navigation.SHOW_SPLIT_GPU", True)
     monkeypatch.setattr(vg.launcher, "RUN_DIR", str(tmp_path))
     nav = PageNavigation()
     nav.set_profile("windows")

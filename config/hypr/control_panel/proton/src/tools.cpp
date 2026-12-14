@@ -258,14 +258,23 @@ Installation install_archive(const Release& release, const std::string& archive,
     fs::rename(contents, target);
     return read_installation(target);
 }
+Installation install_latest(const std::string& provider_id, downloads::Job& job) {
+    const auto& source = provider(provider_id);
+    const auto page = releases(source, 1, job);
+    const auto found = std::find_if(page.releases.begin(), page.releases.end(), [](const auto& release) {
+        return !release.prerelease && release.incompatibility.empty();
+    });
+    if (found == page.releases.end()) throw std::runtime_error("No compatible stable release found for " + source.name);
+    for (const auto& tool : installed())
+        if (tool.id == installation_id(*found)) return tool;
+    return install(*found, job);
+}
+
 Installation install(const Release& release, downloads::Job& job) {
     if (!release.incompatibility.empty()) throw std::runtime_error(release.incompatibility);
     if (provider(release.provider).kind == Kind::Proton && umu_launcher().empty()) {
         job.report("Preparing UMU launcher");
-        const auto page = releases(provider("umu-launcher"), 1, job);
-        auto found = std::find_if(page.releases.begin(), page.releases.end(), [](const auto& r) { return !r.prerelease; });
-        if (found == page.releases.end()) throw std::runtime_error("UMU's standalone launcher is unavailable upstream");
-        install(*found, job);
+        install_latest("umu-launcher", job);
     }
     auto checked = release;
     checked.digest = checksum_for(release, job);

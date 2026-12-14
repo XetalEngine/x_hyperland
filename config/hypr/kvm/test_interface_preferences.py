@@ -27,6 +27,8 @@ path = kvm.ROOT/'state/interface.json'
 write_preferences(path, dict(show_window_controls=False, hidden_pages=['Wizard', 'Memory', 'TPM']))
 window = kvm.KVMSettings()
 try:
+    window.show()
+    qt.processEvents()
     assert window.window_controls.isHidden()
     assert not window.app_settings_button.isHidden()
     original = copy.deepcopy(window.cfg.data)
@@ -43,6 +45,10 @@ try:
         assert window.navigation.items['Memory'].isHidden()
         assert window.navigation.items['TPM'].isHidden()
         assert window.navigation.items['Boot Arguments'].isHidden() == (profile == 'windows')
+        qt.processEvents()
+        assert window.navigation.items['Split GPU'].isHidden()
+        assert not window.navigation.split_button.isVisible()
+        assert not window.tabs.isTabVisible(window.tabs.indexOf(window.tab_split))
     from navigation import PAGES
     all_pages = [entry[0] for entry in PAGES]
     window.apply_interface_preferences(dict(show_window_controls=False, hidden_pages=all_pages))
@@ -52,6 +58,13 @@ try:
     assert not window.navigation.items['Memory'].isHidden()
     assert not window.navigation.items['Wizard'].isHidden()
     assert window.navigation.items['Boot Arguments'].isHidden(), 'Show all exposed a macOS-only page in Windows'
+    window.navigation.search.setText('sr-iov')
+    assert window.navigation.items['Split GPU'].isHidden()
+    previous = window.tabs.currentWidget()
+    window.navigation._open_first_match()
+    window._select_tab_by_name('Split GPU')
+    assert window.tabs.currentWidget() is previous
+    window.navigation.search.clear()
     observed = {}
     before = path.read_bytes()
     config_before = copy.deepcopy(window.cfg.data)
@@ -59,6 +72,7 @@ try:
         settings = window.findChild(QDialog, 'interfaceSettingsDialog')
         if settings is None: return
         try:
+            observed['split_listed'] = any(entry[0] == 'Split GPU' for entry in settings.entries)
             settings.findChild(QPushButton, 'aboutApplicationButton').click()
             about = settings.findChild(QDialog, 'fusionAboutDialog')
             observed['name'] = about.findChild(QLabel, 'aboutAppName').text()
@@ -68,7 +82,7 @@ try:
             settings.reject()
     QTimer.singleShot(0, inspect_about)
     window.open_interface_settings()
-    assert observed == dict(name='KVM Settings', credit='Built on vmstart_2.')
+    assert observed == dict(name='KVM Settings', credit='Built on vmstart_2.', split_listed=False)
     assert path.read_bytes() == before and window.cfg.data == config_before
     print('PASS: full KVM editor, profile rebuilds, hidden direct links, About from Settings and VM configuration preservation')
 finally:

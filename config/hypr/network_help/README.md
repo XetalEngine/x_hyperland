@@ -17,8 +17,8 @@ selection-based fallback when the browser denies the Clipboard API. Official
 reference links are optional and require internet; all instructions and pictures
 are bundled offline.
 
-All twelve PNGs are unmodified screenshots supplied by the user in this
-conversation on December 4, 2026. The older Public-profile and refused-home
+The original twelve screenshots were supplied on December 4, 2026. The
+December 13 screenshot shows the Everyone group and its three Allow boxes. The older Public-profile and refused-home
 screenshots are labeled as reference/history so they do not contradict the
 current instructions. New screenshots illustrate Windows local accounts,
 share permissions, successful discovery and the sign-in prompt.

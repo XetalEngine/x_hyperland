@@ -39,6 +39,7 @@ struct SteamInfo {
 };
 
 SteamInfo scan_steam();
+std::string eac_runtime();
 SteamInfo scan_installations(bool include_steam = false);
 const ProtonVersion* find_proton(const SteamInfo& s, const std::string& dir);
 // Best guess of which installed proton last touched a prefix (matches the "version" file)

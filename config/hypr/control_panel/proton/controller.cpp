@@ -556,6 +556,19 @@ std::vector<std::string> Controller::protectedTools() const {
     for (const auto &p:prefixes) if (const auto *version=proton(p.path)) paths.push_back(version->dir);
     return paths;
 }
+void Controller::installLatest(const std::string &providerId) {
+    if (busy()) return;
+    if (toolstore::provider(providerId).kind == toolstore::Kind::Proton) {
+        auto next = config;
+        pinDefaults(next);
+        if (next.prefix_proton != config.prefix_proton && !save(next)) return;
+    }
+    start(Install, [providerId](auto &job) {
+        TaskResult result;
+        result.message = "Installed " + toolstore::install_latest(providerId, job).name + ".";
+        return result;
+    });
+}
 bool Controller::removeTool(const toolstore::Installation &installation) {
     if (busy()) return false;
     for (const auto &p:prefixes) if (dependencies::busy(p.path)) { report("Close Proton programs before removing a tool."); return false; }

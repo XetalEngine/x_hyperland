@@ -44,6 +44,11 @@ class AurHelperTests(unittest.TestCase):
             helper.install('yay')
         self.assertFalse(any(cmd[0]=='makepkg' for cmd in self.commands))
 
+    def test_packages_only_bootstrap_uses_the_existing_package_lists(self):
+        self.assertEqual(helper.main(['--packages-only', 'yay']), 0)
+        self.assertEqual(self.commands[0], ['sudo','pacman','-S','--needed','base-devel','git'])
+        self.assertIn('yay', self.present)
+
     def test_existing_helper_is_reused_and_declined_transaction_is_not_success(self):
         self.present={'paru'};self.install_result=False
         with self.assertRaisesRegex(RuntimeError,'was not installed'):

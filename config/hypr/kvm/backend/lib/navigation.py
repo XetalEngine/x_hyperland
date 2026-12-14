@@ -10,6 +10,8 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QLineEdit, QListWidget,
                              QListWidgetItem, QLabel, QAbstractItemView, QPushButton, QStyledItemDelegate)
 
 
+SHOW_SPLIT_GPU = False
+
 # Keep the original tab names as keys: wizard links and configuration reloads
 # can still address the same pages regardless of their presentation.
 PAGES = [
@@ -95,8 +97,6 @@ class PageNavigation(QWidget):
         self.groups = {}
         self.hidden_pages = {"Wizard"}
         self.user_hidden_pages = set()
-        self.blocked_pages = {"Boot Arguments"}
-        self.profile = "windows"
         for key, group, title, description, keywords in PAGES:
             if group not in self.groups:
                 heading = QListWidgetItem(tr_ui(group), self.list)
@@ -132,7 +132,7 @@ class PageNavigation(QWidget):
         self.list.installEventFilter(self)
         self.search.textChanged.connect(self._filter)
         self.search.returnPressed.connect(self._open_first_match)
-        self._filter("")
+        self.set_profile("windows")
 
     def _activate(self, item):
         if item is None:
@@ -191,7 +191,9 @@ class PageNavigation(QWidget):
 
     def set_profile(self, profile):
         self.profile = profile
-        self.blocked_pages = {"TPM", "Split GPU"} if profile == "macos" else {"Boot Arguments"}
+        self.blocked_pages = {"TPM"} if profile == "macos" else {"Boot Arguments"}
+        if profile != "windows" or not SHOW_SPLIT_GPU:
+            self.blocked_pages.add("Split GPU")
         item = self.items["SMBIOS"]
         item.setText(tr_ui("Mac & OpenCore") if profile == "macos" else tr_ui("SMBIOS identity"))
         item.setToolTip(tr_ui("Edit and validate Mac boot settings, identity and security.") if profile == "macos" else

@@ -10,7 +10,7 @@ import tempfile
 from deb_install import run, install as install_deb
 
 
-def install(name, *, reinstall=False):
+def install(name, *, reinstall=False, upgrade=True):
     if name not in ('yay', 'paru'):
         raise ValueError('Choose Yay or Paru.')
     if os.geteuid() == 0:
@@ -24,8 +24,8 @@ def install(name, *, reinstall=False):
     if helper:
         run([helper, '-S', *([] if reinstall else ['--needed']), '--', name])
     else:
-        print('Preparing build tools. Review the pacman update below; sudo asks for your password in this terminal.', flush=True)
-        run(['sudo', 'pacman', '-Syu', '--needed', 'base-devel', 'git'])
+        print('Preparing build tools. Review the pacman transaction below. Sudo asks for your password in this terminal.', flush=True)
+        run(['sudo', 'pacman', '-Syu' if upgrade else '-S', '--needed', 'base-devel', 'git'])
         with tempfile.TemporaryDirectory(prefix='fusion-aur-helper-') as directory:
             source = Path(directory)/name
             run(['git', '-c', 'core.hooksPath=/dev/null', 'clone', '--depth', '1', '--',
@@ -46,6 +46,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--wait', action='store_true')
     parser.add_argument('--reinstall', action='store_true', help='Reinstall without removing the existing helper first.')
+    parser.add_argument('--packages-only', action='store_true', help='Install required packages using the configured package lists.')
     parser.add_argument('--deb', type=Path, help='After installing both helpers, continue with this Debian package.')
     parser.add_argument('helper', choices=('yay', 'paru', 'both'))
     args = parser.parse_args(argv)
@@ -58,7 +59,7 @@ def main(argv=None):
         # One terminal, one transaction at a time. A failed/declined bootstrap
         # stops here; it must never start a second helper or the .deb installer.
         for name in (('yay', 'paru') if args.helper == 'both' else (args.helper,)):
-            install(name, reinstall=args.reinstall)
+            install(name, reinstall=args.reinstall, upgrade=not args.packages_only)
         if args.deb:
             if not all(shutil.which(name) for name in ('yay', 'paru')):
                 raise RuntimeError('Both helpers must finish installing before continuing.')

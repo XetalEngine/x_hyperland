@@ -75,6 +75,11 @@ LaunchSpec build_launch(const ProtonVersion& proton, const std::string& prefix_p
         s.env[k] = v;
     }
 
+    if (opt("PROTON_USE_EAC_LINUX") == "1" && !s.env.contains("PROTON_EAC_RUNTIME")) {
+        const auto runtime = eac_runtime();
+        if (!runtime.empty()) s.env["PROTON_EAC_RUNTIME"] = runtime;
+    }
+
     // Bind the selected tool and prefix after user options. Never inherit a
     // launcher context that could redirect installs into Steam's directories.
     s.env["PROTONPATH"] = proton.dir;

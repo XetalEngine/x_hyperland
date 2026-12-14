@@ -42,6 +42,7 @@ std::vector<Installation> installed();
 std::string umu_launcher();
 Installation install_archive(const Release& release, const std::string& archive, downloads::Job& job);
 Installation install(const Release& release, downloads::Job& job);
+Installation install_latest(const std::string& provider_id, downloads::Job& job);
 std::vector<Update> find_updates(const std::vector<Installation>& installed, const std::vector<Release>& releases);
 UpdateReport check_updates(downloads::Job& job);
 void remove(const Installation& installation, const std::vector<std::string>& protected_paths);
