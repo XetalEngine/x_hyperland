@@ -140,6 +140,7 @@ static gboolean task_drag_scroll(gpointer data) {
 static void task_drag_begin(GtkWidget *widget,GdkDragContext *context,gpointer data) {
     TaskWindow *window=data;Taskbar *bar=window->owner;
     window->dragged=TRUE;bar->drag_context=g_object_ref(context);bar->drag_x=-1;
+    offer_workspace_move(window, widget);
     bar->drag_button=widget;bar->drag_committed=FALSE;
     bar->drag_original=g_ptr_array_new_with_free_func(g_object_unref);
     GList *children=gtk_container_get_children(GTK_CONTAINER(bar->box));
@@ -153,6 +154,7 @@ static void task_drag_begin(GtkWidget *widget,GdkDragContext *context,gpointer d
     bar->drag_scroll_timer=g_timeout_add(70,task_drag_scroll,bar);
 }
 static void task_drag_end(GtkWidget *widget,GdkDragContext *context,gpointer data) {
+    g_object_set_data(G_OBJECT(widget), FUSION_WINDOW_DRAG, NULL);
     Taskbar *bar=((TaskWindow *)data)->owner;task_drop_clear(bar);
     if(bar->alive && !bar->drag_committed && bar->drag_original) {
         for(guint i=0;i<bar->drag_original->len;++i)
@@ -201,9 +203,10 @@ static gboolean task_drag_enter(GtkWidget *widget,GdkEventCrossing *event,gpoint
     return ((TaskWindow *)data)->owner->drag_context!=NULL;
 }
 static void task_drag_attach(TaskWindow *window) {
-    static GtkTargetEntry targets[]={{"application/x-fusion-running-window",GTK_TARGET_SAME_APP,0}};
+    static GtkTargetEntry targets[]={{"application/x-fusion-running-window",GTK_TARGET_SAME_APP,0},
+                                     {FUSION_WINDOW_DRAG,GTK_TARGET_SAME_APP,1}};
     GtkWidget *button=window->button;
-    gtk_drag_source_set(button,GDK_BUTTON1_MASK,targets,1,GDK_ACTION_MOVE);
+    gtk_drag_source_set(button,GDK_BUTTON1_MASK,targets,G_N_ELEMENTS(targets),GDK_ACTION_MOVE);
     g_signal_connect(button,"drag-begin",G_CALLBACK(task_drag_begin),window);
     g_signal_connect(button,"drag-end",G_CALLBACK(task_drag_end),window);
     g_signal_connect(button,"drag-failed",G_CALLBACK(task_drag_failed),window);

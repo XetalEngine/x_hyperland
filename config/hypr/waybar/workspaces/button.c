@@ -12,8 +12,9 @@
 const size_t wbcffi_version = 2;
 
 typedef struct {
-    GtkWidget *button, *overlay, *content, *close, *label;
+    GtkWidget *button, *overlay, *content, *close, *label, *row, *apps;
     gint margin;
+    guint native_count;
     long number;
     int face;
     gboolean minimized, stash, bar;
@@ -141,14 +142,21 @@ static GtkWidget *find_widget(GtkWidget *widget, const char *name, gboolean by_c
     return found;
 }
 
-/* The separate app strip owns the icons in Waybar mode. Native workspace
- * widgets remain owned by Waybar; only their visibility changes, reversibly. */
-static void native_tasks(GtkWidget *widget, gboolean hide) {
-    if (gtk_style_context_has_class(gtk_widget_get_style_context(widget), "taskbar-window")) {
+/* Leave Waybar's label in place and restore its original children if the app
+ * module unloads. Older Waybar wraps each native icon in a GtkEventBox. */
+static guint native_tasks(GtkWidget *widget, gboolean hide, gboolean *changed) {
+    GtkWidget *child = GTK_IS_EVENT_BOX(widget) ? gtk_bin_get_child(GTK_BIN(widget)) : NULL;
+    GtkStyleContext *style = gtk_widget_get_style_context(widget);
+    const char *label = GTK_IS_LABEL(widget) ? gtk_label_get_text(GTK_LABEL(widget)) : NULL;
+    gboolean separator = label && !gtk_style_context_has_class(style, "workspace-label") &&
+                         label[strspn(label, " \t")] == '\0';
+    if (separator || gtk_style_context_has_class(style, "taskbar-window") ||
+        (child && gtk_style_context_has_class(gtk_widget_get_style_context(child), "taskbar-window"))) {
         if (hide) {
             if (!g_object_get_data(G_OBJECT(widget), "xetal-task-hidden")) {
                 int state = 1 | (gtk_widget_get_no_show_all(widget) ? 2 : 0) | (gtk_widget_get_visible(widget) ? 4 : 0);
                 g_object_set_data(G_OBJECT(widget), "xetal-task-hidden", GINT_TO_POINTER(state));
+                if (changed) *changed = TRUE;
             }
             gtk_widget_set_no_show_all(widget, TRUE); gtk_widget_hide(widget);
         } else {
@@ -158,12 +166,14 @@ static void native_tasks(GtkWidget *widget, gboolean hide) {
                 g_object_set_data(G_OBJECT(widget), "xetal-task-hidden", NULL);
             }
         }
-        return;
+        return !separator;
     }
-    if (!GTK_IS_CONTAINER(widget)) return;
+    if (!GTK_IS_CONTAINER(widget)) return 0;
+    guint count = 0;
     GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
-    for (GList *it = children; it; it = it->next) native_tasks(it->data, hide);
+    for (GList *it = children; it; it = it->next) count += native_tasks(it->data, hide, changed);
     g_list_free(children);
+    return count;
 }
 
 static long workspace_number(GtkWidget *button) {
@@ -242,8 +252,11 @@ static void watch_label(Decoration *d, GtkWidget *label) {
     }
 }
 
+#include "window_drop.h"
+
 static void workspace_destroyed(GtkWidget *widget, gpointer data) {
     Decoration *d = data;
+    if (d->apps) workspace_drop_detach(d);
     watch_label(d, NULL);
     d->button = d->overlay = d->content = d->close = NULL;
 }
@@ -258,10 +271,13 @@ static Decoration *decorate(Workspaces *owner, GtkWidget *button) {
     d->original_tooltip = gtk_widget_get_tooltip_markup(button);
     d->margin = gtk_widget_get_margin_end(content);
     d->overlay = gtk_overlay_new();
+    d->row = gtk_box_new(gtk_orientable_get_orientation(GTK_ORIENTABLE(content)), 0);
     g_object_ref(content);
     gtk_container_remove(GTK_CONTAINER(button), content);
-    gtk_container_add(GTK_CONTAINER(d->overlay), content);
+    gtk_container_add(GTK_CONTAINER(d->overlay), d->row);
+    gtk_box_pack_start(GTK_BOX(d->row), content, FALSE, FALSE, 0);
     g_object_unref(content);
+    gtk_widget_show(d->row);
     gtk_container_add(GTK_CONTAINER(button), d->overlay);
     d->close = gtk_button_new_with_label("×");
     gtk_style_context_add_class(gtk_widget_get_style_context(d->close), "workspace-remove");
@@ -294,7 +310,8 @@ static gboolean refresh(gpointer data) {
     if (!GTK_IS_BOX(box)) { g_hash_table_unref(faces); g_hash_table_unref(names); return G_SOURCE_CONTINUE; }
     GtkWidget *tasks = find_widget(top, "running-apps", FALSE);
     gboolean embedded = owner->minimize.enabled && tasks && g_object_get_data(G_OBJECT(tasks), "xetal-tasks-ready");
-    native_tasks(box, embedded);
+    if (tasks && g_object_get_data(G_OBJECT(tasks), "fusion-workspaces") != box)
+        g_object_set_data_full(G_OBJECT(tasks), "fusion-workspaces", g_object_ref(box), g_object_unref);
     GList *children = gtk_container_get_children(GTK_CONTAINER(box));
     int count = 0;
     for (GList *it = children; it; it = it->next) {
@@ -317,15 +334,25 @@ static gboolean refresh(gpointer data) {
         Decoration *d = g_object_get_data(G_OBJECT(button), "xetal-workspace-decoration");
         long minimized = minimized_workspace(button);
         gboolean stash = stash_workspace(button);
-        if (!d && (number || minimized || stash)) {
+        gboolean regular = !gtk_style_context_has_class(gtk_widget_get_style_context(button), "special");
+        if (!d && (regular || minimized || stash)) {
             d = decorate(owner, button);
             if (d && minimized) { d->minimized = TRUE; d->number = minimized; }
             if (d) d->stash = stash;
+            if (d && regular) workspace_drop_attach(d, number);
         }
         /* Named workspaces have no numbered layout override. Publish readiness
          * separately so the indicator can distinguish them from initial setup. */
         g_object_set_data(G_OBJECT(button), "xetal-workspace-layout-ready", GINT_TO_POINTER(!number || d != NULL));
-        if (!d) { fusion_preview_attach(button, number); continue; }
+        gboolean changed = FALSE;
+        guint native_count = native_tasks(d ? d->content : button, embedded || (tasks && d && d->apps &&
+            g_object_get_data(G_OBJECT(d->apps), "fusion-apps-ready")), &changed);
+        if (tasks && d && d->apps && (changed || native_count != d->native_count)) {
+            d->native_count = native_count;
+            g_object_set_data(G_OBJECT(tasks), "fusion-workspaces-dirty", GINT_TO_POINTER(1));
+        }
+        if (d && d->apps) gtk_widget_set_visible(d->apps, tasks && !embedded);
+        if (!d || (regular && !number && !d->number)) { fusion_preview_attach(button, number); continue; }
         if (!d->number) d->number = number;
         d->bar = d->minimized && owner->minimize.enabled;
         number = d->number;
@@ -431,11 +458,15 @@ void wbcffi_deinit(void *instance) {
     motion_detach(owner->strip);
     stop_feedback(owner);
     GtkWidget *box = find_widget(gtk_widget_get_toplevel(owner->button), "workspaces", FALSE);
-    if (box) native_tasks(box, FALSE);
+    GtkWidget *tasks = find_widget(gtk_widget_get_toplevel(owner->button), "running-apps", FALSE);
+    if (tasks) g_object_set_data(G_OBJECT(tasks), "fusion-workspaces", NULL);
+    if (box) native_tasks(box, FALSE, NULL);
     for (GSList *it = owner->decorations; it; it = it->next) {
         Decoration *d = it->data;
         watch_label(d, NULL);
         if (d->button) {
+            g_signal_handler_disconnect(d->button, d->destroy_handler);
+            if (d->apps) workspace_drop_detach(d);
             if (d->minimized) gtk_widget_show(d->button);
             BarMinimize inactive = owner->minimize; inactive.enabled = FALSE;
             bar_minimize_tasks(d->content, &inactive);
@@ -448,7 +479,6 @@ void wbcffi_deinit(void *instance) {
                 gtk_widget_show(label);
             }
             if (d->stash) gtk_widget_set_tooltip_markup(d->button, d->original_tooltip);
-            g_signal_handler_disconnect(d->button, d->destroy_handler);
             g_object_set_data(G_OBJECT(d->button), "xetal-workspace-decoration", NULL);
             g_object_set_data(G_OBJECT(d->button), "xetal-workspace-id", NULL);
             g_object_set_data(G_OBJECT(d->button), "xetal-workspace-display", NULL);
@@ -456,7 +486,7 @@ void wbcffi_deinit(void *instance) {
             g_object_set_data(G_OBJECT(d->button), "xetal-workspace-motion-key", NULL);
             gtk_widget_set_margin_end(d->content, d->margin);
             g_object_ref(d->content);
-            gtk_container_remove(GTK_CONTAINER(d->overlay), d->content);
+            gtk_container_remove(GTK_CONTAINER(d->row), d->content);
             gtk_container_remove(GTK_CONTAINER(d->button), d->overlay);
             gtk_container_add(GTK_CONTAINER(d->button), d->content);
             g_object_unref(d->content);

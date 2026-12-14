@@ -39,9 +39,18 @@ Colors follow the Minimize theme/custom accent, and GTK's animation preference
 controls the small flame animation. Unmapped and destroyed task buttons stop
 their timers. `cffi/running-apps` uses `workspaces/taskbar.so`; it reads bounded
 compositor snapshots off the GTK thread and retains widgets by address and PID.
-Native workspace app icons are hidden only after this module is ready. Switching
-back, or running an older configuration, retains the native workspace buttons.
+The numbered workspace buttons use the same window identities and app artwork.
+Waybar displays its native icons until the first compositor snapshot is ready.
 Hover previews address the exact window, including apps with duplicate titles.
+
+Drag an app icon beside a workspace number onto another workspace to move that
+window. The whole destination button accepts the drop, including an empty
+workspace or a workspace on another display. The icon lifts under the pointer,
+its original dims, and the destination gains a theme-colored outline. Release
+to move the window and stay on your current workspace. Dropping outside the
+workspace buttons or pressing Escape cancels the move. A click focuses the
+window as usual. In **Inside Waybar** mode, open windows in the app strip can
+also be dragged onto workspace buttons.
 
 Drag open-app buttons to reorder them on their display. A lifted, theme-colored
 tile follows the pointer while neighboring buttons glide aside with a short

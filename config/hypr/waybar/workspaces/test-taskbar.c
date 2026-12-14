@@ -21,6 +21,14 @@ int main(int argc, char **argv) {
     g_file_set_contents(helper,"print('{}')\n",-1,NULL);
     char *quoted=g_strdup_printf("\"%s\"",helper);wbcffi_config_entry fixture={"helper",quoted};
     Taskbar *bar=wbcffi_init(&info,&fixture,1);
+    TaskWindow github={.owner=bar,.app_class="GitHub Desktop",.initial_class="GitHub Desktop",.image=bar->root};
+    GIcon *artwork=g_themed_icon_new("github-desktop");
+    g_hash_table_replace(bar->icons,g_strdup("github-desktop"),artwork);
+    GIcon *resolved=window_icon(&github);
+    g_assert_true(g_icon_equal(artwork,resolved));g_object_unref(resolved);
+    JsonObject *custom=json_object_new();json_object_set_string_member(custom,"icon","custom-github-art");
+    g_hash_table_replace(bar->catalog,g_strdup("github-desktop"),custom);
+    g_assert_true(window_app(&github)==custom);
     JsonParser *parser=json_parser_new();
     g_assert_true(json_parser_load_from_data(parser,
         "[{\"address\":\"0x10\",\"pid\":1,\"mapped\":true,\"monitor\":0,\"class\":\"xetal-files\",\"title\":\"Same <title & text>\",\"workspace\":{\"id\":1,\"name\":\"1\"},\"focusHistoryID\":0},"

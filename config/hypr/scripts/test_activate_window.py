@@ -3,7 +3,9 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
-activate=runpy.run_path(str(Path(__file__).with_name('activate-window.py')))['activate']
+actions = runpy.run_path(str(Path(__file__).with_name('activate-window.py')))
+activate = actions['activate']
+move_window = actions['move_window']
 
 
 class ActivateTests(unittest.TestCase):
@@ -31,6 +33,32 @@ class ActivateTests(unittest.TestCase):
         hypr=Mock()
         with self.assertRaises(ValueError):activate(hypr,'0x123; killactive')
         self.assertFalse(hypr.mock_calls)
+
+    def test_drop_moves_exact_window_without_switching_workspaces(self):
+        client = dict(address='0xabc', pid=42, mapped=True, workspace={'id':7, 'name':'7'})
+        hypr = Mock()
+        hypr.query.return_value = [dict(client, address='0xdef'), client]
+        self.assertTrue(move_window(hypr, '0xabc', 42, '7', '19'))
+        hypr.dispatch.assert_called_once_with('movetoworkspacesilent', '19,address:0xabc')
+
+    def test_stale_or_inapplicable_drop_has_no_effect(self):
+        client = dict(address='0xabc', pid=42, mapped=True, workspace={'name':'Art'})
+        for changes, target in (({'mapped':False}, '1'), ({'pid':43}, '1'),
+                                ({'workspace':{'name':'Work'}}, '1'),
+                                ({'workspace':{'name':'special:xetal-minimized-ws-7'}}, '1'),
+                                ({'address':'0xdef'}, '1'), ({}, 'name:Art')):
+            with self.subTest(changes=changes, target=target):
+                hypr = Mock()
+                hypr.query.return_value = [dict(client, **changes)]
+                self.assertFalse(move_window(hypr, '0xabc', 42, 'name:Art', target))
+                hypr.dispatch.assert_not_called()
+        hypr = Mock()
+        hypr.query.return_value = [client]
+        self.assertTrue(move_window(hypr, '0xabc', 42, 'name:Art', 'name:Video editing'))
+        hypr.dispatch.assert_called_once_with('movetoworkspacesilent', 'name:Video editing,address:0xabc')
+        for target in ('special:stash', 'name:a,address:0xbeef', '0', '-1'):
+            with self.assertRaises(ValueError):
+                move_window(hypr, '0xabc', 42, 'name:Art', target)
 
 
 if __name__=='__main__':unittest.main()

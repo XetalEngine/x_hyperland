@@ -40,6 +40,28 @@ static void after_paint(GdkFrameClock *clock,gpointer data) {
         json_builder_set_member_name(builder,"label");json_builder_add_string_value(builder,gtk_label_get_text(GTK_LABEL(label)));
         json_builder_set_member_name(builder,"x");json_builder_add_int_value(builder,x);
         json_builder_set_member_name(builder,"width");json_builder_add_int_value(builder,gtk_widget_get_allocated_width(button));
+        json_builder_set_member_name(builder,"hover");json_builder_add_boolean_value(builder,
+            gtk_style_context_has_class(gtk_widget_get_style_context(button),"workspace-drop-hover"));
+        json_builder_set_member_name(builder,"landed");json_builder_add_boolean_value(builder,
+            gtk_style_context_has_class(gtk_widget_get_style_context(button),"workspace-drop-landed"));
+        GtkWidget *row=g_object_get_data(G_OBJECT(button),"fusion-workspace-apps");
+        GList *apps=row ? gtk_container_get_children(GTK_CONTAINER(row)) : NULL;
+        json_builder_set_member_name(builder,"apps");json_builder_begin_array(builder);
+        for(GList *item=apps;item;item=item->next) {
+            GtkWidget *tile=item->data;
+            if(!gtk_widget_get_mapped(tile))continue;
+            gtk_widget_translate_coordinates(tile,top,gtk_widget_get_allocated_width(tile)/2,
+                                             gtk_widget_get_allocated_height(tile)/2,&x,&y);
+            json_builder_begin_object(builder);
+            json_builder_set_member_name(builder,"address");json_builder_add_string_value(builder,
+                g_object_get_data(G_OBJECT(tile),"fusion-preview-address"));
+            json_builder_set_member_name(builder,"x");json_builder_add_int_value(builder,x);
+            json_builder_set_member_name(builder,"y");json_builder_add_int_value(builder,y);
+            json_builder_set_member_name(builder,"dragging");json_builder_add_boolean_value(builder,
+                gtk_style_context_has_class(gtk_widget_get_style_context(tile),"dragging"));
+            json_builder_end_object(builder);
+        }
+        g_list_free(apps);json_builder_end_array(builder);
         json_builder_end_object(builder);
     }
     g_list_free(children);json_builder_end_array(builder);json_builder_end_object(builder);

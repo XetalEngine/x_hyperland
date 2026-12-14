@@ -16,6 +16,7 @@
 #include "../options/popup.h"
 #include "../app_icon.h"
 #include "../button_strip_motion.h"
+#include "window_drag.h"
 
 const size_t wbcffi_version = 2;
 
@@ -36,17 +37,18 @@ typedef struct {
     int order_monitor, drag_x;
     guint drag_scroll_timer;
     StripMotion motion;
-    gint64 published;
+    gint64 published, last_snapshot;
     int monitor;
     GdkRGBA style_accent;
+    GtkCssProvider *workspace_css;
     guint timer, refs;
     gboolean alive, loading, ready, styled, catalog_loading, catalog_pending;
 } Taskbar;
 
 typedef struct {
     Taskbar *owner;
-    GtkWidget *button, *box, *image, *label;
-    char *address, *app_class, *initial_class;
+    GtkWidget *button, *box, *image, *label, *tile;
+    char *address, *app_class, *initial_class, *workspace;
     gint64 pid;
     gboolean seen, minimized, dragged;
     double press_x, press_y;
@@ -72,6 +74,14 @@ static gboolean valid_address(const char *address) {
     if (!g_str_has_prefix(address, "0x") || !address[2] || strlen(address) > 18) return FALSE;
     for (const char *p = address+2; *p; ++p) if (!g_ascii_isxdigit(*p)) return FALSE;
     return g_ascii_strtoull(address, NULL, 16) != 0;
+}
+
+static void offer_workspace_move(TaskWindow *window, GtkWidget *source) {
+    if (!window->workspace || window->pid <= 0 || window->minimized) return;
+    GVariant *identity = g_variant_new("(sxss)", window->address, window->pid,
+                                      window->workspace, window->owner->activate);
+    g_object_set_data_full(G_OBJECT(source), FUSION_WINDOW_DRAG, g_variant_ref_sink(identity),
+                           (GDestroyNotify)g_variant_unref);
 }
 
 static void motion_settled(gpointer data) { publish_targets(data); }
@@ -137,35 +147,40 @@ static void load_icons(Taskbar *bar) {
     }
     g_list_free_full(apps, g_object_unref);
 }
-static JsonObject *window_app(TaskWindow *window) {
+static gpointer window_entry(TaskWindow *window, GHashTable *entries) {
     const char *names[] = {window->app_class, window->initial_class};
     for (guint i = 0; i < G_N_ELEMENTS(names); ++i) {
-        char *key = g_utf8_casefold(names[i] ? names[i] : "", -1);
-        JsonObject *app = g_hash_table_lookup(window->owner->catalog, key); g_free(key);
-        if (app) return app;
+        if (!names[i] || !*names[i]) continue;
+        g_autofree char *key = g_utf8_casefold(names[i], -1);
+        gpointer entry = g_hash_table_lookup(entries, key);
+        /* Some Electron windows use the app's spaced name as their class
+         * while the corresponding desktop ID uses hyphens (GitHub Desktop). */
+        if (!entry && strchr(key, ' ')) entry = g_hash_table_lookup(entries, g_strdelimit(key, " ", '-'));
+        if (entry) return entry;
     }
     return NULL;
 }
-static void set_icon(TaskWindow *window) {
+static JsonObject *window_app(TaskWindow *window) {
+    return window_entry(window, window->owner->catalog);
+}
+static GIcon *window_icon(TaskWindow *window) {
     JsonObject *app = window_app(window);
     const char *override = app ? string_member(app, "icon") : "";
-    if (*override) {
-        GIcon *icon = fusion_app_icon(override);
-        fusion_app_image(window->image, icon);
-        g_object_unref(icon); return;
-    }
-    const char *names[] = {window->app_class, window->initial_class};
-    for (guint i = 0; i < G_N_ELEMENTS(names); ++i) {
-        char *key = g_utf8_casefold(names[i], -1);
-        GIcon *icon = g_hash_table_lookup(window->owner->icons, key); g_free(key);
-        if (icon) { fusion_app_image(window->image, icon); return; }
-    }
+    if (*override) return fusion_app_icon(override);
+    GIcon *icon = window_entry(window, window->owner->icons);
+    if (icon) return g_object_ref(icon);
     GtkIconTheme *theme = gtk_icon_theme_get_for_screen(gtk_widget_get_screen(window->image));
     const char *fallback = !strcmp(window->app_class, "xetal-files") ? "system-file-manager" :
         !strcmp(window->app_class, "hypr-control") ? "preferences-system" :
         !strcmp(window->app_class, "xetal-control-panel") ? "preferences-desktop" : "application-x-executable";
     const char *name = gtk_icon_theme_has_icon(theme, window->app_class) ? window->app_class : fallback;
-    gtk_image_set_from_icon_name(GTK_IMAGE(window->image), name, GTK_ICON_SIZE_MENU);
+    return g_themed_icon_new(name);
+}
+static void set_icon(TaskWindow *window) {
+    GIcon *icon = window_icon(window);
+    fusion_app_image(window->image, icon);
+    if (window->tile) fusion_app_image(gtk_bin_get_child(GTK_BIN(window->tile)), icon);
+    g_object_unref(icon);
 }
 static void apps_changed(GAppInfoMonitor *monitor, gpointer data) {
     Taskbar *bar = data; load_icons(bar);
@@ -270,11 +285,15 @@ static void activate(GtkButton *button, gpointer data) {
     if (child) g_object_unref(child);
     if (error) { g_warning("Fusion app strip: %s", error->message); g_error_free(error); }
 }
+#include "workspace_apps.h"
+
 static void free_window(gpointer data) {
     TaskWindow *window = data;
+    if (window->tile) gtk_widget_destroy(window->tile);
     if(window->owner->drop_button==window->button)task_drop_clear(window->owner);
     g_signal_handlers_disconnect_by_data(window->button,window);
     gtk_widget_destroy(window->button);
+    g_free(window->workspace);
     g_free(window->address); g_free(window->app_class); g_free(window->initial_class); g_free(window);
 }
 static TaskWindow *add_window(Taskbar *bar, const char *address, gint64 pid) {
@@ -333,7 +352,8 @@ static void reconcile(Taskbar *bar, JsonArray *clients, int monitor) {
     /* Keep the drag source alive until GTK releases its grab. The next complete
      * snapshot reconciles any windows that closed or changed monitors meanwhile. */
     if (bar->drag_context) return;
-    task_order_load(bar, monitor);
+    if (bar->settings.enabled) task_order_load(bar, monitor);
+    GHashTable *rows = workspace_rows(bar);
     GHashTableIter iter; gpointer value; g_hash_table_iter_init(&iter, bar->windows);
     while (g_hash_table_iter_next(&iter, NULL, &value)) ((TaskWindow *)value)->seen = FALSE;
     for (guint i = 0; i < json_array_get_length(clients); ++i) {
@@ -368,10 +388,13 @@ static void reconcile(Taskbar *bar, JsonArray *clients, int monitor) {
         JsonNode *workspace = json_object_get_member(client, "workspace");
         long id = workspace && JSON_NODE_HOLDS_OBJECT(workspace) ? int_member(json_node_get_object(workspace), "id", 0) : 0;
         fusion_preview_attach(window->button, id); present(window);
+        workspace_app_update(window, workspace && JSON_NODE_HOLDS_OBJECT(workspace) ?
+                             json_node_get_object(workspace) : NULL, rows, title);
     }
     g_hash_table_iter_init(&iter, bar->windows);
     while (g_hash_table_iter_next(&iter, NULL, &value)) if (!((TaskWindow *)value)->seen) g_hash_table_iter_remove(&iter);
-    task_order_restore(bar);task_order_save(bar);
+    g_hash_table_unref(rows);
+    if (bar->settings.enabled) { task_order_restore(bar); task_order_save(bar); }
 }
 static void update_visibility(Taskbar *bar) {
     gboolean ready = bar->ready && bar->settings.enabled;
@@ -489,18 +512,43 @@ static void refresh_style(Taskbar *bar) {
         "#running-apps button.running-task.dragging > box {opacity:0.28;}", accent, accent, accent, accent, accent);
     GtkCssProvider *css = g_object_get_data(G_OBJECT(bar->root), "taskbar-css");
     gtk_css_provider_load_from_data(css, style, -1, NULL);
+    g_free(style);
+    /* Waybar loads the selected bar theme at GTK's user priority. Scope the
+     * feedback above it so textured and high-contrast workspace buttons also
+     * show the destination, without replacing their ordinary artwork. */
+    style = g_strdup_printf(
+        "@keyframes fusion-workspace-arrive {from {opacity:0.3;} to {opacity:1;}}"
+        "#workspaces button.workspace-app.arriving {animation:fusion-workspace-arrive 160ms ease-out;}"
+        "#workspaces button.workspace-app image {transition:opacity 120ms ease-out;}"
+        "#workspaces button.workspace-app.dragging image {opacity:0.28;}"
+        "#workspaces button.workspace-drop-hover, #workspaces button.workspace-drop-landed {"
+        " background-image:linear-gradient(alpha(%s,0.22),alpha(%s,0.22)); border-color:%s;"
+        " box-shadow:inset 0 0 0 1px alpha(black,0.55),inset 0 0 0 2px %s,inset 0 -4px %s;"
+        " transition:border-color 100ms ease-out,box-shadow 100ms ease-out;}"
+        "#workspaces button.workspace-drop-landed {background-image:linear-gradient(alpha(%s,0.4),alpha(%s,0.4));}",
+        accent, accent, accent, accent, accent, accent, accent);
+    gtk_css_provider_load_from_data(bar->workspace_css, style, -1, NULL);
     bar->style_accent = bar->settings.accent;bar->styled = TRUE;
     g_free(style);g_free(accent);
 }
 static gboolean refresh(gpointer data) {
     Taskbar *bar = data;
+    gboolean was_embedded = bar->settings.enabled;
     bar_minimize_load(&bar->settings);
     refresh_style(bar);
     GHashTableIter iter; gpointer value; g_hash_table_iter_init(&iter, bar->windows);
     while (g_hash_table_iter_next(&iter, NULL, &value)) present(value);
     update_visibility(bar);
     publish_targets(bar);
-    if (bar->settings.enabled && !bar->loading && bar->socket) {
+    /* Waybar rebuilds native task children on compositor events. Coalesce those
+     * changes and use a slow recovery read while the workspace row is idle. */
+    gint64 now = g_get_monotonic_time();
+    gboolean workspace_update = g_object_get_data(G_OBJECT(bar->root), "fusion-workspaces") &&
+        (was_embedded != bar->settings.enabled || g_object_get_data(G_OBJECT(bar->root), "fusion-workspaces-dirty") ||
+         now - bar->last_snapshot >= 5 * G_USEC_PER_SEC);
+    if ((bar->settings.enabled || workspace_update) && !bar->loading && !bar->drag_context && bar->socket) {
+        g_object_set_data(G_OBJECT(bar->root), "fusion-workspaces-dirty", NULL);
+        bar->last_snapshot = now;
         bar->loading = TRUE; ++bar->refs;
         GTask *task = g_task_new(NULL, bar->cancel, completed, bar);
         g_task_set_task_data(task, bar, NULL); g_task_run_in_thread(task, read_snapshot); g_object_unref(task);
@@ -553,6 +601,9 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
     g_signal_connect(bar->root, "scroll-event", G_CALLBACK(scroll), bar);
     g_signal_connect(bar->root,"size-allocate",G_CALLBACK(targets_allocated),bar);
     GtkCssProvider *css = gtk_css_provider_new();
+    bar->workspace_css = gtk_css_provider_new();
+    gtk_style_context_add_provider_for_screen(gtk_widget_get_screen(bar->root),
+        GTK_STYLE_PROVIDER(bar->workspace_css), GTK_STYLE_PROVIDER_PRIORITY_USER+1);
     gtk_style_context_add_provider_for_screen(gtk_widget_get_screen(bar->root), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION+3);
     g_object_set_data_full(G_OBJECT(bar->root), "taskbar-css", css, g_object_unref);
     load_icons(bar); bar->apps = g_app_info_monitor_get();
@@ -565,6 +616,7 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *entri
 }
 void wbcffi_deinit(void *instance) {
     Taskbar *bar = instance; bar->alive = FALSE;
+    g_hash_table_unref(workspace_rows(bar));
     if(bar->drag_context)gtk_drag_cancel(bar->drag_context);
     strip_motion_stop(&bar->motion);
     g_clear_pointer(&bar->drag_original,g_ptr_array_unref);
@@ -578,6 +630,8 @@ void wbcffi_deinit(void *instance) {
     if(bar->app_monitor) {g_file_monitor_cancel(bar->app_monitor);g_object_unref(bar->app_monitor);}
     g_hash_table_unref(bar->windows); g_hash_table_unref(bar->icons);g_hash_table_unref(bar->catalog);
     GtkCssProvider *css = g_object_get_data(G_OBJECT(bar->root), "taskbar-css");
+    gtk_style_context_remove_provider_for_screen(gtk_widget_get_screen(bar->root), GTK_STYLE_PROVIDER(bar->workspace_css));
+    g_object_unref(bar->workspace_css);
     gtk_style_context_remove_provider_for_screen(gtk_widget_get_screen(bar->root), GTK_STYLE_PROVIDER(css));
     gtk_widget_destroy(bar->root); g_object_unref(bar->settings.css); release(bar);
 }

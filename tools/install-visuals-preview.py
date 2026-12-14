@@ -22,7 +22,8 @@ FILES=['compat/hypr_compat.py','runtime/visual_policy_057.hpp','effects/cube/nat
        'share-picker/app.py','share-picker/model.py','switcher/previews.py','theme/page.py','theme/runtime.py',
        'theme/window_chrome.py','theme/window_chrome.hpp','theme/wrapping_tabs.py','theme/file_preview.py','theme/presets.py',
        'effects/burn/page.py','theme/backend.py','updates/file_policy.py',
-       'waybar/workspaces/button.c','waybar/workspaces/previews.h','waybar/workspaces/build.sh']
+       'waybar/workspaces/button.c','waybar/workspaces/previews.h','waybar/workspaces/window_drop.h',
+       'waybar/workspaces/window_drag.h','waybar/workspaces/build.sh']
 FILES += ['visuals/'+p.name for p in sorted((SOURCE/'visuals').glob('*.py'))]
 HOTKEY='# @hotkey {"id": "f5cb930e55e24945aa22c417ba502023", "label": "Open Fusion Overview", "category": "Workspaces", "protected": false}\nbind = SUPER, O, exec, python3 ~/.config/hypr/visuals/app.py overview\n'
 
