@@ -14,7 +14,7 @@ add_library(fusion-files-ui STATIC appearance.cpp properties.cpp context_actions
 target_sources(fusion-files-ui PRIVATE ../control_panel/backend/drive_format.cpp ../control_panel/backend/drivelabel.cpp)
 target_sources(fusion-files-ui PRIVATE drop_feedback.cpp drop_feedback.h)
 target_sources(fusion-files-ui PRIVATE icon_labels.cpp icon_labels.h)
-target_sources(fusion-files-ui PRIVATE network_view.cpp network_view.h network_computers.cpp network_computers.h)
+target_sources(fusion-files-ui PRIVATE network_view.cpp network_view.h network_computers.cpp network_computers.h network_open.cpp network_open.h)
 target_sources(fusion-files-ui PRIVATE netbios_discovery.cpp netbios_discovery.h)
 target_sources(fusion-files-ui PRIVATE google_drive.cpp google_drive.h google_drive_setup.cpp google_drive_setup.h)
 target_sources(fusion-files-ui PRIVATE network_credentials.cpp network_credentials.h)

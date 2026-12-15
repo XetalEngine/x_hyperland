@@ -14,6 +14,7 @@
 #include "drop_feedback.h"
 #include "native_transfer.h"
 #include "applications.h"
+#include "network_open.h"
 #include "removal.h"
 #include "trash_animation.h"
 #include "../theme/file_preview.hpp"
@@ -1733,16 +1734,19 @@ void FilesWindow::execute(const QUrl &url) {
 void FilesWindow::openAssociated(const KFileItemList &items) {
   for (const auto &item : items) {
     if (item.isDir()) { openLocation(item.url()); continue; }
-    const auto preferred = KApplicationTrader::preferredService(item.mimetype());
-    if (Fusion::isArchive(item) && item.url().isLocalFile() &&
+    auto preferred = KApplicationTrader::preferredService(item.mimetype());
+    const bool archive = Fusion::isArchive(item);
+    if (archive && item.url().isLocalFile() && !Fusion::NetworkOpenOptions::isNetworkFile(item.url()) &&
         (!preferred || preferred->storageId() == "org.kde.ark.desktop" || preferred->storageId() == "xetal-archives.desktop")) {
       Fusion::launchArchive("open", {item.url()}, item.url().adjusted(QUrl::RemoveFilename),
                             [this](const QString &text) { message(text); });
       continue;
     }
+    if (archive && !preferred && Fusion::NetworkOpenOptions::isNetworkFile(item.url()))
+      preferred = KService::serviceByDesktopName("xetal-archives");
     if (!preferred) { chooseApplication({item}); continue; }
     track(Fusion::launchApplication({{"app", preferred->storageId()}, {"mime", item.mimetype()},
-                                    {"urls", QJsonArray{item.url().toString(QUrl::FullyEncoded)}}}, this));
+                                    {"urls", QJsonArray{item.url().toString(QUrl::FullyEncoded)}}}, this, {item}, preferences.settings.fileName()));
   }
 }
 void FilesWindow::chooseApplication(const KFileItemList &items) {
@@ -1753,7 +1757,7 @@ void FilesWindow::chooseApplication(const KFileItemList &items) {
   QJsonArray urls;
   for (const auto &item : items) urls.append(item.url().toString(QUrl::FullyEncoded));
   request["urls"] = urls;
-  track(Fusion::launchApplication(request, this));
+  track(Fusion::launchApplication(request, this, items, preferences.settings.fileName()));
 }
 void FilesWindow::runAction(const QString &id) {
   auto *tab = browser();
@@ -2307,7 +2311,8 @@ void FilesWindow::configure() {
   networkScroll->setWidgetResizable(true); networkScroll->setFrameShape(QFrame::NoFrame);
   networkScroll->setWidget(networkPage);
   pages->addTab(networkScroll, FusionI18n::text("Network"));
-  if (Fusion::isNetwork(browser()->location())) pages->setCurrentWidget(networkScroll);
+  if (Fusion::isNetwork(browser()->location()) || Fusion::NetworkOpenOptions::isNetworkFile(browser()->location()))
+    pages->setCurrentWidget(networkScroll);
   auto *filesMenu = new Fusion::MenuEditor(preferences, "menu");
   auto *desktopMenu = new Fusion::MenuEditor(preferences, "desktopMenu");
   pages->addTab(filesMenu, FusionI18n::text("Files menu"));
@@ -2425,6 +2430,40 @@ void FilesWindow::configure() {
     page->addWidget(group);
   };
   addViewControls(computerLayout, false);
+  const auto networkOpen = Fusion::NetworkOpenOptions::read(preferences.settings);
+  auto *opening = new QGroupBox(FusionI18n::text("Opening network files"));
+  auto *openingLayout = new QFormLayout(opening);
+  auto *folderRow = new QHBoxLayout;
+  auto *openFolder = new QLineEdit(networkOpen.folder);
+  openFolder->setObjectName("configureNetworkOpenFolder");
+  openFolder->setReadOnly(true);
+  openFolder->setPlaceholderText(FusionI18n::text("System temporary folder"));
+  auto *browseFolder = new QPushButton(FusionI18n::text("Browse…"));
+  auto *resetFolder = new QPushButton(FusionI18n::text("Use temporary folder"));
+  resetFolder->setObjectName("configureNetworkOpenFolderReset");
+  auto showFolder = [=] {
+    openFolder->setToolTip(openFolder->text().isEmpty() ? QDir::tempPath() : openFolder->text());
+    resetFolder->setEnabled(!openFolder->text().isEmpty());
+  };
+  connect(openFolder, &QLineEdit::textChanged, &dialog, showFolder);
+  showFolder();
+  connect(resetFolder, &QPushButton::clicked, openFolder, &QLineEdit::clear);
+  connect(browseFolder, &QPushButton::clicked, &dialog, [openFolder, &dialog] {
+    const auto initial = openFolder->text().isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) : openFolder->text();
+    const auto selected = QFileDialog::getExistingDirectory(&dialog, FusionI18n::text("Download folder"), initial);
+    if (!selected.isEmpty()) openFolder->setText(selected);
+  });
+  folderRow->addWidget(openFolder, 1); folderRow->addWidget(browseFolder); folderRow->addWidget(resetFolder);
+  openingLayout->addRow(FusionI18n::text("Download folder"), folderRow);
+  auto *threshold = new QSpinBox;
+  threshold->setObjectName("configureNetworkOpenThreshold");
+  threshold->setRange(0, 1000000); threshold->setSuffix(" MB");
+  threshold->setSpecialValueText(FusionI18n::text("All files"));
+  threshold->setValue(networkOpen.thresholdMB);
+  openingLayout->addRow(FusionI18n::text("Download files larger than"), threshold);
+  auto *openHint = new QLabel(FusionI18n::text("Apps that need a local file always get a downloaded copy."));
+  openHint->setWordWrap(true); openHint->setObjectName("muted"); openingLayout->addRow(openHint);
+  networkLayout->addWidget(opening);
   addViewControls(networkLayout, true);
   auto *connections = new QGroupBox(FusionI18n::text("Other connections"));
   auto *connectionGrid = new QGridLayout(connections);
@@ -2475,6 +2514,10 @@ void FilesWindow::configure() {
   if (themeChoice->isEnabled()) preferences.settings.setValue("appearance/theme", themeChoice->currentData());
   preferences.settings.setValue("appearance/showWindowControls", windowButtons->isChecked());
   preferences.settings.setValue("computer/showUnmountedControl", unmountedControl->isChecked());
+  if (openFolder->text() != networkOpen.folder)
+    preferences.settings.setValue(Fusion::NetworkOpenOptions::folderKey, openFolder->text());
+  if (threshold->value() != networkOpen.thresholdMB)
+    preferences.settings.setValue(Fusion::NetworkOpenOptions::thresholdKey, threshold->value());
   for (auto it = visibilityControls.cbegin(); it != visibilityControls.cend(); ++it)
     if (it.value()->isChecked() != it.value()->property("originalValue").toBool())
       preferences.settings.setValue(it.key(), it.value()->isChecked());

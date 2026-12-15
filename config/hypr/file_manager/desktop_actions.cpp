@@ -132,14 +132,14 @@ bool DesktopActions::Open(const QStringList &sources, bool choose) {
       if (dialog.exec() != QDialog::Accepted) return;
       auto request = dialog.request(); QJsonArray entries;
       for (const auto &item : items) entries << item.url().toString(QUrl::FullyEncoded);
-      request["urls"] = entries; track(Fusion::launchApplication(request, nullptr));
+      request["urls"] = entries; track(Fusion::launchApplication(request, nullptr, items));
     };
     if (choose && !selected.isEmpty()) { application(selected); return; }
     for (const auto &item : selected) {
       const auto preferred = KApplicationTrader::preferredService(item.mimetype());
       if (!preferred) { application({item}); continue; }
       track(Fusion::launchApplication({{"app", preferred->storageId()}, {"mime", item.mimetype()},
-          {"urls", QJsonArray{item.url().toString(QUrl::FullyEncoded)}}}, nullptr));
+          {"urls", QJsonArray{item.url().toString(QUrl::FullyEncoded)}}}, nullptr, {item}));
     }
   });
   return true;

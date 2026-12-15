@@ -1,5 +1,6 @@
 #include "../language/translation.hpp"
 #include "applications.h"
+#include "network_open.h"
 #include "core.h"
 #include <KJob>
 #include <KIO/Global>
@@ -10,9 +11,20 @@
 namespace {
 class ApplicationJob : public KJob {
 public:
-  ApplicationJob(QJsonObject request, QWidget *window) : request(request), window(window) {
-    for (const auto &value : request.value("urls").toArray())
-      administratorFiles |= QUrl(value.toString()).scheme() == "admin";
+  ApplicationJob(QJsonObject request, QWidget *window, const KFileItemList &items, const QString &settingsFile)
+      : request(request), window(window) {
+    for (const auto &value : request.value("urls").toArray()) {
+      const QUrl url(value.toString());
+      urls << url;
+      administratorFiles |= url.scheme() == "admin";
+      networkFiles |= Fusion::NetworkOpenOptions::isNetworkFile(url);
+    }
+    if (networkFiles) {
+      options = Fusion::NetworkOpenOptions::read(Fusion::Preferences(settingsFile).settings);
+      for (const auto &item : items)
+        sizes.insert(item.url(), item.entry().numberValue(KIO::UDSEntry::UDS_SIZE, -1));
+    }
+    if (administratorFiles || networkFiles) this->request["prepare_only"] = true;
     setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingDisabled, window));
     connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
       if (error == QProcess::FailedToStart) finish(process.errorString());
@@ -21,15 +33,12 @@ public:
       const auto result = QJsonDocument::fromJson(process.readAllStandardOutput()).object();
       if (code != 0 || exit != QProcess::NormalExit || !result.value("ok").toBool()) {
         finish(result.value("error").toString("The application could not be started."));
-      } else if (administratorFiles) launchAuthenticated(result);
+      } else if (this->request.value("prepare_only").toBool()) prepare(result);
       else finish({});
     });
     QTimer::singleShot(0, this, [this] { start(); });
   }
   void start() override {
-    // GIO does not implement KIO's admin: protocol. Resolve the selected app
-    // and save any requested default normally, then let KIO handle its URLs.
-    if (administratorFiles) request["prepare_only"] = true;
     process.start("python3", {Fusion::root() + "/file_manager/applications.py", "launch"});
     process.write(QJsonDocument(request).toJson(QJsonDocument::Compact));
     process.closeWriteChannel();
@@ -38,8 +47,38 @@ private:
   QProcess process;
   QJsonObject request;
   QPointer<QWidget> window;
-  bool administratorFiles = false;
+  QList<QUrl> urls;
+  QHash<QUrl, qint64> sizes;
+  Fusion::NetworkOpenOptions options;
+  Fusion::NetworkOpenJob *download = nullptr;
+  bool administratorFiles = false, networkFiles = false;
   bool done = false;
+
+  void prepare(const QJsonObject &app) {
+    if (!networkFiles) { launchAuthenticated(app); return; }
+    const bool acceptsUrls = app.value("supports_uris").toBool();
+    download = new Fusion::NetworkOpenJob(urls, sizes, options, acceptsUrls, window, this);
+    download->setAutoDelete(false);
+    setProperty("fusionTransfer", true);
+    connect(download, &KJob::result, this, [this, app](KJob *job) {
+      if (job->error()) {
+        if (job->error() == KJob::KilledJobError || job->error() == KIO::ERR_USER_CANCELED)
+          finish({}, KIO::ERR_USER_CANCELED);
+        else finish(job->errorString());
+        return;
+      }
+      urls = download->urls();
+      if (administratorFiles) { launchAuthenticated(app); return; }
+      QJsonArray resolved;
+      for (const auto &url : std::as_const(urls)) resolved.append(url.toString(QUrl::FullyEncoded));
+      request["urls"] = resolved;
+      request["prepare_only"] = false;
+      request["remember"] = false;
+      request["desktop_file"] = app.value("desktop_file");
+      start();
+    });
+    download->start();
+  }
   void launchAuthenticated(const QJsonObject &result) {
     const auto desktop = result.value("desktop_file").toString();
     KService::Ptr service;
@@ -51,20 +90,19 @@ private:
     }
     if (!service->isValid()) { finish("The chosen application is unavailable. Choose Open with… and try again."); return; }
     auto *job = new KIO::ApplicationLauncherJob(service, this);
-    QList<QUrl> urls;
-    for (const auto &value : request.value("urls").toArray()) urls << QUrl(value.toString());
     job->setUrls(urls);
     job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingDisabled, window));
     connect(job, &KJob::result, this, [this](KJob *result) {
-      if (result->error() == KIO::ERR_USER_CANCELED) { done = true; setError(result->error()); emitResult(); }
+      if (result->error() == KIO::ERR_USER_CANCELED) finish({}, result->error());
       else finish(result->error() ? result->errorString() : QString());
     });
     job->start();
   }
-  void finish(const QString &error) {
+  void finish(const QString &error, int code = 0) {
     if (done) return;
     done = true;
-    if (!error.isEmpty()) { setError(KIO::ERR_WORKER_DEFINED); setErrorText(error); }
+    if (code || !error.isEmpty()) { setError(code ? code : KIO::ERR_WORKER_DEFINED); setErrorText(error); }
+    if (download) download->finishOpening(!this->error());
     emitResult();
   }
 };
@@ -181,4 +219,6 @@ QJsonObject Fusion::ApplicationDialog::request() const {
   else if (apps->currentItem()) result["app"] = apps->currentItem()->data(Qt::UserRole).toString();
   return result;
 }
-KJob *Fusion::launchApplication(QJsonObject request, QWidget *parent) { return new ApplicationJob(request, parent); }
+KJob *Fusion::launchApplication(QJsonObject request, QWidget *parent, const KFileItemList &items, const QString &settingsFile) {
+  return new ApplicationJob(request, parent, items, settingsFile);
+}

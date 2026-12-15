@@ -55,6 +55,19 @@ open Files windows and remembers them for future sessions. You can hide a
 button while continuing to use its layout. The **My Google Drive** checkbox
 controls both its tile and its sidebar shortcut. Hiding them keeps you signed in.
 
+When you open a file on a network share, Fusion Files downloads files larger
+than **10 MB** before opening them. Apps that require a local filename, including
+Fusion Viewer and Fusion Archives, also get a local copy of smaller remote files.
+If the share omits the file size, Files downloads it first. The Fusion transfer
+dialog shows progress and lets you cancel. The app receives the completed copy.
+
+Under **Configure Fusion Files → Network → Opening network files**, choose
+a download folder such as **Downloads** to keep these copies, or use the default
+private folder inside the system temporary directory. You can change the size
+threshold or select **All files**. Existing files in a chosen folder keep their
+names, and new copies get a numbered suffix if needed. Edits to a downloaded
+copy stay on this computer.
+
 Discovered computers are saved in `state/network-computers.json`. They remain
 in the upper list and as computer-icon children of the sidebar's **Network**
 section, which starts expanded and remembers later collapse choices. Green

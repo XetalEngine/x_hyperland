@@ -21,5 +21,5 @@ private:
   void filter();
   void updateChoice();
 };
-KJob *launchApplication(QJsonObject request, QWidget *parent);
+KJob *launchApplication(QJsonObject request, QWidget *parent, const KFileItemList &items = {}, const QString &settingsFile = {});
 }

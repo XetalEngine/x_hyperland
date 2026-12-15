@@ -86,6 +86,20 @@ class ApplicationTests(unittest.TestCase):
         self.assertIn(str(self.program), result['command'])
         self.assertFalse(self.log.exists())
 
+    def test_network_open_uses_the_handlers_actual_field_codes(self):
+        urls = ['smb://fixture/share/picture.png']
+        code, result = self.call('launch', dict(app='fusion-fixture-editor.desktop', urls=urls, prepare_only=True))
+        self.assertEqual(code, 0, result)
+        self.assertFalse(result['supports_uris'])
+        for field, accepts_uris in [('', False), ('%F', False), ('%U', True)]:
+            with self.subTest(field=field):
+                command = ('/usr/bin/true ' + field).strip()
+                code, result = self.call('launch', dict(command=command, urls=urls, prepare_only=True))
+                self.assertEqual(code, 0, result)
+                self.assertEqual(result['supports_uris'], accepts_uris)
+                self.assertEqual(result['command'].count('%'), 1)
+        self.assertFalse(self.log.exists())
+
     def test_stale_default_save_and_missing_application_report_errors(self):
         code, result = self.call('launch', dict(app='fusion-fixture-editor.desktop', mime='text/plain',
                                               urls=[(self.root/'unused').as_uri()], remember=True, revision='stale'))

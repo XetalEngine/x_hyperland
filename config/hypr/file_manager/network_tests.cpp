@@ -1,4 +1,8 @@
 #include "network_view.h"
+#include "network_open.h"
+#include "applications.h"
+#include <QTcpServer>
+#include <QTcpSocket>
 #include "google_drive.h"
 #include "google_drive_setup.h"
 #include "transfers.h"
@@ -638,6 +642,150 @@ elif sys.argv[1:] == ['logout']:
     QCOMPARE(heading->text(), QString("Other connections (1)")); QVERIFY(heading->isVisible());
     QCOMPARE(discovery.scans, 2);
   }
+  void networkOpenPolicy() {
+    const QUrl url("smb://fixture/share/test.png");
+    const QUrl local = QUrl::fromLocalFile(testPath);
+    auto options = Fusion::NetworkOpenOptions::read(Fusion::Preferences(testPath + "/settings.ini").settings);
+    QVERIFY(options.folder.isEmpty()); QCOMPARE(options.thresholdMB, 10);
+    QVERIFY(options.needsCopy(url, 100, false));             // Local-path-only image viewer.
+    QVERIFY(!options.needsCopy(url, 10000000, true));        // A URI-aware app can open this directly.
+    QVERIFY(options.needsCopy(url, 10000001, true));
+    QVERIFY(options.needsCopy(url, -1, true));
+    QVERIFY(!options.needsCopy(local, 10000001, false));
+    QVERIFY(!options.needsCopy(QUrl("admin:///etc/file"), -1, false));
+    options.thresholdMB = 0;
+    QVERIFY(options.needsCopy(url, 0, true));
+  }
+
+  void cancelNetworkOpenRemovesPartialFile() {
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    bool sending = false;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+      auto *socket = server.nextPendingConnection();
+      connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+        socket->readAll();
+        socket->write("HTTP/1.1 200 OK\r\nContent-Length: 4000000\r\nConnection: close\r\n\r\n");
+        socket->write(QByteArray(65536, 'x'));
+        sending = true; // Leave the stream open until the user cancels.
+      });
+    });
+    const QUrl url(QString("http://127.0.0.1:%1/partial.png").arg(server.serverPort()));
+    Fusion::NetworkOpenOptions options; options.folder = testPath;
+    Fusion::NetworkOpenJob download({url}, {{url, 4000000}}, options, false, nullptr, nullptr);
+    download.setAutoDelete(false);
+    download.start();
+    QTRY_VERIFY_WITH_TIMEOUT(sending, 10000);
+    QDir folder(testPath);
+    const auto flags = QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot;
+    QVERIFY(!folder.entryList(flags).isEmpty());
+    QVERIFY(download.kill(KJob::EmitResult));
+    QCOMPARE(download.error(), int(KJob::KilledJobError));
+    QVERIFY(folder.entryList(flags).isEmpty());
+    QCOMPARE(download.urls(), QList<QUrl>{url});
+  }
+
+  void networkOpenDownloadsBeforeLaunching() {
+    // The loopback HTTP fixture uses the same KIO-to-local path as SMB. A disposable
+    // SMB fixture can run the same assertions by supplying its directory and URL.
+    QImage image(3, 2, QImage::Format_RGB32); image.fill(Qt::magenta);
+    QByteArray png; QBuffer buffer(&png); QVERIFY(buffer.open(QIODevice::WriteOnly)); QVERIFY(image.save(&buffer, "PNG"));
+    const QString picture = "preview # café.png", archive = "Archive.tar.gz";
+    const QByteArray large(10000001, 'A');
+    const QHash<QString, QByteArray> payloads{{picture, png}, {archive, large}};
+    QTcpServer server;
+    std::unique_ptr<QTemporaryDir> sharedFolder;
+    QUrl base(qEnvironmentVariable("FUSION_TEST_SMB_URL"));
+    if (base.isEmpty()) {
+      QVERIFY(server.listen(QHostAddress::LocalHost));
+      base = QUrl(QString("http://127.0.0.1:%1/").arg(server.serverPort()));
+      connect(&server, &QTcpServer::newConnection, &server, [&] {
+        while (server.hasPendingConnections()) {
+          auto *socket = server.nextPendingConnection();
+          connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+          connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->peek(65536).contains("\r\n\r\n")) return;
+            const auto request = socket->readAll().split(' ');
+            if (request.size() < 2) return;
+            const auto name = QUrl::fromEncoded(request[1]).fileName();
+            const auto it = payloads.constFind(name);
+            if (it == payloads.cend()) socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            else {
+              socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + QByteArray::number(it->size()) + "\r\n\r\n");
+              if (request.first() != "HEAD") socket->write(*it);
+            }
+            socket->disconnectFromHost();
+          });
+        }
+      });
+    } else {
+      QCOMPARE(base.host(), QString("127.0.0.1"));
+      const QDir share(qEnvironmentVariable("FUSION_TEST_SMB_ROOT"));
+      QVERIFY(share.exists() && share.absolutePath().startsWith(QDir::tempPath() + '/'));
+      sharedFolder = std::make_unique<QTemporaryDir>(share.filePath("open-test-XXXXXX"));
+      QVERIFY(sharedFolder->isValid());
+      base.setPath(base.path() + QFileInfo(sharedFolder->path()).fileName() + '/');
+      for (auto it = payloads.cbegin(); it != payloads.cend(); ++it) {
+        QFile source(sharedFolder->filePath(it.key())); QVERIFY(source.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(source.write(it.value()), it->size());
+      }
+    }
+    auto urlFor = [&](const QString &name) { QUrl url(base); url.setPath(base.path() + name); return url; };
+    const auto oldData = qgetenv("XDG_DATA_HOME");
+    const auto restore = qScopeGuard([&] { if (oldData.isNull()) qunsetenv("XDG_DATA_HOME"); else qputenv("XDG_DATA_HOME", oldData); });
+    qputenv("XDG_DATA_HOME", testPath.toUtf8());
+    QVERIFY(QDir().mkpath(testPath + "/applications"));
+    const QString log = testPath + "/opened", config = testPath + "/options.ini";
+    for (const QString &field : {QString("F"), QString("U")}) {
+      QFile desktop(testPath + "/applications/network-test-" + field + ".desktop");
+      QVERIFY(desktop.open(QIODevice::WriteOnly));
+      desktop.write(("[Desktop Entry]\nType=Application\nName=Network open fixture\nExec=/usr/bin/python3 -c "
+                     "\"import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])\" \"" +
+                     log + "\" %" + field + "\n").toUtf8());
+    }
+    auto launch = [&](const QString &name, const QString &field, qint64 size) -> KJob * {
+      const QUrl url = urlFor(name);
+      KIO::UDSEntry entry; entry.fastInsert(KIO::UDSEntry::UDS_NAME, name); entry.fastInsert(KIO::UDSEntry::UDS_SIZE, size);
+      const KFileItem item(entry, url);
+      return Fusion::launchApplication({{"app","network-test-" + field + ".desktop"}, {"urls", QJsonArray{url.toString(QUrl::FullyEncoded)}}},
+                                       nullptr, {item}, config);
+    };
+    auto checkLaunch = [&](const QString &name, const QString &field, const QByteArray &contents, QString *argument) {
+      auto *job = launch(name, field, contents.size());
+      job->setAutoDelete(false);
+      const auto cleanup = qScopeGuard([&] { delete job; });
+      QSignalSpy finished(job, &KJob::result);
+      QVERIFY(finished.wait(30000));
+      QVERIFY2(!job->error(), qPrintable(job->errorString()));
+      QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(log).size() > 0, 10000);
+      QFile opened(log); QVERIFY(opened.open(QIODevice::ReadOnly)); *argument = QString::fromUtf8(opened.readAll());
+      opened.close(); QVERIFY(QFile::remove(log));
+    };
+    QString opened;
+    checkLaunch(picture, "F", png, &opened);
+    QVERIFY(QFileInfo(opened).absolutePath().startsWith(QDir::tempPath() + "/.fusion-files-open-"));
+    QCOMPARE(QFileInfo(opened).fileName(), picture);
+    QFile local(opened); QVERIFY(local.open(QIODevice::ReadOnly)); QCOMPARE(local.readAll(), png); local.close();
+    QVERIFY(QDir(QFileInfo(opened).absolutePath()).removeRecursively());
+    checkLaunch(picture, "U", png, &opened);
+    QCOMPARE(QUrl(opened), urlFor(picture));
+    const auto downloads = testPath + "/Downloads"; QVERIFY(QDir().mkdir(downloads));
+    Fusion::Preferences settings(config);
+    settings.settings.setValue(Fusion::NetworkOpenOptions::folderKey, downloads); settings.settings.sync();
+    QFile existing(downloads + '/' + archive); QVERIFY(existing.open(QIODevice::WriteOnly)); existing.write("previous"); existing.close();
+    checkLaunch(archive, "U", large, &opened);
+    if (QUrl(opened).isLocalFile()) opened = QUrl(opened).toLocalFile();
+    QCOMPARE(QFileInfo(opened).absolutePath(), downloads);
+    QVERIFY(opened.endsWith(".tar.gz")); QVERIFY(opened != existing.fileName());
+    QFile downloaded(opened); QVERIFY(downloaded.open(QIODevice::ReadOnly)); QCOMPARE(downloaded.readAll(), large);
+    QVERIFY(existing.open(QIODevice::ReadOnly)); QCOMPARE(existing.readAll(), QByteArray("previous"));
+    std::unique_ptr<KJob> missing(launch("missing.png", "F", 12));
+    missing->setAutoDelete(false); QSignalSpy failed(missing.get(), &KJob::result);
+    QVERIFY(failed.wait(20000)); QVERIFY(missing->error());
+    QVERIFY(!QFileInfo::exists(log));
+    QCOMPARE(QDir(downloads).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 2);
+  }
+
   void configureNetworkSavesChoicesAcrossWindows() {
     const auto path = testPath + "/settings.ini";
     FilesWindow window(Fusion::computerUrl(), false, path), other(Fusion::computerUrl(), false, path);
@@ -660,6 +808,12 @@ elif sys.argv[1:] == ['logout']:
         auto *tabs = dialog->findChild<QTabWidget *>("filesSettingsTabs");
         auto *master = dialog->findChild<QCheckBox *>("configureNetworkViewButtons");
         if (!tabs || !page || tabs->currentWidget() != page || !master || !master->isChecked()) return;
+        auto *folder = page->findChild<QLineEdit *>("configureNetworkOpenFolder");
+        auto *threshold = page->findChild<QSpinBox *>("configureNetworkOpenThreshold");
+        auto *reset = page->findChild<QPushButton *>("configureNetworkOpenFolderReset");
+        if (!folder || !threshold || !reset || !folder->text().isEmpty() || threshold->value() != 10 || reset->isEnabled()) return;
+        folder->setText(testPath); reset->click(); if (!folder->text().isEmpty()) return;
+        folder->setText(testPath); threshold->setValue(25);
         if (tabs->width() >= 690 && tabs->tabBar()->tabRect(tabs->count() - 1).right() >= tabs->width()) return;
         for (const auto &[mode, label] : DriveShelf::viewOptions()) {
           if (!mode.startsWith("win")) continue;
@@ -691,6 +845,8 @@ elif sys.argv[1:] == ['logout']:
     QVERIFY(driveHidden(window)); QTRY_VERIFY(driveHidden(other));
     for (auto *files : {&window, &other}) QVERIFY(files->browser()->network->findChild<QWidget *>("networkViewButtons")->isHidden());
     Fusion::Preferences reopened(path);
+    const auto options = Fusion::NetworkOpenOptions::read(reopened.settings);
+    QCOMPARE(options.folder, testPath); QCOMPARE(options.thresholdMB, 25);
     QVERIFY(!reopened.settings.value("network/showViewButtons", true).toBool());
     QVERIFY(reopened.settings.value("network/viewButtons/win7", false).toBool());
     QVERIFY(!reopened.settings.value("network/connections/google-drive", true).toBool());

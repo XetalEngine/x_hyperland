@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import uuid
 
@@ -68,16 +69,29 @@ def launch(data):
     urls = data.get('urls', [])
     if not urls or not all(isinstance(url, str) and '\0' not in url for url in urls):
         raise ValueError('Choose files to open.')
+    if data.get('desktop_file') and not data.get('remember') and not data.get('prepare_only'):
+        # Finish with the exact handler selected before a potentially long download.
+        app = Gio.DesktopAppInfo.new_from_filename(data['desktop_file'])
+        if app is None or not open_uris(app, urls):
+            raise ValueError('The selected application could not be started.')
+        return dict(ok=True)
     apps = default_apps.installed()
     mime = data.get('mime', '')
     command = data.get('command', '').strip()
     custom = None
     if command:
         # GLib parses desktop Exec arguments; never pass this through a shell.
-        flags = Gio.AppInfoCreateFlags.SUPPORTS_URIS
-        if data.get('terminal'):
-            flags |= Gio.AppInfoCreateFlags.NEEDS_TERMINAL
-        app = Gio.AppInfo.create_from_commandline(command, 'Custom application', flags)
+        # A typed program takes a local path unless its author specifies URI field codes.
+        fields = re.findall(r'%(?:%|[fFuU])', command)
+        if any(field != '%%' for field in fields):
+            entry = GLib.KeyFile()
+            for key, value in [('Type', 'Application'), ('Name', 'Custom application'), ('Exec', command)]:
+                entry.set_string('Desktop Entry', key, value)
+            entry.set_boolean('Desktop Entry', 'Terminal', bool(data.get('terminal')))
+            app = Gio.DesktopAppInfo.new_from_keyfile(entry)
+        else:
+            flags = Gio.AppInfoCreateFlags.NEEDS_TERMINAL if data.get('terminal') else Gio.AppInfoCreateFlags.NONE
+            app = Gio.AppInfo.create_from_commandline(command, 'Custom application', flags)
     else:
         app = apps.get(data.get('app')) if data.get('app') else Gio.AppInfo.get_default_for_type(mime, False)
     if app is None:
@@ -114,7 +128,7 @@ def launch(data):
                 raise
     if data.get('prepare_only'):
         return dict(ok=True, desktop_file=(app.get_filename() or '') if isinstance(app, Gio.DesktopAppInfo) else '',
-                    name=app.get_name(), command=app.get_commandline())
+                    name=app.get_name(), command=app.get_commandline(), supports_uris=app.supports_uris())
     if not open_uris(app, urls):
         raise ValueError('The application could not be started.')
     return dict(ok=True)
