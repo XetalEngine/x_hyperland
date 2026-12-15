@@ -298,7 +298,10 @@ QListWidget *NetworkView::makeList(const QString &name) {
         if (entry.key == driveKey) {
           auto *drive = GoogleDrive::instance();
           menu.addAction(FusionI18n::text("Open Drive on the web"), this, [this] { GoogleDrive::openWebsite(this); });
-          if (drive->signedIn()) menu.addAction(FusionI18n::text("Log out"), this, [this, drive] { drive->logout(this); });
+          if (drive->signedIn()) {
+            menu.addAction(FusionI18n::text("Upload status"), this, [this, drive] { drive->uploadStatus(this); });
+            menu.addAction(FusionI18n::text("Log out"), this, [this, drive] { drive->logout(this); });
+          }
           else menu.addAction(FusionI18n::text("Use my own Google app…"), this, [this, drive] {
             drive->setUpApp(this, [this](const QUrl &url) { emit locationRequested(url, false); });
           });

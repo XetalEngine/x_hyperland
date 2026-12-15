@@ -36,6 +36,8 @@ class DefaultAppsTests(unittest.TestCase):
             (self.data/'applications'/('fixture-'+name+'.desktop')).write_text(
                 '[Desktop Entry]\nType=Application\nName='+label+'\nExec=/bin/true %U\n'
                 'MimeType=application/pdf;image/png;audio/mpeg;x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;inode/directory;\n')
+        (self.data/'applications/xetal-paint.desktop').write_text(
+            '[Desktop Entry]\nType=Application\nName=Paint\nExec=/bin/true %f\nCategories=Graphics;RasterGraphics;\n')
         self.runner = ('import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); '
                        'import default_apps as d; d.ROOT=Path(sys.argv[2]); '
                        'sys.argv=[sys.argv[0],*sys.argv[3:]]; raise SystemExit(d.main())')
@@ -57,13 +59,32 @@ class DefaultAppsTests(unittest.TestCase):
     def test_inventory_does_not_write_and_includes_extensions_and_protocols(self):
         before = {p: p.read_bytes() for p in self.base.rglob('*') if p.is_file()}
         snapshot = self.call()
-        self.assertEqual(len(snapshot['roles']), 12)
+        self.assertEqual(len(snapshot['roles']), 13)
         self.assertIn('fixture-new.desktop', [a['id'] for a in snapshot['apps']])
         types = {t['id']: t for t in snapshot['filetypes']}
         self.assertIn('*.pdf', types['application/pdf']['extensions'])
         self.assertEqual(types['application/pdf']['default'], 'fixture-old.desktop')
         self.assertIn('x-scheme-handler/https', types)
         self.assertEqual(before, {p: p.read_bytes() for p in self.base.rglob('*') if p.is_file()})
+
+    def test_picture_editor_follows_its_own_preference_and_undo(self):
+        def card():
+            return next(r for r in self.call()['roles'] if r['id'] == 'picture-editor')
+        original = self.call()
+        self.assertEqual(card()['default'], 'xetal-paint.desktop')
+        self.assertIn('xetal-paint.desktop', card()['recommended'])
+        self.assertEqual(card()['types'], [])
+        files = [self.config/'mimeapps.list', self.profile/'desktop/config/mimeapps.list']
+        before = [file.read_bytes() for file in files]
+        applied = self.apply(role='picture-editor')
+        self.assertEqual(card()['default'], 'fixture-new.desktop')
+        self.assertEqual(before, [file.read_bytes() for file in files])
+        self.call('apply', dict(app='fixture-old.desktop', role='picture-editor', revision=original['revision']), okay=False)
+        (self.data/'applications/fixture-new.desktop').unlink()
+        self.assertEqual(card()['default'], 'xetal-paint.desktop')
+        self.call('undo', dict(token=applied['undo']))
+        self.assertFalse((self.profile/'control_panel/state/default-apps/picture-editor').exists())
+        self.assertEqual(before, [file.read_bytes() for file in files])
 
     def test_apply_preserves_unrelated_entries_and_undo_restores_exact_files(self):
         result = self.apply(type='application/pdf')

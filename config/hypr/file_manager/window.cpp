@@ -2,6 +2,7 @@
 #include "window.h"
 #include "window_size.h"
 #include "google_drive.h"
+#include "google_drive_uploads.h"
 #include "icon_labels.h"
 #include "appearance.h"
 #include "properties.h"
@@ -578,11 +579,12 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   auto *layout = new QVBoxLayout(body);
   layout->setContentsMargins(0, 0, 0, 0);
   setCentralWidget(body);
+  if (!this->geometryKey.startsWith("picker/")) layout->addWidget(DriveUploads::indicator(this));
   paneDivider = new QSplitter(Qt::Horizontal);
   paneDivider->setObjectName("splitViewDivider");
   paneDivider->setChildrenCollapsible(false);
   paneDivider->setHandleWidth(7);
-  layout->addWidget(paneDivider);
+  layout->addWidget(paneDivider, 1);
   connect(drives, &Drives::changed, this, [this] { rebuildPlaces(); });
   connect(drives, &Drives::message, this, &FilesWindow::message);
   connect(drives, &Drives::browse, this, [this](const QUrl &url, QWidget *origin) {
@@ -1618,6 +1620,7 @@ void FilesWindow::placeMenu(const QPoint &point) {
   if (item == active->googleDrivePlace) {
     menu.addAction(Fusion::menuIcon("tab-new"), FusionI18n::text("Open in new tab"), this, [this] { openGoogleDrive(true); });
     menu.addAction(FusionI18n::text("Open Drive on the web"), this, [this] { GoogleDrive::openWebsite(this); });
+    menu.addAction(FusionI18n::text("Upload status"), this, [this] { GoogleDrive::instance()->uploadStatus(this); });
     menu.addAction(FusionI18n::text("Log out"), this, [this] { GoogleDrive::instance()->logout(this); });
   } else if (url.isValid())
     menu.addAction(Fusion::menuIcon("tab-new"), FusionI18n::text("Open in new tab"), this,
@@ -1930,6 +1933,10 @@ void FilesWindow::runAction(const QString &id) {
     archive(id == "extract");
     return;
   }
+  if (id == "edit") {
+    track(Fusion::editTextFiles(items, this, preferences.settings.fileName()));
+    return;
+  }
   if (id == "openWith") {
     chooseApplication(items);
     return;
@@ -2195,9 +2202,11 @@ void FilesWindow::fileMenu(const QPoint &point) {
       continue;
     }
     if (id == "openWith" && directories) continue;
+    if (id == "edit" && !Fusion::canEditText(items)) continue;
     if (id == "paste" && ((!items.isEmpty() && !folderTarget) || !Fusion::fileDropDestination(pasteTarget) || browser()->searchActive())) continue;
     Fusion::menuSection(&menu, id);
     QString label = entry["name"].toString(), icon = entry["icon"].toString();
+    if (id == "edit" && label == "Edit") label = FusionI18n::text("Edit");
     if (id == "copyPath" && icon == "edit-copy") icon = "edit-copy-path";
     if (id == "trash" && Fusion::requiresPermanentRemoval(items.urlList())) {
       label = "Delete permanently…";
@@ -2225,6 +2234,8 @@ void FilesWindow::fileMenu(const QPoint &point) {
       else runAction(id);
     });
   }
+  if (items.size() == 1 && GoogleDrive::contains(items.first().url()))
+    GoogleDrive::instance()->addSharingMenu(menu, this, items.first().url());
   menu.exec(point);
 }
 void FilesWindow::customAction(const QVariantMap &entry) {

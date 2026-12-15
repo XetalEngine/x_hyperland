@@ -1,4 +1,5 @@
 #include "desktop_actions.h"
+#include "../language/translation.hpp"
 #include "menu_icons.h"
 #include "applications.h"
 #include "core.h"
@@ -280,6 +281,7 @@ QString DesktopActions::Menu(const QStringList &sources) {
     if (id == "execute" && (files.size() != 1 || Fusion::executionCommand(files.first()).isEmpty())) continue;
     if ((id == "openTab" || id == "pin") && !directories) continue;
     if (id == "openWith" && directories) continue;
+    if (id == "edit" && !Fusion::canEditText(items)) continue;
     if (id == "compress" || id == "extract") {
       if (!addedArchive) {
         Fusion::menuSection(fileMenu, id);
@@ -292,12 +294,14 @@ QString DesktopActions::Menu(const QStringList &sources) {
     auto icon = entry["icon"].toString();
     if (id == "copyPath" && icon == "edit-copy") icon = "edit-copy-path";
     auto label = id == "openTab" ? QString("Open in floating window") : entry["name"].toString();
+    if (id == "edit" && label == "Edit") label = FusionI18n::text("Edit");
     if (id == "trash" && Fusion::requiresPermanentRemoval(files)) { label = "Delete permanently…"; icon = "edit-delete"; }
     auto *action = fileMenu->addAction(Fusion::menuIcon(icon), label);
     action->setProperty("desktopAction", id);
     action->setProperty("iconName", icon);
     if (id == "rename") action->setEnabled(files.size() == 1);
-    connect(action, &QAction::triggered, this, [this, id, sources, files, directory, entry] {
+    connect(action, &QAction::triggered, this, [this, id, sources, files, items, directory, entry] {
+      if (id == "edit") { track(Fusion::editTextFiles(items, nullptr)); return; }
       if (id == "open" || id == "openTab" || id == "openWith") { Open(sources, id == "openWith"); return; }
       if (id == "properties") { Properties(sources); return; }
       if (id == "pin") {

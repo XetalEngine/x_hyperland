@@ -14,7 +14,7 @@ import cairo
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 import icons_model as model
 import menu_icons
 from desktop_files import Files
@@ -63,6 +63,7 @@ class Tile(Gtk.EventBox):
         self.renaming = False
         self.drag_context = None
         self.drag_payload, self.drag_urls = {}, []
+        self.hit_region = cairo.Region()
         # Paint the themed selection/hover background on the tile's RGBA
         # window; an input-only EventBox would paint only the label color.
         self.set_visible_window(True); self.set_above_child(True)
@@ -84,6 +85,7 @@ class Tile(Gtk.EventBox):
         box.pack_start(label, True, True, 0)
         self.add(box)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.connect_after('size-allocate', self.update_hit_region)
         self.connect('button-press-event', self.pressed)
         self.connect('button-release-event', self.released)
         self.connect('motion-notify-event', self.motion)
@@ -132,14 +134,60 @@ class Tile(Gtk.EventBox):
         self.label.set_text(controller.labels.text(name, layout, width, selected))
         self.label.set_size_request(width, -1)
         self.get_accessible().set_name(name)
+        self.update_hit_region()
         if selected and self.get_realized():
             self.get_window().raise_()
 
-    def draw_shortcut(self, image, cr):
-        if not self.shortcut: return False
+    def update_hit_region(self, *_):
+        if not self.get_realized(): return
+        image_pos = self.image.translate_coordinates(self, 0, 0)
+        if image_pos is None: return
+        region = cairo.Region()
+        width, height = self.image.get_allocated_width(), self.image.get_allocated_height()
+        natural = self.image.get_preferred_size()[1]
+        w, h = min(width, natural.width), min(height, natural.height)
+        region.union(cairo.RectangleInt(image_pos[0]+(width-w)//2, image_pos[1]+(height-h)//2, w, h))
+        if self.shortcut:
+            x, y, badge = self.shortcut_geometry()
+            region.union(cairo.RectangleInt(image_pos[0]+int(x), image_pos[1]+int(y), badge, badge))
+        if self.editor:
+            origin = self.editor.translate_coordinates(self, 0, 0)
+            if origin:
+                region.union(cairo.RectangleInt(*origin, self.editor.get_allocated_width(), self.editor.get_allocated_height()))
+        else:
+            # GTK gives layout offsets in the label's parent window. Pango
+            # supplies each line's actual width and centered position, including
+            # short final lines, RTL text and the expanded selected filename.
+            origin = self.label.translate_coordinates(self, 0, 0)
+            if origin:
+                ox, oy = self.label.get_layout_offsets()
+                allocation = self.label.get_allocation()
+                ox += origin[0] - allocation.x
+                oy += origin[1] - allocation.y
+                lines = self.label.get_layout().get_iter()
+                while True:
+                    _, line = lines.get_line_extents()
+                    if line.width:
+                        left = math.floor(line.x/Pango.SCALE)-2
+                        right = math.ceil((line.x+line.width)/Pango.SCALE)+2
+                        top = math.floor(line.y/Pango.SCALE)
+                        bottom = math.ceil((line.y+line.height)/Pango.SCALE)
+                        region.union(cairo.RectangleInt(ox+left, oy+top, right-left, bottom-top))
+                    if not lines.next_line(): break
+        if region != self.hit_region:
+            self.hit_region = region
+            # Let GTK route presses, native drags, tooltips and hover over the
+            # padding directly to the canvas, with the canvas's coordinates.
+            self.input_shape_combine_region(region)
+
+    def shortcut_geometry(self):
         size = self.canvas.controller.settings['size']
         badge = max(15, round(size*.30))
-        x, y = (image.get_allocated_width()-size)/2, (image.get_allocated_height()+size)/2-badge
+        return (self.image.get_allocated_width()-size)/2, (self.image.get_allocated_height()+size)/2-badge, badge
+
+    def draw_shortcut(self, image, cr):
+        if not self.shortcut: return False
+        x, y, badge = self.shortcut_geometry()
         cr.save(); cr.translate(x, y)
         r = 4
         for cx, cy, angle in [(badge-r,r,-90),(badge-r,badge-r,0),(r,badge-r,90),(r,r,180)]:
@@ -201,6 +249,7 @@ class Tile(Gtk.EventBox):
         if self.editor: return False
         if event.button not in (1, 3): return False
         controller = self.canvas.controller
+        self.canvas.search = ''
         self.canvas.grab_focus()
         if event.button == 3:
             if self.name not in controller.selected:
@@ -386,12 +435,20 @@ class Canvas(Gtk.Layout):
             tile.image.set_opacity(.45 if cut else 1)
 
     def hit(self, x, y):
-        width, height = self.cell_size
-        return next((name for name, (a, b) in reversed(list(self.positions.items()))
-                     if a <= x < a+width and b <= y < b+height), None)
+        # Selected tiles with expanded labels are raised above their neighbors.
+        width, _ = self.cell_size
+        matches = (name for name, (left, top) in reversed(self.positions.items())
+                   if left <= x < left+width and top <= y < top+self.tiles[name].layout_height
+                   and self.tiles[name].hit_region.contains_point(math.floor(x-left), math.floor(y-top)))
+        first = None
+        for name in matches:
+            if name in self.controller.selected: return name
+            if first is None: first = name
+        return first
 
     def pressed(self, _widget, event):
         if not self.controller.settings['enabled'] or event.button != 1: return False
+        self.search = ''
         self.grab_focus()
         keep = bool(event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK))
         initial = set(self.controller.selected) if keep else set()
@@ -402,9 +459,13 @@ class Canvas(Gtk.Layout):
     def select_to(self, end_x, end_y):
         x1, x2 = sorted((self.rubber[0], end_x))
         y1, y2 = sorted((self.rubber[1], end_y))
-        width, height = self.cell_size
+        left, top = math.floor(x1), math.floor(y1)
+        width, height = math.ceil(x2)-left, math.ceil(y2)-top
+        cell_width, _ = self.cell_size
         selected = {name for name, (x, y) in self.positions.items()
-                    if x < x2 and x+width > x1 and y < y2 and y+height > y1}
+                    if x < x2 and x+cell_width > x1 and y < y2 and y+self.tiles[name].layout_height > y1
+                    and width and height and self.tiles[name].hit_region.contains_rectangle(
+                        cairo.RectangleInt(left-x, top-y, width, height)) != cairo.RegionOverlap.OUT}
         self.controller.select(selected | self.rubber[4])
 
     @staticmethod
@@ -459,7 +520,7 @@ class Canvas(Gtk.Layout):
         return False
 
     def key(self, _widget, event):
-        if not self.controller.settings['enabled']: return False
+        if not self.controller.settings['enabled'] or isinstance(self.surface.get_focus(), Gtk.Entry): return False
         key = Gdk.keyval_name(event.keyval)
         control = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
         alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
@@ -498,14 +559,40 @@ class Canvas(Gtk.Layout):
                 target = min(candidates)[1] if candidates else current
             self.controller.anchor = target
             self.controller.select((self.controller.selected if event.state & Gdk.ModifierType.SHIFT_MASK else set()) | {target})
-        elif not control and event.string and event.string.isprintable():
-            now = time.monotonic()
-            self.search = (self.search if now-self.search_time < 1 else '')+event.string.casefold()
-            self.search_time = now
-            match = next((name for name in self.positions if name.casefold().startswith(self.search)), None)
-            if match: self.controller.select({match})
+        elif not control and not alt and not event.state & (Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK):
+            code = Gdk.keyval_to_unicode(event.keyval)
+            text = getattr(event, 'string', '') or (chr(code) if code else '')
+            if not text or not text.isprintable(): return False
+            self.select_by_prefix(text.casefold())
+            return True
         else: return False
+        self.search = ''
         return True
+
+    def select_by_prefix(self, text):
+        now = time.monotonic()
+        previous = self.search if now-self.search_time < 1 else ''
+        prefix = text if previous == text else previous+text
+        names = [(name, self.tiles[name].info.get_display_name().casefold()) for name in self.positions]
+        matches = [name for name, display in names if display.startswith(prefix)]
+        if not matches and prefix != text:
+            prefix = text
+            matches = [name for name, display in names if display.startswith(prefix)]
+        self.search, self.search_time = prefix, now
+        if not matches: return
+        current = self.controller.anchor
+        if current not in self.controller.selected and len(self.controller.selected) == 1:
+            current = next(iter(self.controller.selected))
+        if prefix == text and current in matches and current in self.controller.selected:
+            target = matches[(matches.index(current)+1) % len(matches)]
+        else:
+            target = matches[0]
+        self.controller.anchor = target
+        self.controller.select({target})
+        x, y = self.positions[target]
+        tile = self.tiles[target]
+        self.get_hadjustment().clamp_page(x, x+tile.get_allocated_width())
+        self.get_vadjustment().clamp_page(y, y+tile.layout_height)
 
     def file_menu(self, event):
         target = self.controller.pointer_target(self)

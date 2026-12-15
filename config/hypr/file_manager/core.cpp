@@ -120,6 +120,7 @@ QList<QVariantMap> menuDefaults() {
   const QList<QStringList> definitions{
       {"execute", "Execute", "system-run"},
       {"open", "Open", "document-open"},
+      {"edit", "Edit", "document-edit"},
       {"openTab", "Open in new tab", "tab-new"},
       {"openWith", "Open with…", "application-x-executable"},
       {"pin", "Pin to quick access", "bookmark-new"},
@@ -305,7 +306,8 @@ void Preferences::setPlaces(const QList<QVariantMap> &places) {
   writeList(settings, "places", places);
 }
 QList<QVariantMap> Preferences::menu(const QString &scope) const {
-  auto entries = readList(settings, scope, menuDefaults());
+  const auto defaults = menuDefaults();
+  auto entries = readList(settings, scope, defaults);
   if (std::none_of(entries.cbegin(), entries.cend(), [](const auto &entry) {
         return entry.value("id").toString() == "execute";
       })) {
@@ -339,10 +341,17 @@ QList<QVariantMap> Preferences::menu(const QString &scope) const {
     if (anchor != entries.end()) ++anchor;
     entries.insert(anchor, {{"id", "burnIso"}, {"name", "Burn ISO…"}, {"icon", "media-optical"}, {"enabled", true}});
   }
+  if (settings.value(scope + "LayoutVersion", 0).toInt() < 3 &&
+      std::none_of(entries.cbegin(), entries.cend(), [](const auto &e) { return e["id"] == "edit"; })) {
+    auto anchor = std::find_if(entries.begin(), entries.end(), [](const auto &e) { return e["id"] == "open"; });
+    if (anchor != entries.end()) ++anchor;
+    const auto edit = std::find_if(defaults.cbegin(), defaults.cend(), [](const auto &e) { return e["id"] == "edit"; });
+    entries.insert(anchor, *edit);
+  }
   return entries;
 }
 void Preferences::setMenu(const QList<QVariantMap> &entries, const QString &scope) {
-  settings.setValue(scope + "LayoutVersion", 2);
+  settings.setValue(scope + "LayoutVersion", 3);
   writeList(settings, scope, entries);
 }
 } // namespace Fusion

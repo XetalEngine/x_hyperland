@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 
-def check_drag_actions(root, build, desktop, positions, spawn, ctl, run, gesture, wait):
+def check_drag_actions(root, build, desktop, icon_points, spawn, ctl, run, gesture, wait):
     source = desktop.parent/'Transfers'; source.mkdir()
     (source/'Target').mkdir()
     for name in ('Copy.txt', 'Move.txt', 'Link.txt', 'Local.txt'):
@@ -38,8 +38,8 @@ def check_drag_actions(root, build, desktop, positions, spawn, ctl, run, gesture
 
     def icon(name):
         def point():
-            wait(lambda: name in positions(), 'Desktop icon '+name)
-            x, y = positions()[name]; return x+40, y+26
+            wait(lambda: name in icon_points(), 'Desktop icon '+name)
+            return icon_points()[name]
         return point
 
     captures = []

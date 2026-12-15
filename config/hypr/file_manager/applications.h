@@ -21,5 +21,7 @@ private:
   void filter();
   void updateChoice();
 };
+bool canEditText(const KFileItemList &items);
+KJob *editTextFiles(const KFileItemList &items, QWidget *parent, const QString &settingsFile = {});
 KJob *launchApplication(QJsonObject request, QWidget *parent, const KFileItemList &items = {}, const QString &settingsFile = {});
 }

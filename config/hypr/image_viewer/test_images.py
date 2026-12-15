@@ -119,7 +119,7 @@ class ImageTests(unittest.TestCase):
         window = self.viewer(self.first); canvas = window.canvas
         original = self.first.read_bytes()
         menu = window.context_menu(); self.addCleanup(menu.deleteLater)
-        actions = {action.text(): action for action in menu.actions() if not action.isSeparator()}
+        actions = {action.text(): action for action in menu.actions() if not action.isSeparator() and action.objectName() != 'editPicture'}
         self.assertEqual(set(actions), {'Rotate left', 'Rotate right', 'Set as wallpaper'})
         actions['Rotate right'].trigger()
         self.assertEqual(canvas.rotation, 90)
@@ -150,6 +150,24 @@ class ImageTests(unittest.TestCase):
             self.assertTrue(all(not action.isEnabled() for action in menu.actions() if not action.isSeparator()))
         disabled(); window.open_path(self.first); disabled()
         pending[-1][2]('Image was removed'); disabled()
+
+    def test_edit_opens_the_current_file_with_the_selected_editor(self):
+        window = self.viewer(self.first)
+        window.next.click()
+        with patch.object(app.default_apps, 'picture_editor') as resolve:
+            editor = resolve.return_value
+            editor.get_display_name.return_value = 'Pen & Ink'
+            menu = window.context_menu(); self.addCleanup(menu.deleteLater)
+            edit = next(a for a in menu.actions() if a.objectName() == 'editPicture')
+            self.assertEqual(edit.text(), 'Edit with Pen && Ink')
+            edit.trigger()
+            files, _ = editor.launch.call_args.args
+            self.assertEqual([f.get_path() for f in files], [str(self.root/'photo2.PNG')])
+            editor.launch.reset_mock()
+            (self.root/'photo2.PNG').unlink()
+            edit.trigger()
+            editor.launch.assert_not_called()
+            self.assertIn('no longer available', window.notice.text())
 
     def test_wallpaper_menu_sends_current_frame_and_rotation(self):
         window=self.viewer(self.first);window.canvas.rotate_image(90)

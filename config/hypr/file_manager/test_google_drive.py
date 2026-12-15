@@ -4,16 +4,74 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
+import socket
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
 from PIL import Image
 import google_drive as gd
+from google_drive_progress import UploadProgress
 
 
 TEST_CLIENT = {'client_id': 'fixture.apps.googleusercontent.com', 'client_secret': 'fixture-value'}
+
+
+class UploadProgressTests(unittest.TestCase):
+    def test_queue_bytes_come_from_uploads_and_completion_requires_a_receipt(self):
+        feed = UploadProgress()
+        vfs = {'fs': 'fusion:', 'diskCache': {}}
+        name = 'folder/report.txt'
+        queue = {'id': 1, 'name': name, 'size': 100, 'tries': 0, 'uploading': False}
+        upload = {'dstFs': 'fusion:', 'name': name, 'size': 100, 'bytes': 42, 'speedAvg': 10}
+        download = dict(upload, dstFs='/tmp/cache', bytes=96)
+        old = dict(upload, checked=False, what='transferring', started_at='1', completed_at='2', error='')
+        receipt = dict(old, started_at='3', completed_at='4', bytes=100)
+        def tick(t, queued=(), active=(), history=(old,)):
+            return feed.snapshot(vfs, queued, active, history, t)
+        self.assertFalse(tick(0)['recent'])
+        self.assertEqual(tick(1, [queue])['rows'][0]['state'], 'waiting')
+        queue['uploading'] = True
+        item = tick(2, [queue], [upload, download])['rows'][0]
+        self.assertEqual((item['bytes'], item['speed'], item['state']), (42, 10, 'uploading'))
+        next_sample = tick(2.5, [queue], [dict(upload, bytes=52, speedAvg=0)])['rows'][0]
+        self.assertGreater(next_sample['speed'], 0)
+        self.assertEqual(tick(3, [queue], [dict(upload, bytes=100)])['rows'][0]['state'], 'finalizing')
+        self.assertEqual(tick(4)['confirming'], name)
+        self.assertFalse(tick(5, history=[old, dict(receipt, dstFs='/tmp/cache')])['recent'])
+        complete = tick(6, history=[old, receipt])
+        self.assertEqual((complete['last']['state'], complete['last']['bytes']), ('complete', 100))
+        self.assertTrue(complete['recent'])
+        self.assertFalse(tick(14, history=[old, receipt])['recent'])
+        # A very small file can finish entirely between two polls.
+        fast = dict(receipt, name='empty', size=0, bytes=0, started_at='5', completed_at='6')
+        self.assertEqual(tick(15, history=[old, receipt, fast])['last']['name'], 'empty')
+
+    def test_overlapping_snapshots_retries_and_missing_or_failed_uploads(self):
+        feed = UploadProgress()
+        vfs = {'fs': 'fusion:', 'diskCache': {}}
+        file = {'id': 1, 'name': 'one', 'size': 10, 'tries': 0, 'uploading': True}
+        waiting = dict(file, id=2, name='two', uploading=False)
+        def tick(t, queue, history=()):
+            return feed.snapshot(vfs, queue, [], history, t)
+        receipt = {'name': 'one', 'dstFs': 'fusion:', 'size': 10, 'bytes': 10, 'checked': False,
+                   'what': 'transferring', 'started_at': 'a', 'completed_at': 'b', 'error': 'context canceled'}
+        tick(0, [file, waiting])
+        self.assertEqual(tick(1, [file, waiting], [receipt])['last']['state'], 'canceled')
+        retry = dict(file, tries=1, uploading=False)
+        self.assertEqual(tick(2, [waiting, retry], [receipt])['rows'][0]['state'], 'retrying')
+        success = dict(receipt, started_at='c', completed_at='d', error='')
+        tick(3, [dict(retry, uploading=True), waiting], [receipt, success])
+        update = tick(4, [waiting], [receipt, success])
+        self.assertEqual((update['confirming'], update['last']['state']), ('', 'complete'))
+        self.assertEqual(tick(5, [], [receipt, success])['confirming'], 'two')
+        update = tick(9, [], [receipt, success])
+        self.assertEqual((update['last']['name'], update['last']['state']), ('two', 'unconfirmed'))
+        denied = dict(receipt, started_at='e', completed_at='f', error='permission denied')
+        self.assertEqual(tick(10, [], [receipt, success, denied])['last']['state'], 'failed')
 
 
 class DriveTests(unittest.TestCase):
@@ -24,7 +82,7 @@ class DriveTests(unittest.TestCase):
         runtime = self.root / 'runtime'
         runtime.mkdir(mode=0o700)
         env = patch.dict(os.environ, XDG_RUNTIME_DIR=str(runtime), XDG_CONFIG_HOME=str(self.root / 'config'),
-                         XDG_DATA_HOME=str(self.root / 'data'))
+                         XDG_DATA_HOME=str(self.root / 'data'), XDG_CACHE_HOME=str(self.root / 'cache'))
         env.start()
         self.addCleanup(env.stop)
         self.system_client = self.root / 'system.json'
@@ -127,21 +185,121 @@ class DriveTests(unittest.TestCase):
             self.assertEqual(gd.profile_info(config, self.root), 'Drive User')
             network.open.assert_called_once()
 
+    def test_private_and_viewer_links_only_change_anyone_grants(self):
+        from google_drive_sharing import DriveSharing, SharingError
+        sharing = DriveSharing('fixture', 'file-id')
+        public = []
+        grants = [dict(id='owner', type='user', role='owner'), dict(id='team', type='group', role='writer')]
+        calls = []
+        def request(suffix='', method='GET', data=None, **params):
+            if not suffix:
+                return {'capabilities': {'canShare': True}, 'resourceKey': 'fixture-key'}
+            if method == 'GET':
+                return {'permissions': grants, 'nextPageToken': 'two'} if 'pageToken' not in params else {'permissions': public}
+            calls.append((method, suffix, data))
+            if method == 'POST':
+                public.append(dict(id='anyoneWithLink', **data))
+            elif method == 'PATCH':
+                public[0].update(data)
+            elif method == 'DELETE':
+                public.clear()
+            return {}
+        with patch.object(sharing, 'request', side_effect=request):
+            self.assertEqual(sharing.apply('link')['url'], 'https://drive.google.com/open?id=file-id&resourcekey=fixture-key')
+            self.assertEqual(public[0]['role'], 'reader')
+            self.assertIs(public[0]['allowFileDiscovery'], False)
+            sharing.apply('link')
+            self.assertEqual(len(calls), 1)
+            public[0].update(role='writer', allowFileDiscovery=True)
+            sharing.apply('link')
+            self.assertEqual(calls[-1][0], 'PATCH')
+            public[0]['permissionDetails'] = [{'inherited': True}]
+            with self.assertRaisesRegex(SharingError, 'inherits'):
+                sharing.apply('private')
+            public[0].pop('permissionDetails')
+            self.assertEqual(sharing.apply('private'), {'access': 'private'})
+            sharing.apply('private')
+            self.assertEqual([c[:2] for c in calls], [('POST','/permissions'), ('PATCH','/permissions/anyoneWithLink'),
+                                                     ('DELETE','/permissions/anyoneWithLink')])
+            self.assertEqual([p['id'] for p in grants], ['owner', 'team'])
+
+    def test_sharing_resolves_one_item_in_the_connected_mount(self):
+        identity = 'a' * 32
+        folder = self.drive.session
+        folder.mkdir(); (folder/'session.key').write_bytes(b'fixture')
+        (folder/'profile.json').write_text(json.dumps({'id': identity}))
+        path = self.drive.mount_path(identity)
+        selection = dict(access='private', path=str(path/'Folder'/'A #1.txt'))
+        def rows(*names):
+            return (0, json.dumps([dict(Name=n, ID='item-'+str(i)) for i, n in enumerate(names)]).encode())
+        with patch.object(gd, 'device_at', return_value=('fuse.rclone', 'fusion-drive-' + identity)), patch.object(gd, 'run') as provider, patch.object(gd, 'DriveSharing') as api:
+            for invalid in (path, path.parent/'another', path/'..'/'elsewhere'):
+                with self.subTest(path=invalid), self.assertRaises(gd.DriveError):
+                    self.drive.share(dict(selection, path=str(invalid)))
+            provider.assert_not_called()
+            provider.side_effect = [rows('Folder', 'Folder')]
+            with self.assertRaisesRegex(gd.DriveError, 'distinct names'):
+                self.drive.share(selection)
+            provider.side_effect = [rows('Folder'), rows('Other', 'A #1.txt'), (0, b'{"fusion":{"token":"{\\"access_token\\":\\"fixture\\"}"}}')]
+            self.drive.share(selection)
+            api.assert_called_once_with('fixture', 'item-1')
+            api.return_value.apply.assert_called_once_with('private')
+
+    def test_offline_logout_preserves_unsynced_files_and_account(self):
+        identity = 'a' * 32
+        self.drive.saved.mkdir()
+        (self.drive.saved/'profile.json').write_text(json.dumps({'id': identity}))
+        meta = self.drive.cache_path(identity)/'vfsMeta'/'fusion'/'folder'
+        meta.mkdir(parents=True)
+        (meta/'picture.jpg').write_text('{"Dirty": true}')
+        with self.assertRaisesRegex(gd.DriveError, 'uploads to finish'):
+            self.drive.logout()
+        self.assertTrue(self.drive.saved.exists())
+        self.assertTrue((meta/'picture.jpg').is_file())
+
+    def test_crashed_daemon_socket_is_recovered_without_removing_other_files(self):
+        path = self.drive.control_socket()
+        with socket.socket(socket.AF_UNIX) as old:
+            old.bind(str(path))
+            old.listen()
+            self.assertTrue(self.drive.control_running())
+        self.assertTrue(path.is_socket())
+        self.assertFalse(self.drive.control_running())
+        self.drive.release_old_control()
+        self.assertFalse(path.exists())
+        path.write_text('preserve this file')
+        with self.assertRaisesRegex(gd.DriveError, 'Another file'):
+            self.drive.release_old_control()
+        self.assertEqual(path.read_text(), 'preserve this file')
+
     @unittest.skipUnless(os.environ.get('FUSION_TEST_DRIVE_FUSE'), 'explicit local FUSE smoke test')
     def test_mount_copy_busy_logout_and_session_fallback(self):
         # rclone serves a disposable local directory. Only OAuth consent and the
         # Google profile response are substituted. Encryption and FUSE are real.
         remote = self.root / 'fixture'
         remote.mkdir()
+        (remote/'already.txt').write_text('existing file')
         rclone = shutil.which('rclone')
         self.assertTrue(rclone)
         actual_run = gd.run
         keys = {}
+        legacy = True
 
         def run(args, **kwargs):
+            nonlocal legacy
             if 'update' in args:
                 self.assertNotIn('RCLONE_CONFIG_PASS', kwargs['env'])
                 args = [*args[:args.index('config')], 'config', 'create', 'fusion', 'alias', 'remote=' + str(remote)]
+            if 'mount' in args and legacy:
+                legacy = False
+                args = list(args)
+                args[args.index('--vfs-cache-mode') + 1] = 'off'
+                args.remove('--rc')
+                for option in ('--rc-addr', '--cache-dir', '--vfs-write-back'):
+                    index = args.index(option)
+                    del args[index:index+2]
+            if 'mount' in args and persistent and os.environ.get('FUSION_TEST_DRIVE_QT'):
+                args = [*args, '--bwlimit', '32M']
             code, output = actual_run(args, **kwargs)
             if 'dump' in args:
                 record = json.loads(output)
@@ -180,21 +338,50 @@ class DriveTests(unittest.TestCase):
                                      {'id': identity, 'name': 'Fixture User', 'app_name': label})
                     self.assertFalse((self.drive.saved / 'session.key').exists())
                     self.assertEqual(gd.device_at(path), ('fuse.rclone', 'fusion-drive-' + identity))
+                    if persistent:
+                        self.assertFalse(self.drive.control_socket().is_socket())
+                        with (path/'already.txt').open('rb'), self.assertRaisesRegex(gd.DriveError, 'Drive is in use'):
+                            self.drive.prepare_upload(str(path))
+                        self.assertEqual(self.drive.prepare_upload(str(path))['path'], str(path))
+                        self.assertTrue(self.drive.control_socket().is_socket())
                     self.assertEqual(gd.Drive().open()['path'], str(path))
+                    (remote/'sample.txt').unlink(missing_ok=True)
                     (path / 'sample.txt').write_bytes(b'contents')
-                    self.assertEqual((remote / 'sample.txt').read_bytes(), b'contents')
                     self.assertEqual((path / 'sample.txt').read_bytes(), b'contents')
+                    deadline = time.monotonic() + 12
+                    while time.monotonic() < deadline:
+                        cache = self.drive.upload_status()
+                        if not cache['uploadsInProgress'] and not cache['uploadsQueued'] and (remote/'sample.txt').exists():
+                            break
+                        time.sleep(.1)
+                    self.assertEqual((remote / 'sample.txt').read_bytes(), b'contents')
                     self.drive.unmount(path, identity)
                     self.assertEqual(path.stat().st_mode & 0o777, 0o500)
                     self.assertEqual(gd.Drive().open()['path'], str(path))
                     with (path / 'sample.txt').open('rb'), self.assertRaisesRegex(gd.DriveError, 'Drive is in use'):
                         self.drive.logout()
                     self.assertIsNotNone(self.drive.account())
+                    if persistent:
+                        daemons = []
+                        for command in Path('/proc').glob('[0-9]*/cmdline'):
+                            try:
+                                args = command.read_bytes().split(b'\0')
+                            except OSError:
+                                continue
+                            if b'mount' in args and os.fsencode(path) in args and os.fsencode('fusion-drive-' + identity) in args:
+                                daemons.append(int(command.parent.name))
+                        self.assertEqual(len(daemons), 1)
+                        os.kill(daemons[0], signal.SIGKILL)
+                        deadline = time.monotonic() + 4
+                        while self.drive.control_running() and time.monotonic() < deadline:
+                            time.sleep(.025)
+                        self.assertEqual(self.drive.prepare_upload(str(path))['path'], str(path))
+                        self.assertEqual((path/'sample.txt').read_bytes(), b'contents')
                     qt_test = os.environ.get('FUSION_TEST_DRIVE_QT')
                     if qt_test and persistent:
-                        subprocess.run([qt_test, 'googleDriveTransferRoundTrip'], check=True, timeout=45,
+                        subprocess.run([qt_test, 'googleDriveTransferRoundTrip'], check=True, timeout=80,
                                        env=dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QPA_PLATFORMTHEME='',
-                                                FUSION_TEST_GOOGLE_DRIVE_MOUNT=str(path)))
+                                                FUSION_TEST_GOOGLE_DRIVE_MOUNT=str(path), FUSION_TEST_GOOGLE_DRIVE_BACKEND=str(remote)))
                 finally:
                     self.drive.logout()
                 self.assertFalse(path.exists())

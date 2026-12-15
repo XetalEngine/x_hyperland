@@ -9,7 +9,7 @@ import sys
 import time
 
 
-def check_drag_refresh(root, desktop, positions, spawn, ctl, gesture, wait, popup, key, state):
+def check_drag_refresh(root, desktop, icon_points, spawn, ctl, gesture, wait, popup, key, state):
     report = root/'target.json'
     target = root/'drop-target.py'
     target.write_text('''import gi,json,sys
@@ -43,9 +43,9 @@ window.connect('destroy',Gtk.main_quit);window.show_all();save();Gtk.main()
     ctl('dispatch','movewindowpixel','exact 800 160,'+address)
     time.sleep(.3)
     def begin(name):
-        a,b=positions()[name]
-        gesture(f'move {a+40} {b+26}');gesture('button 1')
-        gesture(f'move {a+58} {b+40}')
+        a,b=icon_points()[name]
+        gesture(f'move {a} {b}');gesture('button 1')
+        gesture(f'move {a+18} {b+14}')
         assert json.loads(ctl('-j','xetal-file-drag'))['active'], 'Drag did not start'
     def click_target(expected):
         gesture('move 950 400');gesture('button 1');gesture('button 0')
@@ -55,8 +55,8 @@ window.connect('destroy',Gtk.main_quit);window.show_all();save();Gtk.main()
         wait(lambda:not state().get('menus'),'desktop menu clickable and dismissible after drag')
     names=['1 notes # café.txt','2 notes # café.txt']
     for name in names:
-        a,b=positions()[name]
-        gesture('key 29 1');gesture(f'move {a+40} {b+26}')
+        a,b=icon_points()[name]
+        gesture('key 29 1');gesture(f'move {a} {b}')
         gesture('button 1');gesture('button 0');gesture('key 29 0')
     wait(lambda:set(state()['selected'])==set(names),'two selected source files')
     begin(names[0])
@@ -74,7 +74,7 @@ with zipfile.ZipFile(root/'in progress.zip','w',compression=zipfile.ZIP_DEFLATED
  time.sleep(.4)
 ''')
     archive=spawn([sys.executable,str(writer),str(desktop)])
-    wait(lambda:'in progress.zip' in positions(),'archive refresh during drag')
+    wait(lambda:'in progress.zip' in icon_points(),'archive refresh during drag')
     gesture('move 951 261',.3)
     gesture('button 0',.4)
     wait(lambda:target_state().get('drops'),'external target received desktop URLs')
@@ -88,7 +88,7 @@ with zipfile.ZipFile(root/'in progress.zip','w',compression=zipfile.ZIP_DEFLATED
     # and compositor state without affecting the archive/source files.
     begin(names[0]);gesture('move 950 260',.2)
     (desktop/'after archive.txt').write_text('finished')
-    wait(lambda:'after archive.txt' in positions(),'refresh before Escape')
+    wait(lambda:'after archive.txt' in icon_points(),'refresh before Escape')
     key(1);gesture('button 0')
     wait(lambda:not json.loads(ctl('-j','xetal-file-drag'))['active'],'cancelled drag')
     click_target(2);desktop_works()
@@ -97,7 +97,7 @@ with zipfile.ZipFile(root/'in progress.zip','w',compression=zipfile.ZIP_DEFLATED
     victim='7 notes # café.txt'
     begin(victim);gesture('move 950 260',.2)
     (desktop/victim).unlink()
-    wait(lambda:victim not in positions(),'removed source icon')
+    wait(lambda:victim not in icon_points(),'removed source icon')
     gesture('button 0')
     wait(lambda:not json.loads(ctl('-j','xetal-file-drag'))['active'],'removed source released drag')
     click_target(3);desktop_works()

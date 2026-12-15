@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from control_panel import default_apps
 import argparse
 import subprocess
 
@@ -272,6 +273,13 @@ class Viewer(QWidget):
     def context_menu(self):
         menu = QMenu(self)
         ready = not self.loading and self.pages.currentWidget() is self.canvas and not self.canvas.picture.pixmap().isNull()
+        editor = default_apps.picture_editor() if ready else None
+        label = tr_ui('Edit with {app}').format(app=editor.get_display_name().replace('&', '&&')) if editor else tr_ui('Edit image')
+        edit = menu.addAction(QIcon.fromTheme('document-edit'), label)
+        edit.setObjectName('editPicture')
+        edit.setEnabled(ready)
+        edit.triggered.connect(lambda: self.edit_picture(editor))
+        menu.addSeparator()
         for text, degrees in (('Rotate left', -90), ('Rotate right', 90)):
             action = menu.addAction(tr_ui(text))
             action.setEnabled(ready)
@@ -287,15 +295,25 @@ class Viewer(QWidget):
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(self.canvas.viewport().mapToGlobal(position))
 
+    def edit_picture(self, editor):
+        if self.loading or self.pages.currentWidget() is not self.canvas or not self.current:
+            return
+        try:
+            default_apps.open_picture_in_editor(editor, self.current)
+        except (OSError, ValueError) as error:
+            self.show_notice(str(error))
+        else:
+            self.show_notice('')
+
     def set_wallpaper(self):
         if self.loading or self.pages.currentWidget() is not self.canvas or not self.current: return
         if self.wallpaper_action is None:
             from wallpaper_action import WallpaperAction
             self.wallpaper_action = WallpaperAction(self)
-            self.wallpaper_action.message.connect(self.wallpaper_message)
+            self.wallpaper_action.message.connect(self.show_notice)
         self.wallpaper_action.start(self.current, self.canvas.picture.pixmap().toImage(), self.canvas.rotation)
 
-    def wallpaper_message(self, text):
+    def show_notice(self, text):
         self.notice_timer.stop(); self.notice.setText(text); self.notice.setVisible(bool(text))
         if text.startswith('Wallpaper applied to '): self.notice_timer.start(4000)
 
@@ -405,6 +423,7 @@ def main():
     parser = argparse.ArgumentParser(description='Open an image in Fusion Viewer')
     parser.add_argument('files', nargs='*')
     args = parser.parse_args()
+    default_apps.prepare_session_environment()
     app = QApplication([sys.argv[0]])
     app.setApplicationName('Fusion Viewer'); app.setDesktopFileName('xetal-image-viewer')
     theme_runtime.install(app, STYLE)

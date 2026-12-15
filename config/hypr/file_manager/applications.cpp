@@ -7,6 +7,7 @@
 #include <KIO/JobUiDelegateFactory>
 #include <KIO/ApplicationLauncherJob>
 #include <KService>
+#include <algorithm>
 
 namespace {
 class ApplicationJob : public KJob {
@@ -219,6 +220,33 @@ QJsonObject Fusion::ApplicationDialog::request() const {
   else if (apps->currentItem()) result["app"] = apps->currentItem()->data(Qt::UserRole).toString();
   return result;
 }
+bool Fusion::canEditText(const KFileItemList &items) {
+  const QMimeDatabase database;
+  return !items.isEmpty() && std::all_of(items.cbegin(), items.cend(), [&](const KFileItem &item) {
+    if (!item.isFile() || item.url().scheme() == "trash") return false;
+    auto mime = database.mimeTypeForName(item.mimetype());
+    if (!mime.isValid() || mime.isDefault() || mime.name() == "application/x-zerosize")
+      mime = database.mimeTypeForFile(item.name(), QMimeDatabase::MatchExtension);
+    if (mime.isDefault()) {
+      // Some shared-mime-info versions have no entries for these source formats.
+      static const QSet<QString> sourceSuffixes{"jsx", "tsx", "vue", "svelte", "astro", "mts", "cts", "jsonc", "conf", "env"};
+      return sourceSuffixes.contains(QFileInfo(item.name()).suffix().toLower());
+    }
+    const auto name = mime.name();
+    if (name.startsWith("image/") || name.startsWith("audio/") || name.startsWith("video/")) return false;
+    return name.startsWith("text/") || mime.inherits("text/plain") || mime.inherits("application/json") ||
+           mime.inherits("application/xml") || name.endsWith("+json") || name.endsWith("+xml");
+  });
+}
+
+KJob *Fusion::editTextFiles(const KFileItemList &items, QWidget *parent, const QString &settingsFile) {
+  if (!canEditText(items)) return nullptr;
+  QJsonArray urls;
+  for (const auto &item : items) urls.append(item.url().toString(QUrl::FullyEncoded));
+  // The Text editor role is selected by its primary type, even when HTML opens in a browser.
+  return launchApplication({{"mime", "text/plain"}, {"urls", urls}}, parent, items, settingsFile);
+}
+
 KJob *Fusion::launchApplication(QJsonObject request, QWidget *parent, const KFileItemList &items, const QString &settingsFile) {
   return new ApplicationJob(request, parent, items, settingsFile);
 }

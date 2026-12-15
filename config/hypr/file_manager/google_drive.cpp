@@ -1,8 +1,10 @@
 #include "google_drive.h"
 #include "google_drive_setup.h"
+#include "google_drive_uploads.h"
 #include "core.h"
 #include "../language/translation.hpp"
 #include <KMountPoint>
+#include <QLocalSocket>
 #include <QtWidgets>
 #include <QProcess>
 #include <sys/stat.h>
@@ -91,6 +93,70 @@ bool GoogleDrive::isMounted(const QUrl &url) const {
       return mount->mountType() == "fuse.rclone" && mount->mountedFrom() == "fusion-drive-" + identity;
   return false;
 }
+QString GoogleDrive::controlSocket() const { return runtimeRoot() + "/vfs.sock"; }
+bool GoogleDrive::readyForUploads(const QUrl &url) const {
+  if (!isMounted(url)) return false;
+  QLocalSocket probe;
+  probe.connectToServer(controlSocket());
+  return probe.state() == QLocalSocket::ConnectedState || probe.waitForConnected(0);
+}
+void GoogleDrive::addSharingMenu(QMenu &menu, QWidget *parent, const QUrl &url) {
+  if (!owns(url) || url.matches(rootUrl(), QUrl::StripTrailingSlash)) return;
+  auto *shareMenu = menu.addMenu(QIcon::fromTheme("document-share"), FusionI18n::text("Share"));
+  shareMenu->setObjectName("googleDriveShare");
+  auto *anyone = shareMenu->addMenu(FusionI18n::text("Anyone with the link"));
+  anyone->addAction(FusionI18n::text("Generate link"), this, [this, parent, url] { share(parent, url, true); });
+  shareMenu->addAction(FusionI18n::text("Private"), this, [this, parent, url] { share(parent, url, false); });
+}
+void GoogleDrive::share(QWidget *parent, const QUrl &url, bool link) {
+  auto *dialog = new QDialog(parent->window());
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(FusionI18n::text("Share") + QStringLiteral(" · ") + url.fileName());
+  dialog->setWindowModality(Qt::WindowModal);
+  auto *layout = new QVBoxLayout(dialog);
+  auto *status = new QLabel(FusionI18n::text("Updating link access…"), dialog);
+  status->setTextFormat(Qt::PlainText); status->setWordWrap(true);
+  layout->addWidget(status);
+  auto *field = new QLineEdit(dialog);
+  field->setObjectName("googleDriveShareLink"); field->setReadOnly(true); field->hide(); layout->addWidget(field);
+  auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+  auto *copy = buttons->addButton(FusionI18n::text("Copy link"), QDialogButtonBox::ActionRole);
+  copy->hide();
+  connect(copy, &QPushButton::clicked, dialog, [dialog, field] {
+    QApplication::clipboard()->setText(field->text()); dialog->accept();
+  });
+  connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+  layout->addWidget(buttons);
+  auto *job = new QProcess(this);
+  job->setStandardErrorFile(QProcess::nullDevice());
+  connect(job, &QProcess::started, job, [job, url, link] {
+    job->write(QJsonDocument(QJsonObject{{"path", url.toLocalFile()}, {"access", link ? "link" : "private"}}).toJson(QJsonDocument::Compact));
+    job->closeWriteChannel();
+  });
+  connect(job, &QProcess::finished, dialog, [job, link, status, field, copy](int code, QProcess::ExitStatus exit) {
+    const auto reply = QJsonDocument::fromJson(job->readAllStandardOutput()).object();
+    const auto address = QUrl(reply["url"].toString(), QUrl::StrictMode);
+    if (code || exit != QProcess::NormalExit || reply["access"] != (link ? "link" : "private") ||
+        (link && (address.scheme() != "https" || address.host().isEmpty()))) {
+      status->setText(FusionI18n::text(reply["error"].toString("Google could not confirm the sharing change. Check Drive and try again.")));
+    } else if (link) {
+      status->setText(FusionI18n::text("Anyone with this link can view the item."));
+      field->setText(reply["url"].toString()); field->show(); field->setFocus(); field->selectAll(); copy->show(); copy->setDefault(true);
+    } else {
+      status->setText(FusionI18n::text("General link access is off. People, groups and organizations with separate access keep it."));
+    }
+  });
+  connect(job, &QProcess::finished, job, &QObject::deleteLater);
+  connect(job, &QProcess::errorOccurred, dialog, [status](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) status->setText(FusionI18n::text("The Google Drive connection could not be completed."));
+  });
+  connect(job, &QProcess::errorOccurred, job, [job](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) job->deleteLater();
+  });
+  dialog->resize(475, dialog->sizeHint().height());
+  dialog->open();
+  job->start("/usr/bin/python3", {Fusion::root() + "/file_manager/google_drive.py", "share"});
+}
 void GoogleDrive::open(QWidget *parent, std::function<void(const QUrl &)> onOpen) {
   if (raiseDialog()) return;
   refresh();
@@ -121,6 +187,7 @@ void GoogleDrive::openWebsite(QWidget *parent) {
     QMessageBox::warning(parent, FusionI18n::text("My Google Drive"), FusionI18n::text("Your default browser could not open drive.google.com."));
 }
 void GoogleDrive::logout(QWidget *parent) { act(parent, Action::Logout, {}); }
+void GoogleDrive::uploadStatus(QWidget *parent) { DriveUploads::showStatus(parent); }
 void GoogleDrive::act(QWidget *parent, Action action, std::function<void(const QUrl &)> onOpen, GoogleDriveSetup *setup) {
   if (progress) { progress->raise(); progress->activateWindow(); return; }
   const QString title = FusionI18n::text("My Google Drive");

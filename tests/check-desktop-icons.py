@@ -296,6 +296,10 @@ windowrule=match:class ^xetal-file-properties$,float on,center on
             wait(lambda: not state().get('menus'), 'submenu dismissed')
         def positions():
             return state().get('surfaces', [{}])[0].get('positions', {})
+        def icon_points():
+            screen = state()['surfaces'][0]
+            return {name: (x+screen['cell'][0]//2, y+26) for name,(x,y) in screen['positions'].items()}
+
         def layout_current():
             report = state()
             surfaces = {s['monitor']: s for s in report.get('surfaces', [])}
@@ -315,9 +319,9 @@ windowrule=match:class ^xetal-file-properties$,float on,center on
             # The parent can resize its nested compositor window after mapping.
             # Wait for the desktop's output-change update before aiming at icons.
             wait(layout_current, 'desktop layout matches output')
-            a, b = positions()[name]
-            gesture(f'move {a+40} {b+26}'); gesture('button 1')
-            gesture(f'move {a+55} {b+40}')
+            a, b = icon_points()[name]
+            gesture(f'move {a} {b}'); gesture('button 1')
+            gesture(f'move {a+15} {b+14}')
             if via: gesture(f'move {via[0]} {via[1]}')
             gesture(f'move {x} {y}', .2); gesture('button 0', .3)
         wait(layout_current, 'configured desktop surface')
@@ -330,6 +334,27 @@ windowrule=match:class ^xetal-file-properties$,float on,center on
         wait(lambda: len(positions()) == 8, 'Desktop files displayed')
         wait(layout_current, 'initial output layout')
         if grid_only:
+            # Exercise native layer-surface events over the icon, its label and
+            # the unused portion of that same cell before testing grid reflow.
+            a, b = positions()['A folder']
+            click(*icon_points()['A folder'])
+            wait(lambda: state()['selected'] == ['A folder'], 'icon selected')
+            click(a+2, b+18)
+            wait(lambda: not state()['selected'], 'cell padding clears selection')
+            click(a+2, b+18, 'right')
+            wait(lambda: any('View' in menu['labels'] for menu in state()['menus']), 'padding opens desktop menu')
+            key(1)
+            wait(lambda: not state()['menus'], 'background menu closed')
+            click(a+state()['surfaces'][0]['cell'][0]//2, b+state()['settings']['size']+20)
+            wait(lambda: state()['selected'] == ['A folder'], 'filename selected')
+            letter_names = ['Larch', 'Lemon', 'Linden']
+            for name in letter_names: (desktop/name).touch()
+            wait(lambda: all(name in positions() for name in letter_names), 'letter fixtures visible')
+            for name in [*letter_names, letter_names[0]]:
+                key(38)
+                wait(lambda: state()['selected'] == [name], 'letter selects '+name)
+            for name in letter_names: (desktop/name).unlink()
+            wait(lambda: len(positions()) == 8, 'letter fixtures removed')
             before = positions().copy()
             original_cell = state()['surfaces'][0]['cell']
             popup(); view_option('Small icons')
@@ -357,22 +382,21 @@ windowrule=match:class ^xetal-file-properties$,float on,center on
             return
         if '--drag-actions-only' in sys.argv[3:]:
             from check_drag_actions import check_drag_actions
-            check_drag_actions(root, build, desktop, positions, spawn, ctl, run, gesture, wait)
+            check_drag_actions(root, build, desktop, icon_points, spawn, ctl, run, gesture, wait)
             return
         if '--drag-refresh-only' in sys.argv[3:]:
             from check_drag_refresh import check_drag_refresh
-            check_drag_refresh(root, desktop, positions, spawn, ctl, gesture, wait, popup, key, state)
+            check_drag_refresh(root, desktop, icon_points, spawn, ctl, gesture, wait, popup, key, state)
             return
         if '--archive-drag-only' in sys.argv[3:]:
             from check_archive_drag import check_archive_drag
-            check_archive_drag(root, SOURCE, build, desktop, positions, spawn, ctl, run, gesture, wait, state)
+            check_archive_drag(root, SOURCE, build, desktop, icon_points, spawn, ctl, run, gesture, wait, state)
             return
         # File actions arrive over D-Bus after the popup request. Its Wayland
         # window must fit the completed menu, not the one-row loading message.
         file_menus = []
         for name in ('A folder', '1 notes # café.txt'):
-            a, b = positions()[name]
-            click(a+35, b+30, 'right')
+            click(*icon_points()[name], 'right')
             wait(lambda: any('Properties' in menu['labels'] and 'Copy' in menu['labels']
                             for menu in state().get('menus', [])), 'file actions received')
             time.sleep(.3)
@@ -423,10 +447,9 @@ windowrule=match:class ^xetal-file-properties$,float on,center on
         wait(lambda: not state()['settings']['auto_align'], 'free placement enabled')
         assert positions()['A folder'] == aligned
         drag('A folder', 655, 340)
-        wait(lambda: abs(positions()['A folder'][0]-615) < 8, 'free placement')
+        wait(lambda: abs(positions()['A folder'][0]-(655-cw//2)) < 8, 'free placement')
         free = positions()['A folder']; run('grim', str(root/'free-placement.png'))
-        a, b = free
-        click(a+35, b+30); click(a+35, b+30)
+        click(*icon_points()['A folder']); click(*icon_points()['A folder'])
         def window_for(app_id):
             return next((c for c in json.loads(ctl('-j', 'clients')) if c['class'] == app_id), None)
         def folder(): return window_for('xetal-files-external')
@@ -451,21 +474,19 @@ windowrule=match:class ^xetal-file-properties$,float on,center on
         arrange('Auto arrange')
         wait(lambda: not state()['settings']['auto_arrange'], 'automatic arrangement disabled')
         assert positions() == packed
-        a, b = positions()['A folder']
-        drag('1 notes # café.txt', a+40, b+30)
+        drag('1 notes # café.txt', *icon_points()['A folder'])
         wait(lambda: (desktop/'A folder/1 notes # café.txt').exists() and len(positions()) == 7,
              'move into a desktop folder')
         assert not (desktop/'1 notes # café.txt').exists()
-        a, b = positions()['A folder']
         gesture('key 29 1')  # Ctrl changes a folder drop to Copy.
-        drag('2 notes # café.txt', a+40, b+30)
+        drag('2 notes # café.txt', *icon_points()['A folder'])
         gesture('key 29 0')
         wait(lambda: (desktop/'A folder/2 notes # café.txt').exists(), 'Ctrl-copy into a desktop folder')
         assert (desktop/'2 notes # café.txt').exists()
 
         # Native desktop editing: F2 selects the stem, Escape leaves the file,
         # and Enter performs a real KIO rename without moving the icon.
-        a,b=positions()['7 notes # café.txt']; click(a+35,b+30); key(60)
+        a,b=positions()['7 notes # café.txt']; click(*icon_points()['7 notes # café.txt']); key(60)
         wait(lambda: state().get('editors'), 'inline rename editor')
         run('grim', str(root/'inline-rename.png'))
         key(1); wait(lambda: not state().get('editors'), 'rename cancelled')
@@ -477,9 +498,9 @@ windowrule=match:class ^xetal-file-properties$,float on,center on
         assert positions()['renamed.txt']==[a,b]
 
         # Copy from the GTK desktop and paste in the real Qt Files window.
-        a,b=positions()['3 notes # café.txt']; click(a+35,b+30)
+        click(*icon_points()['3 notes # café.txt'])
         gesture('key 29 1'); key(46); gesture('key 29 0')
-        a,b=positions()['A folder']; click(a+35,b+30); click(a+35,b+30)
+        click(*icon_points()['A folder']); click(*icon_points()['A folder'])
         wait(folder, 'floating folder for clipboard exchange')
         assert ctl('dispatch','focuswindow','address:'+folder()['address'])=='ok'
         gesture('key 29 1'); key(47); gesture('key 29 0')
@@ -488,7 +509,7 @@ windowrule=match:class ^xetal-file-properties$,float on,center on
         wait(lambda:not folder(),'clipboard folder closed')
 
         # Native Properties must map floating on its very first frame.
-        a,b=positions()['renamed.txt']; click(a+35,b+30)
+        click(*icon_points()['renamed.txt'])
         gesture('key 56 1'); key(28); gesture('key 56 0')
         def properties_window(): return window_for('xetal-file-properties')
         wait(properties_window,'desktop Properties window')
@@ -540,17 +561,17 @@ button.clicked.connect(copy);button.show();app.exec()
 
         popup();view_option('Show Trash')
         wait(lambda:'trash:/' in positions(),'Trash icon shown')
-        a,b=positions()['trash:/'];click(a+35,b+30);click(a+35,b+30)
+        click(*icon_points()['trash:/']);click(*icon_points()['trash:/'])
         wait(folder,'floating Trash folder');assert folder()['floating']
         assert ctl('dispatch','closewindow','address:'+folder()['address'])=='ok'
         wait(lambda:not folder(),'Trash folder closed')
-        a,b=positions()['renamed.txt'];click(a+35,b+30);key(111)
+        click(*icon_points()['renamed.txt']);key(111)
         wait(lambda:state().get('flights',0)>0,'successful Trash flight')
         run('grim',str(root/'trash-animation.png'))
         wait(lambda:not state().get('flights') and 'renamed.txt' not in positions(),'Trash animation settled')
         assert (home/'.local/share/Trash/files/renamed.txt').read_text()=='fixture 6\n'
         wait(lambda:state().get('trash_full'),'full Trash icon')
-        a,b=positions()['trash:/'];drag('6 notes # café.txt',a+35,b+30)
+        drag('6 notes # café.txt', *icon_points()['trash:/'])
         wait(lambda:'6 notes # café.txt' not in positions(),'drop onto Trash')
         assert (home/'.local/share/Trash/files/6 notes # café.txt').exists()
         run('grim',str(root/'trash-full.png'))

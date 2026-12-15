@@ -16,13 +16,15 @@ import sys
 import tempfile
 import uuid
 
-from gi.repository import Gio
+from gi.repository import Gio, GioUnix, GLib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from language.fusion_language import pgettext, tr as tr_ui
 TYPE = re.compile(r'^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$')
 APP_ID = re.compile(r'^[^\x00-\x20/\\;=]+\.desktop$')
+
+PAINT = 'xetal-paint.desktop'
 
 # Broad media choices cover installed MIME definitions, including uncommon
 # formats. Documents remain separate from plain text and web pages.
@@ -35,6 +37,7 @@ ROLES = [
     ('music', 'Music', 'Songs, albums and audio files', 'audio-x-generic', ['audio/mpeg']),
     ('video', 'Video', 'Movies, clips and recordings', 'video-x-generic', ['video/mp4']),
     ('images', 'Images', 'Photos, screenshots and artwork', 'image-x-generic', ['image/png']),
+    ('picture-editor', 'Picture editor', 'Edit pictures from Fusion Viewer', 'applications-graphics', []),
     ('pdf', 'PDF reader', 'PDF documents and books', 'application-pdf', ['application/pdf']),
     ('text', 'Text editor', 'Notes, source code and configuration', 'text-x-generic',
      ['text/plain', 'text/markdown', 'application/json', 'application/xml', 'application/x-yaml', 'application/javascript', 'application/x-shellscript']),
@@ -76,15 +79,51 @@ def association_paths():
 
 
 def read(path):
-    return path.read_text(encoding='utf-8') if path.exists() else None
+    try:
+        return path.read_text(encoding='utf-8')
+    except FileNotFoundError:
+        return None
 
 
 def digest(value):
     return hashlib.sha256(('missing' if value is None else 'file\0'+value).encode()).hexdigest()
 
 
+def picture_editor_path():
+    return ROOT/'control_panel/state/default-apps/picture-editor'
+
+
 def revision():
-    return digest(json.dumps([(str(p), digest(read(p))) for p in association_paths()]))
+    return digest(json.dumps([(str(p), digest(read(p))) for p in [*association_paths(), picture_editor_path()]]))
+
+
+def picture_editor():
+    try:
+        chosen = (read(picture_editor_path()) or '').strip()
+    except (OSError, UnicodeError):
+        chosen = ''
+    for ident in dict.fromkeys((chosen, PAINT)):
+        if APP_ID.fullmatch(ident):
+            try:
+                app = GioUnix.DesktopAppInfo.new(ident)
+            except TypeError:  # Desktop entry removed or its executable is unavailable.
+                continue
+            if app and not app.get_is_hidden():
+                return app
+    return None
+
+
+def open_picture_in_editor(editor, path):
+    if not editor:
+        raise ValueError(tr_ui('Choose a picture editor in Control Panel → Default Apps.'))
+    if not path.is_file():
+        raise ValueError(tr_ui('This picture is no longer available.'))
+    try:
+        if editor.launch([Gio.File.new_for_path(str(path))], Gio.AppLaunchContext()):
+            return
+    except GLib.Error as error:
+        raise ValueError(error.message) from error
+    raise ValueError(tr_ui('The picture editor could not be opened.'))
 
 
 def icon_name(icon):
@@ -147,7 +186,12 @@ def snapshot():
         defaults[mime] = app.get_id() if app else ''
         if app and app.get_id() and APP_ID.fullmatch(app.get_id()):
             apps.setdefault(app.get_id(), app)
+    editor = picture_editor()
+    editor_id = editor.get_id() if editor else ''
     current = set(defaults.values())
+    if editor:
+        apps[editor_id] = editor
+        current.add(editor_id)
     applications = [dict(id=ident, name=app.get_display_name(), description=app.get_description() or '',
                          icon=icon_name(app.get_icon()), types=list(app.get_supported_types() or []))
                     for ident, app in apps.items()
@@ -155,10 +199,14 @@ def snapshot():
     roles = []
     for role in ROLES:
         members = role_types(role, types)
-        chosen = defaults.get(role[4][0], '')
-        roles.append(dict(id=role[0], title=pgettext('default-app/role', role[1]), description=tr_ui(role[2]), icon=role[3],
-                          types=members, default=chosen,
-                          mixed=any(defaults.get(m, '') != chosen for m in members)))
+        chosen = editor_id if role[0] == 'picture-editor' else defaults.get(role[4][0], '')
+        card = dict(id=role[0], title=pgettext('default-app/role', role[1]), description=tr_ui(role[2]), icon=role[3],
+                    types=members, default=chosen, mixed=any(defaults.get(m, '') != chosen for m in members))
+        if role[0] == 'picture-editor':
+            card['recommended'] = [ident for ident, app in apps.items() if ident == PAINT or
+                                   isinstance(app, GioUnix.DesktopAppInfo) and
+                                   {'RasterGraphics', 'VectorGraphics'}.intersection((app.get_categories() or '').split(';'))]
+        roles.append(card)
     globs = extensions()
     filetypes = [dict(id=mime, name=tr_ui('{scheme} links').format(scheme=mime.split('/', 1)[1].upper())
                      if mime.startswith('x-scheme-handler/') else (Gio.content_type_get_description(mime) or mime),
@@ -268,10 +316,12 @@ def apply_choice(data, *, applications=None):
     if data.get('revision') != revision():
         raise ValueError('Defaults changed elsewhere. Refresh the page before choosing an app.')
     changes = []
-    for path, specific in association_paths().items():
+    editor = data.get('role') == 'picture-editor'
+    paths = {picture_editor_path(): False} if editor else association_paths()
+    for path, specific in paths.items():
         before = read(path)
         changes.append(dict(path=str(path), before=before,
-                            after=updated(before, selected, ident, specific),
+                            after=ident+'\n' if editor else updated(before, selected, ident, specific),
                             mode=path.stat().st_mode & 0o777 if path.exists() else 0o600))
     completed = []
     try:
@@ -304,7 +354,7 @@ def undo(data):
         raise ValueError('No saved change is available to undo.')
     if record.get('token') != data.get('token'):
         raise ValueError('A newer change was saved. Refresh the page first.')
-    allowed = association_paths()
+    allowed = set(association_paths()) | {picture_editor_path()}
     for change in record['changes']:
         path = Path(change['path'])
         if path not in allowed or read(path) != change['after']:

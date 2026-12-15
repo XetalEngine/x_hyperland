@@ -1,5 +1,6 @@
 #include "../language/translation.hpp"
 #include "transfers.h"
+#include "core.h"
 #include "google_drive.h"
 #include "transfer_view.h"
 #include "native_transfer.h"
@@ -28,6 +29,7 @@
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -279,8 +281,12 @@ public:
   void start() override {
     if (started || cancelled->load()) return;
     started = true;
-    // The streaming Drive mount supports KIO copies. It cannot atomically publish
-    // the native worker's temporary files with Linux RENAME_NOREPLACE.
+    if (GoogleDrive::contains(destination) && !GoogleDrive::instance()->readyForUploads(destination)) {
+      prepareDriveUpload();
+      return;
+    }
+    // Keep Drive on KIO. The native worker publishes files with RENAME_NOREPLACE,
+    // which a FUSE mount need not implement.
     const auto local = [](const QUrl &url) {
       const auto file = Fusion::ordinaryFileUrl(url);
       return file.isLocalFile() && !GoogleDrive::contains(file);
@@ -291,7 +297,7 @@ public:
       else beginNative();
       return;
     }
-    emit infoMessage(this, "Checking file access…");
+    if (!GoogleDrive::contains(destination)) emit infoMessage(this, "Checking file access…");
     auto *watcher = new QFutureWatcher<Fusion::TransferAccess>(this);
     connect(watcher, &QFutureWatcher<Fusion::TransferAccess>::finished, this, [this, watcher] {
       const auto plan = watcher->result();
@@ -360,6 +366,32 @@ private:
   bool originalCut = false;
   bool pendingNative = false;
   QString undoJournal;
+
+  void prepareDriveUpload() {
+    emit description(this, FusionI18n::text("Preparing Google Drive upload"));
+    auto *helper = new QProcess(this);
+    helper->setStandardErrorFile(QProcess::nullDevice());
+    connect(helper, &QProcess::started, helper, [helper, target = destination.toLocalFile()] {
+      helper->write(QJsonDocument(QJsonObject{{"path", target}}).toJson(QJsonDocument::Compact));
+      helper->closeWriteChannel();
+    });
+    connect(helper, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+      if (error == QProcess::FailedToStart) finish(KIO::ERR_WORKER_DEFINED, FusionI18n::text("The Google Drive connection could not be completed."));
+    });
+    connect(helper, &QProcess::finished, this, [this, helper](int code, QProcess::ExitStatus status) {
+      const auto reply = QJsonDocument::fromJson(helper->readAllStandardOutput()).object();
+      helper->deleteLater();
+      if (finished || cancelled->load()) return;
+      GoogleDrive::instance()->refresh();
+      if (code || status != QProcess::NormalExit || !GoogleDrive::instance()->readyForUploads(destination)) {
+        finish(KIO::ERR_WORKER_DEFINED, FusionI18n::text(reply["error"].toString("The Google Drive connection could not be completed.")));
+        return;
+      }
+      started = false;
+      start();
+    });
+    helper->start("/usr/bin/python3", {Fusion::root() + "/file_manager/google_drive.py", "prepare-upload"});
+  }
 
   void beginNative() {
     if (isSuspended()) { pendingNative = true; return; }
@@ -457,8 +489,13 @@ private:
     KJobWidgets::setWindow(copy, window);
     KIO::FileUndoManager::self()->recordCopyJob(copy);
     connect(copy, &KJob::infoMessage, this, [this](KJob *, const QString &text) { emit infoMessage(this, text); });
-    connect(copy, &KJob::description, this, [this](KJob *, const QString &title,
-        const QPair<QString, QString> &first, const QPair<QString, QString> &second) { emit description(this, title, first, second); });
+    const bool upload = GoogleDrive::contains(Fusion::ordinaryFileUrl(destination)) &&
+        operation != Fusion::TransferOperation::Link && std::any_of(sources.cbegin(), sources.cend(),
+            [](const QUrl &source) { return !GoogleDrive::contains(Fusion::ordinaryFileUrl(source)); });
+    connect(copy, &KJob::description, this, [this, upload](KJob *, const QString &title,
+        const QPair<QString, QString> &first, const QPair<QString, QString> &second) {
+      emit description(this, upload ? FusionI18n::text("Preparing Google Drive upload") : title, first, second);
+    });
     connect(copy, &KJob::totalAmountChanged, this, [this](KJob *, KJob::Unit unit, qulonglong value) { setTotalAmount(unit, value); });
     connect(copy, &KJob::processedAmountChanged, this, [this](KJob *, KJob::Unit unit, qulonglong value) { setProcessedAmount(unit, value); });
     connect(copy, &KJob::percentChanged, this, [this](KJob *, unsigned long value) { setPercent(value); });

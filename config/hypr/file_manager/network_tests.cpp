@@ -256,6 +256,10 @@ elif sys.argv[1:] == ['open']:
 elif sys.argv[1:] == ['logout']:
     shutil.rmtree(account)
     print(json.dumps(dict(loggedOut=True)))
+elif sys.argv[1:] == ['share']:
+    request = json.load(sys.stdin)
+    assert Path(request['path']) == mount/'share me.txt'
+    print(json.dumps(dict(access=request['access'], url='https://drive.google.com/open?id=fixture')))
 )PY"); helper.close();
     FakeReachability probe; NetworkComputers saved(testPath + "/computers.json", &probe);
     FakeDiscovery discovery; Fusion::Preferences prefs(prefsPath);
@@ -326,6 +330,24 @@ elif sys.argv[1:] == ['logout']:
     QTRY_VERIFY(form.isNull());
     const auto url = open[0][0].toUrl();
     QVERIFY(GoogleDrive::contains(url)); QVERIFY(GoogleDrive::instance()->owns(url));
+    QMenu shareRoot, shareFile;
+    auto *drive = GoogleDrive::instance();
+    drive->addSharingMenu(shareRoot, &window, url);
+    QVERIFY(shareRoot.isEmpty());
+    drive->addSharingMenu(shareFile, &window, QUrl::fromLocalFile(url.toLocalFile() + "/share me.txt"));
+    auto *sharing = shareFile.findChild<QMenu *>("googleDriveShare"); QVERIFY(sharing);
+    auto *linkMenu = sharing->actions().first()->menu(); QVERIFY(linkMenu);
+    QCOMPARE(linkMenu->title(), "Anyone with the link");
+    QCOMPARE(sharing->actions().last()->text(), "Private");
+    linkMenu->actions().first()->trigger();
+    auto *linkField = window.findChild<QLineEdit *>("googleDriveShareLink"); QVERIFY(linkField);
+    QTRY_COMPARE(linkField->text(), "https://drive.google.com/open?id=fixture");
+    auto *shareDialog = qobject_cast<QDialog *>(linkField->window()); QVERIFY(shareDialog);
+    auto *copyLink = shareDialog->findChild<QDialogButtonBox *>()->buttons().last();
+    for (auto *button : shareDialog->findChild<QDialogButtonBox *>()->buttons())
+      if (button->text() == "Copy link") copyLink = button;
+    QCOMPARE(copyLink->text(), "Copy link"); copyLink->click();
+    QCOMPARE(QApplication::clipboard()->text(), "https://drive.google.com/open?id=fixture");
     QVERIFY(!open[0][1].toBool());
     QVERIFY(tile->toolTip().contains("Example Person"));
     QVERIFY(tile->toolTip().contains("Personal Drive"));
@@ -414,10 +436,13 @@ elif sys.argv[1:] == ['logout']:
     QCOMPARE(drive->rootUrl(), mount); QVERIFY(drive->isMounted(mount));
     FilesWindow host(Fusion::computerUrl(), false, testPath + "/settings.ini");
     host.setAttribute(Qt::WA_DeleteOnClose, false); host.show(); QTRY_VERIFY(host.isVisible());
-    const auto payload = QByteArray("Fusion Files copy round trip") + QByteArray(131072, char(0xd3));
+    const QByteArray block(1024 * 1024, char(0xd3));
+    const int blocks = 253;
     const auto filename = QUuid::createUuid().toString(QUuid::WithoutBraces) + ".bin";
     QFile source(testPath + "/" + filename);
-    QVERIFY(source.open(QFile::WriteOnly)); QCOMPARE(source.write(payload), payload.size()); source.close();
+    QVERIFY(source.open(QFile::WriteOnly));
+    for (int i = 0; i < blocks; ++i) QCOMPARE(source.write(block), block.size());
+    source.close();
     auto copy = [&](const QUrl &from, const QUrl &to) {
       auto *job = Fusion::transferFiles({from}, to, Fusion::TransferOperation::Copy, &host);
       QVERIFY(job);
@@ -437,11 +462,42 @@ elif sys.argv[1:] == ['logout']:
     QApplication::sendEvent(tree->viewport(), &drop); QVERIFY(drop.isAccepted());
     QTRY_COMPARE_WITH_TIMEOUT(transferred.size(), 1, 15000); QCOMPARE(transferred.first().first().toInt(), 0);
     const auto remote = QUrl::fromLocalFile(QDir(mount.toLocalFile()).filePath(filename));
+    const auto backend = qEnvironmentVariable("FUSION_TEST_GOOGLE_DRIVE_BACKEND");
+    if (!backend.isEmpty()) {
+      // The KIO copy above finished staging the file. The private fixture
+      // throttles the separate write-back so we can observe actual bytes sent.
+      auto *indicator = host.findChild<QFrame *>("driveUploadIndicator");
+      QVERIFY(indicator);
+      auto *bar = indicator->findChild<QProgressBar *>("driveUploadProgress");
+      auto *name = indicator->findChild<QLabel *>("driveUploadFile");
+      auto *amount = indicator->findChild<QLabel *>("driveUploadAmount");
+      auto *phase = indicator->findChild<QLabel *>("driveUploadPhase");
+      QVERIFY(bar && name && amount && phase);
+      QTRY_VERIFY_WITH_TIMEOUT(bar->isVisible() && bar->value() > 0 && bar->value() < 100, 15000);
+      QCOMPARE(name->text(), filename);
+      QVERIFY(amount->text().contains(QLocale().formattedDataSize(qint64(block.size()) * blocks)));
+      const int observed = bar->value();
+      host.openLocation(QUrl::fromLocalFile(testPath), true);
+      drive->uploadStatus(&host);
+      auto *details = host.findChild<QFrame *>("driveUploadDetails"); QVERIFY(details && details->isVisible());
+      auto *detailBar = details->findChild<QProgressBar *>("driveUploadProgress"); QVERIFY(detailBar);
+      QTRY_VERIFY_WITH_TIMEOUT(bar->isVisible() && bar->value() > observed && bar->value() < 100, 5000);
+      QCOMPARE(detailBar->value(), bar->value());
+      QTRY_COMPARE_WITH_TIMEOUT(bar->value(), 100, 25000);
+      QCOMPARE(phase->text(), QStringLiteral("Uploaded to Google Drive"));
+      details->window()->close();
+      QFile uploaded(QDir(backend).filePath(filename));
+      QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(uploaded).size(), qint64(block.size()) * blocks, 15000);
+      QVERIFY(uploaded.open(QIODevice::ReadOnly));
+      for (int i = 0; i < blocks; ++i) QCOMPARE(uploaded.read(block.size()), block);
+      QTRY_VERIFY_WITH_TIMEOUT(!indicator->isVisible(), 9000);
+    }
     const auto output = testPath + "/download";
     QVERIFY(QDir().mkpath(output));
     copy(remote, QUrl::fromLocalFile(output));
     QFile downloaded(QDir(output).filePath(filename)); QVERIFY(downloaded.open(QFile::ReadOnly));
-    QCOMPARE(downloaded.readAll(), payload);
+    QCOMPARE(downloaded.size(), qint64(block.size()) * blocks);
+    for (int i = 0; i < blocks; ++i) QCOMPARE(downloaded.read(block.size()), block);
     QVERIFY(QFile::remove(remote.toLocalFile()));
   }
   void discoversWindowsAndLinuxAndKeepsResolvableAddresses() {

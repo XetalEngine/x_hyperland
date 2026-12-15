@@ -6,7 +6,7 @@ import time
 import zipfile
 
 
-def check_archive_drag(root, source, build, desktop, positions, spawn, ctl, run, gesture, wait, state):
+def check_archive_drag(root, source, build, desktop, icon_points, spawn, ctl, run, gesture, wait, state):
     archive = desktop.parent/'Selection.zip'
     with zipfile.ZipFile(archive, 'w') as output:
         member = zipfile.ZipInfo(r'Package\sub\one.txt')
@@ -86,8 +86,7 @@ app.exec()
         run('grim', str(root/(label+'.png')))
         gesture('button 0', .25)
 
-    x, y = positions()['A folder']
-    drag((x+40, y+26), 'archive-folder-hover', 'A folder')
+    drag(icon_points()['A folder'], 'archive-folder-hover', 'A folder')
     wait(lambda: len(current().get('results', [])) == 1, 'archive extraction into desktop folder')
     assert current()['results'][0]['ok'], current()
     assert (desktop/'A folder/Package/sub/one.txt').read_text() == 'nested selected file'
@@ -97,8 +96,7 @@ app.exec()
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == original
 
     # A regular file icon must not turn an archive drop into a background copy.
-    x, y = positions()['1 notes # café.txt']
-    drag((x+40, y+26), 'archive-file-rejected')
+    drag(icon_points()['1 notes # café.txt'], 'archive-file-rejected')
     time.sleep(.3)
     assert len(current()['requests']) == 1, current()
     assert not (desktop/'Package').exists()

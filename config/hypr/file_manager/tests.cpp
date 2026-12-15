@@ -20,6 +20,7 @@
 #include <QFileDialog>
 #include <KIO/FileUndoManager>
 #include <KApplicationTrader>
+#include <KSycoca>
 #include <KDirLister>
 #include <KProtocolInfo>
 #include <KIO/RenameDialog>
@@ -271,10 +272,12 @@ private slots:
   void itemAndBackgroundMenusAreRelevant() {
     const auto base = folder+"/relevant-menu"; QDir().mkpath(base+"/Directory"); write(base+"/file.txt");
     write(base+"/Installer.ISO");
+    write(base+"/source.html", "<!doctype html><title>Test</title>");
+    write(base+"/data.json", "{\"title\":\"test\"}");
     FilesWindow window(QUrl::fromLocalFile(base), false, temporary.path()+"/relevant.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false); window.show(); auto *tab = window.browser();
-    QTRY_COMPARE(tab->proxy->rowCount(), 3);
-    for (const auto &selection : QStringList{"file.txt", "Installer.ISO", "Directory", ""}) {
+    QTRY_COMPARE(tab->proxy->rowCount(), 5);
+    for (const auto &selection : QStringList{"file.txt", "source.html", "data.json", "Installer.ISO", "Directory", ""}) {
       tab->view()->clearSelection(); if (!selection.isEmpty()) tab->selectUrl(QUrl::fromLocalFile(base+"/"+selection));
       QApplication::clipboard()->setText("plain text");
       QStringList ids; bool pasteDisabled = false, pasteActivated = false, newEntries = false;
@@ -291,6 +294,9 @@ private slots:
       QCOMPARE(ids.contains("newFolder"), selection.isEmpty());
       QCOMPARE(newEntries, selection.isEmpty());
       QCOMPARE(ids.contains("paste"), selection.isEmpty() || selection == "Directory");
+      const bool editable = selection == "file.txt" || selection == "source.html" || selection == "data.json";
+      QCOMPARE(ids.contains("edit"), editable);
+      if (editable) QCOMPARE(ids.indexOf("edit"), ids.indexOf("open") + 1);
       QCOMPARE(ids.contains("burnIso"), selection == "Installer.ISO");
       if (selection == "Installer.ISO") QCOMPARE(ids.indexOf("burnIso"), ids.indexOf("archive") + 1);
       if (ids.contains("paste")) QVERIFY(pasteDisabled && pasteActivated);
@@ -1740,6 +1746,9 @@ print(json.dumps(rows))
     write(qEnvironmentVariable("XDG_CONFIG_HOME") + "/mimeapps.list",
           "[Default Applications]\ntext/plain=fusion-test-editor.desktop;\n");
     QCOMPARE(QProcess::execute("kbuildsycoca6", {"--noincremental"}), 0);
+    KSycoca::self()->ensureCacheValid();
+    QTRY_VERIFY(KApplicationTrader::preferredService("text/plain") &&
+                KApplicationTrader::preferredService("text/plain")->storageId() == "fusion-test-editor.desktop");
     const QString sample = folder + "/archive-menu";
     QDir().mkpath(sample);
     write(sample + "/archive me.txt", "archive fixture\n");
@@ -2786,9 +2795,15 @@ print(json.dumps(rows))
                    "signal.signal(signal.SIGPIPE,signal.SIG_DFL)\ntime.sleep(.15)\n"
                    "os.write(1,b'Application stdout\\n');os.write(2,b'Application stderr\\n')\nPath(" +
                    QJsonDocument(QJsonArray{log}).toJson(QJsonDocument::Compact).mid(1).chopped(1) + ").write_text(json.dumps(sys.argv[1:]))\n");
+    QVERIFY(QDir().mkpath(qEnvironmentVariable("XDG_DATA_HOME") + "/applications"));
+    write(qEnvironmentVariable("XDG_CONFIG_HOME") + "/mimeapps.list",
+          "[Default Applications]\ntext/plain=fusion-test-editor.desktop;\n");
     write(qEnvironmentVariable("XDG_DATA_HOME") + "/applications/fusion-test-editor.desktop",
           "[Desktop Entry]\nType=Application\nName=Fusion Test Editor\nExec=/usr/bin/python3 \"" + program.toUtf8() + "\" %F\nIcon=text-editor\nMimeType=text/plain;\n");
     QCOMPARE(QProcess::execute("kbuildsycoca6", {"--noincremental"}), 0);
+    KSycoca::self()->ensureCacheValid();
+    QTRY_VERIFY(KApplicationTrader::preferredService("text/plain") &&
+                KApplicationTrader::preferredService("text/plain")->storageId() == "fusion-test-editor.desktop");
     FilesWindow window(QUrl::fromLocalFile(sample), false, temporary.path() + "/chooser.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false); window.show();
     auto *tab = window.browser();
@@ -2800,6 +2815,23 @@ print(json.dumps(rows))
     QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(log), 10000);
     QFile opened(log); QVERIFY(opened.open(QIODevice::ReadOnly));
     QCOMPARE(QJsonDocument::fromJson(opened.readAll()).array(), QJsonArray{file.toLocalFile()});
+    // HTML has its own opener. Edit must dispatch by the Text editor role.
+    const auto html = QUrl::fromLocalFile(sample + "/page #1.html");
+    write(html.toLocalFile(), "<!doctype html><title>Inspect source</title>");
+    opened.close(); QVERIFY(QFile::remove(log));
+    QTRY_VERIFY(tab->model->indexForUrl(html).isValid());
+    clickFile(tab, html);
+    QTimer::singleShot(0, &window, [] {
+      auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      if (!menu) return;
+      auto *edit = menu->findChild<QAction *>("edit");
+      menu->close();
+      if (edit) edit->trigger();
+    });
+    emit tab->contextRequested(window.mapToGlobal(QPoint(40, 80)));
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(log).size() > 0, 10000);
+    QVERIFY(opened.open(QIODevice::ReadOnly));
+    QCOMPARE(QJsonDocument::fromJson(opened.readAll()).array(), QJsonArray{html.toLocalFile()});
     Fusion::ApplicationDialog chooser({KFileItem(file)}, &window);
     chooser.show();
     auto *list = chooser.findChild<QListWidget *>("applicationList");

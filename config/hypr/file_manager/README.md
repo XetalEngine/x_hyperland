@@ -175,6 +175,10 @@ Changing your Google password does not require a new Drive-only OAuth client. If
 
 Once you sign in, **My Google Drive** also appears under **Network** in the sidebar. The shortcut and the tile show your Google profile picture when available. Click the sidebar shortcut to open Drive or right-click it and choose **Open in new tab**. You can copy, paste or drag files between Drive and your other folders.
 
+To upload, paste or drop a file in a Drive folder you can edit. Files stages it in a private disk cache and rclone uploads it in the background, retrying interrupted uploads. A progress bar stays visible as you browse. It shows the filename, bytes sent, percentage and transfer speed. **Upload status** lists files when several are queued. The bar reaches 100% when the mount confirms delivery. Leave enough local space for the files being sent. If a copy failed on an older installation, cancel that copy, close any open Drive files, click **My Google Drive** again and retry. This reconnects the existing account with write caching.
+
+To share one Drive file or folder, right-click it and choose **Share → Anyone with the link → Generate link**, then **Copy link**. The link grants viewer access. Choose **Share → Private** to turn general link access off. People, groups and organizations with separate permissions keep their access. For inherited access, change sharing on the parent folder. Uploads and sharing use the same Drive permission from setup. [Google Drive sharing](https://developers.google.com/workspace/drive/api/guides/manage-sharing)
+
 To disconnect, finish transfers, close open Drive files and choose **Log out** from the sidebar shortcut or the Network tile. This unmounts Drive, removes the sidebar shortcut and forgets this connection’s OAuth credentials and local app details. Your files stay on Google Drive. Both menus also offer **Open Drive on the web**.
 
 Fusion Files uses rclone and FUSE 3. If either is missing, the setup offers to install Drive support. Each Linux account has its own private mount. After successful sign-in, the client credentials and OAuth tokens are stored in an encrypted rclone configuration. The desktop keyring holds the encryption key. If the keyring is unavailable, the sign-in lasts for the desktop session.
@@ -383,6 +387,10 @@ See [the Files guide](../../../docs/FILES.md#search-files-and-contents) for
 pattern rules, limits and supported formats.
 
 ## Configure menus
+
+Right-click a text or source file in Fusion Files or on the desktop and choose
+**Edit** to open it with **Control Panel → Default Apps → Text editor**. The same
+action works on a selection of text files, including TXT, JSON and HTML.
 
 Context-menu actions use the same outline symbols as the desktop, colored from
 the active theme. Hovered and disabled icons follow the menu's palette; SVG

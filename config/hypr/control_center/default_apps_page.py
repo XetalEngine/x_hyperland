@@ -172,8 +172,9 @@ class DefaultAppsPage(QWidget):
         apps.setSpacing(3)
         layout.addWidget(apps, 1)
         types = set(role['types'])
+        suggested = set(role.get('recommended', []))
         for app in sorted(self.data['apps'], key=lambda item: (
-                not bool(types.intersection(item.get('types', []))), item['name'].casefold())):
+                not (item['id'] in suggested or types.intersection(item.get('types', []))), item['name'].casefold())):
             entry = QListWidgetItem(app_icon(app['icon']), app['name'], apps)
             entry.setData(Qt.ItemDataRole.UserRole, app['id'])
             entry.setToolTip(app.get('description', ''))

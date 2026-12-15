@@ -69,12 +69,13 @@ private slots:
 from pathlib import Path
 root=Path(__file__).parent
 roles=[('browser','Web browser','x-scheme-handler/https','internet-web-browser'),('email','Email','x-scheme-handler/mailto','internet-mail'),('files','File manager','inode/directory','system-file-manager'),('music','Music','audio/mpeg','audio-x-generic'),('video','Video','video/mp4','video-x-generic'),('images','Images','image/png','image-x-generic'),('pdf','PDF reader','application/pdf','application-pdf'),('text','Text editor','text/plain','text-x-generic'),('archives','Archives','application/zip','package-x-generic'),('documents','Documents','application/vnd.oasis.opendocument.text','x-office-document'),('spreadsheets','Spreadsheets','text/csv','x-office-spreadsheet'),('presentations','Presentations','application/vnd.ms-powerpoint','x-office-presentation')]
+roles.append(('picture-editor','Picture editor','picture-editor','applications-graphics'))
 state=root/'state.json'
 values=json.loads(state.read_text()) if state.exists() else {}
 action=sys.argv[1]
 if action=='snapshot':
     apps=[dict(id='fixture-old.desktop',name='Fixture Old',description='The previous application',icon='internet-web-browser',types=[r[2] for r in roles]),dict(id='fixture-new.desktop',name='Fixture New',description='A new application',icon='applications-internet',types=['application/pdf','x-scheme-handler/https']),dict(id='fixture-other.desktop',name='Fixture Other',description='Another installed app',icon='applications-other',types=[])]
-    print(json.dumps(dict(revision='fixture-revision',apps=apps,roles=[dict(id=r[0],title=r[1],description='Choose your preferred application',icon=r[3],types=[r[2]],default=values.get(r[2],'fixture-old.desktop'),mixed=False) for r in roles],filetypes=[dict(id=r[2],name=r[1],extensions='*.pdf' if r[0]=='pdf' else '',default=values.get(r[2],'fixture-old.desktop')) for r in roles])))
+    print(json.dumps(dict(revision='fixture-revision',apps=apps,roles=[dict(id=r[0],title=r[1],description='Choose your preferred application',icon=r[3],types=[] if r[0]=='picture-editor' else [r[2]],recommended=['fixture-other.desktop'] if r[0]=='picture-editor' else [],default=values.get(r[2],'fixture-old.desktop'),mixed=False) for r in roles],filetypes=[dict(id=r[2],name=r[1],extensions='*.pdf' if r[0]=='pdf' else '',default=values.get(r[2],'fixture-old.desktop')) for r in roles if r[0]!='picture-editor'])))
 else:
     data=json.load(sys.stdin)
     with (root/'calls').open('a') as f:f.write(json.dumps(dict(action=action,**data))+'\n')
@@ -114,6 +115,16 @@ else:
     page.findChild<QPushButton *>("defaultsRefresh")->click();
     QTRY_VERIFY(page.findChild<QPushButton *>("defaultsRefresh")->isEnabled());
     QVERIFY(calls().isEmpty());
+  }
+  void pictureEditorChoosesARecommendedEditor() {
+    DefaultApps page(helper);
+    page.show();
+    QTRY_VERIFY(page.findChild<QPushButton *>("defaultRole_picture-editor"));
+    auto *editor = page.findChild<QPushButton *>("defaultRole_picture-editor");
+    QVERIFY(!editor->toolTip().contains("file types"));
+    selectApp("fixture-other.desktop");
+    editor->click();
+    QTRY_VERIFY(calls().contains("picture-editor") && calls().contains("fixture-other.desktop"));
   }
   void cancelledPickerDoesNotSave() {
     DefaultApps page(helper);

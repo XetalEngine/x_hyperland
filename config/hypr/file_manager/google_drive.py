@@ -12,13 +12,16 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from urllib.parse import urlsplit
 from uuid import uuid4
+from google_drive_sharing import DriveSharing, NoRedirect, SharingError
 
 
 class DriveError(Exception):
@@ -130,11 +133,6 @@ def keyring(action, identity, key=None):
         return code == 0, value.strip()
     except (OSError, subprocess.TimeoutExpired):
         return False, b''
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
 
 
 def profile_info(config, folder):
@@ -281,12 +279,128 @@ class Drive:
     def mount_path(self, identity):
         return self.runtime / identity / 'My Google Drive'
 
+    def prepare_upload(self, destination):
+        account = self.account()
+        path = Path(destination)
+        if not account or not path.is_relative_to(self.mount_path(account[1])) or '..' in path.parts:
+            raise DriveError('Connect My Google Drive before uploading to this folder.')
+        return self.open()
+
+    def share(self, selection):
+        account = self.account()
+        if not account:
+            raise DriveError('Connect My Google Drive before sharing an item.')
+        folder, identity = account
+        mount = self.mount_path(identity)
+        path = Path(selection.get('path', ''))
+        access = selection.get('access')
+        if (access not in ('link', 'private') or not path.is_relative_to(mount) or path == mount
+                or '..' in path.parts or device_at(mount) != ('fuse.rclone', 'fusion-drive-' + identity)):
+            raise DriveError('Choose a file or folder inside your connected Google Drive.')
+        provider = [self.rclone, '--config', str(folder/'rclone.conf')]
+        env = self.environment(self.account_key(folder, identity))
+        item_id = ''
+        # Resolve displayed rclone names, including exported Google documents.
+        # Drive permits duplicates. Never change an arbitrary same-named item.
+        for part in path.relative_to(mount).parts:
+            parent = ['--drive-root-folder-id', item_id] if item_id else []
+            code, raw = run([*provider, 'lsjson', '--no-mimetype', '--no-modtime', *parent, 'fusion:'],
+                            env=env, capture='stdout', timeout=30)
+            if code:
+                raise DriveError('Could not read this folder on Google Drive. Check your connection and try again.')
+            matches = [entry for entry in json.loads(raw) if entry.get('Name') == part]
+            if not matches:
+                raise DriveError('This item is unavailable on Google Drive. Wait for its upload or refresh the folder.')
+            if len(matches) != 1:
+                raise DriveError('Multiple items have this name. Give them distinct names in Google Drive before sharing.')
+            item_id = matches[0].get('ID', '')
+            if not re.fullmatch(r'[A-Za-z0-9_-]+', item_id):
+                raise DriveError('Open the original item in Google Drive to change sharing for this shortcut.')
+        # The listing lets rclone refresh the token before this short API call.
+        code, raw = run([*provider, 'config', 'dump'], env=env, capture='stdout')
+        if code:
+            raise DriveError('Could not unlock your Google Drive connection.')
+        token = json.loads(json.loads(raw)['fusion']['token'])['access_token']
+        return DriveSharing(token, item_id).apply(access)
+
+    def account_key(self, folder, identity):
+        key = (folder / 'session.key').read_bytes() if folder == self.session else keyring('lookup', identity)[1]
+        if not key:
+            raise DriveError('Unlock your desktop keyring to open My Google Drive.')
+        return key
+
+    def cache_path(self, identity):
+        base = Path(os.environ.get('XDG_CACHE_HOME') or Path.home()/'.cache')
+        return base/'hyperfusion/google-drive'/identity
+
+    def control_socket(self):
+        return self.runtime/'vfs.sock'
+
+    def control_running(self):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+            probe.settimeout(1)
+            try:
+                probe.connect(str(self.control_socket()))
+            except (FileNotFoundError, ConnectionRefusedError):
+                return False
+        return True
+
+    def release_old_control(self):
+        # A crashed daemon can leave its socket inode behind. Only remove a
+        # refused socket in our private directory after its mount is gone.
+        path = self.control_socket()
+        for _ in range(12):
+            if not self.control_running():
+                if path.is_socket():
+                    path.unlink(missing_ok=True)
+                elif path.exists() or path.is_symlink():
+                    raise DriveError('Another file is using the Google Drive control socket.')
+                return
+            time.sleep(.1)
+        raise DriveError('Drive is still disconnecting. Wait a moment and open My Google Drive again.')
+
+    def upload_status(self):
+        code, output = run([self.rclone, 'rc', '--unix-socket', str(self.control_socket()), 'vfs/stats'],
+                           env=self.environment(), capture='stdout', timeout=8)
+        cache = json.loads(output).get('diskCache') if not code else None
+        if not isinstance(cache, dict) or 'uploadsQueued' not in cache or 'uploadsInProgress' not in cache:
+            raise DriveError('Could not check pending uploads. Reopen My Google Drive and try again.')
+        return cache
+
+    def check_uploads(self, identity):
+        # Offline recovery also matters after a crash. The daemon replays dirty
+        # entries only when reopened with this account and this same cache.
+        meta = self.cache_path(identity)/'vfsMeta'
+        if meta.exists():
+            for directory, _, files in os.walk(meta, onerror=self.cache_error):
+                for name in files:
+                    try:
+                        record = json.loads((Path(directory)/name).read_bytes())
+                    except (ValueError, OSError):
+                        self.cache_error()
+                    if not isinstance(record, dict) or record.get('Dirty') is not False:
+                        self.cache_error()
+
+    @staticmethod
+    def cache_error(_error=None):
+        raise DriveError('Drive still has local uploads to finish. Open My Google Drive and let it sync before logging out.')
+
     def unmount(self, path, identity):
         device = device_at(path)
         if device is None:
             return
         if device != ('fuse.rclone', 'fusion-drive-' + identity):
             raise DriveError('Another filesystem is using the Google Drive mount point.')
+        if self.control_running():
+            try:
+                path.stat()
+            except OSError as error:
+                if error.errno != errno.ENOTCONN:
+                    raise
+            else:
+                cache = self.upload_status()
+                if any(cache.get(field) for field in ('uploadsInProgress', 'uploadsQueued', 'erroredFiles')):
+                    self.cache_error()
         tool = shutil.which('fusermount3') or shutil.which('fusermount')
         if not tool or run([tool, '-u', '--', str(path)])[0] or device_at(path):
             raise DriveError('Drive is in use. Finish transfers and close open Drive files, then try again.')
@@ -316,16 +430,23 @@ class Drive:
                 raise DriveError('Another filesystem is using the Google Drive mount point.')
             try:
                 path.stat()
-                return {'path': str(path)}
             except OSError as error:
                 if error.errno != errno.ENOTCONN:
                     raise
-                self.unmount(path, identity)
+            else:
+                if self.control_running():
+                    return {'path': str(path)}
+            # An older mount streamed writes and cannot accept seeks or retry
+            # failed uploads. Upgrade on open using a normal, busy-safe unmount.
+            key = self.account_key(folder, identity)
+            self.unmount(path, identity)
         if key is None:
-            key = (folder / 'session.key').read_bytes() if folder == self.session else keyring('lookup', identity)[1]
-        if not key:
-            raise DriveError('Unlock your desktop keyring to open My Google Drive.')
+            key = self.account_key(folder, identity)
+        self.release_old_control()
         private_dir(path.parent)
+        cache = self.cache_path(identity)
+        private_dir(cache.parent)
+        private_dir(cache)
         path.mkdir(mode=0o700, exist_ok=True)
         if path.is_symlink() or any(path.iterdir()):
             raise DriveError('The Google Drive mount folder is occupied.')
@@ -333,7 +454,9 @@ class Drive:
         fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             rc, _ = run([self.rclone, '--config', str(folder / 'rclone.conf'), 'mount', 'fusion:', str(path),
-                         '--daemon', '--daemon-wait', '30s', '--vfs-cache-mode', 'off', '--umask', '077',
+                         '--daemon', '--daemon-wait', '30s', '--vfs-cache-mode', 'writes', '--umask', '077',
+                         '--cache-dir', str(cache), '--vfs-write-back', '1s',
+                         '--rc', '--rc-addr', 'unix://' + str(self.control_socket()),
                          '--devname', 'fusion-drive-' + identity], env=self.environment(key), timeout=40)
             if rc or device_at(path) != ('fuse.rclone', 'fusion-drive-' + identity):
                 raise DriveError('Drive could not be mounted. Check your connection and retry. If Google revoked access, log out and sign in again.')
@@ -349,6 +472,10 @@ class Drive:
             folder, identity = account
             path = self.mount_path(identity)
             self.unmount(path, identity)
+            self.check_uploads(identity)
+            cache = self.cache_path(identity)
+            if cache.exists():
+                shutil.rmtree(cache)
             for stub in (path, path.parent):
                 try:
                     stub.rmdir()
@@ -379,13 +506,23 @@ def main():
                 result = install_tools()
             elif sys.argv[1:] == ['logout']:
                 result = drive.logout()
+            elif sys.argv[1:] == ['share']:
+                request = json.loads(sys.stdin.buffer.read(65537))
+                if not isinstance(request, dict) or not isinstance(request.get('path'), str):
+                    raise DriveError('Choose a file or folder inside your connected Google Drive.')
+                result = drive.share(request)
+            elif sys.argv[1:] == ['status']:
+                cache = drive.upload_status()
+                result = {field: cache.get(field, 0) for field in ('uploadsQueued', 'uploadsInProgress', 'erroredFiles', 'outOfSpace')}
+            elif sys.argv[1:] == ['prepare-upload']:
+                result = drive.prepare_upload(json.loads(sys.stdin.buffer.read(65537))['path'])
             else:
                 return 2
     except RegistrationUnavailable as error:
         result = {'error': str(error), 'registrationUnavailable': True}
     except MissingTools as error:
         result = {'error': str(error), 'missingTools': True}
-    except DriveError as error:
+    except (DriveError, SharingError) as error:
         result = {'error': str(error)}
     except subprocess.TimeoutExpired:
         result = {'error': 'Google Drive timed out. Check your connection and try again.'}

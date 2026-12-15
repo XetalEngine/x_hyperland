@@ -87,6 +87,18 @@ with (root/'calls.jsonl').open('a') as log:
                    XDG_ACTIVATION_TOKEN='stale-token', DESKTOP_STARTUP_ID='stale-startup')
         for key in ('XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_CACHE_HOME','XDG_STATE_HOME','XDG_RUNTIME_DIR'):
             path = root/key.lower(); path.mkdir(mode=0o700); env[key] = str(path)
+        # These handlers exercise the same GIO launch path as a desktop icon.
+        (root/'file_manager/applications.py').symlink_to(Path(__file__).with_name('applications.py').resolve())
+        app_dir = Path(env['XDG_DATA_HOME'])/'applications'
+        app_dir.mkdir()
+        recorder = root/'record-edit.py'
+        recorder.write_text("import json,sys\nfrom pathlib import Path\nPath(__file__).with_name('edited.json').write_text(json.dumps(sys.argv[1:]))\n")
+        (app_dir/'fixture-editor.desktop').write_text(
+            '[Desktop Entry]\nType=Application\nName=Fixture editor\nExec=/usr/bin/python3 "' + str(recorder) + '" %F\nMimeType=text/plain;\n')
+        (app_dir/'fixture-browser.desktop').write_text(
+            '[Desktop Entry]\nType=Application\nName=Fixture browser\nExec=/usr/bin/true %U\nMimeType=text/html;\n')
+        (Path(env['XDG_CONFIG_HOME'])/'mimeapps.list').write_text(
+            '[Default Applications]\ntext/plain=fixture-editor.desktop;\ntext/html=fixture-browser.desktop;\n')
         instance = Path(env['XDG_RUNTIME_DIR'])/'hypr/fixture'
         instance.mkdir(parents=True)
         control = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -148,6 +160,16 @@ with (root/'calls.jsonl').open('a') as log:
             iso.touch()
             def selected_menu(*paths):
                 return json.loads(desktop('Menu', '(as)', ([path.as_uri() for path in paths],), '(s)'))
+            html = source/"notes #1.html"; html.write_text('<!doctype html><title>Example</title>')
+            data = source/'data.json'; data.write_text('{"value":1}')
+            text_menu = selected_menu(html, data)
+            edit = next(row for row in text_menu if row.get('local') == 'edit')
+            assert edit['name'] == 'Edit' and desktop('MenuAction', '(s)', (edit['action'],))
+            receipt = root/'edited.json'
+            wait_for(lambda: receipt.exists() and receipt.stat().st_size, 'Desktop Edit did not open the text editor.')
+            assert json.loads(receipt.read_text()) == [str(html), str(data)]
+            assert not any(row.get('local') == 'edit' for row in selected_menu(iso, html))
+            assert not any(row.get('local') == 'edit' for row in folder_menu)
             iso_menu = selected_menu(iso)
             names = [row.get('local') or row['name'] for row in iso_menu if not row.get('separator')]
             assert names[names.index('7-Zip')+1] == 'burnIso' and names.index('burnIso') < names.index('cut'), names

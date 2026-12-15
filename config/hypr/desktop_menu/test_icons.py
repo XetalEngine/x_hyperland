@@ -306,7 +306,7 @@ class CanvasTests(unittest.TestCase):
     def test_archive_drop_highlights_folder_and_extracts_once_after_both_replies(self):
         from unittest.mock import ANY
         context = self.archive_context()
-        x, y = self.canvas.positions['Folder']; x += 25; y += 25
+        x, y = self.icon_point('Folder')
         keymap = Mock(); keymap.get_modifier_state.return_value = 0
         with patch.object(self.Gdk.Keymap, 'get_for_display', return_value=keymap), \
              patch.object(self.Gdk, 'drag_status') as status, \
@@ -337,13 +337,13 @@ class CanvasTests(unittest.TestCase):
 
     def test_archive_hover_rejects_files_trash_shift_and_incomplete_offers(self):
         keymap = Mock(); keymap.get_modifier_state.return_value = 0
-        x, y = self.canvas.positions['Folder']; x += 25; y += 25
-        filex, filey = self.canvas.positions['notes # café.txt']
+        x, y = self.icon_point('Folder')
+        filex, filey = self.icon_point('notes # café.txt')
         context = self.archive_context()
         with patch.object(self.Gdk.Keymap, 'get_for_display', return_value=keymap), \
              patch.object(self.Gdk, 'drag_status'), \
              patch.object(self.canvas, 'drag_dest_find_target', return_value=context.list_targets()[0]):
-            self.assertFalse(self.canvas.drag_motion(self.canvas, context, filex+25, filey+25, 1))
+            self.assertFalse(self.canvas.drag_motion(self.canvas, context, filex, filey, 1))
             self.assertIsNone(self.canvas.drop_name)
             self.assertTrue(self.canvas.drag_motion(self.canvas, context, 550, 380, 1))
             with patch.object(self.canvas, 'destination', return_value=model.TRASH):
@@ -397,7 +397,7 @@ class CanvasTests(unittest.TestCase):
     def test_control_press_preserves_drag_source_until_click_release(self):
         name='notes # café.txt';self.controller.select({name})
         tile=self.canvas.tiles[name]
-        event=Mock(button=1,type=self.Gdk.EventType.BUTTON_PRESS,state=self.Gdk.ModifierType.CONTROL_MASK,x=20,y=20)
+        event=Mock(button=1,type=self.Gdk.EventType.BUTTON_PRESS,state=self.Gdk.ModifierType.CONTROL_MASK,x=self.canvas.cell_size[0]//2,y=20)
         tile.pressed(tile,event)
         self.assertEqual(self.controller.selected,{name})
         tile.released(tile,event)
@@ -479,6 +479,12 @@ class CanvasTests(unittest.TestCase):
         self.wait(lambda: len(self.controller.entries) == 2)
         self.wait(lambda: len(next(iter(self.controller.canvases.values())).tiles) == 2)
         self.canvas = self.controller.canvases[self.window]
+        self.wait(lambda: all(tile.get_allocated_width() > 1 and not tile.hit_region.is_empty()
+                              for tile in self.canvas.tiles.values()))
+
+    def icon_point(self, name):
+        x, y = self.canvas.positions[name]
+        return x + self.canvas.cell_size[0]//2, y + 25
 
     def finish(self):
         self.controller.dispose(); self.window.destroy()
@@ -580,6 +586,63 @@ class CanvasTests(unittest.TestCase):
         self.wait(lambda:tile.label.get_text().replace('\n','')==name)
         self.assertGreater(tile.label.get_text().count('\n'),2)
         self.assertLessEqual(tile.get_preferred_height().natural_height,self.canvas.cell_size[1])
+
+    def test_letter_cycles_wrap_and_prefix_uses_the_display_name(self):
+        names = ['Larch', 'Lemon', 'linden']
+        for name in names: (self.controller.root/name).touch()
+        self.controller.refresh()
+        self.wait(lambda: all(name in self.canvas.tiles for name in names))
+        def key(char, state=0):
+            return self.canvas.key(self.canvas, SimpleNamespace(keyval=self.Gdk.unicode_to_keyval(ord(char)), state=state))
+        for expected in ['Larch', 'Lemon', 'linden', 'Larch']:
+            self.assertTrue(key('L'))
+            self.assertEqual(self.controller.selected, {expected})
+        self.canvas.search_time -= 2
+        key('l')
+        self.assertEqual(self.controller.selected, {'Lemon'})
+        key('i')
+        self.assertEqual(self.controller.selected, {'linden'})
+        self.assertFalse(key('l', self.Gdk.ModifierType.MOD1_MASK))
+        self.controller.select(set())
+        self.canvas.tiles['Folder'].info.set_display_name('École')
+        key('é')
+        self.assertEqual(self.controller.selected, {'Folder'})
+
+    def test_only_icon_and_each_visible_filename_line_accept_hits(self):
+        canvas = self.canvas
+        name = 'LongfilenameWithShortTail'
+        (self.controller.root/name).touch()
+        self.controller.labels_path.write_text('[iconLabels]\nshortenAfter=80\nwrapWidth=8\nmaxLines=1\n')
+        self.controller.refresh_labels()
+        self.controller.refresh()
+        self.wait(lambda: name in canvas.tiles and canvas.tiles[name].get_allocated_width() > 1)
+        tile = canvas.tiles[name]
+        self.controller.select({name})
+        self.wait(lambda: tile.label.get_text().count('\n') >= 2 and
+                  tile.get_allocated_height() >= tile.get_preferred_height().natural_height)
+        x, y = canvas.positions[name]
+        width = tile.get_allocated_width()
+        self.assertEqual(canvas.hit(*self.icon_point(name)), name)
+        self.assertIsNone(canvas.hit(x+1, y+15))
+        self.assertIsNone(canvas.destination(x+1, y+15))
+        lines = tile.label.get_layout().get_iter()
+        ox, oy = tile.label.get_layout_offsets()
+        while True:
+            _, rect = lines.get_line_extents()
+            left = ox+rect.x//self.icons.Pango.SCALE
+            line_width = rect.width//self.icons.Pango.SCALE
+            middle = y+oy+(rect.y+rect.height//2)//self.icons.Pango.SCALE
+            self.assertEqual(canvas.hit(x+left+line_width//2, middle), name)
+            if left > 4: self.assertNotEqual(canvas.hit(x+left-4, middle), name)
+            if not lines.next_line(): break
+        self.assertNotEqual(canvas.hit(x+width-1, middle), name)
+        self.controller.select(set())
+        canvas.rubber = [x, y, x, y, set()]
+        canvas.select_to(x+3, y+35)
+        self.assertNotIn(name, self.controller.selected)
+        canvas.select_to(*self.icon_point(name))
+        self.assertIn(name, self.controller.selected)
+        canvas.clear_rubber()
 
     def test_real_files_watch_rename_and_saved_free_positions(self):
         self.controller.setting('auto_align', False)
@@ -711,7 +774,8 @@ class CanvasTests(unittest.TestCase):
         cw,ch = self.canvas.cell_size
         self.assertIn(width-16-x-cw, range(9))
         self.assertIn(height-52-y-ch, range(9))
-        self.assertEqual(self.canvas.hit(x+cw-1, y+ch-1), 'Folder')
+        self.assertIsNone(self.canvas.hit(x+cw-1, y+ch-1))
+        self.assertEqual(self.canvas.hit(*self.icon_point('Folder')), 'Folder')
         self.assertEqual(tuple(self.canvas.get_size()), (width, height))
 
     def test_desktop_input_runs_while_waiting_for_monitor_geometry(self):
@@ -741,7 +805,7 @@ class CanvasTests(unittest.TestCase):
     def test_selection_opens_through_files_and_keyboard_trashes(self):
         tile = self.canvas.tiles['Folder']
         event = self.Gdk.EventButton(); event.type = self.Gdk.EventType.DOUBLE_BUTTON_PRESS
-        event.button = 1; event.x = 25; event.y = 25; event.state = self.Gdk.ModifierType(0)
+        event.button = 1; event.x = self.canvas.cell_size[0]//2; event.y = 25; event.state = self.Gdk.ModifierType(0)
         self.controller.select({'Folder'}); tile.pressed(tile, event)
         self.fake_files.open.assert_called_once_with([self.controller.uri('Folder')])
         key = self.Gdk.EventKey(); key.type = self.Gdk.EventType.KEY_PRESS

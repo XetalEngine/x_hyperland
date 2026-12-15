@@ -35,9 +35,10 @@ public:
     setObjectName("defaultRole_" + role["id"].toString());
     setAccessibleName(role["title"].toString() + ": " +
                       application["name"].toString("Choose an app"));
-    setToolTip(role["description"].toString() + "\n" +
-               QString("Choose the default for %1 file types and links.")
-                   .arg(role["types"].toArray().size()));
+    auto tip = role["description"].toString();
+    if (!role["types"].toArray().isEmpty())
+      tip += QString("\nChoose the default for %1 file types and links.").arg(role["types"].toArray().size());
+    setToolTip(tip);
     setCursor(Qt::PointingHandCursor);
     setMinimumWidth(250);
     setFixedHeight(132);
@@ -436,8 +437,9 @@ void DefaultApps::choose(const QString &title, const QStringList &mimeTypes,
   layout->setContentsMargins(22, 20, 22, 18);
   layout->setSpacing(12);
   layout->addWidget(plain(title, "defaultsPickerTitle"));
+  const auto role = roleIndex.value(target["role"].toString());
   layout->addWidget(plain(
-      mimeTypes.size() == 1
+      mimeTypes.isEmpty() ? role["description"].toString() : mimeTypes.size() == 1
           ? "Choose what opens this type across your desktop."
           : QString("Use one app for all %1 associated file types and links.")
                 .arg(mimeTypes.size()),
@@ -466,11 +468,12 @@ void DefaultApps::choose(const QString &title, const QStringList &mimeTypes,
   use->setDefault(true);
   use->setEnabled(false);
   layout->addWidget(buttons);
+  const auto suggested = strings(role["recommended"].toArray());
   for (const auto &value : applications) {
     const auto app = value.toObject();
     const auto ident = app["id"].toString();
     const auto support = strings(app["types"].toArray());
-    bool recommended = ident == current;
+    bool recommended = ident == current || suggested.contains(ident);
     for (const auto &mime : mimeTypes)
       recommended |= support.contains(mime);
     const auto caption =

@@ -69,6 +69,8 @@ changes on other monitors leave it alone. The asynchronous file-menu replacement
 keeps the original invocation's context. Outside clicks and Escape retain GTK's
 normal popup behavior; a failed IPC query does not spuriously close the menu.
 
+With the desktop focused, press a letter to select a matching icon. Press it again to cycle through matches on that monitor, or type more of the name to narrow the selection. Clicking the icon or its filename selects the item. The space around them works as desktop background for clicks, context menus and selection drags.
+
 **Show Trash** adds an optional, movable Trash icon without creating a file in
 `~/Desktop`. It remembers its position, reflects whether Trash contains files,
 and double-clicking opens Trash in a floating Fusion Files window. Delete,
