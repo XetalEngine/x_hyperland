@@ -1,5 +1,6 @@
 #include "../language/translation.hpp"
 #include "network_page.h"
+#include "network_monitor/monitor.h"
 #include "native.h"
 #include <QtWidgets>
 #include <algorithm>
@@ -196,6 +197,7 @@ NetworkPage::NetworkPage(QWidget *legacy, QWidget *parent) : QWidget(parent), le
         if (auto *tabs = qobject_cast<QTabWidget *>(parent)) tabs->removeTab(tabs->indexOf(page));
         sections->addTab(page, entry.second);
     }
+    sections->addTab(new NetworkMonitor(sections), FusionI18n::text("Network Monitor"));
     connect(sections, &QTabWidget::currentChanged, this, [this, refresh] {
         // Firewall rules require an explicit Load Rules action, never an automatic sudo prompt.
         refresh->setVisible(sections->currentWidget()->objectName() != "firewallSubTab");
@@ -346,6 +348,10 @@ void NetworkPage::arrange() {
     }
 }
 void NetworkPage::requestRefresh() {
+    if (auto *monitor = qobject_cast<NetworkMonitor *>(sections->currentWidget())) {
+        monitor->refresh();
+        return;
+    }
     emit refreshRequested(sections->tabText(sections->currentIndex()));
     sync();
 }

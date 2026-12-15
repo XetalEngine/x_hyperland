@@ -14,7 +14,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sounds import model
+from sounds import custom, model
 
 
 def notification_event(env):
@@ -60,7 +60,7 @@ def command(path, volume, sink=None):
     raise RuntimeError('Install PipeWire audio tools or paplay to preview sounds.')
 
 
-def play(event, *, preview=False, pack=None, volume=None, once=False, sink=None):
+def play(event, *, preview=False, pack=None, volume=None, once=False, sink=None, clip=None, staging=None):
     config, _ = model.load()
     instance = session_directory()
     if not instance:
@@ -77,7 +77,11 @@ def play(event, *, preview=False, pack=None, volume=None, once=False, sink=None)
         level = config['volume'] if volume is None else volume
         if level == 0: return 0
         if not preview and config['respect_dnd'] and do_not_disturb(): return 0
-        path = model.asset(pack or config['pack'], event)
+        digest = clip if preview else None
+        if not digest and pack is None:
+            digest = config.get('overrides', {}).get(event, {}).get('asset')
+        custom_path = custom.clip(digest, staging if preview else None) if digest else None
+        path = custom_path if custom_path and custom_path.is_file() else model.asset(pack or config['pack'], event)
         if not path.is_file(): raise RuntimeError('This sound pack is incomplete. Reinstall the desktop sound assets.')
         args = command(path, level, sink=sink)
         channel = 'preview' if preview else 'session' if event in ('startup', 'shutdown') else 'alerts'
@@ -98,7 +102,10 @@ def play(event, *, preview=False, pack=None, volume=None, once=False, sink=None)
             child = None
             try:
                 child = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                deadline = time.monotonic()+4.8
+                duration = 4.8
+                if custom_path == path and (preview or event!='shutdown'):
+                    duration = float(custom.describe(digest,staging if preview else None).get('seconds', 4.8)) + 1
+                deadline = time.monotonic()+duration
                 while not stopped and child.poll() is None and time.monotonic() < deadline:
                     readable, _, _ = select.select([lifetime], [], [], .05)
                     if readable and not lifetime.recv(65536): break
@@ -123,11 +130,15 @@ def main():
     parser.add_argument('--pack', choices=model.STYLES)
     parser.add_argument('--volume', type=int, choices=range(101), metavar='0–100')
     parser.add_argument('--sink', help='Play through this output device without changing the default.')
+    parser.add_argument('--clip', help='Preview an imported clip by its library identifier.')
+    parser.add_argument('--staging', type=Path, help=argparse.SUPPRESS)
     args=parser.parse_args()
     if args.notification and args.startup: parser.error('Choose one sound source.')
     event='startup' if args.startup else notification_event(os.environ) if args.notification else args.event
     if not event: return 0
-    try: return play(event, preview=args.preview, pack=args.pack, volume=args.volume, once=args.startup, sink=args.sink)
+    if (args.clip or args.staging) and not args.preview: parser.error('Clip overrides require preview mode.')
+    try: return play(event, preview=args.preview, pack=args.pack, volume=args.volume, once=args.startup, sink=args.sink,
+                     clip=args.clip, staging=args.staging)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         # A sound must never interrupt a notification or a session action.
         if args.preview: print(str(exc), file=sys.stderr); return 1

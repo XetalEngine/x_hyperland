@@ -67,6 +67,41 @@ class BackendTests(unittest.TestCase):
             with patch.object(backend.shutil,'which',return_value='/usr/bin/tool'):
                 with self.assertRaisesRegex(ValueError,'Download failed'):backend.download(URL,'mp3',events.append,root,[sys.executable,str(script)])
 
+    def test_protected_video_diagnosis_survives_the_final_format_error(self):
+        def extractor(*lines, exit_code):
+            program = 'import sys\nprint(sys.argv[1])\nsys.exit(int(sys.argv[2]))'
+            return [sys.executable, '-c', program, '\n'.join(lines), str(exit_code)]
+
+        partial = 'WARNING: [youtube] LzNVLxIHkw8: Some client formats have been skipped as they are DRM protected.'
+        unavailable = 'ERROR: [youtube] LzNVLxIHkw8: Requested format is not available.'
+        notices = [
+            'WARNING: This video is drm protected and only images are available for download. use --list-formats to see them',
+            'ERROR: [youtube] LzNVLxIHkw8: This video is DRM protected',
+        ]
+        with tempfile.TemporaryDirectory() as directory, patch.object(backend.shutil, 'which', return_value='/fake/tool'):
+            root = Path(directory)
+            for notice in notices:
+                tool = extractor(partial, notice, unavailable, exit_code=1)
+                for kind in ('mp3', 'mp4'):
+                    events = []
+                    with self.subTest(kind=kind, notice=notice), self.assertRaisesRegex(backend.ProtectedVideoError, 'MP3 or MP4'):
+                        backend.download(URL, kind, events.append, root, tool)
+                    self.assertIn({'type': 'log', 'text': unavailable}, events)
+
+            # Per-client DRM warnings and image-only listings also occur for
+            # other reasons. The final error still explains those failures.
+            tool = extractor(partial, 'WARNING: Only images are available for download.', unavailable, exit_code=1)
+            with self.assertRaisesRegex(ValueError, 'Requested format is not available') as failure:
+                backend.download(URL, 'mp4', lambda event: None, root, tool)
+            self.assertNotIsInstance(failure.exception, backend.ProtectedVideoError)
+
+            target = root/'clear.mp4'
+            target.touch()
+            tool = extractor(partial, '__XETAL_FILE__'+json.dumps(str(target)), exit_code=0)
+            events = []
+            backend.download(URL, 'mp4', events.append, root, tool)
+            self.assertEqual(events[-1]['file'], str(target))
+
 
 class UpdateTests(unittest.TestCase):
     def setUp(self):

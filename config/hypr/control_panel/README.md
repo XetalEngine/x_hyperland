@@ -37,13 +37,45 @@ Backend checks use a synthetic filesystem and service runner, including boot
 replay, partial-write failures, restore failures and configuration conflicts.
 
 **Network** consolidates the legacy pages into **Connections**, **Virtual
-networks**, **Diagnostics**, **Firewall**, and **Shared folders**. The everyday view groups adapters and nearby
+networks**, **Diagnostics**, **Firewall**, **Shared folders**, and **Network Monitor**. The everyday view groups adapters and nearby
 Wi-Fi, with expandable saved profiles and compact address/DNS summaries.
 Secondary actions live under **More**, and unavailable actions stay disabled.
 Bridges and libvirt networks share one view; addresses, listening ports, traffic
 counters and service troubleshooting share another. Firewall and Shared folders
 are direct tabs, and their Control Panel shortcuts open those same pages.
 The adapter and Wi-Fi cards match heights side by side, with bottom-aligned actions.
+
+**Network Monitor → Live connections** captures IPv4 and IPv6 traffic on one adapter or all adapters.
+Choose a short preview or full IP packets. **Refresh**, immediately before **Start capture**, sets the
+live update interval from 100 to 5,000 ms and defaults to 500 ms. You can change it during capture.
+The panel remembers your choice and continues collecting packets between updates.
+Select a connection to inspect its received or sent bytes. Each row shows the offset, two groups of
+eight hex bytes and the corresponding ASCII characters. Closing the panel stops capture. Direction follows the
+TCP initiator when known and otherwise the first packet observed. **Application path**, immediately after
+**Sent**, shows the executable files of the local socket owners. Hover to read long paths. Linux can miss
+brief sockets, and forwarded packets can have no local owner. The monitor identifies IPv6 neighbor
+discovery by its packet type. **Record log** includes observed process names, PIDs and executable paths.
+
+Include and exclude filters search across columns. Right-click **Exclude this app** to add an exact
+application name to the Exclude field. Remove that term or clear the field to show the app again.
+**Columns** remembers your selection. The same menu offers **Ping this address** and
+**Trace route to this address**. Results appear beside the packet bytes in a resizable pane.
+**Route hops** shows each reply or timeout as it arrives. The columns show the hop number, IP address,
+server name, fastest round-trip time and result. Hover over a time to see repeated replies at the same hop.
+Names appear as reverse DNS lookups finish. **No DNS name** means the lookup yielded no hostname.
+**Command output** shows the original lines from traceroute or tracepath. **Stop** keeps the results so far.
+**Clear output** clears the hop table and transcript. A running diagnostic continues to show new results.
+IPv6 link-local tests use the captured adapter.
+**Look up IP owner** asks the public IP registry for the registered network and checks reverse DNS.
+You can add these columns or create a hostname rule when a forward lookup confirms a reverse DNS name.
+
+**Block rules → Install Firewall** sets up nftables and boot restoration through graphical administrator
+authentication. Rules apply to IPv4 and IPv6 across adapters, including routed traffic and kernel-supported
+bridge forwarding. Add an IP or hostname, select a direction, or block a peer directly from its live row.
+Hostname rules refresh about once a minute using system DNS. Other sites sharing a resolved address can
+also be blocked, and an application using different DNS answers may reach other addresses. **Save rules**
+exports the list, **Load rules** merges it, and **Delete selected** removes rules. **Blocked connections**
+shows actual drops from the system journal. Kernel log rate limits and journal retention apply.
 
 `network_page.*` reuses the original backend widgets and action connections;
 saved-profile UUIDs and adapter identities survive presentation changes and list

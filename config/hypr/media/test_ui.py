@@ -31,6 +31,10 @@ class PopupTests(unittest.TestCase):
     def tearDown(self):
         self.window.shutdown();self.window.close();self.window.deleteLater();QT.sendPostedEvents(None,QEvent.Type.DeferredDelete);self.temp.cleanup()
 
+    def worker_failure(self, message, **fields):
+        event = json.dumps({'type': 'error', 'text': message, **fields})
+        self.worker.write_text(f'print({event!r})\nraise SystemExit(1)\n')
+
     def test_invalid_input_never_starts_a_job(self):
         self.window.url.setText('not a youtube link');self.window.download()
         self.assertFalse(self.window.busy);self.assertEqual(self.window.process.state(),QProcess.ProcessState.NotRunning)
@@ -47,6 +51,44 @@ class PopupTests(unittest.TestCase):
         self.window.download();self.assertTrue(self.window.busy)
         wait(lambda:not self.window.busy)
         self.assertEqual(self.window.status.text(),'Finished');self.assertIn('Finished',self.window.log.toPlainText())
+
+    def test_protected_title_keeps_its_explanation_and_opens_only_on_click(self):
+        message = 'YouTube’s copy protection (DRM) prevents saving this video as MP3 or MP4.'
+        self.worker_failure(message, reason='drm')
+        self.window.present('https://youtu.be/LzNVLxIHkw8?t=10')
+        with patch.object(app.QDesktopServices, 'openUrl', return_value=True) as browser:
+            self.window.download()
+            wait(lambda: not self.window.busy)
+            self.assertEqual(self.window.status.text(), message)
+            self.assertIn(message, self.window.log.toPlainText())
+            self.assertTrue(self.window.watch_button.isVisible())
+            self.assertFalse(self.window.open_button.isVisible())
+            browser.assert_not_called()
+            self.window.watch_button.click()
+            self.assertEqual(browser.call_args.args[0].toString(), 'https://www.youtube.com/watch?v=LzNVLxIHkw8')
+            self.window.url.setText('https://youtu.be/abcdefghijk')
+            self.assertFalse(self.window.watch_button.isVisible())
+            self.assertNotIn('DRM', self.window.status.text())
+            self.window.watch_on_youtube()
+            self.assertEqual(browser.call_count, 1)
+
+    def test_other_worker_errors_remain_visible_without_a_playback_action(self):
+        self.worker_failure('Connection timed out.')
+        self.window.url.setText('https://youtu.be/abcdefghijk')
+        self.window.download()
+        wait(lambda: not self.window.busy)
+        self.assertEqual(self.window.status.text(), 'Connection timed out.')
+        self.assertFalse(self.window.watch_button.isVisible())
+
+    def test_new_selection_during_a_protected_download_clears_the_playback_action(self):
+        self.worker_failure('Copy-protected title', reason='drm')
+        self.window.present('https://youtu.be/LzNVLxIHkw8')
+        self.window.download()
+        self.window.present('https://youtu.be/abcdefghijk')
+        wait(lambda: not self.window.busy)
+        self.assertEqual(self.window.url.text(), 'https://youtu.be/abcdefghijk')
+        self.assertEqual(self.window.status.text(), 'Ready when you are.')
+        self.assertFalse(self.window.watch_button.isVisible())
 
     def test_active_download_keeps_current_link_and_queues_next_selection(self):
         self.worker.write_text('import time\ntime.sleep(30)\n')

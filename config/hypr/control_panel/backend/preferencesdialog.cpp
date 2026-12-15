@@ -53,6 +53,7 @@ QList<AppPreferences::Tab> AppPreferences::tabs() {
         {"aurTab", translated("Yay & Paru"), translated("Search packages and manage AUR helpers")},
         {"firewallSubTab", translated("Firewall"), translated("Firewall rules and configuration")},
         {"networkSharesSubTab", translated("Network Shares"), translated("Discover, mount and share folders")},
+        {"networkMonitorSubTab", translated("Network Monitor"), translated("Inspect connections and block network traffic")},
         {"uninstallTab", translated("Installed Software"), translated("Remove installed packages")},
         {"cleanerTab", translated("Cleaner"), translated("Review caches and disk usage")},
         {"networkTab", translated("Network"), translated("Connections, shares and firewall")},

@@ -51,7 +51,11 @@ def main():
             emit({'type': 'version', 'text': backend.version(),
                   'source': 'Private copy' if backend.PRIVATE_TOOL.is_file() else 'System package'})
     except Exception as error:
-        emit({'type': 'error', 'text': str(error)}); return 1
+        event = {'type': 'error', 'text': str(error)}
+        if isinstance(error, backend.ProtectedVideoError):
+            event['reason'] = 'drm'
+        emit(event)
+        return 1
     return 0
 
 

@@ -366,7 +366,7 @@ void PanelController::prepareTools() {
     page->layout()->addWidget(network);
     auto *sections = network->findChild<QTabWidget *>("networkSections");
     QSettings settings("XetalHyperland", "ControlPanel");
-    for (const auto &name : {"firewallSubTab", "networkSharesSubTab"})
+    for (const auto &name : {"firewallSubTab", "networkSharesSubTab", "networkMonitorSubTab"})
       sections->setTabVisible(sections->indexOf(owner->findChild<QWidget *>(name)),
                              settings.value(QString("tabs/") + name, true).toBool());
     connect(network, &NetworkPage::refreshRequested, this, [this](const QString &section) {

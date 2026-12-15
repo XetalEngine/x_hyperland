@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from sounds import custom
 
 ROOT = Path(__file__).resolve().parents[1]
 PATH = ROOT / 'sounds/settings.json'
@@ -50,7 +51,7 @@ EVENTS = {
     'notification': ('Notification', 'Other desktop notification popups.'),
 }
 DEFAULTS = {'version': 1, 'enabled': True, 'pack': 'follow', 'volume': 35,
-            'respect_dnd': True, 'events': dict.fromkeys(EVENTS, True)}
+            'respect_dnd': True, 'events': dict.fromkeys(EVENTS, True), 'preset':'', 'overrides':{}}
 
 
 def validate(value):
@@ -63,6 +64,9 @@ def validate(value):
     result['pack'] = value.get('pack', 'follow')
     if not isinstance(result['pack'], str) or result['pack'] not in STYLES:
         raise ValueError('Choose one of the installed sound packs.')
+    result['overrides'] = custom.references(value.get('overrides', {}), EVENTS)
+    preset = value.get('preset', '')
+    result['preset'] = '' if preset == '' else custom.check_id(preset, 32)
     result['volume'] = value.get('volume', 35)
     if type(result['volume']) is not int or not 0 <= result['volume'] <= 100:
         raise ValueError('Sound volume must be between 0 and 100%.')

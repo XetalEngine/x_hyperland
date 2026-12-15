@@ -11,10 +11,44 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from sounds import actions, model, play
+from sounds import actions, custom, model, play
 
 
 class SoundTests(unittest.TestCase):
+    def test_named_presets_are_sorted_and_concurrent_replacements_are_guarded(self):
+        with tempfile.TemporaryDirectory() as data, patch.dict(os.environ, {'XDG_DATA_HOME':data}):
+            mix = dict(model.DEFAULTS, pack='raw', volume=42)
+            last = custom.save_preset('Zeta', mix)
+            first = custom.save_preset('Morning', mix)
+            entries = custom.catalog()
+            self.assertEqual(list(entries),[first,last])
+            self.assertEqual(entries[first]['mix']['volume'],42)
+            with self.assertRaisesRegex(ValueError,'another window'):
+                custom.save_preset('morning', dict(mix,volume=18))
+            custom.save_preset('Morning', dict(mix,volume=18), entries[first]['token'])
+            with self.assertRaisesRegex(ValueError,'another window'):
+                custom.save_preset('Morning', mix, entries[first]['token'])
+            self.assertEqual(custom.catalog()[first]['mix']['volume'],18)
+            (custom.library()/'presets'/'broken.json').write_text('broken')
+            self.assertEqual(list(custom.catalog()),[first,last])
+
+    def test_real_events_use_installed_clip_and_fall_back_if_missing(self):
+        with tempfile.TemporaryDirectory() as data, patch.dict(os.environ,{'XDG_DATA_HOME':data}):
+            ref={'asset':'a'*64,'name':'moved song.flac'}
+            installed=custom.clip(ref['asset'])
+            installed.parent.mkdir(parents=True)
+            installed.write_bytes(b'clip')
+            config=dict(model.DEFAULTS,pack='raw',volume=42,overrides={'startup':ref})
+            with patch.object(play,'session_directory',return_value=Path(data)),patch.object(play.socket,'socket'), \
+                 patch.object(model,'load',return_value=(config,None)),patch.object(play,'do_not_disturb',return_value=False), \
+                 patch.object(play,'command',return_value=['test-player']) as command,patch.object(play.subprocess,'Popen') as child:
+                child.return_value.poll.return_value=0
+                play.play('startup')
+                command.assert_called_with(installed,42,sink=None)
+                installed.unlink()
+                play.play('startup')
+                command.assert_called_with(model.asset('raw','startup'),42,sink=None)
+
     def test_output_test_targets_pipewire_or_pulse_without_changing_default(self):
         for player, flag in [('pw-play','--target='), ('paplay','--device=')]:
             with self.subTest(player=player), patch.object(play.shutil,'which',side_effect=lambda name: '/usr/bin/'+name if name==player else None):

@@ -47,6 +47,20 @@ class QuickMixTests(unittest.TestCase):
         path.write_text(json.dumps(original))
         files,_=presets.resources(self.root,target,{'colors'},'binaryknife')
         self.assertEqual(json.loads(files[path]),dict(original,pack='binaryknife'))
+    def test_custom_sounds_survive_other_changes_and_clear_on_explicit_pack_choice(self):
+        path=self.root/'sounds/settings.json'
+        path.parent.mkdir()
+        custom=dict(presets.sounds.DEFAULTS,pack='raw',preset='b'*32,
+                    overrides={'info':{'asset':'a'*64,'name':'bell.wav'}})
+        path.write_text(json.dumps(custom))
+        baseline,_,config=quick_mix.read()
+        target,_=quick_mix.plan(config,baseline,dict(baseline,transfer='gildedhollow'))
+        self.assertEqual(target['sounds'],custom)
+        self.apply_mix({'sounds':'modern'})
+        self.assertEqual(presets.sounds.load(path)[0],dict(custom,pack='modern',preset='',overrides={}))
+        saved,_=presets.resources(self.root,config,{'sounds'},'modern')
+        self.assertEqual(json.loads(saved[path]),custom)
+
     def test_detailed_transfer_changes_are_read_back_and_do_not_replace_other_drafts(self):
         baseline,_,_=quick_mix.read();path=self.root/'file_jobs/preferences.json'
         value,token=presets.transfer.load(path);value['style']='porcelainink';presets.transfer.save(value,token,path)

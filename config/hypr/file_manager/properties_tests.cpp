@@ -70,7 +70,7 @@ print(json.dumps(dict(theme=theme,design=theme,iconSearchPaths=['/usr/share/icon
         styledOnFirstShow = qApp->styleSheet().contains("#825c76");
         correctItems = dialog->items().size() == uris.size();
         if (auto *bar = dialog->findChild<QTabBar *>()) {
-          allTabsFit = bar->width() >= bar->sizeHint().width();
+          allTabsFit = !bar->usesScrollButtons() && bar->width() >= bar->sizeHint().width();
           for (int i = 0; i < bar->count(); ++i) tabs << bar->tabText(i).remove('&');
         }
         size = dialog->size();
@@ -127,6 +127,8 @@ print(json.dumps(dict(theme=theme,design=theme,iconSearchPaths=['/usr/share/icon
     QCOMPARE(path->text(), base + "/Projects");
     auto *tabs = dialog->findChild<QTabBar *>();
     QVERIFY(tabs);
+    QTRY_VERIFY(!tabs->usesScrollButtons());
+    QTRY_VERIFY(tabs->rect().contains(tabs->tabRect(tabs->count()-1)));
     for (int index = 0; index < tabs->count(); ++index)
       if (tabs->tabText(index).remove('&') == "Share") tabs->setCurrentIndex(index);
     QTRY_VERIFY(page->isVisible());
@@ -141,6 +143,28 @@ print(json.dumps(dict(theme=theme,design=theme,iconSearchPaths=['/usr/share/icon
     QVERIFY(dialog->width() < 1000 && dialog->height() < 850);
     const auto preview = qEnvironmentVariable("FUSION_PROPERTIES_PREVIEW");
     if (!preview.isEmpty()) QVERIFY(dialog->grab().save(preview));
+    dialog->reject();
+  }
+  void lateMetadataTabFitsWithoutNavigationArrows() {
+    auto *dialog = Fusion::propertiesDialog({KFileItem(QUrl(fileUris[0]))});
+    dialog->show();
+    auto *latePage = new QWidget;
+    const QString title = QStringLiteral("Extra metadata");
+    dialog->addPage(latePage, title);
+    auto fits = [&] {
+      for (auto *bar : dialog->findChildren<QTabBar *>()) {
+        if (!bar->isVisibleTo(dialog)) continue;
+        for (int i = 0; i < bar->count(); ++i)
+          if (bar->tabText(i) == title)
+            return !bar->usesScrollButtons() && bar->rect().contains(bar->tabRect(i));
+      }
+      return false;
+    };
+    QTRY_VERIFY(fits());
+    auto font = dialog->font();
+    font.setPointSizeF(font.pointSizeF() + 1);
+    dialog->setFont(font);
+    QTRY_VERIFY(fits());
     dialog->reject();
   }
   void filesAndDesktopSharePinnedThemeAndLiveUpdates() {

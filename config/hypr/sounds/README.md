@@ -6,6 +6,14 @@ per-application mixer. All 33 themes use the owner's replacement sound collectio
 encoded as MP3. Startup is 3.6 seconds; shutdown is 1.1 seconds. The other
 six cues are Error, Exclamation, Information, Question, Success and Notification.
 
+Choose **Browse…** beside any event to use an audio file from your computer.
+**Listen** previews the selected file and shows its waveform. Open the small
+menu beside the filename and choose **Use pack sound** to restore that cue.
+**Save preset…** saves the mix under a name, including the eight event switches,
+volume, base sound pack and any replacement sounds. Personal presets appear
+alphabetically above the bundled packs. Select a preset and choose **Apply
+sounds** to use it on the desktop. You can also apply custom sounds directly.
+
 Fresh installs enable sounds at 35%, follow the desktop theme and respect SwayNC
 Do Not Disturb. Each cue can be disabled independently. Listen previews the draft
 pack and volume even if normal sounds are muted. Apply sounds saves the choices.
@@ -16,8 +24,10 @@ unsaved sound edits; closing Settings asks before discarding them. Preview
 playback stops when System Audio is hidden. There is one shared sound editor, so
 pending audio edits also protect against a theme or mix replacing the sound pack.
 
-The profile owns all assets and preferences. No shared mixer, KDE setting, user
-service, login manager or system sound theme is changed. `settings.json` is a
+Bundled assets live in the desktop profile. Imported audio and named presets
+live in `$XDG_DATA_HOME/hyper-fusion/sounds`, normally
+`~/.local/share/hyper-fusion/sounds`. Saving a preset or applying a mix copies
+its audio there, so the original files can be moved. `settings.json` is a
 personal preference during desktop updates. The player reads it for every sound,
 so no audio service restart is needed.
 
@@ -35,9 +45,10 @@ so no audio service restart is needed.
   property prevents duplicate hooks. Already-open applications pick up new hook
   code when reopened; their saved pack choices are read live.
 
-Only bundled filenames are playable. PipeWire `pw-play` is preferred, with
-`paplay` as fallback. Playback has a short deadline, watches the compositor's
-socket, and terminates only its own audio process. Missing audio never prevents
+Playback accepts catalog cues and imported clips. PipeWire `pw-play` is preferred,
+with `paplay` as fallback. Previews play the whole clip. Confirmed session
+actions allow up to 4.8 seconds for shutdown audio. Playback watches the
+compositor's socket and terminates only its own player. Missing audio never prevents
 normal notifications or a confirmed session action.
 
 The supplied collection contains 264 original synthesized cues and 33 combined
@@ -63,7 +74,8 @@ The converter preserves the WAV masters and converts all 297 files, including
 combined previews. `--install` replaces the repository's sound assets after all
 conversions succeed. The checker validates decoded duration, headroom, boundary
 samples, stereo format, waveform data and hashes. Both require NumPy and FFmpeg
-only during authoring. Runtime uses the existing PipeWire/PulseAudio tools.
+for authoring. Importing a custom sound uses FFmpeg to decode the first audio
+track into PCM WAV. Playback uses the existing PipeWire/PulseAudio tools.
 
 `tools/generate_sound_packs.py` retains the previous procedural scores for future
 authoring; it does **not** reproduce this replacement collection. Use its

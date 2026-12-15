@@ -71,6 +71,8 @@ def plan(config, baseline, edited):
         resource=target
         for part in path[:-1]:resource=resource[part]
         resource[path[-1]]=value
+        if key=='sounds':
+            resource.update(overrides={},preset='')
         if key=='trail' and value in effects.STYLES:target['cursors']['color']=effects.STYLES[value][2]
     return presets.validate(target),selected
 

@@ -138,8 +138,10 @@ icons and live appearance updates. Their `--properties` process loads the
 theme before showing the dialog and uses `xetal-file-properties` for its
 floating, content-sized window with the normal title bar and resizing. It does
 not inherit browser geometry; explicit workspace layout overrides still apply.
-Folder, file, desktop
-entry and multiple-item properties retain their native editing actions.
+The tabs fit their labels when KDE adds metadata pages such as **Details**.
+Both entry points keep the full page names accessible without tab scroll arrows.
+On exceptionally narrow displays, the dialog lists the pages vertically.
+Folder, file, desktop entry and multiple-item properties retain their native editing actions.
 
 A single local folder also has a **Share** tab, both in Files and from a desktop
 folder icon. It shows the selected path and walks through **Enable Server**,

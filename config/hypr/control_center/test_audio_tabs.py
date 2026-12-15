@@ -54,7 +54,14 @@ class AudioNavigationTests(unittest.TestCase):
         audio.tabs.setCurrentWidget(audio.devices);audio.open_system_audio();audio.refresh()
         self.assertTrue(audio.dirty);self.assertFalse(theme.dirty)
         self.assertEqual(sound.draft['pack'],'amazon');self.assertEqual(sound.draft['volume'],43)
-        self.assertTrue(theme.pending_components())
+        choices=[]
+        def inspect_dialog(dialog):
+            choices.append((dialog.checks['sounds'].isEnabled(), dialog.checks['sounds'].isChecked(),
+                            dialog.checks['colors'].isEnabled()))
+            return 0
+        with patch('preset_page.ComponentDialog.exec',new=inspect_dialog):
+            theme.request_preset('amazon', None)
+        self.assertEqual(choices,[(False,False,True)])
         self.assertFalse(self.path.exists())
         sound.save();self.assertFalse(audio.dirty)
         self.assertEqual(sounds.load()[0]['pack'],'amazon');self.assertEqual(sounds.load()[0]['volume'],43)

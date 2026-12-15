@@ -28,6 +28,13 @@ foreach(protocol wlr-foreign-toplevel-management-unstable-v1 ext-foreign-topleve
     list(APPEND WINDOW_ENUM_PROTOCOLS "${header}" "${code}")
 endforeach()
 
+set(NETWORK_MONITOR_SOURCES
+    ../network_monitor/monitor.cpp ../network_monitor/monitor.h
+    ../network_monitor/connections.cpp ../network_monitor/connections.h
+    ../network_monitor/diagnostics.cpp ../network_monitor/diagnostics.h
+    ../network_monitor/route_hops.cpp ../network_monitor/route_hops.h
+    ../network_monitor/monitor.qrc)
+
 set(PROJECT_SOURCES
         ../main.cpp
         ../native.cpp
@@ -73,6 +80,7 @@ set(PROJECT_SOURCES
     ../network_page.cpp
     ../network_page.h
     ../network_status.h
+    ${NETWORK_MONITOR_SOURCES}
         mainwindow.cpp
         mainwindow.h
         mainwindow.ui
@@ -478,9 +486,9 @@ option(BUILD_NETWORK_PAGE_TESTS "Build Network page interaction checks" OFF)
 if(BUILD_NETWORK_PAGE_TESTS)
     enable_testing()
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)
-    add_executable(network_page_tests tests/network_page_tests.cpp ../network_page.cpp ../network_page.h ../network_status.h)
+    add_executable(network_page_tests tests/network_page_tests.cpp ../network_page.cpp ../network_page.h ../network_status.h ${NETWORK_MONITOR_SOURCES})
     target_include_directories(network_page_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
-    target_link_libraries(network_page_tests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Test)
+    target_link_libraries(network_page_tests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Test)
     add_test(NAME network_page COMMAND network_page_tests)
     set_tests_properties(network_page PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=")
 endif()

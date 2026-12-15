@@ -7,11 +7,12 @@ import os
 from pathlib import Path
 import sys
 import unittest
+import wave
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import QEvent
-from sounds import model
+from sounds import custom, model
 from sounds.page import SoundsPage
 
 QT=QApplication.instance() or QApplication([])
@@ -19,6 +20,8 @@ QT=QApplication.instance() or QApplication([])
 
 class SoundPageTests(unittest.TestCase):
     def setUp(self):
+        self.data=tempfile.TemporaryDirectory();self.addCleanup(self.data.cleanup)
+        self.storage=patch.dict(os.environ,{'XDG_DATA_HOME':self.data.name});self.storage.start();self.addCleanup(self.storage.stop)
         self.load=patch.object(model,'load',return_value=(copy.deepcopy(model.DEFAULTS),'baseline'));self.load.start()
         self.window=SoundsPage();self.window.resize(1080,680);self.window.show();QT.processEvents()
     def tearDown(self):
@@ -43,6 +46,67 @@ class SoundPageTests(unittest.TestCase):
             self.assertEqual(start.call_args.args[1][1:],['question','--preview','--pack','porcelainink','--volume','24'])
             self.assertTrue(self.window.timer.isActive())
             self.window.hide();self.assertFalse(self.window.timer.isActive());self.assertIsNone(self.window.player)
+
+    def test_import_preview_preset_gallery_and_applied_mix(self):
+        path=Path(self.data.name)/'my chime.wav'
+        with wave.open(str(path),'wb') as wav:
+            wav.setparams((1,2,8000,0,'NONE',''))
+            wav.writeframes(b'\x00\x30\x00\xd0'*1000)
+        with patch('sounds.page.QFileDialog.getOpenFileName',return_value=(str(path),'')):
+            self.window.browse_buttons['success'].click()
+        ref=self.window.draft['overrides']['success']
+        self.assertIn(path.name,self.window.browse_buttons['success'].toolTip())
+        self.assertAlmostEqual(self.window.art.seconds('success'),.25,places=3)
+        self.assertEqual(len(self.window.art.entry('success')['waveform']),96)
+        self.assertFalse(custom.clip(ref['asset']).exists())
+        path.unlink()
+        with patch('sounds.page.QProcess.start') as start:
+            self.window.preview_buttons['success'].click()
+            args=start.call_args.args[1]
+            self.assertEqual(args[args.index('--clip')+1],ref['asset'])
+            self.assertTrue(custom.clip(ref['asset'],args[args.index('--staging')+1]).is_file())
+            self.window.stop_preview()
+        self.window.volume.setValue(46)
+        self.window.events['error'].setChecked(False)
+        with patch('sounds.page.QInputDialog.getText',return_value=('My chimes', True)):
+            self.window.preset_button.click()
+        key=self.window.draft['preset']
+        self.assertEqual(self.window.gallery_layout.itemAt(0).widget(),self.window.cards[key])
+        self.assertEqual(self.window.gallery_layout.itemAt(1).widget().key,next(iter(model.PACKS)))
+        self.assertTrue(custom.clip(ref['asset']).is_file())
+        self.window.discard.click()
+        self.assertEqual(self.window.draft,model.DEFAULTS)
+        self.window.enabled.setChecked(False)
+        self.window.dnd.setChecked(False)
+        self.window.cards[key].click()
+        self.assertFalse(self.window.enabled.isChecked() or self.window.dnd.isChecked())
+        self.assertEqual(self.window.volume.value(),46)
+        self.assertFalse(self.window.events['error'].isChecked())
+        self.assertEqual(self.window.draft['overrides']['success'],ref)
+        with patch.object(model,'save',side_effect=lambda value,_:(copy.deepcopy(value),'applied')) as save:
+            self.window.apply.click()
+            self.assertEqual(save.call_args.args[0]['preset'],key)
+        self.assertIsNone(self.window.staging)
+        self.assertFalse(self.window.dirty)
+        self.window.reset_cues['success'].trigger()
+        self.assertNotIn('success',self.window.draft['overrides'])
+        self.assertIn('success',self.window.presets[key]['mix']['overrides'])
+        with patch.object(model,'load',return_value=(self.window.baseline,'applied')):
+            reopened=SoundsPage();self.addCleanup(reopened.deleteLater)
+        self.assertTrue(reopened.cards[key].isChecked())
+        self.assertEqual(reopened.art.entry('success')['seconds'],.25)
+
+    def test_cancel_or_invalid_file_keeps_the_existing_mix(self):
+        before=copy.deepcopy(self.window.draft)
+        with patch('sounds.page.QFileDialog.getOpenFileName',return_value=('','')):
+            self.window.browse('error')
+        self.assertIsNone(self.window.staging)
+        with patch('sounds.page.QFileDialog.getOpenFileName',return_value=(self.data.name,'')):
+            self.window.browse('error')
+        self.assertEqual(self.window.draft,before)
+        self.assertFalse(self.window.dirty or self.window.busy)
+        self.assertTrue(self.window.isEnabled())
+        self.assertIn('file',self.window.status.text())
 
 
 class SoundMetadataTests(unittest.TestCase):

@@ -39,11 +39,22 @@ public:
     if (!folder.isEmpty()) addSharePage(folder);
     auto *model = pageWidget()->model();
     connect(model, &QAbstractItemModel::rowsInserted, this, [this] { queueFit(); });
+    connect(model, &QAbstractItemModel::rowsRemoved, this, [this] { queueFit(); });
     connect(model, &QAbstractItemModel::modelReset, this, [this] { queueFit(); });
     connect(model, &QAbstractItemModel::dataChanged, this, [this] { queueFit(); });
+    configureTabs();
   }
 protected:
+  bool event(QEvent *event) override {
+    const auto type = event->type();
+    const bool handled = KPropertiesDialog::event(event);
+    if (type == QEvent::LayoutRequest || type == QEvent::FontChange || type == QEvent::StyleChange ||
+        type == QEvent::LanguageChange || type == QEvent::ScreenChangeInternal)
+      queueFit();
+    return handled;
+  }
   void showEvent(QShowEvent *event) override {
+    configureTabs();
     KPropertiesDialog::showEvent(event);
     queueFit();
   }
@@ -122,8 +133,25 @@ private:
     item->setIcon(Fusion::icon("folder-network"));
   }
 
-  void queueFit() { QTimer::singleShot(0, this, [this] { fitTabs(); }); }
+  bool fitPending = false;
+  void configureTabs() {
+    for (auto *bar : pageWidget()->findChildren<QTabBar *>()) {
+      bar->setUsesScrollButtons(false);
+      bar->setElideMode(Qt::ElideNone);
+      if (!bar->property("fusionPropertyTabs").toBool()) {
+        bar->setProperty("fusionPropertyTabs", true);
+        // File views use broad tab buttons. Properties labels size to their own text and icon.
+        bar->setStyleSheet("QTabBar::tab {min-width:0px; padding-left:9px; padding-right:9px;}");
+      }
+    }
+  }
+  void queueFit() {
+    if (fitPending) return;
+    fitPending = true;
+    QTimer::singleShot(0, this, [this] { fitPending = false; fitTabs(); });
+  }
   void fitTabs() {
+    configureTabs();
     if (!isVisible()) return;
     // Metadata plugins add Details asynchronously and KPageDialog rebuilds its
     // tab bar. Measure the current, laid-out bar rather than its old geometry.
@@ -131,7 +159,12 @@ private:
     for (auto *tabs : findChildren<QTabBar *>())
       if (tabs->isVisibleTo(this))
         missing = qMax(missing, tabs->sizeHint().width() - tabs->width());
-    const int available = screen()->availableGeometry().width() - 40;
+    const int available = qMax(1, screen()->availableGeometry().width() - 24);
+    if (missing > 0 && width() + missing > available) {
+      // On a genuinely narrow display, KDE's list keeps every plugin page reachable.
+      pageWidget()->setFaceType(KPageView::List);
+      return;
+    }
     if (missing > 0 && width() < available)
       resize(qMin(width() + missing, available), height());
   }

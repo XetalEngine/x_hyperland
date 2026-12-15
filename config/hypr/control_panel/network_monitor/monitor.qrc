@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="/network-monitor">
+    <file>capture.py</file>
+    <file>firewall.py</file>
+    <file>inspect_network.py</file>
+  </qresource>
+</RCC>

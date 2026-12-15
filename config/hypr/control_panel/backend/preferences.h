@@ -161,6 +161,7 @@ QMap<QString, QWidget *> MainWindow::preferenceTabWidgets() const {
             {"aurTab", findChild<QWidget *>("aurTab")},
             {"softwareTab", findChild<QWidget *>("softwareTab")},
             {"firewallSubTab", findChild<QWidget *>("firewallSubTab")},
+            {"networkMonitorSubTab", findChild<QWidget *>("networkMonitorSubTab")},
             {"networkSharesSubTab", findChild<QWidget *>("networkSharesSubTab")}};
 }
 

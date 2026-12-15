@@ -118,7 +118,7 @@ def builtin(design, mode=None, root=None):
                                                selection_marker=selection_marker.DEFAULT,bar_style=design)
     value['transfer']['style'] = design
     value['icons']['system']='builtin:'+design
-    value['sounds']['pack']=design
+    value['sounds'].update(pack=design, overrides={}, preset='')
     # Built-in presets supply their visual language, while keeping timing and hardware preferences.
     value.pop('wallpapers', None); value['wallpaper_theme'] = design
     value.pop('burn', None); value.pop('cube', None); value.pop('minimize', None); value.pop('wobbly', None); value.pop('appearance', None)
@@ -225,7 +225,8 @@ def resources(root, target, selected, previous_design):
     sound_path = root / RESOURCE_PATHS['sounds']
     sound_choices = sounds.load(sound_path)[0]
     if 'sounds' in selected and 'sounds' in target:
-        sound_choices['pack'] = target['sounds']['pack']
+        sound_choices.update(pack=target['sounds']['pack'], overrides=target['sounds'].get('overrides',{}),
+                             preset=target['sounds'].get('preset',''))
         files[sound_path] = encode(sound_choices)
     elif 'sounds' not in selected and 'colors' in selected and target['theme']['design'] != previous_design and sound_choices['pack'] == 'follow':
         sound_choices['pack'] = previous_design

@@ -160,8 +160,9 @@
     "window_enum.cpp": "Offer the Hyprland backend and include untitled/classless overlay and child surfaces by default.",
     "window_enum_controller.cpp": "Detect the running Hyprland instance and route requests through the isolated Hyprland collector.",
     "main.cpp": "Recognize the Hyprland window collector entry point alongside X11 and generic Wayland helpers.",
-    "CMakeLists.txt": "Build the Hyprland window collector and focused account-avatar, surface-table and installer-warning checks.",
+    "CMakeLists.txt": "Build the Hyprland window collector, native Network Monitor and focused account-avatar, surface-table and installer-warning checks.",
     "docs/WINDOW_ENUM.md": "Document native Hyprland window/layer/popup/child-surface coverage, read-only surface inspection and default filters.",
-    "preferencesdialog.cpp": "Open the shared Fusion Settings language page from General."
+    "preferences.h": "Keep the native Network Monitor in the Network tab when applying visibility preferences.",
+    "preferencesdialog.cpp": "Open the shared Fusion Settings language page from General and expose Network Monitor visibility."
   }
 }

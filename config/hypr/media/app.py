@@ -13,8 +13,8 @@ import socket
 import subprocess
 import time
 
-from PyQt6.QtCore import Qt, QTimer, QProcess, QSocketNotifier
-from PyQt6.QtGui import QIcon, QKeySequence, QShortcut, QTextCursor
+from PyQt6.QtCore import Qt, QTimer, QProcess, QSocketNotifier, QUrl
+from PyQt6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut, QTextCursor
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QLineEdit, QPlainTextEdit, QProgressBar, QMessageBox, QSizeGrip)
@@ -81,6 +81,7 @@ class Window(QWidget):
         self.kind='mp3'; self.busy=False; self.cancelled=False; self.succeeded=False
         self.close_pending=False; self.shutting_down=False; self.last_file=None; self.pending_url=''
         self.buffer=b''; self.info_buffer=b''; self.action=''
+        self.failure_reason = None
         self.setWindowTitle(tr_ui('Xetal Media')); self.setMinimumSize(530,490); self.resize(640,620)
         try:
             preferences=json.loads((self.state_dir/'window.json').read_text())
@@ -95,7 +96,7 @@ class Window(QWidget):
         hint=QLabel(tr_ui('A YouTube link. Your music or video. Best available quality.')); hint.setObjectName('muted'); layout.addWidget(hint)
         url_row=QHBoxLayout(); self.url=QLineEdit(initial); self.url.setMaxLength(8192)
         self.url.setPlaceholderText(tr_ui('Paste or type a YouTube address…')); self.url.setAccessibleName(tr_ui('YouTube address'))
-        self.url.returnPressed.connect(self.download); self.url.textChanged.connect(self.update_buttons)
+        self.url.returnPressed.connect(self.download); self.url.textChanged.connect(self.url_changed)
         url_row.addWidget(self.url,1); self.paste=button(tr_ui('Paste'),self.paste_url); url_row.addWidget(self.paste); layout.addLayout(url_row)
         formats=QHBoxLayout(); self.formats={}
         for kind,caption,icon_name in [('mp3','MP3  ·  Music','audio-x-generic'),('mp4','MP4  ·  Video','video-x-generic')]:
@@ -107,6 +108,7 @@ class Window(QWidget):
         self.destination_label.setWordWrap(True); destination_row.addWidget(self.destination_label,1)
         self.folder_button=button(tr_ui('Open folder'),self.open_folder); destination_row.addWidget(self.folder_button); layout.addLayout(destination_row)
         self.status=QLabel(tr_ui('Selected text captured.') if initial else tr_ui('Ready when you are.')); self.status.setObjectName('status')
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True); layout.addWidget(self.status)
         self.progress=QProgressBar(); self.progress.setTextVisible(False); self.progress.setRange(0,100); self.progress.setValue(0); layout.addWidget(self.progress)
         log_row=QHBoxLayout(); label=QLabel(tr_ui('DOWNLOAD LOG')); label.setObjectName('eyebrow'); log_row.addWidget(label); log_row.addStretch()
@@ -118,6 +120,8 @@ class Window(QWidget):
         self.update_button.setToolTip(tr_ui('Install the latest official yt-dlp for this popup. The system package is managed separately.'))
         engine_row.addWidget(self.update_button); layout.addLayout(engine_row)
         bottom=QHBoxLayout(); self.open_button=button(tr_ui('Open file'),self.open_file); self.open_button.setEnabled(False); bottom.addWidget(self.open_button)
+        self.watch_button = button(tr_ui('Watch on YouTube'), self.watch_on_youtube)
+        bottom.addWidget(self.watch_button)
         bottom.addStretch(); self.cancel_button=button(tr_ui('Cancel'),self.cancel); self.cancel_button.setEnabled(False); bottom.addWidget(self.cancel_button)
         self.download_button=button(tr_ui('Download MP3'),self.download,'primary'); bottom.addWidget(self.download_button); bottom.addWidget(QSizeGrip(self)); layout.addLayout(bottom)
         self.process=QProcess(self); self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -146,20 +150,33 @@ class Window(QWidget):
 
     def update_buttons(self,*_):
         if not hasattr(self,'download_button'):return
+        offer_playback = self.failure_reason == 'drm' and not self.busy
+        self.watch_button.setVisible(offer_playback)
+        self.open_button.setVisible(not offer_playback)
         self.download_button.setEnabled(not self.busy and bool(self.url.text().strip()))
         self.update_button.setEnabled(not self.busy); self.paste.setEnabled(not self.busy); self.url.setEnabled(not self.busy)
         for control in self.formats.values():control.setEnabled(not self.busy)
         self.cancel_button.setEnabled(self.busy and not self.cancelled)
 
+    def url_changed(self):
+        if self.failure_reason:
+            self.failure_reason = None
+            self.status.setText(tr_ui('Ready when you are.'))
+        self.update_buttons()
+
     def paste_url(self):
         text=QApplication.clipboard().text()
         self.url.setText(backend.selected_url(text) or text.strip()[:8192]); self.url.setFocus()
-        self.status.setText(tr_ui('Link pasted. Choose MP3 or MP4, then Download.'))
+        if self.failure_reason != 'drm':
+            self.status.setText(tr_ui('Link pasted. Choose MP3 or MP4, then Download.'))
 
     def present(self,url=''):
         if url:
             if self.busy:self.pending_url=url; self.append('Selected link saved for your next download.')
-            else:self.url.setText(url); self.status.setText(tr_ui('Selected text captured.'))
+            else:
+                self.url.setText(url)
+                if self.failure_reason != 'drm':
+                    self.status.setText(tr_ui('Selected text captured.'))
         self.show(); self.raise_(); self.activateWindow()
 
     def refresh_version(self):
@@ -178,6 +195,7 @@ class Window(QWidget):
 
     def start_job(self,action,args=()):
         if self.busy:return
+        self.failure_reason = None
         self.busy=True; self.action=action; self.cancelled=False; self.succeeded=False; self.buffer=b''
         self.log.clear(); self.progress.setRange(0,0); self.update_buttons()
         self.process.start(sys.executable,[str(self.worker),action,*args])
@@ -215,10 +233,14 @@ class Window(QWidget):
             self.succeeded=True; self.status.setText(text); self.append(text)
             self.progress.setRange(0,100); self.progress.setValue(100)
             if event.get('file'):self.last_file=Path(event['file']);self.open_button.setEnabled(self.last_file.is_file())
+        elif kind == 'error':
+            self.failure_reason = 'drm' if self.action == 'download' and event.get('reason') == 'drm' else 'error'
+            message = tr_ui(text)
+            self.status.setText(message)
+            self.append(message)
         else:
             self.append(text)
-            if kind=='error':self.status.setText(text)
-            elif text.startswith(('[Merger]','[ExtractAudio]','[VideoRemuxer]','[Metadata]')):
+            if text.startswith(('[Merger]','[ExtractAudio]','[VideoRemuxer]','[Metadata]')):
                 self.status.setText(tr_ui('Finishing ')+self.kind.upper()+'…');self.progress.setRange(0,0)
 
     def process_error(self,error):
@@ -228,8 +250,9 @@ class Window(QWidget):
     def finished(self,code,*_):
         self.read_output();self.cancel_timer.stop();self.busy=False;self.progress.setRange(0,100)
         if self.cancelled:
+            self.failure_reason = None
             self.status.setText(tr_ui('Cancelled. You can retry the download to resume partial files.'));self.append('Cancelled by you.')
-        elif not self.succeeded:
+        elif not self.succeeded and not self.failure_reason:
             self.status.setText(tr_ui('Could not finish. Check the log below.'));self.append('Worker exited with status '+str(code)+'.')
         if self.action=='update':self.refresh_version()
         if self.pending_url:self.url.setText(self.pending_url);self.pending_url='';self.append('Your next selected link is ready.')
@@ -249,6 +272,13 @@ class Window(QWidget):
 
     def open_file(self):
         if self.last_file and self.last_file.is_file():subprocess.Popen(['xdg-open',str(self.last_file)],start_new_session=True)
+
+    def watch_on_youtube(self):
+        if self.busy or self.failure_reason != 'drm':
+            return
+        url = backend.youtube_url(self.url.text())
+        if not QDesktopServices.openUrl(QUrl(url)):
+            self.status.setText(tr_ui('Could not open the browser'))
 
     def shutdown(self):
         self.shutting_down=True

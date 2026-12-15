@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+from textwrap import shorten
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,13 @@ STATE = Path.home()/'.local/state/hyprland-media'
 PRIVATE_TOOL = STATE/'bin/yt-dlp'
 VIDEO_ID = re.compile(r'[A-Za-z0-9_-]{11}')
 FORMATS = {'mp3': ('MUSIC', 'Music'), 'mp4': ('VIDEOS', 'Videos')}
+DRM_NOTICE = re.compile(
+    r'^(?:WARNING|ERROR):\s*(?:\[youtube\]\s*(?:[\w-]{11}:\s*)?)?'
+    r'This video is DRM[ -]protected\b', re.IGNORECASE)
+
+
+class ProtectedVideoError(ValueError):
+    """yt-dlp reported copy protection for the whole video."""
 
 
 def youtube_url(text):
@@ -156,13 +164,27 @@ def download(url, kind, emit, folder=None, executable=None):
     with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           stdin=subprocess.DEVNULL, text=True, errors='replace', bufsize=1) as process:
         final = None
+        protected = False
+        last_error = ''
         for line in process.stdout:
             event = output_event(line)
             if event['type'] == 'file':
                 final = Path(event['text'])
+            elif event['type'] == 'log':
+                message = event['text']
+                # A skipped DRM format can coexist with downloadable streams.
+                # Only the whole-video diagnostic identifies a protected title.
+                if DRM_NOTICE.match(message):
+                    protected = True
+                if message.startswith('ERROR:'):
+                    last_error = message.removeprefix('ERROR:').strip()
             emit(event)
         code = process.wait()
     if code:
+        if protected:
+            raise ProtectedVideoError('YouTube’s copy protection (DRM) prevents saving this video as MP3 or MP4.')
+        if last_error:
+            raise ValueError('Download failed. '+shorten(last_error, width=240, placeholder='…'))
         raise ValueError('Download failed. The log above contains the yt-dlp error; try Update yt-dlp if YouTube changed.')
     if final is None or not final.is_file() or final.suffix.lower() != '.'+kind:
         raise ValueError('No completed '+kind.upper()+' file was produced. Check the download log.')

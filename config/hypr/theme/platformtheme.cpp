@@ -19,6 +19,7 @@
 class XetalTheme final : public QObject, public QPlatformTheme {
     QPalette colors;
     QFont systemFont{"Noto Sans", 10};
+    QFont fixedFont{"monospace", 10};
     QFileSystemWatcher *watcher = nullptr;
     QString config, mode, iconTheme;
     QStringList iconPaths;
@@ -74,6 +75,7 @@ class XetalTheme final : public QObject, public QPlatformTheme {
     }
 public:
     explicit XetalTheme(const QString &path) : config(path) {
+        fixedFont.setStyleHint(QFont::Monospace);
         load();
         // Platform themes are constructed before QApplication's event dispatcher
         // is ready. Create the watcher after startup so its socket is registered.
@@ -88,7 +90,7 @@ public:
         });
     }
     const QPalette *palette(Palette) const override { return &colors; }
-    const QFont *font(Font) const override { return &systemFont; }
+    const QFont *font(Font type) const override { return type == FixedFont ? &fixedFont : &systemFont; }
     bool usePlatformNativeDialog(DialogType type) const override {
         return type == FileDialog && qEnvironmentVariable("XETAL_FILE_PICKER") != "1" &&
             QFileInfo::exists(QFileInfo(config).dir().filePath("../file_manager/.build/xetal-files"));

@@ -1,5 +1,16 @@
 # Audio devices and microphone gain
 
+## Personal sound presets
+
+Open **Fusion Settings → Audio → System Audio**. Choose a pack as your starting point.
+Click **Browse…** beside an event such as Startup or Notification, select an audio
+file and click **Listen** to preview it. Its waveform appears above the event list.
+To restore an event, open the menu beside its filename and choose **Use pack sound**.
+
+Choose **Save preset…** to name the mix. Your presets appear at the top of the
+list and remember the sound files, volume and enabled events. Select one and click
+**Apply sounds** to activate it. You can move the original files after saving.
+
 ## Waybar mixer and output test
 
 The outlined **Mixer** button immediately to the right of Waybar's volume slider opens a
