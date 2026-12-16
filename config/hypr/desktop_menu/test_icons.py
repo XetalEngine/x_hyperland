@@ -979,6 +979,52 @@ class CanvasTests(unittest.TestCase):
         self.assertTrue(self.canvas.tiles['Example.desktop'].shortcut)
         self.assertFalse(self.canvas.tiles['Folder'].shortcut)
 
+    def test_file_shortcuts_prefer_the_target_icon_across_themes(self):
+        root = Path(self.temp.name)
+        target = root/'Project notes.md'
+        target.write_text('Project notes\n')
+        info = self.icons.Gio.File.new_for_path(str(target)).query_info('standard::content-type,standard::icon', 0)
+        specific = info.get_icon().get_names()[0]
+        generic = self.icons.Gio.content_type_get_generic_icon_name(info.get_content_type())
+        self.assertNotEqual(specific, generic)
+
+        def write_theme(name, parent, icon, color):
+            directory = root/'themes'/name/'scalable'
+            directory.mkdir(parents=True)
+            (directory.parent/'index.theme').write_text(
+                f'[Icon Theme]\nName={name}\nInherits={parent}\nDirectories=scalable\n'
+                '\n[scalable]\nSize=64\nType=Scalable\nMinSize=1\nMaxSize=256\n')
+            path = directory/(icon+'.svg')
+            path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">'
+                            f'<rect width="64" height="64" fill="{color}"/></svg>')
+            return path
+
+        preferred = write_theme('ProjectIcons', 'hicolor', specific, '#00ff00')
+        write_theme('DesktopIcons', 'ProjectIcons', generic, '#ff0000')
+        fallback = write_theme('FallbackOnly', 'hicolor', generic, '#ff0000')
+        theme = self.Gtk.IconTheme.get_default()
+        settings = self.Gtk.Settings.get_default()
+        self.addCleanup(settings.set_property, 'gtk-icon-theme-name', settings.get_property('gtk-icon-theme-name'))
+        self.addCleanup(theme.set_search_path, theme.get_search_path())
+        theme.set_search_path([str(root/'themes')])
+        settings.set_property('gtk-icon-theme-name', 'DesktopIcons')
+
+        def artwork(tile):
+            return Path(theme.lookup_by_gicon(tile.image.get_property('gicon'), 56, 0).get_filename())
+
+        for name in (target.name, 'Project shortcut'):
+            (self.controller.root/name).symlink_to(target)
+            self.wait(lambda: name in self.canvas.tiles and self.canvas.tiles[name].get_allocated_width() > 1)
+            tile = self.canvas.tiles[name]
+            self.assertTrue(tile.shortcut)
+            self.assertEqual(artwork(tile), preferred)
+            bitmap, _, _ = self.icons.snapshot(tile, self.window, 32)
+            pixel = self.Gdk.pixbuf_get_from_surface(bitmap, bitmap.get_width()//2, bitmap.get_height()//2, 1, 1)
+            self.assertEqual(tuple(pixel.get_pixels()[:3]), (0, 255, 0))
+        settings.set_property('gtk-icon-theme-name', 'FallbackOnly')
+        self.wait(lambda: tile.image.get_property('gicon').get_names()[0] == generic)
+        self.assertEqual(artwork(tile), fallback)
+
     def test_menu_creation_keeps_click_position_and_does_not_move_overwrites(self):
         self.controller.setting('auto_align', False)
         target = (self.canvas.monitor, (310, 220))

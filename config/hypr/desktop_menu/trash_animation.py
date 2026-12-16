@@ -25,7 +25,7 @@ def snapshot(tile, surface, size):
     else:
         try:
             icon = Gtk.IconTheme.get_for_screen(image.get_screen()).lookup_by_gicon_for_scale(
-                tile.info.get_icon(), size, scale, Gtk.IconLookupFlags.FORCE_SIZE)
+                image.get_property('gicon'), size, scale, Gtk.IconLookupFlags.FORCE_SIZE)
             if not icon: return None
             pixbuf = icon.load_icon()
             cr.scale(1/scale, 1/scale)

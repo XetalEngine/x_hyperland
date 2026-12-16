@@ -34,7 +34,7 @@ TARGETS = [Gtk.TargetEntry.new('application/x-xetal-desktop-icons', Gtk.TargetFl
            Gtk.TargetEntry.new('application/x-hyperfusion-file-drag', 0, 2)]
 ARCHIVE_MIMES = ('application/x-kde-ark-dndextract-service', 'application/x-kde-ark-dndextract-path')
 ARCHIVE_TARGETS = [Gtk.TargetEntry.new(mime, 0, index+3) for index, mime in enumerate(ARCHIVE_MIMES)]
-ATTRIBUTES = 'standard::name,standard::display-name,standard::type,standard::icon,standard::is-hidden,standard::is-symlink,thumbnail::path,thumbnail::is-valid'
+ATTRIBUTES = 'standard::name,standard::display-name,standard::type,standard::icon,standard::is-hidden,standard::is-symlink,standard::symlink-target,thumbnail::path,thumbnail::is-valid'
 
 
 def style_item(item, icon=None):
@@ -57,7 +57,7 @@ def action(menu, label, callback, sensitive=True, icon=None):
 class Tile(Gtk.EventBox):
     def __init__(self, canvas, name, info):
         super().__init__()
-        self.canvas, self.name, self.info = canvas, name, info
+        self.canvas, self.name = canvas, name
         self.press = None
         self.editor = None
         self.renaming = False
@@ -68,12 +68,10 @@ class Tile(Gtk.EventBox):
         # window; an input-only EventBox would paint only the label color.
         self.set_visible_window(True); self.set_above_child(True)
         self.get_style_context().add_class('desktop-icon')
-        self.set_tooltip_text(info.get_display_name())
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.set_margin_top(7); box.set_margin_bottom(7)
         box.set_margin_start(4); box.set_margin_end(4)
-        self.image = Gtk.Image.new_from_gicon(info.get_icon(), Gtk.IconSize.DIALOG)
-        self.shortcut = info.get_is_symlink() or name.casefold().endswith('.desktop')
+        self.image = Gtk.Image()
         self.image.connect_after('draw', self.draw_shortcut)
         box.pack_start(self.image, False, False, 0)
         label = Gtk.Label()
@@ -95,7 +93,7 @@ class Tile(Gtk.EventBox):
         self.connect('unmap', self.cancel_drag)
         self.connect('destroy', self.cancel_drag)
         self.drag_feedback = None
-        self.resize_icon()
+        self.update_info(info)
 
     def update_info(self, info):
         # Directory enumeration returns fresh Gio.FileInfo objects even for
@@ -104,9 +102,6 @@ class Tile(Gtk.EventBox):
         self.info = info
         self.set_tooltip_text(info.get_display_name())
         self.shortcut = info.get_is_symlink() or self.name.casefold().endswith('.desktop')
-        self.image.set_from_gicon(info.get_icon(), Gtk.IconSize.DIALOG)
-
-    def resize_icon(self):
         settings = self.canvas.controller.settings
         self.set_size_request(*self.canvas.cell_size)
         self.image.set_pixel_size(settings['size'])
@@ -117,8 +112,21 @@ class Tile(Gtk.EventBox):
                 scale = self.get_scale_factor(); size = settings['size']*scale
                 pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(thumbnail, size, size, True)
                 self.image.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pixbuf, scale, None))
+                return
             except GLib.Error:
                 pass
+        self.set_file_icon()
+
+    def set_file_icon(self):
+        icon = self.info.get_icon()
+        if self.info.get_file_type() == Gio.FileType.REGULAR and isinstance(icon, Gio.ThemedIcon):
+            # GTK tries the whole list within each theme. Look up each MIME
+            # icon across themes before falling back to a generic document.
+            for name in icon.get_names():
+                if self.canvas.icon_theme.has_icon(name):
+                    icon = Gio.ThemedIcon.new(name)
+                    break
+        self.image.set_from_gicon(icon, Gtk.IconSize.DIALOG)
 
     def update_label(self):
         controller = self.canvas.controller
@@ -339,6 +347,9 @@ class Canvas(Gtk.Layout):
         self.reserved = None
         self.label_measurement = (None, None)
         self.positions, self.tiles = {}, {}
+        self.icon_theme = Gtk.IconTheme.get_for_screen(surface.get_screen())
+        theme_handler = self.icon_theme.connect('changed', self.refresh_theme_icons)
+        self.connect('destroy', lambda *_: self.icon_theme.disconnect(theme_handler))
         self.last_layout = None
         self.rubber = None
         self.drop_name = None
@@ -366,6 +377,11 @@ class Canvas(Gtk.Layout):
     @property
     def cell_size(self):
         return model.cell(self.controller.settings, self.monitor)
+
+    def refresh_theme_icons(self, _theme):
+        for tile in self.tiles.values():
+            if tile.image.get_storage_type() == Gtk.ImageType.GICON:
+                tile.set_file_icon()
 
     def measure_cell(self, available_width):
         controller = self.controller
@@ -404,7 +420,6 @@ class Canvas(Gtk.Layout):
                 self.tiles[name].show_all()
             else:
                 self.tiles[name].update_info(self.controller.entries[name])
-                self.tiles[name].resize_icon()
                 self.move(self.tiles[name], *point)
         self.update_selection(self.tiles)
         self.update_cut_icons()
@@ -1282,6 +1297,20 @@ class Icons:
         self.generation += 1; generation = self.generation
         self.cancellable.cancel(); self.cancellable = Gio.Cancellable()
         pending = {}
+
+        def target_icon(file, result, entry):
+            try:
+                icon = file.query_info_finish(result).get_icon()
+            except GLib.Error:
+                return  # A broken link keeps the icon from directory enumeration.
+            if generation != self.generation or not icon or icon.equal(entry.get_icon()):
+                return
+            updated = entry.dup()
+            updated.set_icon(icon)
+            pending[entry.get_name()] = updated
+            if self.entries is pending:
+                self.schedule_layout()
+
         def batch(enumerator, result, _data):
             try:
                 entries = enumerator.next_files_finish(result)
@@ -1289,7 +1318,9 @@ class Icons:
                 for entry in entries:
                     name = entry.get_name()
                     if not entry.get_is_hidden() and model.valid_name(name):
-                        if name.casefold().endswith('.desktop'):
+                        target = entry.get_attribute_byte_string('standard::symlink-target')
+                        target_name = os.path.basename(target) if target and entry.get_file_type() == Gio.FileType.REGULAR else name
+                        if name.casefold().endswith('.desktop') or target_name.casefold().endswith('.desktop'):
                             try:
                                 launcher = Gio.DesktopAppInfo.new_from_filename(str(self.root/name))
                             except (TypeError, GLib.Error):
@@ -1310,6 +1341,12 @@ class Icons:
                                     fallback=['cpu'] if themed=='xetal-kvm-settings' else ['application-x-executable']
                                     entry.set_icon(Gio.ThemedIcon.new_from_names([themed,*fallback]))
                                 elif launcher.get_icon(): entry.set_icon(launcher.get_icon())
+                        elif target_name != name:
+                            # GIO can classify a renamed link by its visible name.
+                            # Query the target without delaying the other tiles.
+                            file = Gio.File.new_for_path(str(self.root / target))
+                            file.query_info_async('standard::icon', Gio.FileQueryInfoFlags.NONE,
+                                GLib.PRIORITY_DEFAULT, self.cancellable, target_icon, entry)
                         pending[name] = entry
                 if entries:
                     enumerator.next_files_async(128, GLib.PRIORITY_DEFAULT, self.cancellable, batch, None)
