@@ -165,8 +165,9 @@ Discovered computers stay saved between sessions, including when offline.
 They also appear below **Network** in the sidebar, expanded by default. A red
 indicator and **Offline** label mean the file-sharing service did not answer
 the latest check; **Scan again** refreshes discovery and availability. Right-click
-a computer and select **Forget computer** to remove it. Other connections fit
-two complete rows before adding a scrollbar.
+a computer and select **Forget computer** to remove it. **Other connections**
+uses as many rows as its shortcuts need. The Network page scrolls when the
+computers and shortcuts together exceed the available height.
 
 **Saved Credentials** lists remembered network usernames. Select a login and
 choose **Forget selected** to remove its saved username/password; other saved

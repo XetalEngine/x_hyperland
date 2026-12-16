@@ -217,6 +217,7 @@ NetworkView::NetworkView(QWidget *parent,NetworkDiscovery *scanner,NetworkComput
   scroll=new QScrollArea; scroll->setObjectName("networkBrowser"); scroll->setFrameShape(QFrame::NoFrame); scroll->setWidgetResizable(true);
   scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); scroll->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Ignored);
   scroll->viewport()->setObjectName("networkViewport"); scroll->viewport()->installEventFilter(this);
+  scroll->verticalScrollBar()->installEventFilter(this);
   auto *body=new QWidget; body->setObjectName("networkBody");
   auto *columns=new QHBoxLayout(body); columns->setContentsMargins(10,8,10,16); columns->setSpacing(18);
   information=new QWidget; information->setObjectName("networkInformation"); information->setFixedWidth(180);
@@ -275,10 +276,18 @@ QListWidget *NetworkView::makeList(const QString &name) {
   list->setItemDelegate(new NetworkDelegate(list)); list->setFrameShape(QFrame::NoFrame);
   list->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
   list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   list->setStyleSheet("QListWidget { background: transparent; border: none; padding: 0; margin: 0; }");
   list->viewport()->setAutoFillBackground(false);
   list->installEventFilter(this); list->viewport()->installEventFilter(this);
   connect(list,&QListWidget::itemActivated,this,[this](QListWidgetItem *item) { activate(item->data(EntryRole).value<NetworkEntry>()); });
+  connect(list,&QListWidget::currentItemChanged,this,[this,list](QListWidgetItem *item) {
+    if (!item || !list->hasFocus()) return;
+    const auto tile=list->visualItemRect(item);
+    if (tile.isEmpty()) return;
+    const auto center=list->viewport()->mapTo(scroll->widget(),tile.center());
+    scroll->ensureVisible(center.x(),center.y(),0,tile.height()/2+1);
+  });
   connect(list,&QListWidget::itemSelectionChanged,this,[this,list] {
     if (!list->selectedItems().isEmpty()) {
       if (activeList && activeList!=list) { QSignalBlocker blocker(activeList); activeList->clearSelection(); }
@@ -483,18 +492,23 @@ void NetworkView::sizeLists() {
   if (!scroll) return;
   layoutHeader();
   const auto mode=viewMode.endsWith("-themed") ? viewMode.chopped(7) : viewMode;
-  information->setVisible(mode=="winme" && scroll->viewport()->width()>=490);
+  const int pageWidth=scroll->maximumViewportSize().width();
+  information->setVisible(mode=="winme" && pageWidth>=490);
   scroll->widget()->layout()->activate();
+  const int scrollbarWidth=qMax(0,pageWidth-scroll->viewport()->width());
+  const int preferredWidth=ExplorerStyle::columnWidth(mode)+12;
   for (auto *list : {computers,connections}) {
     int visible=0;
     for (int i=0;i<list->count();++i) if (!list->item(i)->isHidden()) ++visible;
-    const int width=qMax(1,list->viewport()->width()+(list->verticalScrollBar()->isVisible() ? list->verticalScrollBar()->width() : 0));
-    const QSize cell(qMin(width,ExplorerStyle::columnWidth(mode)+12),ExplorerStyle::rowHeight(mode)+4);
+    const int width=qMax(1,list->viewport()->width());
+    // Keep the same column count when the page scrollbar takes a few pixels.
+    const int columns=qMax(1,(width+scrollbarWidth)/preferredWidth);
+    // IconMode wraps a tile that lands exactly on the viewport's right edge.
+    const QSize cell(qBound(1,(width-1)/columns,preferredWidth),ExplorerStyle::rowHeight(mode)+4);
     if (list->gridSize()!=cell) list->setGridSize(cell);
-    const int columns=qMax(1,width/cell.width()), rows=(visible+columns-1)/columns;
-    list->setVerticalScrollBarPolicy(list==connections && rows>2 ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+    const int rows=(visible+columns-1)/columns;
     const int trim=qMax(0,list->height()-list->viewport()->height());
-    const int height=(list==connections ? qMin(2,rows) : rows)*cell.height()+trim+(rows ? 2 : 0);
+    const int height=rows*cell.height()+trim+(rows ? 2 : 0);
     if (list->height()!=height || list->minimumHeight()!=height) list->setFixedHeight(height);
     list->doItemsLayout();
   }
@@ -546,8 +560,7 @@ QVariantMap NetworkView::place() const {
   const auto selected=selectedItems();
   const auto key=activeList && !activeList->selectedItems().isEmpty() ? activeList->selectedItems().first()->data(EntryRole).value<NetworkEntry>().key : QString();
   return {{"networkSelected",selected.isEmpty() ? QUrl{} : selected.first().url()},
-          {"networkSelectedKey",key},{"networkScroll",scroll->verticalScrollBar()->value()},
-          {"networkConnectionsScroll",connections->verticalScrollBar()->value()}};
+          {"networkSelectedKey",key},{"networkScroll",scroll->verticalScrollBar()->value()}};
 }
 void NetworkView::restorePlace(const QVariantMap &state) { pendingPlace=state; applyPlace(); }
 void NetworkView::applyPlace() {
@@ -561,7 +574,6 @@ void NetworkView::applyPlace() {
     }
   }
   scroll->verticalScrollBar()->setValue(state.value("networkScroll").toInt());
-  connections->verticalScrollBar()->setValue(state.value("networkConnectionsScroll").toInt());
   pendingPlace=state; // More results can increase the scroll range during a scan.
 }
 bool NetworkView::eventFilter(QObject *watched,QEvent *event) {

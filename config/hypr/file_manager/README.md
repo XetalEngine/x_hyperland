@@ -31,8 +31,8 @@ Refresh button, or clicking Network again starts a new scan; **Stop scan**
 cancels it. **Connect to computer…** accepts a name/IP URL when a server is
 reachable but does not advertise itself. Bluetooth, Apple, MTP, KDE Connect,
 SMB workgroups and the full SMB browser remain under **Other connections**.
-That list sizes itself for up to two complete rows, including theme padding;
-only additional rows scroll.
+Connection shortcuts wrap to fit the space beside the Details pane. Both
+sections scroll together when their rows exceed the height of the Network page.
 
 Network uses the same Explorer layouts as **This PC**, with collapsible
 sections and flat icon tiles. ME centers small icons above their captions
@@ -41,8 +41,7 @@ more spacious tiles. Original-color layouts have a white browsing surface.
 The D variants follow Fusion Files' colors and background.
 The header wraps on narrow windows. Network's choice is saved separately at
 `network/viewMode`, initially following the selected Windows-style This PC
-view. Section expansion is remembered per Network style. Saved computers grow
-within the page's scroll area; Other connections retains its two-row limit.
+view. Section expansion is remembered per Network style.
 **Help** is an icon in Other connections. Double-click it or press Enter to open
 the illustrated offline sharing guide without leaving the Network page.
 
@@ -135,7 +134,7 @@ cancelled listings cannot move the current tab.
 `network-tests` covers discovery entries, duplicates, filtering, cancellation,
 keyboard/middle-click activation, all connection destinations, navigation and
 selection restoration, sidebar persistence, all eight layouts, independent style
-preferences, section expansion, Help activation and themed two-row sizing with an
+preferences, section expansion, Help activation and scrolling at different window sizes with an
 injected scanner. `network-computers-tests` covers persistence, merged updates,
 offline/reconnect transitions, invalid state preservation, alias handling and
 real loopback reachability without sending application data. The opt-in `liveDiscovery`

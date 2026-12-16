@@ -13,6 +13,7 @@
 #include "../network_help/guide.h"
 #include <KDirLister>
 #include <QtTest>
+#include <QtTest/qtestwheel.h>
 
 class FakeDiscovery : public NetworkDiscovery {
 public:
@@ -617,31 +618,60 @@ elif sys.argv[1:] == ['share']:
     emit discovery.found(computer("studio","smb://studio.local/"));
     QCOMPARE(tab.selectedUrls(),QList<QUrl>{QUrl("smb://studio.local/")});
   }
-  void twoRowsFitWithThemedPaddingAndMoreRowsCanScroll() {
+  void connectionsUseAvailableHeightAndScrollWithThePage() {
     FakeReachability probe; NetworkComputers saved(testPath+"/computers.json",&probe);
-    Fusion::Preferences settings(testPath+"/style.ini"); settings.settings.setValue("network/viewMode","win11-themed");
+    Fusion::Preferences settings(testPath+"/style.ini"); settings.settings.setValue("network/viewMode","win10-themed");
     FakeDiscovery discovery; NetworkView view(nullptr,&discovery,&saved,&settings);
-    // Reproduce the padding that used to leave the second row clipped.
     qApp->setStyleSheet("QListWidget { padding: 14px; } QScrollBar:vertical { width: 12px; }");
-    view.resize(1100,720); view.show(); view.scan();
-    for (const auto &pair : {qMakePair("Bluetooth","bluetooth:/"),qMakePair("Apple Devices","afc:/"),
-         qMakePair("KDE Connect Devices","kdeconnect:/"),qMakePair("Shared Folders (SMB)","smb://")}) {
-      auto value=server(pair.first,pair.second); value.fastInsert(KIO::UDSEntry::UDS_TARGET_URL,pair.second);
-      emit discovery.found(*NetworkDiscovery::entry(value,QUrl("remote:/")));
+    view.resize(740,720); view.show(); view.scan();
+    for (const auto &[id,label] : NetworkView::connectionOptions()) {
+      if (id=="help" || id=="google-drive") continue;
+      emit discovery.found(*NetworkDiscovery::entry(server(label,id+":/"),QUrl("remote:/")));
     }
     emit discovery.finished("");
     auto *list=view.findChild<QListWidget *>("networkConnections");
-    QTRY_VERIFY(list->viewport()->height()>=2*list->gridSize().height());
-    QTRY_VERIFY(!list->verticalScrollBar()->isVisible());
-    for (int i=0;i<list->count();++i) QVERIFY2(list->viewport()->rect().contains(list->visualItemRect(list->item(i))),"Both rows must fit fully");
-    view.resize(740,720);
-    QTRY_VERIFY(list->verticalScrollBar()->isVisible());
-    QVERIFY(list->verticalScrollBar()->maximum()>0);
+    auto *page=view.findChild<QScrollArea *>("networkBrowser");
+    const auto visibleOnPage=[&](const QListWidgetItem *item) {
+      const QRect tile=list->visualItemRect(item);
+      return !tile.isEmpty() && list->viewport()->rect().contains(tile) &&
+             page->viewport()->rect().contains(QRect(list->viewport()->mapTo(page->viewport(),tile.topLeft()),tile.size()));
+    };
+    QCOMPARE(list->count(),7);
+    QTRY_VERIFY(list->viewport()->height()>=4*list->gridSize().height());
+    for (int i=0;i<list->count();++i) QTRY_VERIFY(visibleOnPage(list->item(i)));
+    QCOMPARE(list->verticalScrollBar()->maximum(),0);
+    QCOMPARE(page->verticalScrollBar()->maximum(),0);
+
+    const int twoColumnWidth=view.width()-list->viewport()->width()+2*list->gridSize().width();
+    view.resize(twoColumnWidth-30,720);
+    QTRY_VERIFY(page->verticalScrollBar()->maximum()>0);
+    view.resize(twoColumnWidth,720);
+    QTRY_COMPARE(page->verticalScrollBar()->maximum(),0);
+    for (int i=0;i<list->count();++i) QTRY_VERIFY(visibleOnPage(list->item(i)));
+
+    view.resize(740,440);
+    QTRY_VERIFY(page->verticalScrollBar()->isVisible());
+    QCOMPARE(list->verticalScrollBar()->maximum(),0);
+    const auto firstTile=list->visualItemRect(list->item(0));
+    QTest::wheelEvent(view.windowHandle(),list->viewport()->mapTo(&view,firstTile.center()),QPoint(0,-120));
+    QTRY_VERIFY(page->verticalScrollBar()->value()>0);
+    list->setFocus(); list->setCurrentRow(0);
+    QTest::keyClick(list,Qt::Key_End);
+    QTRY_COMPARE(list->currentRow(),list->count()-1);
+    QTRY_VERIFY(visibleOnPage(list->currentItem()));
+    QVERIFY(page->verticalScrollBar()->value()>0);
+    const auto place=view.place();
+    page->verticalScrollBar()->setValue(0); view.restorePlace(place);
+    QCOMPARE(page->verticalScrollBar()->value(),place.value("networkScroll").toInt());
+
+    view.setFilter("Bluetooth");
+    QTRY_VERIFY(list->height()<170);
+    QTRY_COMPARE(page->verticalScrollBar()->maximum(),0);
+    view.setFilter("");
+    QTRY_VERIFY(page->verticalScrollBar()->maximum()>0);
     view.resize(1100,720);
-    QTRY_VERIFY(!list->verticalScrollBar()->isVisible());
-    QTRY_VERIFY(list->viewport()->rect().contains(list->visualItemRect(list->item(5))));
-    view.setFilter("Bluetooth"); QTRY_VERIFY(list->height()<170);
-    view.setFilter(""); QTRY_VERIFY(list->viewport()->height()>=2*list->gridSize().height());
+    QTRY_COMPARE(page->verticalScrollBar()->maximum(),0);
+    for (int i=0;i<list->count();++i) QTRY_VERIFY(visibleOnPage(list->item(i)));
   }
   void networkVisibilitySurvivesSearchAndDiscovery() {
     Fusion::Preferences prefs(testPath + "/settings.ini");
@@ -1012,8 +1042,8 @@ elif sys.argv[1:] == ['share']:
     QTRY_VERIFY(shortcuts->viewport()->height()>=2*shortcuts->gridSize().height());
     const auto drive = shortcuts->findItems("My Google Drive", Qt::MatchExactly);
     QCOMPARE(drive.size(), 1);
-    shortcuts->scrollToItem(drive.first(), QAbstractItemView::EnsureVisible);
-    QTRY_VERIFY(shortcuts->viewport()->rect().contains(shortcuts->visualItemRect(drive.first())));
+    auto *page=view.findChild<QScrollArea *>("networkBrowser");
+    QTRY_VERIFY(page->viewport()->rect().contains(shortcuts->viewport()->mapTo(page->viewport(),shortcuts->visualItemRect(drive.first()).bottomRight())));
     for (auto *button : view.findChild<QWidget *>("networkViewButtons")->findChildren<QToolButton *>()) {
       button->click(); QCoreApplication::processEvents(); QTest::qWait(40);
       const auto mode=button->property("viewMode").toString();
@@ -1021,7 +1051,8 @@ elif sys.argv[1:] == ['share']:
     }
     QVERIFY(view.grab().save(artifacts+"/network.png"));
     view.resize(650,580);
-    QTRY_VERIFY(shortcuts->verticalScrollBar()->isVisible());
+    QTRY_VERIFY(page->verticalScrollBar()->isVisible());
+    QCOMPARE(shortcuts->verticalScrollBar()->maximum(),0);
     QTRY_VERIFY(shortcuts->viewport()->height()>=2*shortcuts->gridSize().height());
     QVERIFY(view.grab().save(artifacts+"/network-small.png"));
   }
