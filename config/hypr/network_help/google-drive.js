@@ -4,39 +4,58 @@ const projectStatus = document.getElementById("project-status");
 const cloudLinks = document.querySelectorAll("a[data-cloud]");
 const initialHint = projectStatus.textContent;
 
-function projectId(value) {
+function projectParams(value) {
   let id = value.trim();
+  let account = "";
   if (id.startsWith("https://")) {
     try {
       const page = new URL(id);
-      if (page.origin !== "https://console.cloud.google.com") return "";
+      if (page.origin !== "https://console.cloud.google.com") return null;
       id = page.searchParams.get("project") || "";
+      account = page.searchParams.get("authuser") || "";
     } catch {
-      return "";
+      return null;
     }
   }
-  return /^(?:[a-z][a-z0-9-]{4,28}[a-z0-9]|[0-9]{1,20})$/.test(id) ? id : "";
+  if (!/^(?:[a-z][a-z0-9-]{4,28}[a-z0-9]|[0-9]{1,20})$/.test(id)) return null;
+  const params = new URLSearchParams({project: id});
+  if (/^[0-9]+$/.test(account)) params.set("authuser", account);
+  return params;
 }
 
 function updateProject() {
-  const id = projectId(projectInput.value);
-  const invalid = Boolean(projectInput.value.trim() && !id);
+  const params = projectParams(projectInput.value);
+  const invalid = Boolean(projectInput.value.trim() && !params);
   for (const link of cloudLinks) {
-    const url = new URL(link.href);
-    if (id) url.searchParams.set("project", id);
-    else url.searchParams.delete("project");
-    link.href = url.href;
+    link.search = params ? params.toString() : "";
   }
   projectInput.setAttribute("aria-invalid", String(invalid));
-  projectStatus.textContent = invalid ? "Enter a project ID or the Google Cloud page address containing its project ID."
-    : id ? "Google Cloud links on this page now open " + id + "." : initialHint;
+  projectStatus.textContent = invalid ? "Copy the Project ID from Google Cloud Welcome, or paste the Console address after selecting a project. Until then, select your project on each Console page."
+    : params ? "The Console links on this page now use project " + params.get("project") + "." : initialHint;
 }
 
-const options = document.getElementById("project-links");
-options.hidden = false;
-const initialProject = projectId(new URLSearchParams(location.hash.slice(1)).get("project") || "");
-if (initialProject) {
+document.getElementById("project-links").hidden = false;
+const initialProject = new URLSearchParams(location.hash.slice(1)).get("project");
+if (initialProject && projectParams(initialProject)) {
   projectInput.value = initialProject;
   updateProject();
 }
 projectInput.addEventListener("input", updateProject);
+
+const copyScope = document.getElementById("copy-scope");
+copyScope.hidden = false;
+copyScope.addEventListener("click", async () => {
+  const scope = document.getElementById("drive-scope");
+  const status = document.getElementById("copy-status");
+  try {
+    await navigator.clipboard.writeText(scope.textContent);
+    status.textContent = "Scope copied.";
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(scope);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    status.textContent = "Scope selected. Press Ctrl+C to copy.";
+  }
+});
