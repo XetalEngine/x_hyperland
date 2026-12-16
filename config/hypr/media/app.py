@@ -82,6 +82,7 @@ class Window(QWidget):
         self.close_pending=False; self.shutting_down=False; self.last_file=None; self.pending_url=''
         self.buffer=b''; self.info_buffer=b''; self.action=''
         self.failure_reason = None
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
         self.setWindowTitle(tr_ui('Xetal Media')); self.setMinimumSize(530,490); self.resize(640,620)
         try:
             preferences=json.loads((self.state_dir/'window.json').read_text())

@@ -59,6 +59,16 @@ visible. Hiding them preserves the current layout and drive filter, and
 | :---: | :---: |
 | [![Larger Fusion Files settings dialog showing theme, preview, thumbnails and file-action options without a scrollbar](../config/hypr/docs/features/fusion-files/browsing-settings.png)](../config/hypr/docs/features/fusion-files/browsing-settings.png) | [![Dedicated This PC settings tab with each layout button and the unmounted-drive switch enabled](../config/hypr/docs/features/fusion-files/this-pc-settings.png)](../config/hypr/docs/features/fusion-files/this-pc-settings.png) |
 
+### Network and Drive uploads
+
+The top bar follows an active Drive upload as you browse other folders. Here the Network page shows two computers online, a laptop offline and two ISO files uploading. The native views use a sample Drive account, computers and transfer data.
+
+[![Fusion Files on the Network page with a Drive upload at 16% and two uploads in progress](../config/hypr/docs/features/fusion-files/network-uploads.png)](../config/hypr/docs/features/fusion-files/network-uploads.png)
+
+**Upload status** shows each file’s progress separately. If you reopen Files during an upload, its progress returns in any folder. [Drive transfers and sharing](FILES.md#drive-transfers-and-sharing)
+
+[![Two files in Upload status, each with its own bytes sent, total size and transfer speed](../config/hypr/docs/features/fusion-files/drive-upload-status.png)](../config/hypr/docs/features/fusion-files/drive-upload-status.png)
+
 [Fusion Files guide →](FILES.md) · [Copy, Cut and Move engine →](../README.md#copy-cut-and-move-with-fusion-files)
 
 ## Software catalog

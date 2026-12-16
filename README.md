@@ -274,13 +274,17 @@ Open **⋮ → Configure Fusion Files… → This PC**, choose the controls you 
 
 #### Network and My Google Drive
 
-Open **Network → Other connections → My Google Drive** to connect a Google account. In Google Cloud, choose **Download JSON** when you create the Desktop app. In Fusion Files, choose **Import JSON…** beside the credential fields, then **Connect** to sign in through your browser. [Drive setup walkthrough](docs/FILES.md#my-google-drive)
+Open **Network** to find Windows PCs, Linux shares and NAS devices. Saved computers appear in the sidebar with their online or offline status. Double-click one to browse its shares, or choose **Connect to computer…** to enter an SMB address.
 
-Once connected, **My Google Drive** appears under **Network** in the sidebar with your account picture when available. Click it to browse, copy files in either direction, or drag files onto the mounted Drive shortcut. Right-click the shortcut or tile for **Open in new tab** or **Log out**.
+To connect a Google account, open **Network → Other connections → My Google Drive**. Choose **Download JSON** when creating your Google Desktop app. In Fusion Files, select **Import JSON…** beside the credential fields, then **Connect**. After sign-in, Drive appears in the sidebar. [Drive setup walkthrough](docs/FILES.md#my-google-drive)
 
-[![Fusion Files Network in the 11D layout, with My Google Drive in the sidebar and beside Help and Shared Folders](config/hypr/docs/features/fusion-files/network-drive.png)](config/hypr/docs/features/fusion-files/network-drive.png)
+**Keep browsing while files transfer.** Copy files in either direction, or drop them onto the mounted Drive shortcut. Active uploads and downloads continue if you change folders or close every Fusion Files window during your desktop session. Reopen Files in any folder during an upload and the top bar shows its current progress. Choose **Upload status** to see each file’s bytes sent, total size and speed. [Per-file upload view and sharing controls](docs/FILES.md#drive-transfers-and-sharing)
 
-Open **⋮ → Configure Fusion Files… → Network** to choose which view buttons and connection tiles appear. **MED, 7D, 10D and 11D** show by default. You can also enable **ME, 7, 10 or 11**, or hide the whole selector. All seven connection shortcuts start enabled. The screenshot uses a sample account with three shortcuts visible.
+[![The Network page shows a Drive upload at 16% while two saved computers are online and a third is offline](config/hypr/docs/features/fusion-files/network-uploads.png)](config/hypr/docs/features/fusion-files/network-uploads.png)
+
+Right-click a Drive file or folder and choose **Share → Anyone with the link → Generate link** to create a viewer link. Choose **Share → Private** to turn off general link access.
+
+Under **⋮ → Configure Fusion Files… → Network**, choose which of the seven connection shortcuts appear and where large files opened from a share are downloaded. **MED, 7D, 10D and 11D** are the default layout buttons. You can also show **ME, 7, 10 or 11**, or hide the selector. [Network settings](docs/FILES.md#network)
 
 ### Alt+F9 screen recording
 

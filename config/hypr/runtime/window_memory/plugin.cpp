@@ -59,7 +59,10 @@ template<typename T> void hook(HANDLE handle,const std::string& name,const std::
 }
 WorkspaceRules::Policy workspacePolicy(PHLWINDOW w){
     if(!WindowTypes::geometryManaged(w)||!w->m_workspace||w->m_class=="fusion-window-buttons")return {};
-    return WorkspaceRules::forWorkspace(workspaceRules,w->m_workspace->m_id);
+    auto policy = WorkspaceRules::forWorkspace(workspaceRules,w->m_workspace->m_id);
+    if (policy.layout == "tile" && w->m_class == "xetal-media" && w->m_ruleApplicator->static_.pin.value_or(false))
+        policy.layout = "floating";
+    return policy;
 }
 #include "stacking.hpp"
 using FloatingFn=void (*)(Layout::CLayoutManager*,SP<Layout::ITarget>);

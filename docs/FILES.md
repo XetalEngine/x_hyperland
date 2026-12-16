@@ -189,6 +189,8 @@ hostname, and a new scan updates changed addresses. Session-login removal offers
 both forms of address.
 Browsing the Network page does not change share permissions.
 
+When you open a file from a network share, Files downloads it first if it is larger than **10 MB**, if the share omits its size, or if the chosen app needs a local path for a remote URL. The transfer dialog shows progress, and the app opens the completed copy. In **⋮ → Configure Fusion Files… → Network → Opening network files**, keep the private temporary folder or choose a destination such as **Downloads**. You can change the threshold or choose **All files**. Edits to a downloaded copy stay on your computer.
+
 ### My Google Drive
 
 Double-click **Network → Other connections → My Google Drive** to open setup.
@@ -202,7 +204,17 @@ Click **My Google Drive** under **Network** in the sidebar to reopen it. The
 sidebar shortcut and the tile use your Google account picture when available.
 Copy and paste files between Drive and local folders, or drag files onto the
 sidebar shortcut while Drive is mounted. Right-click either entry for **Open
-in new tab**, **Open Drive on the web** or **Log out**.
+in new tab**, **Upload status**, **Open Drive on the web** or **Log out**.
+
+#### Drive transfers and sharing
+
+Paste files into a Drive folder you can edit. The initial **Preparing Google Drive upload** step copies them into a private local cache. The **Uploading to Google Drive** bar then shows the file being sent, its percentage, bytes sent, total size and current speed. The count below it shows how many files are uploading or waiting.
+
+You can change folders or close all Fusion Files windows while an upload or a download to your PC continues in the same desktop session. Reopen Files in any folder and the top bar picks up any active Drive upload. To see the whole queue, click **Upload status** on the bar or right-click **My Google Drive** in the sidebar and choose **Upload status**. You can close the status window while transfers continue.
+
+[![Upload status lists the online and offline ISO files separately, with a percentage, bytes sent and speed for each](../config/hypr/docs/features/fusion-files/drive-upload-status.png)](../config/hypr/docs/features/fusion-files/drive-upload-status.png)
+
+To share a Drive file or folder, right-click it and choose **Share → Anyone with the link → Generate link**, then **Copy link**. Anyone with the link can view the item. **Share → Private** turns off general link access. People with separate permissions keep their access. If the item inherits link access from its parent folder, change sharing on that folder.
 
 Finish transfers and close open Drive files before logging out. Logout unmounts
 Drive, forgets the locally saved connection and returns open Drive tabs to

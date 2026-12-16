@@ -61,7 +61,10 @@ template<typename T> void hook(HANDLE handle,const std::string& name,const std::
 }
 WorkspaceRules::Policy workspacePolicy(PHLWINDOW w){
     if(!WindowTypes::geometryManaged(w)||!w->m_workspace||w->metadata().appID()=="fusion-window-buttons")return {};
-    return WorkspaceRules::forWorkspace(workspaceRules,Fusion057::numberedID(w->m_workspace));
+    auto policy = WorkspaceRules::forWorkspace(workspaceRules,Fusion057::numberedID(w->m_workspace));
+    if (policy.layout == "tile" && w->metadata().appID() == "xetal-media" && w->m_ruleApplicator->static_.pin.value_or(false))
+        policy.layout = "floating";
+    return policy;
 }
 #include "stacking_057.hpp"
 using ClientFullscreenFn=void (*)(Desktop::View::CWindow*,const Desktop::View::SClientFullscreenRequest&);
