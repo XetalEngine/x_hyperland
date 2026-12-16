@@ -13,6 +13,7 @@
 #include <string.h>
 #include "previews.h"
 #include "minimize.h"
+#include "../options/menu.h"
 #include "../options/popup.h"
 #include "../app_icon.h"
 #include "../button_strip_motion.h"
@@ -48,7 +49,7 @@ typedef struct {
 typedef struct {
     Taskbar *owner;
     GtkWidget *button, *box, *image, *label, *tile;
-    char *address, *app_class, *initial_class, *workspace;
+    char *address, *stable_id, *app_class, *initial_class, *workspace;
     gint64 pid;
     gboolean seen, minimized, dragged;
     double press_x, press_y;
@@ -258,6 +259,7 @@ static GtkWidget *app_menu(TaskWindow *window) {
         gtk_widget_set_tooltip_text(item,fusion_gtk_text("Choose a launcher with Pin to Waybar first."));
         gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
     }
+    xetal_append_window_close(menu, window->button);
     return menu;
 }
 static gboolean app_press(GtkWidget *widget,GdkEventButton *event,gpointer data) {
@@ -293,13 +295,15 @@ static void free_window(gpointer data) {
     if(window->owner->drop_button==window->button)task_drop_clear(window->owner);
     g_signal_handlers_disconnect_by_data(window->button,window);
     gtk_widget_destroy(window->button);
-    g_free(window->workspace);
+    g_free(window->workspace); g_free(window->stable_id);
     g_free(window->address); g_free(window->app_class); g_free(window->initial_class); g_free(window);
 }
-static TaskWindow *add_window(Taskbar *bar, const char *address, gint64 pid) {
+static TaskWindow *add_window(Taskbar *bar, const char *address, gint64 pid, const char *stable_id) {
     TaskWindow *window = g_new0(TaskWindow, 1);
     window->owner = bar; window->address = g_strdup(address); window->pid = pid;
+    window->stable_id = g_strdup(stable_id);
     window->button = gtk_button_new(); window->box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    xetal_set_window_close_target(window->button, bar->activate, address, pid, stable_id);
     window->image = gtk_image_new(); window->label = gtk_label_new("");
     gtk_image_set_pixel_size(GTK_IMAGE(window->image), FUSION_APP_ICON_SIZE);
     /* Reserve the same space with and without a Fireball: restoring does not
@@ -366,8 +370,12 @@ static void reconcile(Taskbar *bar, JsonArray *clients, int monitor) {
         if (!valid_address(address) || !bool_member(client, "mapped") || int_member(client, "monitor", -1) != monitor ||
             (bool_member(client, "hidden") && !minimized && !window) || g_str_has_prefix(app_class, "xetal-startup-")) continue;
         gint64 pid = int_member(client, "pid", -1);
-        if (window && window->pid != pid) { g_hash_table_remove(bar->windows, address); window = NULL; }
-        if (!window) window = add_window(bar, address, pid);
+        const char *stable_id = string_member(client, "stableId");
+        if (window && (window->pid != pid || strcmp(window->stable_id, stable_id))) {
+            g_hash_table_remove(bar->windows, address);
+            window = NULL;
+        }
+        if (!window) window = add_window(bar, address, pid, stable_id);
         window->seen = TRUE; window->minimized = minimized;
         const char *initial = string_member(client, "initialClass");
         if (g_strcmp0(window->app_class, app_class) || g_strcmp0(window->initial_class, initial)) {

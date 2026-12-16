@@ -103,9 +103,11 @@ debug:enable_stdout_logs = true
         dispatch('focusmonitor','RIGHT');dispatch('workspace','31')
         face_path=ipc.parent/'xetal-cube-faces';mapping(ids)
         dispatch('focusmonitor','LEFT');dispatch('workspace','2')
-        app=spawn(['kitty','--config','/dev/null','--class','fusion-workspace-motion-test','-e','sleep','90'],'app')
+        app=spawn(['kitty','--config','/dev/null','-o','confirm_os_window_close=1',
+                   '--class','fusion-workspace-motion-test','-e','sleep','90'],'app')
         wait(lambda:any(client['pid']==app.pid for client in json.loads(ctl('-j','clients'))))
-        bar_config={'output':['LEFT','RIGHT'],'height':36,'modules-left':['hyprland/workspaces','cffi/new-workspace','cffi/workspace-mode','cffi/running-apps','cffi/observer'],
+        bar_config={'output':['LEFT','RIGHT'],'height':36,'modules-left':['cffi/bar-options','hyprland/workspaces','cffi/new-workspace','cffi/workspace-mode','cffi/running-apps','cffi/observer'],
+            'cffi/bar-options':{'module_path':str(SOURCE/'waybar/options/options.so'),'state_path':str(root/'options.json')},
             'hyprland/workspaces':{'format':'{icon} {windows}','all-outputs':False,'sort-by':'number','workspace-taskbar':{'enable':True,'format':'{icon}','icon-size':21}},
             'cffi/new-workspace':{'module_path':str(SOURCE/'waybar/workspaces/controls.so')},
             'cffi/running-apps':{'module_path':str(SOURCE/'waybar/workspaces/taskbar.so'),
@@ -241,6 +243,8 @@ def check_drops(root, wait, spawn, run, ctl, dispatch, frames, first):
     targets=next((root/'runtime/hypr').iterdir())/f'xetal-waybar-targets-{left_id}.json'
     def shelf_target():
         return json.loads(targets.read_text())['windows'].get(other) if targets.is_file() else None
+    wait(lambda:not tile(2,other) and shelf_target())
+    time.sleep(.26)  # Let workspace buttons finish sliding as the app strip appears.
     x,y,width,height=wait(shelf_target)
     event(f'move {round(x+width/2)} {round(y+height/2)}')
     event('button 1')
@@ -248,13 +252,25 @@ def check_drops(root, wait, spawn, run, ctl, dispatch, frames, first):
     over(8);event('button 0')
     wait(lambda:workspace(second.pid)==8)
     settings.write_text('enabled=1\npresentation=dock\n')
-    wait(lambda:tile(8,other))
+    wait(lambda:tile(8,other) and tile(32,address,1000))
+    time.sleep(.26)
+    icon = tile(32,address,1000)
+    event(f"move {1000+icon['x']} {icon['y']}")
+    event('right 1');event('right 0')
+    event('key 107 1');event('key 107 0')  # End selects the final menu action.
+    event('key 28 1');event('key 28 0')
+    wait(lambda:current(first.pid)['title']=='Close OS window')
+    assert current(second.pid)['title']==first_client['title']
+    dispatch('focuswindow','address:'+address)
+    event('key 21 1');event('key 21 0')  # Confirm in Kitty's own dialog.
+    wait(lambda:not current(first.pid) and not tile(32,address,1000))
+    assert workspace(second.pid)==8
+    print('PASS workspace icon Close on the second display preserves the other same-title window',flush=True)
     begin(8,other);over(7)
     second.terminate();second.wait(timeout=5)
     wait(lambda:not current(second.pid))
     event('button 0')
     wait(lambda:not pill(7)['hover'] and not tile(8,other))
-    assert workspace(first.pid)==32
     print('PASS shelf-to-workspace drop, presentation switch and closing the grabbed window before release',flush=True)
 
 

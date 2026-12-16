@@ -74,7 +74,7 @@ debug:enable_stdout_logs = true
     def observe(x=0):
         path=root/f'observe-{x}.json'
         return json.loads(path.read_text()) if path.exists() else {'menus':[],'buttons':[]}
-    def menu_labels():return [m['items'] for m in observe()['menus']]
+    def menu_labels():return [[label for label in m['items'] if label] for m in observe()['menus']]
     try:
         for name,xml in [('pointer',REPO/'tests/minimize/wlr-virtual-pointer-unstable-v1.xml'),
                          ('keyboard',REPO/'tests/native/virtual-keyboard-unstable-v1.xml')]:
@@ -99,7 +99,8 @@ debug:enable_stdout_logs = true
                                 'state_path':str(root/'options.json')},
             'cffi/workspace-mode':{'module_path':str(PROFILE/'waybar/workspaces/mode.so')},
             'cffi/app-pins':{'module_path':str(PROFILE/'waybar/pins/pins.so')},
-            'cffi/running-apps':{'module_path':str(PROFILE/'waybar/workspaces/taskbar.so')}}
+            'cffi/running-apps':{'module_path':str(PROFILE/'waybar/workspaces/taskbar.so'),
+                                 'activate':str(PROFILE/'scripts/activate-window.py')}}
         (root/'waybar.json').write_text(json.dumps(bar_config))
         (root/'bar.css').write_text('window#waybar {background:#162031;color:white;} button {padding:2px 5px;} menu {background:#263449;color:white;} menuitem {padding:8px;}')
         bar=spawn(['waybar','-c',root/'waybar.json','-s',root/'bar.css'],'waybar')
@@ -147,21 +148,21 @@ debug:enable_stdout_logs = true
         print('PASS: update Show/Hide tracks actual visibility; both settings destinations appear',flush=True)
         # Fixture clients have the actual desktop class used in the test catalog.
         event('move 450 300');ctl('dispatch','focusmonitor','LEFT')
-        app=spawn(['kitty','--class','fixture','--title','Waybar fixture','sh','-c','sleep 60'],'fixture')
+        app=spawn(['kitty','-o','confirm_os_window_close=0','--class','fixture','--title','Waybar fixture','sh','-c','sleep 60'],'fixture')
         wait(lambda:any(b['kind']=='task' for b in observe()['buttons']))
         time.sleep(.5)
         def buttons(kind):return [b for b in observe()['buttons'] if b['kind']==kind]
         def click_kind(kind):
             b=buttons(kind)[0];click(b['x']+b['width']//2,b['y']+b['height']//2)
         click_kind('task');wait(lambda:menu_labels())
-        assert menu_labels()==[['Pin to Waybar','Change icon…']],menu_labels()
+        assert menu_labels()==[['Pin to Waybar','Change icon…','Close']],menu_labels()
         run('grim','-o','LEFT',root/'pin-menu.png')
         key(102);key(28);wait(lambda:buttons('pin'))
         mode=buttons('workspace-mode')[0];pin=buttons('pin')[0];task=buttons('task')[0]
         assert mode['x']<pin['x']<task['x'],observe()
         assert pin['icon']==task['icon'] and pin['icon_size']==task['icon_size']==21,(pin,task)
         run('grim','-o','LEFT',root/'pinned-open.png')
-        click_kind('task');wait(lambda:menu_labels());assert menu_labels()==[['Unpin from Waybar','Change icon…']],menu_labels()
+        click_kind('task');wait(lambda:menu_labels());assert menu_labels()==[['Unpin from Waybar','Change icon…','Close']],menu_labels()
         key(1);wait(lambda:not menu_labels())
         second=spawn(['kitty','--class','fixture','--title','Second','sh','-c','sleep 60'],'second')
         third=spawn(['kitty','--class','fixture','--title','Third','sh','-c','sleep 60'],'third')
@@ -206,7 +207,8 @@ debug:enable_stdout_logs = true
         print('PASS: real Wayland animated preview, Escape rollback/retry, exact minimize targets and Waybar restart',flush=True)
         for process in (second,third):process.terminate();process.wait(timeout=5)
         wait(lambda:len(buttons('task'))==1)
-        app.terminate();app.wait(timeout=5);wait(lambda:not buttons('task'))
+        click_kind('task');wait(lambda:menu_labels());key(107);key(28)
+        wait(lambda:not buttons('task'));app.wait(timeout=5)
         assert buttons('pin'),'Pin disappeared with closed app'
         run('grim','-o','LEFT',root/'pinned-closed.png')
         click_kind('pin');wait(lambda:menu_labels());assert menu_labels()==[['Unpin from Waybar','Change icon…']],menu_labels()
@@ -215,7 +217,7 @@ debug:enable_stdout_logs = true
         assert (helper.parent/'action').read_text()=='icon fixture.desktop'
         wait(lambda:not menu_labels());click_kind('pin');key(102);key(28);wait(lambda:not buttons('pin'))
         assert bar.poll() is None
-        print('PASS: Pin/Unpin and Change icon only; icon strip precedes apps and persists after close',flush=True)
+        print('PASS: Close removes the running window and preserves its pin and launcher actions',flush=True)
         run('grim','-o','LEFT',root/'finished.png')
         print(run('python3',PROFILE/'waybar/options/test_options.py','--native'),flush=True)
     finally:

@@ -26,6 +26,7 @@ static gboolean workspace_app_press(GtkWidget *widget, GdkEventButton *event, gp
     window->press_x = event->x;
     window->press_y = event->y;
     if (event->button == GDK_BUTTON_PRIMARY) return FALSE;
+    if (event->button == GDK_BUTTON_SECONDARY) return app_press(widget, event, window);
     if (event->type == GDK_BUTTON_PRESS) activate(GTK_BUTTON(widget), window);
     return TRUE;
 }
@@ -76,11 +77,13 @@ static GtkWidget *workspace_app_new(TaskWindow *window, GtkWidget *row) {
     if (window->owner->ready && strip_animations_enabled(row))
         gtk_style_context_add_class(style, "arriving");
     g_object_set_data_full(G_OBJECT(button), "fusion-preview-address", g_strdup(window->address), g_free);
+    xetal_set_window_close_target(button, window->owner->activate, window->address, window->pid, window->stable_id);
     atk_object_set_description(gtk_widget_get_accessible(button),
         fusion_gtk_text("Click to focus this window. Drag it to another workspace to move it."));
     GtkTargetEntry target = {FUSION_WINDOW_DRAG, GTK_TARGET_SAME_APP, 0};
     gtk_drag_source_set(button, GDK_BUTTON1_MASK, &target, 1, GDK_ACTION_MOVE);
     g_signal_connect(button, "button-press-event", G_CALLBACK(workspace_app_press), window);
+    g_signal_connect(button, "popup-menu", G_CALLBACK(app_keyboard_menu), window);
     g_signal_connect(button, "clicked", G_CALLBACK(activate), window);
     g_signal_connect(button, "key-press-event", G_CALLBACK(task_drag_key), window);
     g_signal_connect(button, "enter-notify-event", G_CALLBACK(task_drag_enter), window);

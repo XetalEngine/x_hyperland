@@ -49,8 +49,9 @@ workspace or a workspace on another display. The icon lifts under the pointer,
 its original dims, and the destination gains a theme-colored outline. Release
 to move the window and stay on your current workspace. Dropping outside the
 workspace buttons or pressing Escape cancels the move. A click focuses the
-window as usual. In **Inside Waybar** mode, open windows in the app strip can
-also be dragged onto workspace buttons.
+window as usual. To close that window, right-click its icon and choose **Close**
+at the bottom of the menu. In **Inside Waybar** mode the app strip offers the
+same Close action and supports dragging windows onto workspace buttons.
 
 Drag open-app buttons to reorder them on their display. A lifted, theme-colored
 tile follows the pointer while neighboring buttons glide aside with a short
@@ -75,8 +76,8 @@ window. The accent line marks the new slot. Dropping saves the order across
 displays and logins. Escape or dropping outside the strip returns the pin to
 its original position. With GTK animations disabled, pins move immediately.
 Pins and running apps share their application icon, custom artwork and GTK icon
-theme, including live theme changes. App and pin menus contain only Pin/Unpin
-and Change icon. Matching dividers mark the ends of the pin strip and follow
+theme, including live theme changes. Pin menus offer **Unpin from Waybar** and
+**Change icon…**. Matching dividers mark the ends of the pin strip and follow
 its width as pins are added or removed. **Hide Pinned Apps** hides the strip and
 both dividers on every display. **Show Pinned Apps** restores the saved order.
 The settings links open the corresponding Theme section in Fusion Settings.

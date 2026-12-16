@@ -391,16 +391,26 @@ static void gui_tests(void) {
 
 static void workspace_gui_tests(void) {
     Bar bar = bar_new();
-    GtkWidget *first = gtk_button_new_with_label("3"), *second = gtk_button_new_with_label("4");
+    GtkWidget *first = gtk_button_new_with_label("3"), *second = gtk_button_new();
+    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    GtkWidget *label = gtk_label_new("4"), *app = gtk_button_new_with_label("Window");
+    gtk_container_add(GTK_CONTAINER(second), row);
+    gtk_box_pack_start(GTK_BOX(row), label, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(row), app, FALSE, FALSE, 0);
+    xetal_set_window_close_target(app, "/fixture/activate-window.py", "0x42", 19, "7");
     g_object_set_data(G_OBJECT(first), "xetal-workspace-id", GINT_TO_POINTER(203));
     g_object_set_data(G_OBJECT(second), "xetal-workspace-id", GINT_TO_POINTER(204));
     gtk_box_pack_start(GTK_BOX(bar.region), first, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(bar.region), second, FALSE, FALSE, 0);
     gtk_widget_show_all(bar.window); pump(250);
-    int x, y; gtk_widget_translate_coordinates(second, bar.window, 0, 0, &x, &y);
-    g_assert_true(workspace_at(bar.window, bar.window, x+4, y+4) == second);
+    int x, y; gtk_widget_translate_coordinates(app, bar.window, 0, 0, &x, &y);
+    g_assert_true(workspace_widget_at(bar.window, bar.window, x+4, y+4, "xetal-workspace-id") == second);
+    g_assert_true(workspace_widget_at(second, bar.window, x+4, y+4, FUSION_WINDOW_CLOSE_TARGET) == app);
+    gtk_widget_translate_coordinates(label, bar.window, 0, 0, &x, &y);
+    g_assert_null(workspace_widget_at(second, bar.window, x+1, y+1, FUSION_WINDOW_CLOSE_TARGET));
     gtk_widget_translate_coordinates(first, bar.window, 0, 0, &x, &y);
-    g_assert_true(workspace_at(bar.window, bar.window, x+4, y+4) == first);
+    g_assert_true(workspace_widget_at(bar.window, bar.window, x+4, y+4, "xetal-workspace-id") == first);
+    g_assert_null(workspace_widget_at(first, bar.window, x+4, y+4, FUSION_WINDOW_CLOSE_TARGET));
     GtkWidget *menu = g_object_ref_sink(workspace_choices(bar.options, 203, FALSE, 1));
     GList *entries = gtk_container_get_children(GTK_CONTAINER(menu));
     g_assert_cmpint(g_list_length(entries), ==, 4);

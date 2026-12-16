@@ -503,8 +503,10 @@ static void pressed(GtkGestureMultiPress *gesture, gint count, gdouble x, gdoubl
     xetal_append_bar_options(menu, o->root, FALSE);
     append_bar_actions(menu, o);
     if (!strcmp(id, "hyprland/workspaces")) {
-        GtkWidget *button = workspace_at(o->top, o->top, x, y);
+        GtkWidget *button = workspace_widget_at(o->top, o->top, x, y, "xetal-workspace-id");
         if (button) append_workspace_options(o, menu, button);
+        GtkWidget *window = workspace_widget_at(button ? button : o->top, o->top, x, y, FUSION_WINDOW_CLOSE_TARGET);
+        if (window) xetal_append_window_close(menu, window);
     }
     gboolean output = !strcmp(id, audio_group.id) || g_strv_contains(output_controls, id);
     if (output || !strcmp(id, "pulseaudio#microphone") || !strcmp(id, "mpris")

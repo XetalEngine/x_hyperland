@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 actions = runpy.run_path(str(Path(__file__).with_name('activate-window.py')))
 activate = actions['activate']
 move_window = actions['move_window']
+close_window = actions['close_window']
 
 
 class ActivateTests(unittest.TestCase):
@@ -40,6 +41,35 @@ class ActivateTests(unittest.TestCase):
         hypr.query.return_value = [dict(client, address='0xdef'), client]
         self.assertTrue(move_window(hypr, '0xabc', 42, '7', '19'))
         hypr.dispatch.assert_called_once_with('movetoworkspacesilent', '19,address:0xabc')
+
+    def test_close_targets_one_window_even_when_both_belong_to_the_same_app(self):
+        window = dict(address='0xabc', pid=42, mapped=True, title='Document')
+        hypr = Mock()
+        hypr.query.return_value = [dict(window, address='0xdef'), window]
+        self.assertTrue(close_window(hypr, '0xabc', 42))
+        hypr.dispatch.assert_called_once_with('closewindow', 'address:0xabc')
+
+    def test_close_checks_stable_id_even_if_the_same_app_reuses_the_address(self):
+        hypr = Mock()
+        hypr.query.return_value = [dict(address='0xabc', pid=42, mapped=True, stableId='120')]
+        self.assertFalse(close_window(hypr, '0xabc', 42, '119'))
+        hypr.dispatch.assert_not_called()
+        hypr.query.return_value = [dict(address='0xabc', mapped=True, stableId='120')]
+        self.assertTrue(close_window(hypr, '0xabc', -1, '120'))
+        hypr.dispatch.assert_called_once_with('closewindow', 'address:0xabc')
+
+    def test_close_ignores_a_stale_menu_and_rejects_invalid_identities(self):
+        window = dict(address='0xabc', pid=42, mapped=True)
+        for clients in ([], [dict(window, pid=43)], [dict(window, mapped=False)]):
+            hypr = Mock()
+            hypr.query.return_value = clients
+            self.assertFalse(close_window(hypr, '0xabc', 42))
+            hypr.dispatch.assert_not_called()
+        for address, pid in (('active', 42), ('0x0', 42), ('0xabc', 0)):
+            hypr = Mock()
+            with self.assertRaises(ValueError):
+                close_window(hypr, address, pid)
+            self.assertFalse(hypr.mock_calls)
 
     def test_stale_or_inapplicable_drop_has_no_effect(self):
         client = dict(address='0xabc', pid=42, mapped=True, workspace={'name':'Art'})

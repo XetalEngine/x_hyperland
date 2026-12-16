@@ -43,15 +43,15 @@ int main(int argc, char **argv) {
     TaskWindow *first=g_hash_table_lookup(bar->windows,"0x10"), *second=g_hash_table_lookup(bar->windows,"0x20");
     g_assert_true(gtk_widget_get_visible(first->button));g_assert_true(gtk_widget_get_visible(second->label));
     g_assert_cmpstr(gtk_label_get_text(GTK_LABEL(first->label)),==,"Same <title & text>");
-    /* App menus contain only pinning and artwork, never the bar-wide options.
-     * Closing the window while its menu is open must not leave window pointers. */
+    /* A popup retains its window identity even if a snapshot removes the button. */
     JsonObject *entry=json_object_new();json_object_set_string_member(entry,"id","fixture.desktop");
     json_object_set_boolean_member(entry,"pinned",FALSE);
     g_hash_table_insert(bar->catalog,g_strdup("xetal-files"),entry);
     GtkWidget *menu=app_menu(first);GList *choices=gtk_container_get_children(GTK_CONTAINER(menu));
-    g_assert_cmpint(g_list_length(choices),==,2);
+    g_assert_cmpint(g_list_length(choices),==,4);
     g_assert_cmpstr(gtk_menu_item_get_label(choices->data),==,"Pin to Waybar");
-    g_assert_cmpstr(gtk_menu_item_get_label(choices->next->data),==,"Change icon…");g_list_free(choices);
+    g_assert_cmpstr(gtk_menu_item_get_label(choices->next->data),==,"Change icon…");
+    g_assert_cmpstr(gtk_menu_item_get_label(g_list_last(choices)->data),==,"Close");g_list_free(choices);
     g_signal_emit_by_name(menu,"selection-done");settle();g_assert_null(bar->menu);
     json_object_set_boolean_member(entry,"pinned",TRUE);menu=app_menu(first);
     choices=gtk_container_get_children(GTK_CONTAINER(menu));
@@ -115,6 +115,9 @@ int main(int argc, char **argv) {
     g_assert_cmpuint(g_hash_table_size(bar->windows),==,1);g_assert_true(g_hash_table_lookup(bar->windows,"0x20")==second);
     choices=gtk_container_get_children(GTK_CONTAINER(menu));
     g_assert_cmpstr(g_object_get_data(G_OBJECT(choices->data),"app-id"),==,"fixture.desktop");
+    GVariant *close_target=g_object_get_data(G_OBJECT(g_list_last(choices)->data),FUSION_WINDOW_CLOSE_TARGET);
+    const char **close_argv=g_variant_get_strv(close_target,NULL);
+    g_assert_cmpstr(close_argv[2],==,"0x10");g_assert_cmpstr(close_argv[4],==,"1");g_free(close_argv);
     g_list_free(choices);xetal_popup_close(&bar->menu);
     /* Invalid/failed refreshes preserve surviving windows. */
     ++bar->refs;GTask *failed=g_task_new(NULL,NULL,NULL,NULL);

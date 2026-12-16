@@ -4,16 +4,17 @@
 #include "../../language/gtk_translation.h"
 #include "workspace_state.h"
 
-static GtkWidget *workspace_at(GtkWidget *widget, GtkWidget *top, double x, double y) {
+static GtkWidget *workspace_widget_at(GtkWidget *widget, GtkWidget *top, double x, double y, const char *key) {
     if (!gtk_widget_get_mapped(widget)) return NULL;
     int left, upper;
-    if (g_object_get_data(G_OBJECT(widget), "xetal-workspace-id") &&
+    if (g_object_get_data(G_OBJECT(widget), key) &&
         gtk_widget_translate_coordinates(widget, top, 0, 0, &left, &upper) &&
         x >= left && x < left + gtk_widget_get_allocated_width(widget) &&
         y >= upper && y < upper + gtk_widget_get_allocated_height(widget)) return widget;
     if (!GTK_IS_CONTAINER(widget)) return NULL;
     GList *children = gtk_container_get_children(GTK_CONTAINER(widget)); GtkWidget *found = NULL;
-    for (GList *it = children; it && !found; it = it->next) found = workspace_at(it->data, top, x, y);
+    for (GList *it = children; it && !found; it = it->next)
+        found = workspace_widget_at(it->data, top, x, y, key);
     g_list_free(children); return found;
 }
 
