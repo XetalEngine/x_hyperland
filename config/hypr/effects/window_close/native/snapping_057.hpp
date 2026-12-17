@@ -3,8 +3,6 @@
 namespace KDESnap {
 using namespace SnapGeometry;
 using Drag=Layout::Supplementary::CDragStateController;
-struct Saved {PHLWINDOWREF window;Box normal,snapped;};
-std::map<uint64_t,Saved> saved;
 struct Gesture {
     PHLWINDOWREF window;PHLMONITORREF monitor;
     Box normal,preview,panel;Zone zone=NoSnap;Clock::time_point entered;
@@ -26,6 +24,8 @@ bool usable(PHLWINDOW w){
     if(auto x11=Fusion057::x11(w).lock();x11&&x11->m_parent.lock())return false;
     return Fullscreen::controller()->getFullscreenModes(w).internal==Fullscreen::FSMODE_NONE;
 }
+uint64_t windowID(PHLWINDOW w){return w->metadata().stableID();}
+#include "snap_neighbors.hpp"
 void damage(){
     if(valid(gesture.preview))g_pHyprRenderer->damageBox(native(gesture.preview).expand(3));
     if(valid(gesture.panel))g_pHyprRenderer->damageBox(native(gesture.panel).expand(3));
@@ -39,13 +39,7 @@ void load(){
     auto doc=WindowButtons::parseJson(text);
     if(json_object_object_length(doc.get())!=1)throw std::runtime_error("Invalid snap settings");
     enabled=json_object_get_boolean(WindowButtons::field(doc.get(),"enabled",json_type_boolean));
-    if(!enabled)clear();
-}
-std::optional<Box> fit(PHLWINDOW w,Box outer){
-    auto t=w->layoutTarget();if(!t)return std::nullopt;
-    const auto extents=w->getWindowExtentsUnified(Desktop::View::RESERVED_EXTENTS|Desktop::View::INPUT_EXTENTS);
-    const auto low=t->minSize().value_or(Vector2D{}),high=t->maxSize().value_or(Vector2D{});
-    return client(outer,{extents.topLeft.x,extents.topLeft.y},{extents.bottomRight.x,extents.bottomRight.y},{low.x,low.y},{high.x,high.y});
+    if(!enabled){clear();resizing={};}
 }
 void sample(bool releasing=false);
 void motion();
@@ -77,17 +71,20 @@ bool update(Drag* drag){
     return rejected;
 }
 void begin(Layout::CLayoutManager* manager,SP<Layout::ITarget> t,eMouseBindMode mode,std::optional<Layout::eRectCorner> edge,bool exclusive){
+    syncResize();resizing={};
     clear();auto w=t?t->window():nullptr;
     if(usable(w)&&mode==MBIND_MOVE){gesture.window=w;gesture.normal=box(t->position());}
-    else if(w)saved.erase(w->metadata().stableID());
+    else if(usable(w) && (mode==MBIND_RESIZE || mode==MBIND_RESIZE_FORCE_RATIO || mode==MBIND_RESIZE_BLOCK_RATIO)) beginResize(w);
+    else if(w)saved.erase(windowID(w));
     originalBegin(manager,t,mode,edge,exclusive);
-    if(g_layoutManager->dragController()->target()!=t)clear();
+    if(g_layoutManager->dragController()->target()!=t){clear();resizing={};}
     else motion();
     arm();
 }
 // Native/client-side drags can become usable only after the compositor has
 // initialized the grab. Adopt that first motion as well as beginDragTarget.
 void motion(){
+    if(!resizing.members.empty()){syncResize();arm();return;}
     auto* drag=g_layoutManager->dragController().get();auto t=drag->target();auto w=t?t->window():nullptr;
     if(!gesture.window.lock()&&drag->mode()==MBIND_MOVE&&usable(w)){
         clear();
@@ -126,7 +123,7 @@ void sample(bool releasing){
         if(gesture.palette)for(const auto& cell:cells(panel))if(contains(cell.box,{point.x,point.y})){next=cell.zone;break;}
     }else {next=NoSnap;gesture.palette=false;}
     gesture.panel=gesture.palette?panel:Box{};
-    const auto outer=region(work,next);
+    const auto outer=placement(ws->space(),work,next);
     auto preview=fit(w,outer);if(!preview)next=NoSnap;
     const Box rect=next==NoSnap?Box{}:outer;
     if(next!=gesture.zone||!same(rect,gesture.preview)){gesture.entered=Clock::now();gesture.zone=next;}
@@ -148,6 +145,7 @@ void release(IPointer::SButtonEvent event){
     gesture.released=true;arm();
 }
 void tick(){
+    syncResize();
     auto w=gesture.window.lock();if(!w)return;
     auto* drag=g_layoutManager->dragController().get();
     if(drag->target()&&drag->target()->window()==w){sample();return;}
@@ -160,12 +158,13 @@ void tick(){
     if(w->m_workspace!=ws)Desktop::globalWindowController()->moveWindowToWorkspace(w,ws);
     auto t=w->layoutTarget();if(!usable(w)||!t||!t->floating()||!t->space())return;
     // Recompute after monitor/workspace handoff and decoration recalculation.
-    auto result=fit(w,region(box(t->space()->workArea(true)),finished.zone));if(!result)return;
+    const auto work=box(t->space()->workArea(true));
+    const auto outer=placement(t->space(),work,finished.zone);
+    auto result=fit(w,outer);if(!result)return;
     if(finished.zone==SnapGeometry::Maximize){
         // Maximize through the regular window state so restore/title-bar buttons
         // behave normally. Preserve the pre-drag rectangle, not the edge grab.
         saved.erase(w->metadata().stableID());
-        const auto work=box(t->space()->workArea(true));
         const auto extents=w->getWindowExtentsUnified(Desktop::View::RESERVED_EXTENTS|Desktop::View::INPUT_EXTENTS);
         const auto available=client(work,{extents.topLeft.x,extents.topLeft.y},{extents.bottomRight.x,extents.bottomRight.y},{},{});
         if(!available)return;
@@ -176,7 +175,7 @@ void tick(){
     }else{
         t->space()->algorithm()->floatingAlgo()->setTargetGeom(native(*result),t);
         t->rememberFloatingSize({normal.w,normal.h});
-        saved.insert_or_assign(w->metadata().stableID(),Saved{w,normal,*result});
+        rememberTile(w,normal,*result,outer,finished.zone,work);
     }
     Fusion057::dispatchPlugin("xetalwobbly:anchorplacement",std::to_string(w->metadata().stableID()));
     Desktop::windowState()->raise(w);g_pHyprRenderer->damageWindow(w,true);
@@ -217,7 +216,7 @@ template<typename T>void hook(const char* name,const char* signature,const void*
     }
     throw std::runtime_error("Unsupported KDE snapping API: "+std::string(name));
 }
-void cleanup(){clear();ready=false;saved.clear();for(auto it=hooks.rbegin();it!=hooks.rend();++it)(*it)->unhook();hooks.clear();g_pHyprRenderer->context().m_pass.removeAllOfType("FusionKDESnap");}
+void cleanup(){clear();ready=false;resizing={};saved.clear();for(auto it=hooks.rbegin();it!=hooks.rend();++it)(*it)->unhook();hooks.clear();g_pHyprRenderer->context().m_pass.removeAllOfType("FusionKDESnap");}
 void init(){
     try{
         load();hook("beginDragTarget","CLayoutManager::beginDragTarget(",reinterpret_cast<void*>(begin),originalBegin);

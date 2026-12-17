@@ -11,7 +11,7 @@ struct Box {double x=0,y=0,w=0,h=0;};
 enum Zone {NoSnap,Left,Right,TopLeft,TopRight,BottomLeft,BottomRight,FirstThird,MiddleThird,LastThird,Maximize};
 inline bool valid(Box b){return std::isfinite(b.x)&&std::isfinite(b.y)&&std::isfinite(b.w)&&std::isfinite(b.h)&&b.w>=1&&b.h>=1;}
 inline bool contains(Box b,Point p){return valid(b)&&p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h;}
-inline bool same(Box a,Box b){return std::abs(a.x-b.x)<2&&std::abs(a.y-b.y)<2&&std::abs(a.w-b.w)<2&&std::abs(a.h-b.h)<2;}
+inline bool same(Box a,Box b,double tolerance=2){return std::abs(a.x-b.x)<tolerance&&std::abs(a.y-b.y)<tolerance&&std::abs(a.w-b.w)<tolerance&&std::abs(a.h-b.h)<tolerance;}
 inline Box region(Box area,Zone zone){
     if(!valid(area)||zone==NoSnap)return {};
     if(zone==Maximize)return area;

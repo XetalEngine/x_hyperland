@@ -48,6 +48,7 @@ misc:disable_hyprland_logo = true
 misc:disable_splash_rendering = true
 xwayland:enabled = false
 animations:enabled = false
+general:resize_on_border = true
 input:follow_mouse = 1
 bindm = SUPER, mouse:272, movewindow
 bindm = SUPER, mouse:273, resizewindow
@@ -226,6 +227,7 @@ windowrule = match:class ^fusion-snap-test$, float on
                             check(f'{index}: drag away restores size', client()['size'] == before['size'], client())
                 else:
                     check(f'{index}: {choice} does not snap', after['fullscreen'] == 0 and (choice == 'resize' or after['size'] == before['size']), detail)
+            check_shared_borders(app, spawn, wait, ctl, dispatch, status, point, check, settle_test_springs)
             if args.protect_titlebars:
                 settle_test_springs()
                 settings_file=root/'effects/window_close/behavior-settings.json'
@@ -299,6 +301,86 @@ windowrule = match:class ^fusion-snap-test$, float on
             for child in children:
                 try: child.wait(timeout=3)
                 except subprocess.TimeoutExpired: child.kill(); child.wait()
+
+
+def check_shared_borders(upper, spawn, wait, ctl, dispatch, status, point, check, settle):
+    def window(process):
+        return next((w for w in json.loads(ctl('-j','clients')) if w['pid']==process.pid), None)
+
+    def pick(process, zone, group, column, row):
+        settle()
+        selector='address:'+window(process)['address']
+        dispatch('resizewindowpixel','exact 480 300,'+selector)
+        dispatch('movewindowpixel','exact 690 300,'+selector)
+        dispatch('focuswindow',selector)
+        dispatch('alterzorder','top,'+selector)
+        point('move 810 392'); point('key 125 1'); point('button 1')
+        point('move 835 367'); point('move 640 1',.23)
+        x,y,width,height=status()['snap_gesture']['panel']
+        assert width>0
+        unit=(width-32)/3
+        point(f'move {round(x+8+group*(unit+8)+column*unit)} {round(y+8+row*(height-16))}',.24)
+        assert status()['snap_gesture']['zone']==zone
+        point('button 0',.12); point('key 125 0')
+        wait(lambda:not status()['snap_gesture']['active'],'picker placement')
+
+    def fixture(title):
+        child=spawn(['kitty','--config','/dev/null','--class','fusion-snap-test','--title',title,'-e','sleep','180'])
+        wait(lambda:window(child),title)
+        return child
+
+    def geometry(process):
+        w=window(process)
+        return (*w['at'],*w['size'])
+
+    lower=fixture('Lower quarter')
+    pick(upper,3,1,.25,.25)
+    pick(lower,5,1,.25,.75)
+    a,b=geometry(upper),geometry(lower)
+    settle()
+    # Drag the actual border between decorated windows, with no modifier.
+    point('move 218 450'); point('button 1')
+    for offset in (72,-38,53):
+        point(f'move 218 {450+offset}',.10)
+        top,bottom=geometry(upper),geometry(lower)
+        check('stacked quarters follow the pointer while held', top==(a[0],a[1],a[2],a[3]+offset)
+              and bottom==(b[0],b[1]+offset,b[2],b[3]-offset), (a,b,offset,top,bottom))
+    point('button 0',.10)
+    # A new grab starts from the adjusted divider.
+    settle()
+    point('button 1'); point('move 218 480',.10); point('button 0',.10)
+    check('shared edge survives release',geometry(lower)==(b[0],b[1]+30,b[2],b[3]-30),geometry(lower))
+
+    right=fixture('Right half')
+    pick(right,2,0,.75,.5)
+    a,b,c=geometry(upper),geometry(lower),geometry(right)
+    settle()
+    point('move 640 200'); point('button 1'); point('move 700 200',.10)
+    check('a shared side resizes a half and both neighboring quarters',
+          geometry(upper)==(a[0],a[1],a[2]+60,a[3]) and geometry(lower)==(b[0],b[1],b[2]+60,b[3])
+          and geometry(right)==(c[0]+60,c[1],c[2]-60,c[3]), [geometry(p) for p in (upper,lower,right)])
+    point('button 0',.10)
+    settle()
+    point('move 300 600'); point('key 125 1'); point('button 1')
+    point('move 820 600',.16); point('button 0',.10); point('key 125 0')
+    wait(lambda:not status()['snap_gesture']['active'],'detach after shared resize')
+    check('dragging a resized tile away restores its original size',window(lower)['size']==[480,300],geometry(lower))
+    pick(lower,5,1,.25,.75)
+    check('returning to the picker fits the adjusted slot',geometry(lower)==(b[0],b[1],b[2]+60,b[3]),geometry(lower))
+
+    workspace=window(upper)['workspace']['id']
+    dispatch('workspace',str(workspace+1))
+    foreign=fixture('Quarter on another workspace')
+    pick(foreign,3,1,.25,.25)
+    elsewhere=geometry(foreign)
+    dispatch('workspace',str(workspace))
+    settle()
+    point('move 218 480'); point('button 1'); point('move 218 510',.10); point('button 0',.10)
+    check('the rejoined tile resizes locally',geometry(lower)==(b[0],b[1]+30,b[2]+60,b[3]-30),geometry(lower))
+    check('another workspace keeps its own layout',geometry(foreign)==elsewhere,geometry(foreign))
+    for child in (lower,right,foreign):
+        child.terminate()
+        child.wait(timeout=5)
 
 
 if __name__ == '__main__': main()

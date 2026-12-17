@@ -180,8 +180,9 @@ while explicit pins survive logout. [Clipboard guide →](clipboard/README.md)
 
 **KDE mode supports snap layouts.** Drag to a side for halves or a corner for
 quarters. Drag to the top edge to reveal a compact picker with halves, quarters
-and thirds. Pause briefly over the preview, then release. Dragging away restores
-the window's previous size; Escape cancels snapping. The gear editor includes
+and thirds. Pause briefly over the preview, then release. Drag the shared border
+between snapped windows to resize them together. Dragging a window away restores
+its previous size. Escape cancels snapping. The gear editor includes
 an **Apply snap settings** control for all KDE workspaces. Other workspace modes
 keep their existing drag behavior.
 

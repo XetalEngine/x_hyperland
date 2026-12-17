@@ -50,7 +50,7 @@
 #include "background_057.hpp"
 #include <hyprland/src/config/supplementary/executor/Executor.hpp>
 #include "titlebar_paint.hpp"
-#include "snap_geometry.hpp"
+#include "snap_divider.hpp"
 #include "title_protection_geometry.hpp"
 #include "title_protection_config.hpp"
 #include "../../../workspaces/native.hpp"
@@ -457,7 +457,7 @@ void tick(SP<CEventLoopTimer> self,void*) {
     const auto w=pending.lock();const auto action=pendingAction;pending.reset();pendingAction=None;
     if(w && w->mapped() && !w->isHidden() && available() && settled(w)&&controlsMode(w)!="off"&&
        !(action==Tile&&WorkspaceRules::floats(workspacePolicy(w)))){perform(w,action);refresh();}
-    if(held || captured || waiting || !rows.empty() || !previews.empty() || KDESnap::gesture.window.lock())self->updateTimeout(std::chrono::milliseconds(25));
+    if(held || captured || waiting || !rows.empty() || !previews.empty() || KDESnap::gesture.window.lock() || !KDESnap::resizing.members.empty())self->updateTimeout(std::chrono::milliseconds(25));
     else if(titleProtectionEnabled)self->updateTimeout(std::chrono::milliseconds(250));
 }
 void cleanup() {
@@ -619,6 +619,6 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
         }});
         arm();
     }catch(...){cleanup();throw;}
-    return {"Xetal Window Close","Theme-aware controls, title bars and snap layouts","XetalEngine","1.10"};
+    return {"Xetal Window Close","Theme-aware controls, title bars and snap layouts","XetalEngine","1.11"};
 }
 APICALL EXPORT void PLUGIN_EXIT(){cleanup();}

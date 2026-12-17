@@ -121,9 +121,13 @@ its pre-drag size and position, clamped onto the destination display.
 Wobbly retains the normal maximize corner anchors during this placement, so it
 uses the same spring transition as the maximize button.
 Crossing a monitor boundary quickly does not snap. Escape cancels snapping;
-holding Ctrl before starting a drag bypasses the layout targets. Drag a snapped
-window away to recover its preceding size, with the grab anchored before native
-drag initialization. Manually resizing it ends that remembered snap state.
+holding Ctrl before starting a drag bypasses the layout targets. Drag the border
+between snapped windows to resize both as you move the pointer. This works for
+stacked quarters, side-by-side windows and a half beside two quarters. The divider
+stops when an app reaches its size limit. The picker follows the adjusted edges
+of occupied neighboring slots on that workspace. Drag a tile away to recover
+its pre-snap size, including after a shared resize. Resizing a free edge
+independently ends that window's snap state.
 
 The gear editor's **Snap layouts · all KDE workspaces** group has its own
 **Apply snap settings** button. Its `snap-settings.json` preference is kept by
