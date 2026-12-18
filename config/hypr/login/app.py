@@ -99,6 +99,7 @@ class Controller(QObject):
             self.desktops = [Session('wayland:hyprland.desktop', 'Hyprland', 'wayland', 'Hyprland', ('start-hyprland',))]
         self.user_index = self.session_index = 0
         self.phase = 'busy'
+        self.prompt_notice = ''
         self.power = Power(self, preview=preview)
         self.settings = Path.home()/'.local/state/xetal-fusion-login/choices.json'
         self.saved = read_json(self.settings)
@@ -167,6 +168,10 @@ class Controller(QObject):
 
     def notify(self, phase, message):
         self.phase = phase
+        if phase in ('retrying', 'message'):
+            self.prompt_notice = message
+        elif phase == 'busy':
+            self.prompt_notice = ''
         self.status.emit(phase, message)
         if phase == 'launched':
             saved = {'username': self.users[self.user_index]['username'],
@@ -181,7 +186,7 @@ class Controller(QObject):
             QTimer.singleShot(450, QApplication.instance().quit)
 
     def select_user(self, index):
-        if index == self.user_index or self.power.busy or self.phase in ('busy', 'starting', 'launched', 'fatal'): return
+        if index == self.user_index or self.power.busy or self.phase not in ('secret', 'visible', 'ready', 'error'): return
         self.user_index = index
         self.restore_session()
         self.userChanged.emit(index); self.sessionChanged.emit(self.session_index)
@@ -367,17 +372,14 @@ class SignIn(QWidget):
         blocker = QSignalBlocker(self.desktop_select); self.desktop_select.setCurrentIndex(index); del blocker
 
     def update_status(self, phase, message):
-        can_type = phase in ('secret', 'visible')
-        self.password.setEnabled(can_type); self.reveal.setEnabled(phase == 'secret')
-        self.user_select.setEnabled(phase in ('secret', 'visible', 'ready', 'error'))
-        self.desktop_select.setEnabled(phase in ('secret', 'visible', 'ready', 'error'))
-        self.enter.setEnabled(can_type or phase in ('ready', 'error'))
-        if phase in ('busy', 'starting', 'launched', 'error', 'fatal'): self.password.clear()
+        self.update_power()
+        if phase in ('busy', 'starting', 'launched', 'retrying', 'error', 'fatal'): self.password.clear()
         self.password.setEchoMode(QLineEdit.EchoMode.Normal if phase == 'visible' else QLineEdit.EchoMode.Password)
-        if can_type:
+        if phase in ('secret', 'visible'):
             self.prompt.setText(tr_ui(message.strip().rstrip(':') or 'Password'))
             self.password.setPlaceholderText(tr_ui('Enter your password') if phase == 'secret' else tr_ui('Enter your response'))
-            self.message.setText(''); self.password.setFocus()
+            self.message.setText(tr_ui(self.controller.prompt_notice))
+            self.password.setFocus()
         elif phase == 'busy': self.message.setText(tr_ui('Checking your account…'))
         elif phase == 'ready': self.message.setText(tr_ui('You’re signed in. Your desktop is ready.'))
         elif phase in ('starting', 'launched'): self.message.setText(tr_ui('Opening your workspace…'))
@@ -386,7 +388,6 @@ class SignIn(QWidget):
         if phase == 'ready':
             # Continue after authentication without asking for the same password twice.
             QTimer.singleShot(0, lambda: self.controller.submit('') if self.controller.phase == 'ready' else None)
-        self.update_power()
 
     def update_power(self):
         power = self.controller.power

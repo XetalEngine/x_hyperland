@@ -52,17 +52,37 @@ class ProtocolTests(unittest.TestCase):
                 flow.select('alice')
                 flow.receive({'type': 'auth_message', 'auth_message_type': 'secret', 'auth_message': 'Password:'})
                 flow.answer('wrong-test-password')
+                flow.receive({'type': 'auth_message', 'auth_message_type': 'error', 'auth_message': 'Authentication failed'})
                 flow.receive({'type': 'error', 'error_type': 'auth_error'})
-                flow.select('alice')
+                self.assertEqual(notices[-1], ('retrying', 'Sign-in failed. Please try again.'))
                 self.assertEqual(sent[-1], {'type': 'cancel_session'})
                 flow.receive(cleanup_reply)
                 self.assertEqual(sent[-1], {'type': 'create_session', 'username': 'alice'})
                 self.assertFalse(any(m['type'] == 'start_session' for m in sent))
                 flow.receive({'type': 'auth_message', 'auth_message_type': 'secret', 'auth_message': 'Password:'})
+                self.assertEqual(sent[-1]['type'], 'create_session')
                 flow.answer('correct-test-password'); flow.receive({'type': 'success'})
                 flow.answer(''); flow.receive({'type': 'success'})
                 self.assertEqual(notices[-1][0], 'launched')
                 self.assertNotIn('test-password', repr(notices))
+
+    def test_a_refusal_before_input_on_the_new_attempt_waits_for_manual_retry(self):
+        flow, sent, notices = self.flow()
+        rejected = {'type': 'error', 'error_type': 'auth_error'}
+        flow.select('alice')
+        flow.receive({'type': 'auth_message', 'auth_message_type': 'secret', 'auth_message': 'Password:'})
+        flow.answer('test-only')
+        flow.receive(rejected)
+        flow.receive({'type': 'success'})  # Cancellation completed.
+        flow.receive({'type': 'auth_message', 'auth_message_type': 'error', 'auth_message': 'Account unavailable'})
+        count = len(sent)
+        flow.receive(rejected)
+        self.assertEqual(len(sent), count)
+        self.assertEqual(notices[-1][0], 'error')
+        flow.select('bob')
+        self.assertEqual(sent[-1], {'type': 'cancel_session'})
+        flow.receive({'type': 'success'})
+        self.assertEqual(sent[-1], {'type': 'create_session', 'username': 'bob'})
 
     def test_account_switch_cancels_a_live_conversation_before_creating_new_identity(self):
         flow, sent, notices = self.flow()
@@ -87,7 +107,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(notices[-1], ('secret', 'Verification code:'))
         flow.answer('123456')
         flow.receive({'type': 'error', 'error_type': 'auth_error'})
-        self.assertEqual(notices[-1][0], 'error')
+        self.assertEqual(notices[-1][0], 'retrying')
         self.assertFalse(any(m['type'] == 'start_session' for m in sent))
 
 

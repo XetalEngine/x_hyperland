@@ -7,8 +7,10 @@ from unittest.mock import patch
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QMovie
+from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QLineEdit, QMessageBox
 from app import Controller, SignIn
+from language.fusion_language import tr
 from model import DESIGNS
 
 
@@ -46,16 +48,50 @@ class LoginUiTests(unittest.TestCase):
         self.assertLessEqual(window.card.geometry().bottom(), window.height())
         self.assertLessEqual(window.height(), 768)
 
-    def test_animated_avatar_and_error_clear_password(self):
+    def test_animated_avatar_and_service_error_clear_password(self):
         controller, window = self.window()
         self.assertIsNotNone(window.avatar.movie)
         self.assertEqual(window.avatar.movie.state(), QMovie.MovieState.Running)
         controller.notify('secret', 'Password:')
         window.password.setText('test-only-secret')
-        controller.notify('error', 'Sign-in failed. Please try again.')
+        controller.notify('error', 'Sign-in is unavailable.')
         self.assertEqual(window.password.text(), '')
         self.assertFalse(window.password.isEnabled())
         self.assertTrue(window.enter.isEnabled())
+
+    def test_wrong_password_returns_keyboard_focus_without_clicking_retry(self):
+        controller, window = self.window()
+        controller.preview = False
+        self.addCleanup(setattr, controller, 'preview', True)
+        prompt = {'type': 'auth_message', 'auth_message_type': 'secret', 'auth_message': 'Password:'}
+        failure = tr('Sign-in failed. Please try again.')
+        with patch.object(controller.flow, 'send') as send:
+            controller.begin()
+            controller.flow.receive(prompt)
+            for attempt in range(2):
+                QTest.keyClicks(self.app.focusWidget(), 'invalid-example')
+                if attempt == 0:
+                    QTest.mouseClick(window.enter, Qt.MouseButton.LeftButton)
+                else:
+                    QTest.keyClick(self.app.focusWidget(), Qt.Key.Key_Return)
+                send.assert_called_with({'type': 'post_auth_message_response', 'response': 'invalid-example'})
+                controller.flow.receive({'type': 'error', 'error_type': 'auth_error'})
+                send.assert_called_with({'type': 'cancel_session'})
+                self.assertFalse(window.password.isEnabled())
+                controller.flow.receive({'type': 'success'})
+                send.assert_called_with({'type': 'create_session', 'username': 'alice'})
+                controller.flow.receive(prompt)
+                self.assertIs(self.app.focusWidget(), window.password)
+                self.assertTrue(window.password.isEnabled())
+                self.assertEqual(window.password.text(), '')
+                self.assertEqual(window.password.echoMode(), QLineEdit.EchoMode.Password)
+                self.assertEqual(window.message.text(), failure)
+            QTest.keyClicks(self.app.focusWidget(), 'new-example')
+            QTest.keyClick(self.app.focusWidget(), Qt.Key.Key_Return)
+            send.assert_called_with({'type': 'post_auth_message_response', 'response': 'new-example'})
+            controller.flow.receive({'type': 'success'})
+            self.app.processEvents()
+            self.assertEqual(send.call_args.args[0]['type'], 'start_session')
 
     def test_every_design_and_mode_has_a_valid_palette(self):
         controller, window = self.window()

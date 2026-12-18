@@ -37,20 +37,24 @@ class Flow:
         self.active = False
         self.ready = False
         self.starting = False
+        self.submitted_answer = False
 
     def request(self, kind, **fields):
         if self.pending: raise RuntimeError('Authentication request already pending')
         self.pending = kind
         self.send({'type': kind, **fields})
 
+    def _create_session(self):
+        self.submitted_answer = False
+        self.active = True
+        self.request('create_session', username=self.username)
+
     def select(self, username):
         if self.pending or self.starting: return
         self.username, self.ready = username, False
         self.notify('busy', '')
         if self.active: self.request('cancel_session')
-        else:
-            self.active = True
-            self.request('create_session', username=username)
+        else: self._create_session()
 
     def answer(self, response):
         if self.pending or self.starting: return
@@ -60,6 +64,7 @@ class Flow:
             self.notify('starting', '')
             self.request('start_session', cmd=command, env=environment)
         else:
+            self.submitted_answer = True
             self.notify('busy', '')
             self.request('post_auth_message_response', response=response)
 
@@ -70,14 +75,20 @@ class Flow:
             # greetd 0.10 clears its configuring slot before contacting the PAM
             # worker. An exited worker can make cleanup report an error; still
             # request a fresh conversation, which must authenticate again.
-            self.active = True
-            self.request('create_session', username=self.username)
+            self._create_session()
             return
         if kind == 'error':
             self.starting = self.ready = False
-            # Keep cleanup pending: some greetd versions retain a failed slot.
-            self.notify('error', ('Sign-in failed. Please try again.' if message.get('error_type') == 'auth_error'
-                                  else str(message.get('description', 'Sign-in is unavailable.'))[:240]))
+            auth_error = message.get('error_type') == 'auth_error'
+            reason = ('Sign-in failed. Please try again.' if auth_error
+                      else str(message.get('description', 'Sign-in is unavailable.'))[:240])
+            if auth_error and pending == 'post_auth_message_response' and self.submitted_answer:
+                # Ask for a fresh prompt after user input. A refusal before any
+                # input (for example, a locked account) needs an explicit retry.
+                self.notify('retrying', reason)
+                self.request('cancel_session')
+            else:
+                self.notify('error', reason)
             return
         if kind == 'auth_message':
             prompt = str(message.get('auth_message', ''))[:240]
