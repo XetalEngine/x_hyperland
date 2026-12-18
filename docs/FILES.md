@@ -195,11 +195,14 @@ When you open a file from a network share, Files downloads it first if it is lar
 ### My Google Drive
 
 Double-click **Network → Other connections → My Google Drive** to open setup.
-If you already have a Google **Desktop app** client JSON, go straight to step 2.
+If you already have a Google **Desktop app** client JSON, use **Already have your JSON? Import it…** at the top.
 
-1. Choose **Illustrated setup guide…** to create or select your Google Cloud project. Enable the **Google Drive API**. For a personal account, choose **External** and add your sign-in email under **Audience → Test users** while the app is in Testing. Under **Data Access**, add the `https://www.googleapis.com/auth/drive` scope. Under **Clients**, create a **Desktop app**. Click **Download JSON before clicking OK** and keep the file somewhere private.
-2. In Fusion Files, click **Import JSON…** just above **Client ID**. Select the downloaded file, or enter the **Client ID** and **Client secret** manually. The **App name** is an optional label.
-3. Click **Connect** and approve access in your default browser. Files opens the mounted Drive when sign-in finishes. If setup offers **Install Drive support…**, it uses your system package manager to install rclone and FUSE 3.
+1. **Enable the Google Drive API:** choose or create a Google Cloud project and enable Drive. Use the same project for all four steps.
+2. **Set up Google Auth Platform:** enter the app name and support email, choose **External**, enter a contact email and finish the setup.
+3. **Add my test account:** open **Audience → Test users → + Add users**, enter your Drive sign-in email and click **Save**. Check that your email appears in the list.
+4. **Download JSON and connect:** in **Data Access → Add or remove scopes**, paste `https://www.googleapis.com/auth/drive` under **Manually add scopes**. Choose **Add to table → Update → Save**. In **Clients → Create client**, choose **Desktop app**, name it and click **Create**. **Download JSON before clicking OK**, then **Import JSON…** in Fusion Files and **Connect** with the account from step 3.
+
+Use **Illustrated setup guide…** for the complete walkthrough, or **Show pictures for this step** to jump to the matching instructions. The dialog includes a copy button for the Drive permission. It opens centered in two columns on desktop displays, with more width for the final step and a height that fits the content. The instructions fit without scrolling when space permits. Narrow windows stack the steps, with **Connect / Cancel** always visible. You can also enter the **Client ID** and **Client secret** manually; **App name** is optional. Files opens the mounted Drive when sign-in finishes. If setup offers **Install Drive support…**, it uses your system package manager to install rclone and FUSE 3.
 
 Click **My Google Drive** under **Network** in the sidebar to reopen it. The
 sidebar shortcut and the tile use your Google account picture when available.

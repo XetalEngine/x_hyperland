@@ -13,111 +13,147 @@
   <header class="masthead"><a class="brand" href="index.html">Fusion Files · Network help</a></header>
   <main>
     <h1>Connect My Google Drive</h1>
-    <p class="intro">In <b>Fusion Files → Network</b>, double-click <b>My Google Drive</b>. If Google sign-in opens, choose your Drive account and approve access. If you see <b>Set up My Google Drive</b>, leave that window open and start below.</p>
+    <p class="intro">Open <b>Fusion Files → Network → My Google Drive</b>. Leave <b>Set up My Google Drive</b> open while you follow these four steps. Use the same Google Cloud project throughout.</p>
     <nav class="shortcuts" aria-label="Setup shortcuts">
-      <a href="#import-json">I already have my Desktop app JSON</a>
-      <a href="#manual-setup">I use an External project or need multiple accounts</a>
+      <a href="#enable">1. Enable Drive</a>
+      <a href="#platform">2. Set up the app</a>
+      <a href="#test-users">3. Add my test account</a>
+      <a href="#credentials">4. Download JSON and connect</a>
+      <a href="#import-json">I already have my JSON</a>
       <a href="#reconnect">Trouble signing in?</a>
     </nav>
+    <p class="image-note">Click any picture to enlarge it. Example emails and project IDs have been substituted, and credentials are hidden. Enter your own details in Google Cloud.</p>
 
-    <section aria-labelledby="personal">
-      <h2 id="personal">1. Set up your own Drive with Google’s Personal mode</h2>
-      <p>Use this when you’re connecting your own Drive. Choose the Google account whose files you want to open. Google permanently ties this project’s audience to the account that creates the app. For a client that other people will sign into, use <a href="#manual-setup">the External project instructions</a>.</p>
-      <a class="cloud-action" href="https://console.cloud.google.com/auth/overview/personal?clientType=desktop" target="_blank" rel="noopener noreferrer">Open Personal mode setup ↗</a>
-      <ol>
-        <li>Check the account under your Google profile picture. For a first setup, let Google create a personal project when you continue. If a project picker appears, choose your existing personal project or <b>Create a new project</b>.</li>
-        <li>Check that <b>Application type</b> is <b>Desktop app</b>. Leave the AI-powered agent option unchecked. Review the terms, tick the agreement if you accept, and click <b>Continue</b>.</li>
-      </ol>
-      <p>Google sets up consent for your own account here. The <b>Test users</b> instructions in the Fusion Files window apply to External projects in Testing. <a href="https://support.google.com/cloud/answer/15544987#personal-mode-onboarding" target="_blank" rel="noopener noreferrer">Google’s Personal mode instructions ↗</a></p>
-    </section>
-
-    <section id="save-json" aria-labelledby="download-json">
-      <h2 id="download-json">2. Download the JSON before clicking OK</h2>
-      <div class="save-json">
-        <div>
-          <p>In Google’s <b>OAuth client created</b> dialog, click <b>Download JSON</b>. Save the file somewhere private where you can find it again. This file contains the client ID and the full client secret that Fusion Files needs.</p>
-          <p>Once the download is saved, click <b>OK</b> and switch back to Fusion Files. Google shows the full secret only when it creates it. <a href="#lost-secret">Already closed the dialog?</a></p>
-        </div>
-        <figure><a href="images/drive-credentials.png" target="_blank" rel="noopener"><img src="images/drive-credentials.png" width="526" height="694" loading="lazy" alt="OAuth client created dialog with the credentials hidden and Download JSON near the bottom"></a><figcaption>Choose Download JSON while this dialog is open.</figcaption></figure>
-      </div>
-    </section>
-
-    <section id="connect" aria-labelledby="import-json">
-      <h2 id="import-json">3. Import the JSON, enable Drive, and connect</h2>
-      <p>Return to <b>Set up My Google Drive</b>. If you closed it, open <b>Fusion Files → Network</b>, right-click <b>My Google Drive</b>, and choose <b>Use my own Google app…</b>.</p>
-      <ol>
-        <li>Click <b>Import JSON…</b> just above <b>Client ID</b>. Choose the file you saved, usually in <b>Downloads</b>. The client ID and secret fill in automatically. You can leave <b>App name</b> blank.</li>
-        <li>Click <b>Open Google Drive API…</b> near the top of that same window. After import, this button uses the project ID from your JSON. Click <b>Enable</b> on the Google page. If you already see <b>Manage</b> or <b>API enabled</b>, this step is complete.</li>
-        <li>Return to Fusion Files and click <b>Connect</b>. Choose the account that created your Personal app, or the approved account for an External project. If Google shows a Drive permission checkbox, select it. Approve access and return to Fusion Files to see your folders.</li>
-      </ol>
-    </section>
-
-    <section aria-labelledby="manual-setup">
-      <h2 id="manual-setup">Manual setup for an External project</h2>
-      <p>Follow this path if your project already uses <b>External / Testing</b>, if several Google accounts need to use the same client, or if Personal mode is unavailable. If you already connected above, you can go straight to <a href="#upload-share">uploading and sharing</a>.</p>
-
-      <h3 id="choose-project">1. Choose one Google Cloud project</h3>
-      <p>Sign in to Google Cloud with the account that manages the project. Each Console link opens in a new tab. Return here after each step.</p>
-      <ul>
-        <li><b>New project?</b> Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Create a Google Cloud project ↗</a>. Enter a <b>Project name</b>, such as <b>My Fusion Drive</b>. For a personal account, you can leave <b>Location</b> at <b>No organization</b> when offered. Click <b>Create</b> and wait for Google to finish.</li>
-        <li><b>For a new or existing project,</b> open <a data-cloud href="https://console.cloud.google.com/welcome" target="_blank" rel="noopener noreferrer">Google Cloud Welcome ↗</a>. Use the project picker at the top to select your project. Under <b>Welcome</b>, find the value labeled <b>Project ID</b>.</li>
-      </ul>
-      <div id="project-links" hidden>
-        <label for="project">Use my project for the Console links below</label>
-        <input id="project" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2048" placeholder="e.g. my-fusion-drive-123456" aria-describedby="project-status">
-        <p id="project-status" aria-live="polite">Paste the Project ID or the Welcome page address after selecting your project.</p>
-      </div>
-      <p>You can also select your project using the top bar on each Console page.</p>
-
-      <h3 id="enable">2. Enable the Google Drive API</h3>
-      <p>On the API page, click <b>Enable</b>. When you see <b>Manage</b> or <b>API enabled</b>, return here for step 3, even if Google offers a <b>Create credentials</b> button.</p>
+    <section id="manual-setup" aria-labelledby="enable">
+      <h2 id="enable">1. Enable the Google Drive API</h2>
+      <p>Click <b>Open Google Drive API…</b> in Fusion Files, or use the button below.</p>
       <a class="cloud-action" data-cloud href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Open Google Drive API ↗</a>
-
-      <h3 id="platform">3. Set up the consent screen under Branding</h3>
-      <p>Open <b>Google Auth Platform → Branding</b>. If it already shows your app name and support email, continue to <a href="#test-users">step 4</a>. On a new project, click <b>Get started</b> and fill in the four screens.</p>
-      <a class="cloud-action" data-cloud href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">Open Branding ↗</a>
       <ol>
-        <li><b>App Information.</b> Enter an app name, such as <b>My Fusion Drive</b>. Choose your <b>User support email</b> and click <b>Next</b>.</li>
-        <li><b>Audience.</b> Choose <b>External</b> and click <b>Next</b>.</li>
-        <li><b>Contact Information.</b> Enter your email and click <b>Next</b>.</li>
-        <li><b>Finish.</b> Review Google’s policy. If you agree, tick the box, click <b>Continue</b>, then <b>Create</b>.</li>
+        <li>Sign in to the Google account that will manage this project.</li>
+        <li>Use the project picker at the top to select your project. If you do not have one, choose <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Create a project ↗</a>, give it a name such as <b>My Fusion Drive</b>, and click <b>Create</b>. For a personal account, leave <b>Location</b> at <b>No organization</b> when offered.</li>
+        <li>On the Google Drive API page, click <b>Enable</b>. If you see <b>Manage</b> or <b>API enabled</b>, this step is already complete.</li>
+      </ol>
+      <p class="checkpoint"><b>Ready:</b> Drive API is enabled in your chosen project. Continue to step 2, even if Google offers a Create credentials button.</p>
+      <details id="choose-project">
+        <summary>Keep the guide’s links on my project</summary>
+        <p>Open <a data-cloud href="https://console.cloud.google.com/welcome" target="_blank" rel="noopener noreferrer">Google Cloud Welcome ↗</a>, select your project and copy its <b>Project ID</b> or the page address. You can also use the project picker on each Google page.</p>
+        <div id="project-links" hidden>
+          <label for="project">Project ID or Google Cloud page address</label>
+          <input id="project" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2048" placeholder="e.g. my-fusion-drive-123456" aria-describedby="project-status">
+          <p id="project-status" aria-live="polite">Paste the Project ID or the Welcome page address after selecting your project.</p>
+        </div>
+      </details>
+    </section>
+
+    <section aria-labelledby="platform">
+      <h2 id="platform">2. Set up Google Auth Platform</h2>
+      <p>Click <b>Open Google Auth Platform…</b> in Fusion Files. If Branding already shows your app name and support email, go to <a href="#test-users">step 3</a>.</p>
+      <a class="cloud-action" data-cloud href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">Open Google Auth Platform ↗</a>
+      <ol>
+        <li>Click <b>Get started</b> if Google asks you to configure the platform.</li>
+        <li><b>App Information:</b> enter an <b>App name</b>, such as <b>My Fusion Drive</b>, and choose your <b>User support email</b>. Click <b>Next</b>.</li>
+        <li><b>Audience:</b> choose <b>External</b>, then click <b>Next</b>.</li>
+        <li><b>Contact Information:</b> enter your email and click <b>Next</b>.</li>
+        <li><b>Finish:</b> review Google’s policy, tick the agreement if you accept it, then click <b>Continue → Create</b>.</li>
       </ol>
       <div class="shots three">
-        <figure><a href="images/drive-project.png" target="_blank" rel="noopener"><img src="images/drive-project.png" width="1094" height="758" loading="lazy" alt="Consent setup with App name and User support email fields"></a><figcaption>App Information</figcaption></figure>
-        <figure><a href="images/drive-audience.png" target="_blank" rel="noopener"><img src="images/drive-audience.png" width="666" height="455" loading="lazy" alt="Audience with External selected"></a><figcaption>External audience</figcaption></figure>
-        <figure><a href="images/drive-finish.png" target="_blank" rel="noopener"><img src="images/drive-finish.png" width="604" height="413" loading="lazy" alt="Finish with the policy checkbox and Continue button"></a><figcaption>Finish and create</figcaption></figure>
+        <figure><a href="images/drive-project.png" target="_blank" rel="noopener"><img src="images/drive-project.png" width="1094" height="758" loading="lazy" alt="App Information with App name and User support email fields"></a><figcaption>Enter the app name and support email.</figcaption></figure>
+        <figure><a href="images/drive-audience.png" target="_blank" rel="noopener"><img src="images/drive-audience.png" width="666" height="455" loading="lazy" alt="Audience with External selected"></a><figcaption>Choose External.</figcaption></figure>
+        <figure><a href="images/drive-finish.png" target="_blank" rel="noopener"><img src="images/drive-finish.png" width="604" height="413" loading="lazy" alt="Finish with the policy checkbox and Continue button"></a><figcaption>Review, continue and create.</figcaption></figure>
       </div>
+      <p class="checkpoint"><b>Ready:</b> your app is configured. Adding your email here does not add it to Test users; do that next.</p>
+      <p class="reference"><a href="https://developers.google.com/workspace/guides/configure-oauth-consent" target="_blank" rel="noopener noreferrer">Google’s consent screen instructions ↗</a></p>
+    </section>
 
-      <h3 id="test-users">4. Add your Drive email as a test user</h3>
-      <p>Open <b>Google Auth Platform → Audience</b>. With <b>Publishing status</b> set to <b>Testing</b>, scroll to <b>Test users</b>. Click <b>Add users</b>, enter the email you’ll choose when connecting your Drive, and click <b>Save</b>. Add each person who will use this client.</p>
-      <a class="cloud-action" data-cloud href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">Open Audience ↗</a>
-      <p>Check that your Drive email appears in <b>Test users</b>, even if that address also owns the project or receives support emails.</p>
+    <section aria-labelledby="test-users">
+      <h2 id="test-users">3. Add my test account</h2>
+      <p>Click <b>Add my test account…</b> in Fusion Files, or open Audience below.</p>
+      <a class="cloud-action" data-cloud href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">Open Audience → Test users ↗</a>
+      <ol>
+        <li>On <b>Audience</b>, find <b>Test users</b> and click <b>+ Add users</b>.</li>
+        <li>Type the Google account email you will choose when connecting your Drive. The picture uses <b>mygoogleaccount@gmail.com</b> as an example; enter <b>your own email</b>.</li>
+        <li>Click <b>Save</b>. Check that your email now appears in the <b>Test users</b> list.</li>
+      </ol>
+      <figure class="single-shot"><a href="images/drive-add-user.png" target="_blank" rel="noopener"><img src="images/drive-add-user.png" width="1886" height="834" loading="lazy" alt="Add users dialog with mygoogleaccount@gmail.com as the example email and Save below"></a><figcaption>Enter your Drive account email, then Save.</figcaption></figure>
+      <p class="checkpoint"><b>Ready:</b> your sign-in email is listed under Test users. This is required for an External app in Testing, even if you own the project.</p>
+    </section>
 
-      <h3 id="data-access">5. Add the Drive permission under Data Access</h3>
-      <p>Open <b>Google Auth Platform → Data Access</b> and click <b>Add or remove scopes</b>. A scope is the permission Google asks you to grant. Fusion Files requests access across your Drive so you can browse, upload, edit, share, and delete files.</p>
+    <section aria-labelledby="credentials">
+      <h2 id="credentials">4. Download JSON and connect</h2>
+      <p>First allow Drive access and create the Desktop app. Then download its JSON file and import it into Fusion Files.</p>
+
+      <h3 id="data-access">A. Allow access to your Drive</h3>
       <a class="cloud-action" data-cloud href="https://console.cloud.google.com/auth/scopes" target="_blank" rel="noopener noreferrer">Open Data Access ↗</a>
       <ol>
-        <li>Scroll to <b>Manually add scopes</b>. Copy this entire line and paste it into the box.
+        <li>In <b>Google Auth Platform → Data Access</b>, click <b>Add or remove scopes</b>.</li>
+        <li>In the panel that opens, scroll to <b>Manually add scopes</b>. Copy this entire line and paste it into that box:
           <div class="scope-row">
             <code class="scope" id="drive-scope">https://www.googleapis.com/auth/drive</code>
-            <button type="button" id="copy-scope" hidden>Copy scope</button>
+            <button type="button" id="copy-scope" hidden>Copy Drive permission</button>
             <span id="copy-status" role="status"></span>
           </div>
         </li>
-        <li>Click <b>Add to table</b>, then <b>Update</b>. Back on Data Access, click <b>Save</b>. Check that the Drive permission appears under <b>Your restricted scopes</b>.</li>
+        <li>Click <b>Add to table</b>. Check that the <b>…/auth/drive</b> row is selected. If it was already selected, leave it selected.</li>
+        <li>Click <b>Update</b> at the bottom of the panel.</li>
+        <li>Back on the <b>Data Access</b> page, click <b>Save</b>. Look for the Drive permission under <b>Your restricted scopes → Drive scopes</b>.</li>
       </ol>
+      <p>This permission lets Fusion Files browse, upload, edit, share and delete files across your Drive.</p>
+      <figure class="single-shot portrait"><a href="images/drive-data-access.png" target="_blank" rel="noopener"><img src="images/drive-data-access.png" width="1254" height="1254" loading="lazy" alt="Data Access page with Add or remove scopes above the scope lists"></a><figcaption>Start with Add or remove scopes.</figcaption></figure>
+      <div class="button-path" aria-label="Save the Drive permission in this order"><span>Add to table</span><span aria-hidden="true">→</span><span>Update</span><span aria-hidden="true">→</span><strong>Save</strong></div>
+      <p class="checkpoint"><b>Ready:</b> the Drive permission is saved. Update closes the selection panel; Save commits the change on Data Access.</p>
+      <p class="reference"><a href="https://developers.google.com/workspace/drive/api/guides/api-specific-auth" target="_blank" rel="noopener noreferrer">Google’s Drive permission reference ↗</a></p>
 
-      <h3 id="desktop-client">6. Create the Desktop app client</h3>
-      <p>Open <b>Google Auth Platform → Clients</b> and click <b>Create client</b>. Choose <b>Desktop app</b> for <b>Application type</b>. Enter a name such as <b>Fusion Files Desktop</b>, leave the AI-powered agent option unchecked, and click <b>Create</b>.</p>
+      <h3 id="desktop-client">B. Create your Desktop app</h3>
       <a class="cloud-action" data-cloud href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Open Clients ↗</a>
-      <p>In <b>OAuth client created</b>, click <b>Download JSON</b> before <b>OK</b>. Then <a href="#import-json">import the file and connect in Fusion Files</a> with the account you added under Test users.</p>
-      <details class="client-shots">
-        <summary>Show where to choose Desktop app</summary>
-        <div class="shots">
-          <figure class="wide"><a href="images/drive-overview.png" target="_blank" rel="noopener"><img src="images/drive-overview.png" width="2541" height="534" loading="lazy" alt="OAuth Overview with Create OAuth client on the right of the blue banner"></a><figcaption>Overview also has a Create OAuth client shortcut.</figcaption></figure>
-          <figure><a href="images/drive-client-type.png" target="_blank" rel="noopener"><img src="images/drive-client-type.png" width="710" height="474" loading="lazy" alt="Application type set to Desktop app"></a><figcaption>Choose Desktop app</figcaption></figure>
-          <figure><a href="images/drive-client-name.png" target="_blank" rel="noopener"><img src="images/drive-client-name.png" width="761" height="534" loading="lazy" alt="The client name field above the Create button"></a><figcaption>Name the client and choose Create</figcaption></figure>
+      <ol>
+        <li>On <b>Clients</b>, click <b>+ Create client</b>.</li>
+        <li>Open <b>Application type</b> and choose <b>Desktop app</b>.</li>
+        <li>Enter a name such as <b>Fusion Files Desktop</b>, or keep the suggested name.</li>
+        <li>Leave <b>Use this client for an AI-powered agent</b> unchecked, then click <b>Create</b>.</li>
+      </ol>
+      <div class="shots">
+        <figure class="wide"><a href="images/drive-clients.png" target="_blank" rel="noopener"><img src="images/drive-clients.png" width="1691" height="930" loading="lazy" alt="Clients page with the Create client button above the empty client list"></a><figcaption>Clients → + Create client.</figcaption></figure>
+        <figure><a href="images/drive-client-type.png" target="_blank" rel="noopener"><img src="images/drive-client-type.png" width="710" height="474" loading="lazy" alt="Application type set to Desktop app"></a><figcaption>Choose Desktop app.</figcaption></figure>
+        <figure><a href="images/drive-client-name.png" target="_blank" rel="noopener"><img src="images/drive-client-name.png" width="761" height="534" loading="lazy" alt="Client name field and the Create button"></a><figcaption>Name the app and click Create.</figcaption></figure>
+      </div>
+      <p class="reference"><a href="https://developers.google.com/workspace/guides/create-credentials#desktop-app" target="_blank" rel="noopener noreferrer">Google’s Desktop app instructions ↗</a></p>
+
+      <h3 id="download-json">C. Download the JSON before clicking OK</h3>
+      <div class="save-json" id="save-json">
+        <div>
+          <p>In <b>OAuth client created</b>, click <b>Download JSON</b>. Save the file somewhere private where you can find it again.</p>
+          <p><b>Wait for the download to finish before clicking OK.</b> Google only shows and downloads the full client secret when it creates it. The JSON contains the two values Fusion Files needs, so you do not have to copy them by hand.</p>
+          <p>Once the file is saved, click <b>OK</b> and return to Fusion Files. <a href="#lost-secret">Already closed the dialog?</a></p>
         </div>
+        <figure><a href="images/drive-download-json.png" target="_blank" rel="noopener"><img src="images/drive-download-json.png" width="1092" height="1440" loading="lazy" alt="OAuth client created with credentials hidden and the Download JSON button above OK"></a><figcaption>Download JSON first. Then OK.</figcaption></figure>
+      </div>
+      <p class="reference"><a href="https://support.google.com/cloud/answer/15549257" target="_blank" rel="noopener noreferrer">Google’s client secret instructions ↗</a></p>
+
+      <h3 id="import-json">D. Import and connect in Fusion Files</h3>
+      <ol id="connect">
+        <li>Return to <b>Set up My Google Drive</b>. Click <b>Import JSON…</b> in step 4, or <b>Already have your JSON? Import it…</b> at the top.</li>
+        <li>Choose the JSON file you just downloaded. Check your browser’s downloads if you do not know where it was saved. <b>Client ID</b> and <b>Client secret</b> fill in automatically. You can leave <b>App name</b> blank.</li>
+        <li>If you skipped the earlier steps because you already had JSON, use <b>Open Google Drive API…</b> to confirm the API is enabled. After import, the Cloud links use the project from your JSON.</li>
+        <li>Click <b>Connect</b>. In your browser, choose the <b>same account you added in step 3</b>. Select the Drive permission checkbox if Google shows one, then approve access.</li>
+        <li>Return to Fusion Files. Your account appears under <b>Network → My Google Drive</b>; open it to see your folders.</li>
+      </ol>
+      <p class="checkpoint"><b>Success:</b> My Google Drive shows your connected account. You can now browse, copy and upload files.</p>
+      <p>If you closed the setup window, right-click <b>My Google Drive → Use my own Google app…</b> to reopen it.</p>
+    </section>
+
+    <section aria-labelledby="personal">
+      <h2 id="personal">Alternative: Google’s Personal mode</h2>
+      <details>
+        <summary>For a new app used only by your own Google account</summary>
+        <p>The four steps above match the External / Testing setup in Fusion Files. Google also offers Personal mode for a single account. Use this alternative only if you want to create that kind of project.</p>
+        <a class="cloud-action" href="https://console.cloud.google.com/auth/overview/personal?clientType=desktop" target="_blank" rel="noopener noreferrer">Open Personal mode setup ↗</a>
+        <ol>
+          <li>Check the Google account under your profile picture. Google permanently ties this project’s audience to the account that creates the app. Let Google create a personal project, or choose your existing personal project if prompted.</li>
+          <li>Choose <b>Desktop app</b>, leave the AI-powered agent option unchecked, review the terms and continue if you agree.</li>
+          <li><a href="#download-json">Download the JSON before OK</a>, then <a href="#import-json">import it in Fusion Files</a>. Use <b>Open Google Drive API…</b> after import to enable Drive in the matching project.</li>
+          <li>Click <b>Connect</b> and sign in with the account that created this Personal app. Personal mode does not use the External project’s Test users list.</li>
+        </ol>
+        <p><a href="https://support.google.com/cloud/answer/15544987#personal-mode-onboarding" target="_blank" rel="noopener noreferrer">Google’s Personal mode instructions ↗</a></p>
       </details>
     </section>
 

@@ -83,20 +83,30 @@ private slots:
     auto *overview = form.findChild<QPushButton *>("googleDriveAuthOverview");
     auto *testers = form.findChild<QPushButton *>("googleDriveTestUsers");
     auto *guide = form.findChild<QPushButton *>("googleDriveSetupGuide");
+    auto *scopes = form.findChild<QPushButton *>("googleDriveDataAccess");
+    auto *clients = form.findChild<QPushButton *>("googleDriveClients");
+    auto *copyScope = form.findChild<QPushButton *>("googleDriveCopyScope");
     auto *submit = form.findChild<QPushButton *>("googleDriveConnect");
     auto *feedback = form.findChild<QLabel *>("googleDriveSetupFeedback");
-    QVERIFY(importButton && overview && testers && guide && submit && feedback);
+    QVERIFY(importButton && overview && testers && guide && submit && feedback && scopes && clients && copyScope);
+    auto *accountStep = form.findChild<QGroupBox *>("googleDriveTestAccountStep");
+    QVERIFY(accountStep && accountStep->isAncestorOf(testers));
+    QVERIFY(!accountStep->isAncestorOf(overview));
+    copyScope->click();
+    QCOMPARE(QApplication::clipboard()->text(), QString("https://www.googleapis.com/auth/drive"));
     const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
     QSignalSpy urls(this, &NetworkTests::driveWebsite);
     QDesktopServices::setUrlHandler("https", this, "driveWebsite");
     overview->click();
     QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/overview"));
     const auto source = testPath + "/google-desktop.json";
-    auto selectJson = [&](const QByteArray &data) {
+    auto selectJson = [&](const QByteArray &data, bool quick = false) {
       QFile file(source);
       QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
       QCOMPARE(file.write(data), data.size()); file.close();
-      importButton->click();
+      auto *button = quick ? form.findChild<QPushButton *>("googleDriveQuickImport") : importButton;
+      QVERIFY(button);
+      button->click();
       QPointer<QFileDialog> picker(form.findChild<QFileDialog *>("googleDriveJsonPicker"));
       QVERIFY(picker);
       picker->setDirectory(testPath);
@@ -110,7 +120,7 @@ private slots:
     form.findChild<QLineEdit *>("googleDriveAppName")->setText("My laptop");
     const QJsonObject desktop{{"client_id", "fake.apps.googleusercontent.com"}, {"client_secret", "secret-fixture"},
                               {"project_id", "my-drive-123"}, {"auth_uri", "https://invalid.example/"}};
-    selectJson(QJsonDocument(QJsonObject{{"installed", desktop}}).toJson());
+    selectJson(QJsonDocument(QJsonObject{{"installed", desktop}}).toJson(), true);
     const auto imported = form.credentials();
     QCOMPARE(imported.value("client_id").toString(), QString("fake.apps.googleusercontent.com"));
     QVERIFY(imported.value("client_secret").toString() == "secret-fixture");
@@ -124,6 +134,10 @@ private slots:
     QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/audience?project=my-drive-123"));
     overview->click();
     QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/overview?project=my-drive-123"));
+    scopes->click();
+    QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/scopes?project=my-drive-123"));
+    clients->click();
+    QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/clients?project=my-drive-123"));
 
     QFile opener(testPath+"/xdg-open"); QVERIFY(opener.open(QIODevice::WriteOnly));
     opener.write("#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$FUSION_HELP_TEST_OUTPUT\"\n"); opener.close();
@@ -139,10 +153,55 @@ private slots:
     QVERIFY(target.isLocalFile() && QFileInfo::exists(target.toLocalFile()));
     QVERIFY(target.toLocalFile().endsWith("/network_help/google-drive.html"));
     QCOMPARE(target.fragment(), QString("project=my-drive-123"));
+    opened.close();
+    for (const auto &step : {"platform", "test-users", "data-access", "desktop-client", "download-json"}) {
+      QVERIFY(QFile::remove(testPath + "/guide-url"));
+      auto *picture = form.findChild<QLabel *>(QString("googleDrivePictures_") + step);
+      QVERIFY(picture);
+      QVERIFY(QMetaObject::invokeMethod(picture, "linkActivated", Q_ARG(QString, "pictures")));
+      QTRY_VERIFY(QFileInfo(testPath + "/guide-url").size() > 0);
+      QVERIFY(opened.open(QIODevice::ReadOnly));
+      const QUrl specific(QString::fromUtf8(opened.readAll()).trimmed());
+      opened.close();
+      QCOMPARE(specific.toLocalFile(), target.toLocalFile());
+      QCOMPARE(specific.fragment(), QString(step));
+      QCOMPARE(QUrlQuery(specific).queryItemValue("project"), QString("my-drive-123"));
+    }
     auto *id = form.findChild<QLineEdit *>("googleDriveClientId");
     id->setFocus(); id->selectAll(); QTest::keyClicks(id, "other.apps.googleusercontent.com");
     testers->click();
     QCOMPARE(urls.takeFirst().first().toUrl(), QUrl("https://console.cloud.google.com/auth/audience"));
+  }
+  void googleDriveSetupFitsAndCentersOnDesktop() {
+    const auto workArea = QApplication::primaryScreen()->availableGeometry();
+    if (workArea.width() < 1400 || workArea.height() < 1000)
+      QSKIP("Run on the 1920x1080 virtual display for the desktop layout check");
+    Fusion::Appearance appearance(testPath + "/appearance.ini");
+    QSignalSpy ready(&appearance, &Fusion::Appearance::initialized);
+    QTRY_VERIFY_WITH_TIMEOUT(!ready.isEmpty(), 15000);
+    QWidget host;
+    host.setGeometry(40, 50, 420, 300); host.show();
+    GoogleDriveSetup form(&host);
+    form.show();
+    auto *scroll = form.findChild<QScrollArea *>("googleDriveRegistrationScroll");
+    auto *left = form.findChild<QWidget *>("googleDrivePreparation");
+    auto *right = form.findChild<QGroupBox *>("googleDriveFinishStep");
+    QVERIFY(scroll && left && right);
+    QTest::qWait(50); // Let scroll-area geometry settle after the first show.
+    QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), 0);
+    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+    const int contentBottom = right->mapTo(scroll->viewport(), right->rect().bottomLeft()).y();
+    QVERIFY(scroll->viewport()->rect().bottom() - contentBottom <= 8);
+    QVERIFY(left->geometry().right() < right->geometry().left());
+    QVERIFY(workArea.contains(form.frameGeometry()));
+    QVERIFY((form.frameGeometry().center() - workArea.center()).manhattanLength() <= 2);
+    for (auto *editor : form.findChildren<QLineEdit *>())
+      QVERIFY(scroll->viewport()->rect().contains(QRect(editor->mapTo(scroll->viewport(), QPoint()), editor->size())));
+    for (auto *label : form.findChildren<QLabel *>())
+      if (label->isVisible() && label->wordWrap())
+        QVERIFY2(label->height() >= label->heightForWidth(label->width()), qPrintable(label->text()));
+    const auto artifacts = qEnvironmentVariable("XETAL_TEST_ARTIFACTS");
+    if (!artifacts.isEmpty()) QVERIFY(form.grab().save(artifacts + "/drive-setup-desktop.png"));
   }
   void googleDriveSetupKeepsTextReadableInShortWindows() {
     const auto prefs = testPath + "/appearance.ini";
@@ -163,12 +222,15 @@ private slots:
     auto *notice = form.findChild<QLabel *>("googleDriveDownloadNotice");
     auto *id = form.findChild<QLineEdit *>("googleDriveClientId");
     QVERIFY(scroll && testers && submit && importButton && notice && id);
+    QCOMPARE(scroll->verticalScrollBar()->value(), 0);
     QCOMPARE(importButton->parentWidget(), id->parentWidget());
     QCOMPARE(notice->parentWidget(), id->parentWidget());
     QVERIFY(notice->text().contains("Download JSON"));
     id->setText("fixture.apps.googleusercontent.com");
     form.findChild<QLineEdit *>("googleDriveClientSecret")->setText("fixture-value");
     form.findChild<QLineEdit *>("googleDriveAppName")->setText("Personal Drive");
+    // The copy confirmation is wider than the initial button label.
+    form.findChild<QPushButton *>("googleDriveCopyScope")->click();
     for (const QSize size : {QSize(560,583), QSize(480,470), QSize(730,770)}) {
       form.resize(size);
       QCoreApplication::processEvents();
@@ -176,26 +238,52 @@ private slots:
       for (auto *editor : editors) {
         QVERIFY2(editor->height() >= editor->sizeHint().height(), qPrintable(
             QString("%1 is %2 px high, needs %3").arg(editor->objectName()).arg(editor->height()).arg(editor->sizeHint().height())));
-        QVERIFY(form.rect().contains(QRect(editor->mapTo(&form, QPoint()), editor->size())));
+        // Check the complete field, not Qt's input-method cursor rectangle
+        // (which ensureWidgetVisible uses for line edits).
+        const auto center = editor->mapTo(scroll->widget(), editor->rect().center());
+        scroll->ensureVisible(center.x(), center.y(), editor->width()/2 + 1, editor->height()/2 + 12);
+        const auto visibleRect = QRect(editor->mapTo(scroll->viewport(), QPoint()), editor->size());
+        QVERIFY2(scroll->viewport()->rect().contains(visibleRect), qPrintable(
+            QString("%1: %2,%3 %4x%5 in %6x%7; scroll %8/%9")
+              .arg(editor->objectName()).arg(visibleRect.x()).arg(visibleRect.y()).arg(visibleRect.width()).arg(visibleRect.height())
+              .arg(scroll->viewport()->width()).arg(scroll->viewport()->height())
+              .arg(scroll->verticalScrollBar()->value()).arg(scroll->verticalScrollBar()->maximum())));
       }
       QVERIFY(notice->geometry().bottom() < importButton->geometry().top());
       QVERIFY(importButton->geometry().bottom() < id->geometry().top());
       QVERIFY(form.rect().contains(QRect(submit->mapTo(&form, QPoint()), submit->size())));
+      QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
       for (auto *label : form.findChildren<QLabel *>()) {
         if (label->isVisible() && label->wordWrap())
           QVERIFY2(label->height() >= label->heightForWidth(label->width()), qPrintable(label->text()));
       }
-      if (size.height() <= 583) {
-        QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
-        scroll->ensureWidgetVisible(testers, 0, 0);
-        QVERIFY(scroll->viewport()->rect().contains(QRect(testers->mapTo(scroll->viewport(), QPoint()), testers->size())));
-        scroll->verticalScrollBar()->setValue(0);
+      QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
+      for (auto *control : {testers, importButton, form.findChild<QPushButton *>("googleDriveDataAccess"),
+                            form.findChild<QPushButton *>("googleDriveClients"), form.findChild<QPushButton *>("googleDriveCopyScope")}) {
+        QVERIFY(control);
+        scroll->ensureWidgetVisible(control, 0, 0);
+        QVERIFY(scroll->viewport()->rect().contains(QRect(control->mapTo(scroll->viewport(), QPoint()), control->size())));
+        QVERIFY(form.rect().contains(QRect(submit->mapTo(&form, QPoint()), submit->size())));
       }
+      scroll->verticalScrollBar()->setValue(0);
       const auto artifacts = qEnvironmentVariable("XETAL_TEST_ARTIFACTS");
       if (!artifacts.isEmpty() && size == QSize(560,583))
         QVERIFY(form.grab().save(artifacts + "/drive-setup-short.png"));
       form.showError(FusionI18n::text("Choose the JSON saved when your Desktop app was created, then select your test account and connect again."));
     }
+    form.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&form));
+    form.findChild<QPushButton *>("googleDriveQuickImport")->setFocus();
+    QSet<QLineEdit *> visited;
+    for (int tab = 0; tab < 60 && visited.size() < editors.size(); ++tab) {
+      QVERIFY(QApplication::focusWidget());
+      QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
+      if (auto *editor = qobject_cast<QLineEdit *>(QApplication::focusWidget()); editors.contains(editor)) {
+        visited.insert(editor);
+        QVERIFY(scroll->viewport()->rect().contains(editor->mapTo(scroll->viewport(), editor->rect().center())));
+      }
+    }
+    QCOMPARE(visited.size(), editors.size());
   }
   void googleDriveTileOpensAndForgetsOnlyItsOwnAccount() {
     const auto oldRoot = qgetenv("XETAL_FILES_ROOT"), oldConfig = qgetenv("XDG_CONFIG_HOME"), oldRuntime = qgetenv("XDG_RUNTIME_DIR");

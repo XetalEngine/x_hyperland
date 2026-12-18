@@ -27,10 +27,16 @@ GoogleDriveSetup::GoogleDriveSetup(QWidget *parent) : QDialog(parent) {
   layout->setSpacing(12);
 
   auto *registration = new QWidget;
-  auto *steps = new QVBoxLayout(registration);
+  columns = new QBoxLayout(QBoxLayout::LeftToRight, registration);
+  columns->setContentsMargins(0, 0, 0, 0);
+  columns->setSpacing(16);
+  columns->setSizeConstraint(QLayout::SetMinAndMaxSize);
+  auto *preparation = new QWidget;
+  preparation->setObjectName("googleDrivePreparation");
+  auto *steps = new QVBoxLayout(preparation);
   steps->setContentsMargins(0, 0, 0, 0);
   steps->setSpacing(layout->spacing());
-  steps->setSizeConstraint(QLayout::SetMinAndMaxSize);
+  columns->addWidget(preparation, 1);
   auto *scroll = new QScrollArea;
   scroll->setObjectName("googleDriveRegistrationScroll");
   scroll->setFrameShape(QFrame::NoFrame);
@@ -40,56 +46,113 @@ GoogleDriveSetup::GoogleDriveSetup(QWidget *parent) : QDialog(parent) {
   scroll->viewport()->setAutoFillBackground(false);
   layout->addWidget(scroll, 1);
 
+  // Read steps 1–3 down the left column, then step 4 down the right.
+  // Narrow windows stack the columns; scrolling is only a space fallback.
+  auto explain = [](const QString &message, QVBoxLayout *section) {
+    auto *label = new QLabel(message);
+    label->setWordWrap(true);
+    label->setTextFormat(Qt::RichText);
+    label->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    section->addWidget(label);
+    return label;
+  };
+  auto pictures = [this](QVBoxLayout *section, const QString &anchor) {
+    auto *link = new QLabel(FusionI18n::text("<a href=\"pictures\">Show pictures for this step →</a>"));
+    link->setObjectName("googleDrivePictures_" + anchor);
+    link->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    link->setWordWrap(true);
+    connect(link, &QLabel::linkActivated, this, [this, anchor] {
+      FusionNetworkHelp::open(this, Fusion::root(), "google-drive", projectId, anchor);
+    });
+    section->addWidget(link);
+  };
+  auto cloudButton = [this](const QString &label, const QString &name, const QString &path, QVBoxLayout *section) {
+    auto *button = new QPushButton(label);
+    button->setObjectName(name);
+    button->setAutoDefault(false);
+    section->addWidget(button, 0, Qt::AlignLeft);
+    connect(button, &QPushButton::clicked, this, [this, path] { openCloudPage(path); });
+  };
+
+  auto *existing = new QPushButton(text("Already have your JSON? Import it…"));
+  existing->setObjectName("googleDriveQuickImport");
+  existing->setAutoDefault(false);
+  layout->insertWidget(0, existing, 0, Qt::AlignLeft);
+  connect(existing, &QPushButton::clicked, this, &GoogleDriveSetup::chooseJson);
+
   auto *create = new QGroupBox(text("1. Enable the Google Drive API"));
   auto *cloud = new QVBoxLayout(create);
-  auto *start = new QHBoxLayout;
   auto *console = new QPushButton(QIcon::fromTheme("internet-web-browser"), text("Open Google Drive API…"));
   console->setObjectName("googleDriveCloudConsole");
   console->setAutoDefault(false);
   auto *help = new QPushButton(QIcon::fromTheme("help-browser"), text("Illustrated setup guide…"));
   help->setObjectName("googleDriveSetupGuide");
   help->setAutoDefault(false);
-  start->addWidget(console);
-  start->addWidget(help);
-  start->addStretch();
-  cloud->addLayout(start);
-  auto *enable = new QLabel(text("Choose or create a Google Cloud project and click Enable. Use the same project for the next step."));
+  cloud->addWidget(console, 0, Qt::AlignLeft);
+  auto *enable = new QLabel(text("Choose or create a Google Cloud project, then click Enable. If you see Manage or API enabled, you are ready. Use this same project for every step below."));
   enable->setWordWrap(true);
   cloud->addWidget(enable);
+  cloud->addWidget(help, 0, Qt::AlignLeft);
   connect(console, &QPushButton::clicked, this, [this] { openCloudPage("/apis/library/drive.googleapis.com"); });
   connect(help, &QPushButton::clicked, this, [this] { FusionNetworkHelp::open(this, Fusion::root(), "google-drive", projectId); });
   steps->addWidget(create);
 
   auto *configure = new QGroupBox(text("2. Set up Google Auth Platform"));
   auto *auth = new QVBoxLayout(configure);
-  auto *links = new QHBoxLayout;
-  auto *overview = new QPushButton(text("Open Google Auth Platform…"));
-  overview->setObjectName("googleDriveAuthOverview");
-  overview->setAutoDefault(false);
-  auto *testers = new QPushButton(text("Add my test account…"));
-  testers->setObjectName("googleDriveTestUsers");
-  testers->setAutoDefault(false);
-  links->addWidget(overview);
-  links->addWidget(testers);
-  links->addStretch();
-  auth->addLayout(links);
-  connect(overview, &QPushButton::clicked, this, [this] { openCloudPage("/auth/overview"); });
-  connect(testers, &QPushButton::clicked, this, [this] { openCloudPage("/auth/audience"); });
-  auto *guide = new QLabel(text("Choose <b>External</b> for a personal account. Under <b>Audience → Test users</b>, add the email "
-      "you will sign in with and click <b>Save</b>. In <a href=\"/auth/scopes\">Data Access</a>, add "
-      "<code>https://www.googleapis.com/auth/drive</code>. In <a href=\"/auth/clients\">Clients</a>, create a <b>Desktop app</b>."));
-  guide->setWordWrap(true);
-  guide->setTextFormat(Qt::RichText);
-  guide->setTextInteractionFlags(Qt::TextBrowserInteraction);
-  connect(guide, &QLabel::linkActivated, this, &GoogleDriveSetup::openCloudPage);
-  auth->addWidget(guide);
+  cloudButton(text("Open Google Auth Platform…"), "googleDriveAuthOverview", "/auth/overview", auth);
+  explain(text("Click <b>Get started</b> if asked. Enter an <b>App name</b> (for example, My Fusion Drive) and your "
+      "<b>User support email</b>. Click <b>Next</b>, choose <b>External</b>, then <b>Next</b>. "
+      "Enter your <b>Contact email</b> and click <b>Next</b>. Review the policy, accept if you agree, then <b>Continue → Create</b>."), auth);
+  explain(text("If Branding already shows your app name and email, continue to step 3."), auth);
+  pictures(auth, "platform");
   steps->addWidget(configure);
-  steps->addStretch();
 
-  auto *finish = new QGroupBox(text("3. Download JSON and connect"));
+  auto *account = new QGroupBox(text("3. Add my test account"));
+  account->setObjectName("googleDriveTestAccountStep");
+  auto *testAccount = new QVBoxLayout(account);
+  cloudButton(text("Add my test account…"), "googleDriveTestUsers", "/auth/audience", testAccount);
+  explain(text("Under <b>Audience → Test users</b>, click <b>+ Add users</b>. Enter the Google account email "
+      "you will use for Drive, then click <b>Save</b>. Check that your email now appears in the Test users list."), testAccount);
+  explain(text("The pictures use <b>mygoogleaccount@gmail.com</b> as an example. Enter your own email."), testAccount);
+  pictures(testAccount, "test-users");
+  steps->addWidget(account);
+
+  auto *finish = new QGroupBox(text("4. Download JSON and connect"));
+  finish->setObjectName("googleDriveFinishStep");
   finish->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   auto *actions = new QVBoxLayout(finish);
   actions->setSizeConstraint(QLayout::SetMinimumSize);
+  explain(text("<b>A. Allow access to your Drive</b>"), actions);
+  cloudButton(text("Open Data Access…"), "googleDriveDataAccess", "/auth/scopes", actions);
+  explain(text("Click <b>Add or remove scopes</b>. Scroll to <b>Manually add scopes</b> and paste this entire line:"), actions);
+  auto *scope = new QLabel(QStringLiteral("https://www.googleapis.com/auth/drive"));
+  scope->setObjectName("googleDriveScope");
+  scope->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+  scope->setWordWrap(true);
+  auto *permission = new QHBoxLayout;
+  permission->addWidget(scope, 1);
+  auto *copyScope = new QPushButton(text("Copy Drive permission"));
+  copyScope->setObjectName("googleDriveCopyScope");
+  copyScope->setAutoDefault(false);
+  permission->addWidget(copyScope);
+  actions->addLayout(permission);
+  connect(copyScope, &QPushButton::clicked, this, [scope, copyScope] {
+    QApplication::clipboard()->setText(scope->text());
+    copyScope->setText(FusionI18n::text("Copied! Paste it in Google Cloud"));
+  });
+  explain(text("Click <b>Add to table</b>, check that the Drive row is selected, then click <b>Update</b>. "
+      "Back on Data Access, click <b>Save</b>. Both buttons matter: <b>Update → Save</b>."), actions);
+  explain(text("This permission lets Fusion Files browse, upload, edit, share and delete files in your Drive."), actions);
+  pictures(actions, "data-access");
+
+  explain(text("<b>B. Create your Desktop app</b>"), actions);
+  cloudButton(text("Open Clients…"), "googleDriveClients", "/auth/clients", actions);
+  explain(text("Click <b>+ Create client</b>. Set <b>Application type</b> to <b>Desktop app</b>. "
+      "Name it <b>Fusion Files Desktop</b> (or keep the suggested name). "
+      "Leave the AI-powered agent option unchecked, then click <b>Create</b>."), actions);
+  pictures(actions, "desktop-client");
+
+  explain(text("<b>C. Download, import and sign in</b>"), actions);
   auto *download = new QLabel(text("<b>Click Download JSON before clicking OK in Google Cloud.</b><br>"
       "The full client secret is shown only once. Save the file somewhere private."));
   download->setObjectName("googleDriveDownloadNotice");
@@ -98,6 +161,7 @@ GoogleDriveSetup::GoogleDriveSetup(QWidget *parent) : QDialog(parent) {
   download->setStyleSheet(QStringLiteral("QLabel#googleDriveDownloadNotice {"
       "background: palette(alternate-base); color: palette(text); border-left: 3px solid palette(highlight); padding: 6px 9px; }"));
   actions->addWidget(download);
+  pictures(actions, "download-json");
 
   auto *importRow = new QHBoxLayout;
   auto *importButton = new QPushButton(QIcon::fromTheme("document-open"), text("Import JSON…"));
@@ -129,20 +193,22 @@ GoogleDriveSetup::GoogleDriveSetup(QWidget *parent) : QDialog(parent) {
   appName->setMaxLength(120);
   fields->addRow(text("App name"), appName);
   actions->addLayout(fields);
+  explain(text("After importing, click <b>Connect</b> below. In your browser, choose the account you added in step 3 "
+      "and approve Drive access. Return to Fusion Files to open your folders."), actions);
+  columns->addWidget(finish, 1, Qt::AlignTop);
   feedback = new QLabel;
   feedback->setObjectName("googleDriveSetupFeedback");
   feedback->setTextFormat(Qt::PlainText);
   feedback->setWordWrap(true);
   feedback->hide();
-  actions->addWidget(feedback);
+  layout->addWidget(feedback);
   auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
   connectButton = buttons->addButton(text("Connect"), QDialogButtonBox::AcceptRole);
   connectButton->setObjectName("googleDriveConnect");
   connectButton->setDefault(true);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   connect(connectButton, &QPushButton::clicked, this, &GoogleDriveSetup::connectRequested);
-  actions->addWidget(buttons);
-  layout->addWidget(finish);
+  layout->addWidget(buttons);
 
   connect(clientId, &QLineEdit::textChanged, this, &GoogleDriveSetup::validate);
   connect(clientId, &QLineEdit::textEdited, this, [this] { projectId.clear(); });
@@ -156,15 +222,65 @@ GoogleDriveSetup::GoogleDriveSetup(QWidget *parent) : QDialog(parent) {
       showError(FusionI18n::text("Copy the client secret exactly as Google displays it."));
   });
   validate();
-  ensurePolished();
-  const auto available = screen()->availableGeometry().size() - QSize(32, 48);
-  const int width = qMin(560, available.width());
-  const auto margins = layout->contentsMargins();
-  const int bodyWidth = width - margins.left() - margins.right();
-  const int registrationHeight = qMax(registration->minimumSizeHint().height(), registration->heightForWidth(bodyWidth));
-  const int height = layout->totalHeightForWidth(width) - scroll->sizeHint().height() + registrationHeight;
-  resize(width, qMin(height, available.height()));
-  clientId->setFocus();
+  const auto *display = parent ? parent->screen() : screen();
+  const auto available = display->availableGeometry().size() - QSize(48, 64);
+  resize(QSize(1200, 840).boundedTo(available));
+  console->setFocus();
+}
+
+void GoogleDriveSetup::arrangeSteps(int width) {
+  if (!columns || columns->count() < 2) return;
+  const auto margins = layout()->contentsMargins();
+  const int columnWidth = qMax(columns->itemAt(0)->minimumSize().width(), columns->itemAt(1)->minimumSize().width());
+  // Reserve scrollbar space at the breakpoint so showing the fallback bar
+  // cannot keep flipping the layout between one and two columns.
+  const int needed = 2 * columnWidth + columns->spacing() + margins.left() + margins.right()
+      + style()->pixelMetric(QStyle::PM_ScrollBarExtent);
+  const bool wide = width >= needed;
+  columns->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+  // The final step contains more controls. Give it more width to balance
+  // the columns without squeezing the text or adding empty vertical space.
+  columns->setStretch(0, wide ? 3 : 0);
+  columns->setStretch(1, wide ? 5 : 0);
+}
+
+void GoogleDriveSetup::resizeEvent(QResizeEvent *event) {
+  arrangeSteps(event->size().width());
+  QDialog::resizeEvent(event);
+}
+
+void GoogleDriveSetup::showEvent(QShowEvent *event) {
+  QDialog::showEvent(event);
+  if (initiallyPositioned) return;
+  initiallyPositioned = true;
+  const auto *display = parentWidget() ? parentWidget()->screen() : screen();
+  const auto available = display->availableGeometry().size() - QSize(48, 64);
+  const auto margins = layout()->contentsMargins();
+  const auto *scroll = findChild<QScrollArea *>("googleDriveRegistrationScroll");
+  // Measure after Qt has polished the child widgets and applied the theme.
+  // Earlier size hints overestimate wrapped text and leave a large footer gap.
+  layout()->activate();
+  const int chrome = height() - scroll->viewport()->height();
+  auto preferredHeight = [&](int candidateWidth) {
+    arrangeSteps(candidateWidth);
+    const int bodyWidth = candidateWidth - margins.left() - margins.right();
+    // A small allowance avoids rounding triggering one scrollbar, which would
+    // reduce the viewport enough to trigger the other as well.
+    return chrome + qMax(columns->minimumSize().height(), columns->totalHeightForWidth(bodyWidth)) + 8;
+  };
+  int fitWidth = qMin(width(), available.width());
+  int fitHeight = preferredHeight(fitWidth);
+  // Use spare width before scrolling, including with larger fonts.
+  while (fitHeight > available.height() && fitWidth < available.width()) {
+    fitWidth = qMin(fitWidth + 120, available.width());
+    fitHeight = preferredHeight(fitWidth);
+  }
+  resize(fitWidth, qMin(fitHeight, available.height()));
+  // Wayland delegates global placement to the compositor's matching rule.
+  if (QGuiApplication::platformName().startsWith("wayland")) return;
+  auto frame = frameGeometry();
+  frame.moveCenter(display->availableGeometry().center());
+  move(frame.topLeft());
 }
 
 QUrl GoogleDriveSetup::cloudUrl(const QString &path) const {
@@ -216,6 +332,8 @@ void GoogleDriveSetup::importJson(const QString &path) {
   clientId->setText(id);
   clientSecret->setText(secret);
   showError(FusionI18n::text("Credentials imported. Choose Connect and use the account saved under Test users."));
+  if (auto *scroll = findChild<QScrollArea *>("googleDriveRegistrationScroll"))
+    scroll->ensureWidgetVisible(clientId);
   connectButton->setFocus();
 }
 

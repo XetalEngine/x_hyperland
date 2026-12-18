@@ -35,7 +35,8 @@ function updateProject() {
 }
 
 document.getElementById("project-links").hidden = false;
-const initialProject = new URLSearchParams(location.hash.slice(1)).get("project");
+const initialProject = new URLSearchParams(location.search).get("project")
+  || new URLSearchParams(location.hash.slice(1)).get("project");
 if (initialProject && projectParams(initialProject)) {
   projectInput.value = initialProject;
   updateProject();
@@ -59,3 +60,29 @@ copyScope.addEventListener("click", async () => {
     status.textContent = "Scope selected. Press Ctrl+C to copy.";
   }
 });
+
+// Image links still open normally without JavaScript. With it, keep readers
+// on their current step and return focus to the picture when they close it.
+const picture = document.createElement("dialog");
+picture.id = "drive-picture";
+picture.setAttribute("aria-label", "Setup picture");
+const closePicture = document.createElement("button");
+closePicture.type = "button";
+closePicture.textContent = "Close picture";
+const fullImage = document.createElement("img");
+const caption = document.createElement("p");
+picture.append(closePicture, fullImage, caption);
+document.body.append(picture);
+closePicture.addEventListener("click", () => picture.close());
+picture.addEventListener("click", event => { if (event.target === picture) picture.close(); });
+for (const link of document.querySelectorAll("figure a:has(img)")) {
+  link.addEventListener("click", event => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+        || typeof picture.showModal !== "function") return;
+    event.preventDefault();
+    fullImage.src = link.href;
+    fullImage.alt = link.querySelector("img").alt;
+    caption.textContent = link.closest("figure").querySelector("figcaption")?.textContent || fullImage.alt;
+    picture.showModal();
+  });
+}

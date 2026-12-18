@@ -5,6 +5,44 @@
 .drive-help .brand { letter-spacing: normal; }
 .drive-help main { padding: 36px 0; }
 .drive-help .intro { max-width: 720px; }
+.drive-help .image-note, .drive-help .reference { font-size: 14px; }
+.drive-help [id] { scroll-margin-top: 24px; }
+.drive-help .checkpoint {
+  margin-top: 18px;
+  padding: 12px 16px;
+  background: var(--raised);
+  border-inline-start: 3px solid var(--green);
+}
+.drive-help summary { cursor: pointer; color: var(--accent); }
+.drive-help details[open] > summary { margin-bottom: 14px; }
+.drive-help .single-shot { margin: 20px auto; max-width: 700px; }
+.drive-help .single-shot.portrait { max-width: 540px; }
+.drive-help .button-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+}
+.drive-help .button-path span:not([aria-hidden]), .drive-help .button-path strong {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--raised);
+}
+.drive-help .button-path strong { border-color: var(--green); }
+.drive-help #drive-picture {
+  max-width: 96vw;
+  max-height: 94vh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+}
+.drive-help #drive-picture::backdrop { background: #000c; }
+.drive-help #drive-picture img { display: block; max-width: 100%; max-height: 78vh; object-fit: contain; margin: 12px auto; }
+.drive-help #drive-picture button { float: right; padding: 4px 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
 .drive-help .shortcuts {
   display: flex;
   flex-wrap: wrap;

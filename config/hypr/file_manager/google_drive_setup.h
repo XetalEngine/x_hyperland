@@ -6,6 +6,7 @@
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QBoxLayout;
 
 class GoogleDriveSetup : public QDialog {
   Q_OBJECT
@@ -16,11 +17,17 @@ public:
   void showError(const QString &message);
 signals:
   void connectRequested();
+protected:
+  void resizeEvent(QResizeEvent *event) override;
+  void showEvent(QShowEvent *event) override;
 private:
   QLineEdit *appName, *clientId, *clientSecret;
   QLabel *feedback;
   QPushButton *connectButton;
   QString projectId;
+  QBoxLayout *columns = nullptr;
+  bool initiallyPositioned = false;
+  void arrangeSteps(int width);
   void chooseJson();
   void importJson(const QString &path);
   void openCloudPage(const QString &path);

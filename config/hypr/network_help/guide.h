@@ -8,6 +8,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QUrl>
+#include <QUrlQuery>
 
 namespace FusionNetworkHelp {
 inline QUrl url(const QString &profile, const QString &section = QStringLiteral("windows")) {
@@ -20,9 +21,19 @@ inline QUrl url(const QString &profile, const QString &section = QStringLiteral(
     return result;
 }
 inline QProcess *open(QWidget *parent, const QString &profile, const QString &section = QStringLiteral("windows"),
-                      const QString &driveProject = {}) {
+                      const QString &driveProject = {}, const QString &driveStep = {}) {
     auto target = url(profile, section);
     if (section == QStringLiteral("google-drive") && !driveProject.isEmpty()) target.setFragment("project=" + driveProject);
+    if (section == QStringLiteral("google-drive") && !driveStep.isEmpty()) {
+        // A normal anchor still works with JavaScript disabled. The page also
+        // accepts the older #project= hint used by the full-guide button.
+        target.setFragment(driveStep);
+        if (!driveProject.isEmpty()) {
+            QUrlQuery query;
+            query.addQueryItem("project", driveProject);
+            target.setQuery(query);
+        }
+    }
     if (!QFileInfo::exists(target.toLocalFile())) {
         QMessageBox::information(parent, QObject::tr("Network Help"),
             QObject::tr("The local help page is missing.\n\n%1")
