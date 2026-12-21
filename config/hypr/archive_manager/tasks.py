@@ -14,7 +14,7 @@ import uuid
 
 from PyQt6.QtCore import QThread, pyqtSignal
 from engine import (ArchiveError, Cancelled, Control, FORMATS, Index, PasswordRequired,
-                    Runner, format_arguments, list_archive, safe_member)
+                    Runner, format_arguments, list_archive, safe_member, validate_extracted_links)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -387,6 +387,19 @@ class Task(QThread):
             raise ArchiveError('A split archive with this name already exists. Choose a new archive name to keep complete volume sets together.')
         self.publish(parts, output.parent, work)
 
+    def unpack_to_staging(self, runner, archive, database, folder, members):
+        self.set_phase('Reading archive')
+        index = self.index(runner, archive, database)
+        try: index.validate()
+        finally: index.close()
+        folder.mkdir()
+        self.set_phase('Extracting')
+        # In the pinned engine, level 6 allows leading .. segments inside the
+        # extraction root and still checks both containment and link traversal.
+        result = self.invoke(runner, ['x', '-y', '-aos', '-snld6', '-o'+str(folder), '--', str(archive), *members])
+        if result.code:
+            raise ArchiveError('Extraction failed; existing destination files were kept.\n'+result.output.strip())
+
     def extract(self, runner, work):
         archives = self.request['sources']
         destination = Path(self.request['destination'])
@@ -396,29 +409,18 @@ class Task(QThread):
                 value=archive.stat()
                 if [value.st_dev,value.st_ino,value.st_size,value.st_mtime_ns]!=self.request['source_identity']:
                     raise ArchiveError('The archive changed after the drop. Reload it and drag the selection again.')
-            self.set_phase('Reading archive')
-            index = self.index(runner, archive, work/f'members-{n}.sqlite')
-            try: index.validate()
-            finally: index.close()
-            extracted = work/f'extracted-{n}'; extracted.mkdir()
             selected = [safe_member(member) for member in self.request.get('members', [])]
             if self.request.get('strip_common_parent') and not selected:
                 raise ArchiveError('No archive entries were selected for this drop.')
-            self.set_phase('Extracting')
-            args = ['x', '-y', '-aos', '-o'+str(extracted), '--', str(archive), *(selected if not wrapped_tar(archive) else [])]
-            result = self.invoke(runner, args)
-            if result.code: raise ArchiveError('Extraction failed; existing destination files were kept.\n'+result.output.strip())
+            extracted = work/f'extracted-{n}'
+            compressed_tar = wrapped_tar(archive)
+            self.unpack_to_staging(runner, archive, work/f'members-{n}.sqlite', extracted, [] if compressed_tar else selected)
             # A compressed tar is one archive in the UI, not a surprise .tar file.
-            if wrapped_tar(archive):
+            if compressed_tar:
                 inner = list(extracted.iterdir())
-                if len(inner) == 1 and inner[0].is_file():
-                    nested = self.index(runner, inner[0], work/f'inner-{n}.sqlite')
-                    try: nested.validate()
-                    finally: nested.close()
-                    unpacked = work/f'unpacked-{n}'; unpacked.mkdir()
-                    result = self.invoke(runner, ['x','-y','-aos','-o'+str(unpacked),'--',str(inner[0]),*selected])
-                    if result.code: raise ArchiveError(result.output.strip())
-                    extracted = unpacked
+                if len(inner) == 1 and not inner[0].is_symlink() and inner[0].is_file():
+                    extracted = work/f'unpacked-{n}'
+                    self.unpack_to_staging(runner, inner[0], work/f'inner-{n}.sqlite', extracted, selected)
             # 7-Zip returns success even when a member filter matches nothing.
             # Check the entire selection before publishing any of it.
             if any(not os.path.lexists(extracted/member) for member in selected):
@@ -436,8 +438,9 @@ class Task(QThread):
                 # selections retain their layout below the common parent.
                 prefix=os.path.commonpath([str(Path(member).parent) for member in selected])
                 published=extracted/prefix
-                if not published.is_dir():
+                if not published.is_dir() or published.resolve() != extracted.resolve()/prefix:
                     raise ArchiveError('The selected entries could not be extracted. Reload the archive and try again.')
+            validate_extracted_links(published, target, self.control)
             if self.request.get('source_identity'):
                 value=archive.stat()
                 if [value.st_dev,value.st_ino,value.st_size,value.st_mtime_ns]!=self.request['source_identity']:

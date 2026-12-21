@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from collections import OrderedDict
 from pathlib import Path, PurePosixPath
+import errno
 import hashlib
 import json
 import os
@@ -201,6 +202,82 @@ def safe_member(value):
     return str(PurePosixPath(value))
 
 
+def validate_link_target(member, target, *, symbolic):
+    message = f'Archive link points outside the destination: {member} → {target}'
+    if '\x00' in target or target.startswith(('/', '\\')) or re.match(r'^[a-zA-Z]:', target):
+        raise ArchiveError(message)
+    parent = PurePosixPath(member).parent if symbolic else PurePosixPath('.')
+    try:
+        safe_member(os.path.normpath(str(parent/target)))
+        if '\\' in target:
+            safe_member(os.path.normpath(str(parent/target.replace('\\', '/'))))
+    except ArchiveError as error:
+        raise ArchiveError(message) from error
+
+
+def _link_at(path):
+    """Return the link text, an empty string for an ordinary entry, or None if absent."""
+    try:
+        return os.readlink(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as error:
+        if error.errno == errno.EINVAL: return ''
+        raise
+
+
+def _validate_published_link(staged, destination, member, target):
+    validate_link_target(member, target, symbolic=True)
+    # A target can cross from an archived directory into an existing directory
+    # during a merge. Walk the layout that the transfer worker will publish.
+    remaining = list(reversed((member.parent/target).parts))
+    position = Path()
+    hops = 0
+    outside = f'Archive link points outside the destination: {member} → {target}'
+    while remaining:
+        part = remaining.pop()
+        if part == '..':
+            if not position.parts: raise ArchiveError(outside)
+            position = position.parent
+            continue
+        position /= part
+        incoming = _link_at(staged/position)
+        existing = _link_at(destination/position)
+        if not incoming and not existing: continue
+        if remaining and incoming is not None and existing is not None and incoming != existing:
+            # Skip and Replace would traverse different directories.
+            raise ArchiveError(f'Cannot verify the link {member} because the destination differs at {position}.')
+        # At the final component an incoming symlink also gets its own check.
+        redirect = Path(existing or incoming)
+        hops += 1
+        if hops > 40:  # Linux pathname resolution limit
+            raise ArchiveError(f'Too many symbolic links while resolving {member}.')
+        if redirect.is_absolute():
+            if not existing or not redirect.is_relative_to(destination): raise ArchiveError(outside)
+            redirect = redirect.relative_to(destination)
+            position = Path()
+        else:
+            position = position.parent
+        remaining.extend(reversed(redirect.parts))
+
+
+def validate_extracted_links(staged, destination, control):
+    # Some formats store link text as file data, unavailable when listing members.
+    # A drag can also strip parents that made the link safe in the full archive.
+    staged = staged.resolve(strict=True)
+    destination = destination.resolve()
+    directories = [staged]
+    while directories:
+        with os.scandir(directories.pop()) as entries:
+            for entry in entries:
+                control.check()
+                if entry.is_dir(follow_symlinks=False):
+                    directories.append(entry.path)
+                elif entry.is_symlink():
+                    member = Path(entry.path).relative_to(staged)
+                    _validate_published_link(staged, destination, member, os.readlink(entry.path))
+
+
 class Index:
     """Disk-backed member index; archives with many entries don't fill RAM."""
     def __init__(self, path):
@@ -254,12 +331,7 @@ class Index:
             for key in ('symlink', 'hardlink'):
                 target = item.get(key)
                 if target:
-                    if '\x00' in target or target.startswith(('/', '\\')) or re.match(r'^[a-zA-Z]:', target):
-                        raise ArchiveError('Archive link points outside the destination: '+item['path'])
-                    base = PurePosixPath(path).parent if key == 'symlink' else PurePosixPath('.')
-                    safe_member(os.path.normpath(str(base/target)))
-                    if '\\' in target:
-                        safe_member(os.path.normpath(str(base/target.replace('\\', '/'))))
+                    validate_link_target(path, target, symbolic=key == 'symlink')
                     links.add(path)
             mode = item.get('mode') or 0
             if mode and stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR, stat.S_IFLNK):

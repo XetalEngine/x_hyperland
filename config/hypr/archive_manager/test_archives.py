@@ -40,6 +40,67 @@ class Archives(unittest.TestCase):
         request=dict(operation='compress',sources=[str(self.source)],output=str(output),options=dict(format=kind,threads=2,**options))
         result,events=self.task(request);self.assertTrue(result.get('ok'),result);return output
 
+    def test_relative_links_to_archived_headers_survive_extraction(self):
+        include = self.source/'sdk/include'
+        include.mkdir(parents=True)
+        (self.source/'headers').mkdir()
+        (self.source/'headers/api.h').write_text('shared header')
+        (self.source/'sdk/local.h').write_text('local header')
+        links = {'local.h': '../local.h', 'api.h': '../../headers/api.h'}
+        for name, target in links.items():
+            (include/name).symlink_to(target)
+        for kind in ('7z', 'zip', 'tar.gz'):
+            with self.subTest(format=kind):
+                archive = self.create(kind)
+                destination = self.base/('headers-'+kind)
+                result, _ = self.task(dict(operation='extract', sources=[str(archive)], destination=str(destination)))
+                self.assertTrue(result['ok'], result)
+                for name, target in links.items():
+                    link = destination/'input/sdk/include'/name
+                    self.assertEqual(os.readlink(link), target)
+                    self.assertEqual(link.read_bytes(), (include/name).read_bytes())
+
+    def test_dragged_links_are_checked_against_the_published_folder(self):
+        docs = self.source/'docs'
+        docs.mkdir()
+        (docs/'reference.txt').symlink_to('../hello.txt')
+        archive = self.create()
+        destination = self.base/'drop'
+        destination.mkdir()
+        request = dict(operation='extract', sources=[str(archive)], destination=str(destination),
+                       strip_common_parent=True)
+        result, _ = self.task(dict(request, members=['input/docs/reference.txt']))
+        self.assertFalse(result['ok'])
+        self.assertIn('reference.txt', result['error'])
+        self.assertFalse(list(destination.iterdir()))
+        result, _ = self.task(dict(request, members=['input/docs', 'input/hello.txt']))
+        self.assertTrue(result['ok'], result)
+        self.assertTrue((destination/'docs/reference.txt').samefile(destination/'hello.txt'))
+
+    def test_partial_selection_checks_existing_link_target_in_destination(self):
+        docs = self.source/'docs'
+        docs.mkdir()
+        (docs/'reference.txt').symlink_to('../hello.txt')
+        archive = self.create()
+        destination = self.base/'partial'
+        (destination/'input').mkdir(parents=True)
+        # The same name in this destination refers back to the original file.
+        existing = destination/'input/hello.txt'
+        existing.symlink_to(self.source/'hello.txt')
+        request = dict(operation='extract', sources=[str(archive)], members=['input/docs'], destination=str(destination))
+        result, _ = self.task(request)
+        self.assertFalse(result['ok'])
+        self.assertIn('reference.txt', result['error'])
+        self.assertTrue(existing.is_symlink())
+        self.assertFalse((destination/'input/docs').exists())
+        saved = destination/'saved.txt'
+        saved.write_text('already extracted here')
+        existing.unlink()
+        existing.symlink_to(saved)
+        result, _ = self.task(request)
+        self.assertTrue(result['ok'], result)
+        self.assertTrue((destination/'input/docs/reference.txt').samefile(saved))
+
     def test_every_creation_method(self):
         for kind,(_,methods) in FORMATS.items():
             if kind.startswith('tar.'):continue
