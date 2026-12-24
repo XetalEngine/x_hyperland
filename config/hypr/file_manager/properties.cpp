@@ -149,6 +149,9 @@ private:
     restore->setObjectName("restoreShortcutIcon");
     restore->setEnabled(QFileInfo::exists(originalIconFile));
     button->setMenu(menu);
+    // KIO's compact General layout can shrink this row to the name field's height.
+    button->ensurePolished();
+    button->setMinimumSize(button->sizeHint());
     auto select = [this, button, restore, defaultIcon](const QIcon &icon, bool reset = false) {
       const auto pixmap = icon.pixmap(QSize(shortcutIconSize, shortcutIconSize), 1.0);
       if (!reset && pixmap.isNull()) {

@@ -215,6 +215,8 @@ print(json.dumps(dict(theme=theme,design=theme,iconSearchPaths=['/usr/share/icon
     auto *dialog = open();
     auto *reveal = dialog->findChild<QPushButton *>("openFileLocation");
     QVERIFY(reveal && reveal->isVisible());
+    auto *icon = dialog->findChild<QToolButton *>("changeShortcutIcon");
+    QVERIFY(icon && icon->isVisible() && icon->height() >= icon->sizeHint().height());
     reveal->click();
     QFile arguments(base + "/reveal-arguments");
     QTRY_VERIFY(arguments.size() > 0);
