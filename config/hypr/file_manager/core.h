@@ -19,7 +19,7 @@ QString executionKind(const QUrl &url);
 bool executeOnOpen(const QUrl &url);
 QString executionOpenHint(const QUrl &url);
 QList<QVariantMap> executionMenu(QList<QVariantMap> entries, const QList<QUrl> &urls);
-QStringList executionCommand(const QUrl &url);
+QStringList executionCommand(const QUrl &url, QString *workingDirectory = nullptr);
 
 class Preferences {
 public:

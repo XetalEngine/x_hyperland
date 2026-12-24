@@ -468,6 +468,7 @@ class CanvasTests(unittest.TestCase):
         with patch.object(icons.model, 'Store', return_value=self.store), patch.object(icons, 'Files', return_value=self.fake_files):
             self.controller = icons.Icons(self.owner, {})
         self.controller.labels_path = root/'settings.ini'
+        self.controller.shortcut_dir = root/'shortcut-icons'
         self.controller.root = root/'Desktop'
         self.window = self.Gtk.Window(); self.window.desktop_monitor = self.Gdk.Display.get_default().get_monitor(0)
         self.window.menu = None
@@ -978,6 +979,46 @@ class CanvasTests(unittest.TestCase):
         self.assertTrue(self.canvas.tiles['Folder link'].shortcut)
         self.assertTrue(self.canvas.tiles['Example.desktop'].shortcut)
         self.assertFalse(self.canvas.tiles['Folder'].shortcut)
+
+    def test_changed_shortcut_icon_updates_the_tile_and_survives_rename(self):
+        root = self.controller.root
+        target = root/'notes # café.txt'
+        link = root/'run.sh'
+        sibling = root/'second.sh'
+        link.symlink_to(target)
+        sibling.symlink_to(target)
+        self.wait(lambda: sibling.name in self.canvas.tiles and link.name in self.canvas.tiles)
+        artwork = self.icons.shortcut_icon_file(link, self.controller.shortcut_dir)
+        self.assertNotEqual(artwork, self.icons.shortcut_icon_file(sibling, self.controller.shortcut_dir))
+        image = self.icons.GdkPixbuf.Pixbuf.new(self.icons.GdkPixbuf.Colorspace.RGB, True, 8, 32, 32)
+        image.fill(0x16aecdff)
+        image.savev(str(artwork), 'png', [], [])
+        custom = self.Gtk.ImageType.SURFACE
+        self.wait(lambda: self.canvas.tiles[link.name].image.get_storage_type() == custom)
+        self.assertTrue(self.canvas.tiles[link.name].shortcut)
+        self.assertNotEqual(self.canvas.tiles[sibling.name].image.get_storage_type(), custom)
+        self.assertNotEqual(self.canvas.tiles[target.name].image.get_storage_type(), custom)
+        renamed = link.rename(root/'renamed.sh')
+        self.wait(lambda: renamed.name in self.canvas.tiles and
+                  self.canvas.tiles[renamed.name].image.get_storage_type() == custom)
+        self.assertEqual(artwork, self.icons.shortcut_icon_file(renamed, self.controller.shortcut_dir))
+        artwork.unlink()
+        self.wait(lambda: self.canvas.tiles[renamed.name].image.get_storage_type() != custom)
+        self.assertEqual(renamed.readlink(), target)
+
+    def test_saved_description_updates_only_the_selected_shortcut(self):
+        link = self.controller.root/'Project link'
+        sibling = self.controller.root/'Another link'
+        target = self.controller.root/'notes # café.txt'
+        link.symlink_to(target); sibling.symlink_to(target)
+        self.wait(lambda: link.name in self.canvas.tiles and sibling.name in self.canvas.tiles)
+        directory = self.controller.shortcut_dir.parent/'shortcuts'
+        profile = self.icons.shortcut_icon_file(link, directory, '.json')
+        profile.write_text('{"version":1,"overrides":{"description":"Project notes & drafts"}}')
+        self.wait(lambda: self.canvas.tiles[link.name].get_tooltip_text() == 'Project notes & drafts')
+        self.assertEqual(self.canvas.tiles[sibling.name].get_tooltip_text(), sibling.name)
+        profile.unlink()
+        self.wait(lambda: self.canvas.tiles[link.name].get_tooltip_text() == link.name)
 
     def test_file_shortcuts_prefer_the_target_icon_across_themes(self):
         root = Path(self.temp.name)

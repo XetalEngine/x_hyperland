@@ -175,7 +175,53 @@ assert seen
         plan = execute.inspect(link)
         self.assertEqual(plan['kind'], 'script')
         self.assertEqual(plan['path'], str(link))
+        self.assertEqual(plan['target'], str(target))
+        self.assertEqual(execute.target_command(plan), [str(target)])
         self.assertEqual(plan['identity'], execute.identity(target))
+
+    def test_shortcut_runs_with_the_original_script_path_and_working_directory(self):
+        project = self.root/"project ' $(example)"
+        desktop = self.root/'Desktop'
+        project.mkdir(); desktop.mkdir()
+        (project/'assets').mkdir()
+        (project/'assets/message').write_text('project asset\n')
+        target = self.script(project/'run.sh', b'''#!/usr/bin/env bash
+set -eu
+printf '%s\\n' "$PWD" "${BASH_SOURCE[0]}"
+cat ./assets/message "$(dirname -- "${BASH_SOURCE[0]}")/assets/message"
+''')
+        target.chmod(0o755)
+        (self.root/'intermediate').symlink_to(target.relative_to(self.root))
+        shortcut = desktop/'Launch project'
+        shortcut.symlink_to('../intermediate')
+        with patch.object(execute.subprocess, 'Popen') as start:
+            self.assertEqual(execute.main(['--', str(shortcut)]), 0)
+        terminal = start.call_args.args[0]
+        self.assertEqual(terminal[terminal.index('--directory')+1], str(project))
+        result = subprocess.run(terminal[terminal.index('-e')+1:], cwd=desktop, capture_output=True, check=True)
+        direct = subprocess.run([str(target)], cwd=project, capture_output=True, check=True)
+        self.assertEqual(result.stdout, direct.stdout)
+
+    def test_plain_script_uses_target_or_shortcut_extension_for_the_interpreter(self):
+        for name, alias in [('original.ksh', 'Launch.sh'), ('no-extension', 'Use ksh.ksh')]:
+            target = self.script(name, b'echo test\n')
+            shortcut = self.root/alias
+            shortcut.symlink_to(target)
+            self.assertEqual(execute.target_command(execute.inspect(shortcut)), ['ksh', str(target)])
+
+    def test_retargeting_a_shortcut_invalidates_the_approved_working_directory(self):
+        target = self.script('run.sh')
+        other = self.root/'other'
+        other.mkdir()
+        os.link(target, other/'run.sh')
+        link = self.root/'shortcut.sh'
+        link.symlink_to(target)
+        approved = execute.inspect(link)
+        link.unlink(); link.symlink_to(other/'run.sh')
+        runner = Mock()
+        with self.assertRaisesRegex(ValueError, 'changed after confirmation'):
+            execute.prepare(approved, runner)
+        runner.assert_not_called()
 
     def test_warm_panel_request_keeps_the_selected_file(self):
         sys_path = list(execute.sys.path)
@@ -202,9 +248,23 @@ assert seen
 
     def test_appimage_does_not_inherit_host_qt_plugins(self):
         with patch.dict(os.environ, {'QT_PLUGIN_PATH': '/host/qt', 'QT_QPA_PLATFORMTHEME': 'xetal'}):
-            self.assertNotIn('QT_PLUGIN_PATH', execute.launch_environment({'kind': 'appimage'}))
-            self.assertNotIn('QT_QPA_PLATFORMTHEME', execute.launch_environment({'kind': 'appimage'}))
-            self.assertEqual(execute.launch_environment({'kind': 'script'})['QT_PLUGIN_PATH'], '/host/qt')
+            app = execute.launch_environment({'kind': 'appimage', 'target': str(self.root/'app')})
+            self.assertNotIn('QT_PLUGIN_PATH', app)
+            self.assertNotIn('QT_QPA_PLATFORMTHEME', app)
+            script = execute.launch_environment({'kind': 'script', 'target': str(self.root/'run.sh')})
+            self.assertEqual(script['QT_PLUGIN_PATH'], '/host/qt')
+
+    @patch.object(execute.shutil, 'which', return_value='/usr/bin/fusermount3')
+    def test_appimage_shortcut_executes_the_original_from_its_directory(self, _):
+        target = self.appimage(dynamic=False)
+        desktop = self.root/'Desktop'; desktop.mkdir()
+        shortcut = desktop/'Open application'; shortcut.symlink_to(target)
+        with patch.object(execute.os, 'chdir') as cd, patch.object(execute.os, 'execve', side_effect=RuntimeError('handoff')) as start:
+            with self.assertRaisesRegex(RuntimeError, 'handoff'):
+                execute.main(['--', str(shortcut)])
+        cd.assert_called_once_with(target.parent)
+        program, arguments, env = start.call_args.args
+        self.assertEqual((program, arguments, env['PWD']), (str(target), [str(target)], str(target.parent)))
 
     def test_arch_package_transaction_is_limited_to_missing_packages(self):
         self.assertEqual(execute.install_command(['fuse2'], {'ID': 'cachyos', 'ID_LIKE': 'arch'}),

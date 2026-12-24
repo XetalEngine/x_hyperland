@@ -6,12 +6,15 @@ import os
 from pathlib import Path
 import socket
 import signal
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from gi.repository import Gio, GLib
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from shortcut_metadata import metadata_file
 
 
 def check(binary):
@@ -54,6 +57,7 @@ def check(binary):
         for command_name, script in {
             'lsblk': "print((root/'inventory.json').read_text())\n",
             'udisksctl': "with (root/'mounts.jsonl').open('a') as f:f.write(json.dumps(sys.argv[1:])+'\\n')\n",
+            'kitty': "(root/'terminal.json').write_text(json.dumps([str(Path.cwd()), sys.argv[1:]]))\n",
         }.items():
             command = root/'commands'/command_name
             command.write_text('#!/usr/bin/python3\nimport json,sys\nfrom pathlib import Path\n'
@@ -89,6 +93,7 @@ with (root/'calls.jsonl').open('a') as log:
             path = root/key.lower(); path.mkdir(mode=0o700); env[key] = str(path)
         # These handlers exercise the same GIO launch path as a desktop icon.
         (root/'file_manager/applications.py').symlink_to(Path(__file__).with_name('applications.py').resolve())
+        (root/'file_manager/shortcut_launch.py').symlink_to(Path(__file__).with_name('shortcut_launch.py').resolve())
         app_dir = Path(env['XDG_DATA_HOME'])/'applications'
         app_dir.mkdir()
         recorder = root/'record-edit.py'
@@ -131,6 +136,44 @@ with (root/'calls.jsonl').open('a') as log:
                     GLib.VariantType.new(reply), Gio.DBusCallFlags.NONE, 3000, None).unpack()[0]
             source = root/'Desktop'; source.mkdir()
             target = root/'Target'; target.mkdir()
+            program = target/'utility.py'
+            program.write_text('#!/usr/bin/env python3\n')
+            program.chmod(0o755)
+            shortcut = source/'Run utility'
+            shortcut.symlink_to('../Target/utility.py')
+            terminal = root/'terminal.json'
+            def open_shortcut(from_menu):
+                if from_menu:
+                    menu = json.loads(desktop('Menu', '(as)', ([shortcut.as_uri()],), '(s)'))
+                    run = next(row for row in menu if row.get('local') == 'execute')
+                    assert desktop('MenuAction', '(s)', (run['action'],))
+                else:
+                    assert desktop('Open', '(asb)', ([shortcut.as_uri()], False))
+            for from_menu in (False, True):
+                open_shortcut(from_menu)
+                wait_for(terminal.exists, 'Desktop shortcut did not open a terminal.')
+                assert json.loads(terminal.read_text()) == [
+                    str(target), ['--hold', '--directory', str(target), '-e', '/usr/bin/env', 'python3', str(program)]]
+                terminal.unlink()
+            profiles = Path(env['XDG_DATA_HOME'])/'hyperfusion/shortcuts'
+            profiles.mkdir(parents=True)
+            profile = metadata_file(shortcut, profiles, '.json')
+            directory = target/'custom working folder'; directory.mkdir()
+            marker = directory/'opened.json'
+            program.write_text('#!/usr/bin/python3\nimport json, os, sys\nfrom pathlib import Path\n'
+                               'Path("opened.json").write_text(json.dumps([os.getcwd(), os.environ["PWD"], sys.argv[1:]]))\n')
+            arguments = ['argument with spaces', 'literal $(name); 100%']
+            profile.write_text(json.dumps(dict(version=1, overrides=dict(directory=str(directory), terminal=False,
+                command=shlex.join([str(program), *arguments]).replace('%', '%%')))))
+            for from_menu in (False, True):
+                open_shortcut(from_menu)
+                wait_for(marker.exists, 'Customized shortcut did not run in its chosen folder.')
+                assert json.loads(marker.read_text()) == [str(directory), str(directory), arguments]
+                assert not terminal.exists()
+                marker.unlink()
+            profile.unlink()
+            directory.rmdir()
+            shortcut.unlink(); program.unlink()
             filename = 'notes # 100% café.txt'
             (source/filename).write_text('desktop transfer fixture')
             menu=json.loads(desktop('Menu','(as)', ([(source/filename).as_uri()],), '(s)'))

@@ -6,6 +6,7 @@
 #include "icon_labels.h"
 #include "appearance.h"
 #include "properties.h"
+#include "shortcut_page.h"
 #include "drive_properties.h"
 #include <KDirLister>
 #include "menu_icons.h"
@@ -1706,6 +1707,7 @@ void FilesWindow::track(KJob *job) {
 void FilesWindow::openItem(const KFileItem &item, bool newTab) {
   if (item.isNull())
     return;
+  if (!newTab && !Fusion::configuredShortcutCommand(item.url()).isEmpty()) { execute(item.url()); return; }
   if (item.isDir()) {
     openLocation(item.url(), newTab);
     return;
@@ -1725,11 +1727,12 @@ void FilesWindow::openItem(const KFileItem &item, bool newTab) {
   openAssociated({item});
 }
 void FilesWindow::execute(const QUrl &url) {
-  auto command = Fusion::executionCommand(url);
+  QString working;
+  auto command = Fusion::executionCommand(url, &working);
   if (command.isEmpty()) return;
   const auto program = command.takeFirst();
   auto *job = new KIO::CommandLauncherJob(program, command);
-  job->setWorkingDirectory(QFileInfo(url.toLocalFile()).absolutePath());
+  job->setWorkingDirectory(working);
   job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingDisabled, this));
   track(job);
   job->start();

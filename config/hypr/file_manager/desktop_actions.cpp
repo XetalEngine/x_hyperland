@@ -6,6 +6,7 @@
 #include "context_actions.h"
 #include "new_items.h"
 #include "properties.h"
+#include "shortcut_page.h"
 #include <QtWidgets>
 #include "removal.h"
 #include "transfers.h"
@@ -95,6 +96,12 @@ bool DesktopActions::Open(const QStringList &sources, bool choose) {
     KFileItemList selected;
     for (const auto &url : files) {
       const KFileItem item(url);
+      auto configured = choose ? QStringList{} : Fusion::configuredShortcutCommand(url);
+      if (!configured.isEmpty()) {
+        const auto program = configured.takeFirst();
+        if (!QProcess::startDetached(program, configured)) error("Could not start the shortcut.");
+        continue;
+      }
       if (item.isDir() || url == QUrl("trash:/")) {
         if (!QProcess::startDetached(Fusion::root()+"/scripts/files.sh",
                 {"--external", "--new-window", url.toString(QUrl::FullyEncoded)}))
@@ -113,9 +120,11 @@ bool DesktopActions::Open(const QStringList &sources, bool choose) {
         continue;
       }
       if (!choose && Fusion::executeOnOpen(url)) {
-        auto command = Fusion::executionCommand(url);
+        QString working;
+        auto command = Fusion::executionCommand(url, &working);
+        if (command.isEmpty()) { error("Could not start Execute."); continue; }
         const auto program = command.takeFirst();
-        if (!QProcess::startDetached(program, command, QFileInfo(url.toLocalFile()).absolutePath()))
+        if (!QProcess::startDetached(program, command, working))
           error("Could not start Execute.");
         continue;
       }
@@ -321,7 +330,7 @@ QString DesktopActions::Menu(const QStringList &sources) {
       if (id == "terminal") {
         if (files.size() == 1 && QFileInfo(files.first().toLocalFile()).isDir()) working = files.first().toLocalFile();
         command = {"kitty", "--directory", working};
-      } else if (id == "execute") command = Fusion::executionCommand(files.first());
+      } else if (id == "execute") command = Fusion::executionCommand(files.first(), &working);
       else if (id.startsWith("custom:")) command = Fusion::expandCommand(entry["command"].toString(), files);
       else return; // Clipboard, inline rename and placement belong to the focused desktop surface.
       if (command.isEmpty()) { error("This action needs local files, or has an invalid command."); return; }

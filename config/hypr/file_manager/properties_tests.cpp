@@ -1,10 +1,17 @@
 #include "appearance.h"
 #include "properties.h"
+#include "shortcut_icons.h"
+#include "shortcut_page.h"
 #include "window.h"
 #include <KPropertiesDialog>
+#include <QFileDialog>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QTabBar>
+#include <QToolButton>
 #include <QtTest>
 
 class PropertiesTests : public QObject {
@@ -22,6 +29,8 @@ private slots:
     base = Fusion::root();
     QDir().mkpath(base + "/theme");
     QDir().mkpath(base + "/file_manager/state");
+    QVERIFY(QFile::link(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath() + "/shortcut_launch.py",
+                        base + "/file_manager/shortcut_launch.py"));
     QFile::copy(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath() + "/computer.svg",
                 base + "/file_manager/computer.svg");
     QDir().mkpath(base + "/Projects");
@@ -95,6 +104,155 @@ print(json.dumps(dict(theme=theme,design=theme,iconSearchPaths=['/usr/share/icon
     QFile file(base + "/notes # 100% café.txt"); QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), QByteArray("keep this file\n"));
     QVERIFY(QFileInfo::exists(base + "/studio.desktop"));
+  }
+  void changeAndRestoreSymbolicShortcutIcon() {
+    QEventLoopLocker keepApplication;
+    const auto dir = base + "/shortcut-example";
+    QVERIFY(QDir().mkpath(dir));
+    const auto target = dir + "/script.sh", link = dir + "/run.sh", sibling = dir + "/also-run.sh";
+    write(target, "#!/bin/sh\nexit 0\n");
+    QVERIFY(QFile::link(target, link));
+    QVERIFY(QFile::link(target, sibling));
+    const auto artwork = dir + "/chosen.png";
+    const QColor color("#16aecd");
+    QImage picture(48, 48, QImage::Format_ARGB32);
+    picture.fill(color);
+    QVERIFY(picture.save(artwork));
+    const auto saved = Fusion::shortcutIconFile(link);
+    QVERIFY(!saved.isEmpty());
+    QVERIFY(Fusion::shortcutIconFile(target).isEmpty());
+    QVERIFY(Fusion::shortcutIconFile(sibling) != saved);
+    const auto open = [](const QString &path) {
+      auto *dialog = Fusion::propertiesDialog({KFileItem(QUrl::fromLocalFile(path))});
+      dialog->show();
+      return dialog;
+    };
+    auto browse = [&](KPropertiesDialog *dialog) {
+      auto *action = dialog->findChild<QAction *>("browseShortcutIcon");
+      QVERIFY(action);
+      QTimer::singleShot(0, dialog, [artwork] {
+        auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+        QVERIFY(picker);
+        picker->selectFile(artwork);
+        QMetaObject::invokeMethod(picker, "accept", Qt::QueuedConnection);
+      });
+      action->trigger();
+      auto *button = dialog->findChild<QToolButton *>("changeShortcutIcon");
+      QVERIFY(button && button->isVisible());
+      QCOMPARE(button->icon().pixmap(32, 32).toImage().pixelColor(16, 16), color);
+    };
+    auto *dialog = open(link);
+    browse(dialog);
+    dialog->reject();
+    QVERIFY(!QFileInfo::exists(saved));
+
+    dialog = open(link);
+    browse(dialog);
+    auto *name = dialog->findChild<QLineEdit *>("fileNameLineEdit");
+    QVERIFY(name);
+    name->selectAll();
+    QTest::keyClicks(name, "chosen.sh");
+    dialog->accept();
+    QTRY_VERIFY(QFileInfo::exists(saved));
+    QVERIFY(QFile::remove(artwork));
+    QCOMPARE(QImage(saved).pixelColor(12, 12), color);
+    const QString renamed = dir + "/renamed.sh";
+    QVERIFY(QFile::rename(dir + "/chosen.sh", renamed));
+    QCOMPARE(Fusion::shortcutIconFile(renamed), saved);
+    QCOMPARE(QFileInfo(renamed).symLinkTarget(), target);
+    QVERIFY(!QFileInfo::exists(Fusion::shortcutIconFile(sibling)));
+
+    FilesWindow window(QUrl::fromLocalFile(dir), false, base + "/file_manager/state/shortcut-test.ini");
+    window.show();
+    auto *browser = window.browser();
+    const auto url = QUrl::fromLocalFile(renamed);
+    QTRY_VERIFY(browser->model->indexForUrl(url).isValid());
+    const auto displayed = [&] {
+      const auto index = browser->proxy->mapFromSource(browser->model->indexForUrl(url));
+      return index.data(Qt::DecorationRole).value<QIcon>().pixmap(48, 48).toImage().pixelColor(24, 24);
+    };
+    QTRY_COMPARE(displayed(), color);
+    bool viewUpdated = false;
+    QObject observer;
+    connect(browser->proxy, &QAbstractItemModel::dataChanged, &observer,
+        [&](const QModelIndex &first, const QModelIndex &last, const QList<int> &roles) {
+      const auto index = browser->proxy->mapFromSource(browser->model->indexForUrl(url));
+      if (index.parent() == first.parent() && first.row() <= index.row() && index.row() <= last.row() &&
+          (roles.isEmpty() || roles.contains(Qt::DecorationRole)) && displayed() != color)
+        viewUpdated = true;
+    });
+    for (bool commit : {false, true}) {
+      dialog = open(renamed);
+      auto *restore = dialog->findChild<QAction *>("restoreShortcutIcon");
+      QVERIFY(restore && restore->isEnabled());
+      restore->trigger();
+      if (commit) dialog->accept(); else dialog->reject();
+      QTRY_COMPARE(QFileInfo::exists(saved), !commit);
+    }
+    QTRY_VERIFY(viewUpdated);
+    QTRY_VERIFY(displayed() != color);
+    QFile script(target); QVERIFY(script.open(QIODevice::ReadOnly));
+    QCOMPARE(script.readAll(), QByteArray("#!/bin/sh\nexit 0\n"));
+  }
+
+  void shortcutLaunchPropertiesAndFileLocation() {
+    const auto folder = base + "/project #100%";
+    QVERIFY(QDir().mkpath(folder));
+    const auto target = folder + "/run.sh", link = base + "/Start project";
+    write(target, "#!/bin/sh\nexit 0\n");
+    QVERIFY(QFile::setPermissions(target, QFile::ReadOwner | QFile::ExeOwner));
+    QVERIFY(QFile::link(target, link));
+    const auto url = QUrl::fromLocalFile(link);
+    const auto open = [&] {
+      auto *dialog = Fusion::propertiesDialog({KFileItem(url)});
+      dialog->show();
+      return dialog;
+    };
+    QVERIFY(QDir().mkpath(base + "/scripts"));
+    const auto files = base + "/scripts/files.sh";
+    write(files, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$XETAL_FILES_ROOT/reveal-arguments\"\n");
+    QVERIFY(QFile::setPermissions(files, QFile::ReadOwner | QFile::ExeOwner));
+    auto *dialog = open();
+    auto *reveal = dialog->findChild<QPushButton *>("openFileLocation");
+    QVERIFY(reveal && reveal->isVisible());
+    reveal->click();
+    QFile arguments(base + "/reveal-arguments");
+    QTRY_VERIFY(arguments.size() > 0);
+    QVERIFY(arguments.open(QIODevice::ReadOnly));
+    QCOMPARE(arguments.readAll(), QByteArray("--external\n--new-window\n--select\n--\n") +
+             QUrl::fromLocalFile(target).toEncoded() + '\n');
+    const auto profile = Fusion::shortcutSettingsFile(link);
+    auto *command = dialog->findChild<QLineEdit *>("shortcutCommand");
+    QVERIFY(command && command->isEnabled());
+    QCOMPARE(dialog->findChild<QLineEdit *>("shortcutDirectory")->text(), folder);
+    QVERIFY(dialog->findChild<QCheckBox *>("shortcutTerminal")->isChecked());
+    command->setText("missing-program-for-shortcut-fixture");
+    dialog->accept();
+    QVERIFY(dialog->isVisible());
+    QVERIFY(!dialog->findChild<QLabel *>("shortcutError")->text().isEmpty());
+    command->setText("true --example");
+    dialog->reject();
+    QVERIFY(!QFileInfo::exists(profile));
+
+    dialog = open();
+    dialog->findChild<QLineEdit *>("shortcutCommand")->setText("true --example");
+    dialog->findChild<QLineEdit *>("shortcutDescription")->setText("Project launcher");
+    dialog->findChild<QComboBox *>("shortcutPlacement")->setCurrentIndex(1);
+    dialog->findChild<QCheckBox *>("shortcutTerminal")->setChecked(false);
+    QVERIFY(!dialog->findChild<QCheckBox *>("shortcutKeepOpen")->isEnabled());
+    dialog->findChild<QCheckBox *>("shortcutAdministrator")->setChecked(true);
+    dialog->accept();
+    QTRY_VERIFY(QFileInfo::exists(profile));
+    QCOMPARE(Fusion::configuredShortcutCommand(url).last(), profile);
+    QVERIFY(Fusion::configuredShortcutCommand(QUrl::fromLocalFile(target)).isEmpty());
+    dialog = open();
+    QCOMPARE(dialog->findChild<QLineEdit *>("shortcutCommand")->text(), "true --example");
+    QCOMPARE(dialog->findChild<QComboBox *>("shortcutPlacement")->currentData().toString(), "floating");
+    QVERIFY(dialog->findChild<QCheckBox *>("shortcutAdministrator")->isChecked());
+    dialog->findChild<QPushButton *>("restoreShortcutLaunch")->click();
+    dialog->accept();
+    QTRY_VERIFY(!QFileInfo::exists(profile));
+    QVERIFY(Fusion::configuredShortcutCommand(url).isEmpty());
   }
   void remoteFoldersDoNotOfferSharing() {
     // Supply directory metadata so these dialogs need no remote listing.

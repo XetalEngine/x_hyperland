@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from language.fusion_language import tr as tr_ui
+from shortcut_metadata import metadata_file as shortcut_icon_file
 import json
 import os
 import subprocess
@@ -100,17 +101,19 @@ class Tile(Gtk.EventBox):
         # unchanged files. Replacing their widgets destroys the GTK drag source
         # (and its callbacks) while another app may still be requesting URLs.
         self.info = info
-        self.set_tooltip_text(info.get_display_name())
+        self.set_tooltip_text(info.get_attribute_string('fusion::description') or info.get_display_name())
         self.shortcut = info.get_is_symlink() or self.name.casefold().endswith('.desktop')
         settings = self.canvas.controller.settings
         self.set_size_request(*self.canvas.cell_size)
         self.image.set_pixel_size(settings['size'])
         self.update_label()
-        thumbnail = self.info.get_attribute_byte_string('thumbnail::path')
-        if thumbnail and self.info.get_attribute_boolean('thumbnail::is-valid'):
+        thumbnail = (self.info.get_attribute_byte_string('thumbnail::path')
+                     if self.info.get_attribute_boolean('thumbnail::is-valid') else None)
+        for artwork in (self.info.get_attribute_string('fusion::shortcut-icon'), thumbnail):
+            if not artwork: continue
             try:
                 scale = self.get_scale_factor(); size = settings['size']*scale
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(thumbnail, size, size, True)
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(artwork, size, size, True)
                 self.image.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pixbuf, scale, None))
                 return
             except GLib.Error:
@@ -829,6 +832,8 @@ class Icons:
         self.labels_path = PROFILE_ROOT/'file_manager/state/settings.ini'
         self.labels = IconLabels.read(self.labels_path)
         self.labels_monitor = None
+        self.shortcut_dir = Path(GLib.get_user_data_dir())/'hyperfusion/shortcut-icons'
+        self.shortcut_monitors = []
         self.entries, self.canvases, self.areas = {}, {}, {}
         self.bounds, self.placements = {}, {}
         self.selected, self.anchor, self.drag = set(), None, {}
@@ -1242,6 +1247,14 @@ class Icons:
             self.root.mkdir(exist_ok=True)
             self.monitor = Gio.File.new_for_path(str(self.root)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
             self.monitor.connect('changed', self.changed)
+            for directory in (self.shortcut_dir, self.shortcut_dir.parent/'shortcuts'):
+                try:
+                    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    monitor = Gio.File.new_for_path(str(directory)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+                    monitor.connect('changed', lambda *_: self.queue_refresh())
+                    self.shortcut_monitors.append(monitor)
+                except (OSError, GLib.Error):
+                    pass
             self.refresh_labels()
             try:
                 self.labels_monitor = Gio.File.new_for_path(str(self.labels_path)).monitor_file(Gio.FileMonitorFlags.NONE, None)
@@ -1261,6 +1274,8 @@ class Icons:
         self.cancellable.cancel(); self.cancellable = Gio.Cancellable()
         if self.monitor: self.monitor.cancel(); self.monitor = None
         if self.labels_monitor: self.labels_monitor.cancel(); self.labels_monitor = None
+        for monitor in self.shortcut_monitors: monitor.cancel()
+        self.shortcut_monitors.clear()
         if self.pending: GLib.source_remove(self.pending); self.pending = 0
         if self.monitor_poll: GLib.source_remove(self.monitor_poll); self.monitor_poll = 0
         self.trash_pending.clear()
@@ -1288,6 +1303,9 @@ class Icons:
             self.change(rename)
             if before in self.selected:
                 self.selected.discard(before); self.selected.add(after)
+        self.queue_refresh()
+
+    def queue_refresh(self):
         if self.pending: GLib.source_remove(self.pending)
         self.pending = GLib.timeout_add(180, self.refresh)
 
@@ -1347,6 +1365,18 @@ class Icons:
                             file = Gio.File.new_for_path(str(self.root / target))
                             file.query_info_async('standard::icon', Gio.FileQueryInfoFlags.NONE,
                                 GLib.PRIORITY_DEFAULT, self.cancellable, target_icon, entry)
+                        if entry.get_is_symlink() or name.casefold().endswith('.desktop'):
+                            artwork = shortcut_icon_file(self.root/name, self.shortcut_dir)
+                            if artwork:
+                                if entry.get_is_symlink() and artwork.is_file():
+                                    entry.set_attribute_string('fusion::shortcut-icon', str(artwork))
+                                profile = self.shortcut_dir.parent/'shortcuts'/(artwork.stem+'.json')
+                                if profile.is_file():
+                                    try:
+                                        description = json.loads(profile.read_text())['overrides'].get('description')
+                                        if isinstance(description, str): entry.set_attribute_string('fusion::description', description)
+                                    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+                                        pass
                         pending[name] = entry
                 if entries:
                     enumerator.next_files_async(128, GLib.PRIORITY_DEFAULT, self.cancellable, batch, None)

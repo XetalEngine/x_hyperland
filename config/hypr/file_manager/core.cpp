@@ -1,5 +1,6 @@
 #include "../language/translation.hpp"
 #include "core.h"
+#include "shortcut_page.h"
 #include <QApplication>
 #include <QPainter>
 #include <QPalette>
@@ -181,17 +182,22 @@ bool validName(const QString &name) {
   return !name.isEmpty() && name != "." && name != ".." &&
          !name.contains('/') && !name.contains(QChar::Null);
 }
-QString executionKind(const QUrl &url) {
-  if (!url.isLocalFile()) return {};
-  const QFileInfo info(url.toLocalFile());
-  if (!info.isFile()) return {};
-  const auto suffix = info.suffix().toLower();
-  if (suffix == "deb") return "deb";
-  if (suffix == "appimage") return "appimage";
-  if (QStringList{"sh", "run", "bash", "zsh", "ksh"}.contains(suffix)) return "script";
-  const auto type = QMimeDatabase().mimeTypeForFile(info).name();
+static QString executionSuffix(const QFileInfo &selected, const QFileInfo &target) {
+  static const QSet<QString> known{"sh", "run", "bash", "zsh", "ksh", "appimage", "deb"};
+  const auto suffix = target.suffix().toLower();
+  if (known.contains(suffix)) return suffix;
+  // A named shortcut can supply the type for an extensionless target.
+  const auto alias = selected.suffix().toLower();
+  return known.contains(alias) ? alias : QString();
+}
+static QString executionKind(const QFileInfo &selected, const QFileInfo &target) {
+  if (!target.isFile()) return {};
+  const auto suffix = executionSuffix(selected, target);
+  if (suffix == "deb" || suffix == "appimage") return suffix;
+  if (!suffix.isEmpty()) return "script";
+  const auto type = QMimeDatabase().mimeTypeForFile(target).name();
   if (type == "application/x-appimage" || type == "application/vnd.appimage") return "appimage";
-  QFile file(info.absoluteFilePath());
+  QFile file(target.absoluteFilePath());
   if (file.open(QIODevice::ReadOnly)) {
     const auto header = file.read(11);
     if (header.startsWith("\x7f" "ELF") && (header.mid(8) == QByteArray("AI\x01", 3) || header.mid(8) == QByteArray("AI\x02", 3)))
@@ -199,7 +205,13 @@ QString executionKind(const QUrl &url) {
   }
   return {};
 }
+QString executionKind(const QUrl &url) {
+  if (!url.isLocalFile()) return {};
+  const QFileInfo selected(url.toLocalFile());
+  return executionKind(selected, QFileInfo(selected.canonicalFilePath()));
+}
 bool executeOnOpen(const QUrl &url) {
+  if (!configuredShortcutCommand(url).isEmpty()) return true;
   const auto kind = executionKind(url);
   return kind == "appimage" || kind == "deb" ||
       (url.isLocalFile() && QFileInfo(url.toLocalFile()).isExecutable() && !executionCommand(url).isEmpty());
@@ -207,7 +219,7 @@ bool executeOnOpen(const QUrl &url) {
 QString executionOpenHint(const QUrl &url) {
   if (!url.isLocalFile()) return {};
   const QFileInfo file(url.toLocalFile());
-  if (!file.isFile() || file.suffix().compare("run", Qt::CaseInsensitive) || file.isExecutable()) return {};
+  if (!file.isFile() || file.isExecutable() || executionSuffix(file, QFileInfo(file.canonicalFilePath())) != "run") return {};
   return "This .run file does not have execute permission.\n\n"
          "Please right-click the .run file and choose Execute instead of double-clicking. "
          "Execute will ask for confirmation before giving it execute permission and running it.";
@@ -221,14 +233,21 @@ QList<QVariantMap> executionMenu(QList<QVariantMap> entries, const QList<QUrl> &
                    {"icon", kind == "deb" ? "application-x-deb" : "system-run"}, {"enabled", true}});
   return entries;
 }
-QStringList executionCommand(const QUrl &url) {
+QStringList executionCommand(const QUrl &url, QString *workingDirectory) {
   if (!url.isLocalFile())
     return {};
-  const QFileInfo info(url.toLocalFile());
+  const auto configured = configuredShortcutCommand(url);
+  if (!configured.isEmpty()) {
+    if (workingDirectory) *workingDirectory = QDir::homePath();
+    return configured;
+  }
+  const QFileInfo selected(url.toLocalFile());
+  const QFileInfo info(selected.canonicalFilePath());
   if (!info.isFile())
     return {};
-  if (!executionKind(url).isEmpty())
-    return {"/usr/bin/python3", root()+"/file_manager/execute.py", "--", info.absoluteFilePath()};
+  if (workingDirectory) *workingDirectory = info.absolutePath();
+  if (!executionKind(selected, info).isEmpty())
+    return {"/usr/bin/python3", root()+"/file_manager/execute.py", "--", selected.absoluteFilePath()};
   const auto type = QMimeDatabase().mimeTypeForFile(info).name();
   QFile script(info.absoluteFilePath());
   QString first;

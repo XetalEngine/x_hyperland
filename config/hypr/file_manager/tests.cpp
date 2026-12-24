@@ -2,6 +2,7 @@
 #include "drive_properties.h"
 #include "appearance.h"
 #include "icon_labels.h"
+#include "shortcut_icons.h"
 #include "window.h"
 #include "applications.h"
 #include "removal.h"
@@ -2880,13 +2881,34 @@ print(json.dumps(rows))
     QCOMPARE(QFileInfo(script.toLocalFile()).permissions(), permissions);
     dialog->accept(); window.close();
   }
+  void executableDoubleClickRunsWithoutChangingPermissions_data() {
+    QTest::addColumn<bool>("shortcut");
+    QTest::addColumn<bool>("configured");
+    QTest::newRow("original") << false << false;
+    QTest::newRow("shortcut") << true << false;
+    QTest::newRow("customized-shortcut") << true << true;
+  }
   void executableDoubleClickRunsWithoutChangingPermissions() {
-    const QString sample = folder + "/executable-click";
+    QFETCH(bool, shortcut);
+    QFETCH(bool, configured);
+    const QString sample = folder + "/executable-click-" + QTest::currentDataTag();
     QDir().mkpath(sample + "/bin");
-    const QString log = sample + "/executed";
-    const auto script = QUrl::fromLocalFile(sample + "/test installer.run");
-    write(script.toLocalFile(), "#!/usr/bin/python3\nfrom pathlib import Path\nPath(" + QJsonDocument(QJsonArray{log}).toJson(QJsonDocument::Compact).mid(1).chopped(1) + ").write_text('executed')\n");
-    QFile::setPermissions(script.toLocalFile(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    const QString project = sample + "/project";
+    QVERIFY(QDir().mkdir(project));
+    const auto target = project + "/test installer.run";
+    write(target, "#!/usr/bin/python3\nimport sys\nfrom pathlib import Path\nPath('executed').write_text(' '.join(sys.argv))\n");
+    QVERIFY(QFile::setPermissions(target, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    const auto selected = QUrl::fromLocalFile(shortcut ? sample + "/Start project" : target);
+    if (shortcut) QVERIFY(QFile::link(target, selected.toLocalFile()));
+    QString profile;
+    const auto working = configured ? sample : project;
+    if (configured) {
+      profile = Fusion::shortcutSettingsFile(selected.toLocalFile());
+      QVERIFY(QDir().mkpath(QFileInfo(profile).absolutePath()));
+      const QJsonObject options{{"command", "'"+target+"' 'two words'"}, {"directory", working}, {"terminal", false}};
+      write(profile, QJsonDocument(QJsonObject{{"version", 1}, {"overrides", options}}).toJson());
+    }
+    auto removeProfile = qScopeGuard([&] { if (!profile.isEmpty()) QFile::remove(profile); });
     // A test-only terminal launches the harmless fixture; no desktop terminal opens.
     const QString kitty = sample + "/bin/kitty";
     write(kitty, "#!/usr/bin/python3\nimport os,sys\na=sys.argv[sys.argv.index('-e')+1:];os.execvp(a[0],a)\n");
@@ -2894,16 +2916,19 @@ print(json.dumps(rows))
     const auto previousPath = qgetenv("PATH");
     qputenv("PATH", QFile::encodeName(sample + "/bin:") + previousPath);
     auto resetPath = qScopeGuard([&] { qputenv("PATH", previousPath); });
-    const auto permissions = QFileInfo(script.toLocalFile()).permissions();
-    FilesWindow window(QUrl::fromLocalFile(sample), false, temporary.path() + "/execute.ini");
+    const auto permissions = QFileInfo(target).permissions();
+    FilesWindow window(selected.adjusted(QUrl::RemoveFilename), false, temporary.path() + "/execute.ini");
     window.setAttribute(Qt::WA_DeleteOnClose, false); window.show();
     auto *tab = window.browser();
-    QTRY_VERIFY(tab->model->indexForUrl(script).isValid());
-    clickFile(tab, script);
-    const auto index = tab->proxy->mapFromSource(tab->model->indexForUrl(script));
+    QTRY_VERIFY(tab->model->indexForUrl(selected).isValid());
+    clickFile(tab, selected);
+    const auto index = tab->proxy->mapFromSource(tab->model->indexForUrl(selected));
     QTest::mouseDClick(tab->view()->viewport(), Qt::LeftButton, Qt::NoModifier, filePoint(tab, index));
-    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(log), 10000);
-    QCOMPARE(QFileInfo(script.toLocalFile()).permissions(), permissions);
+    QFile log(working + "/executed");
+    QTRY_VERIFY_WITH_TIMEOUT(log.size() > 0, 10000);
+    QVERIFY(log.open(QIODevice::ReadOnly));
+    QCOMPARE(QString::fromUtf8(log.readAll()), configured ? target + " two words" : target);
+    QCOMPARE(QFileInfo(target).permissions(), permissions);
     window.close();
   }
   void settingsAboutKeepsDraftAndCancelDiscardsIt() {

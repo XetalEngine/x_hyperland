@@ -2,11 +2,15 @@
 #include "browser.h"
 #include "google_drive.h"
 #include "icon_labels.h"
+#include "shortcut_icons.h"
+#include "shortcut_page.h"
 #include "transfers.h"
 #include "drop_feedback.h"
 #include <KDirLister>
+#include <KDirNotify>
 #include <KFileItemDelegate>
 #include <KFilePreviewGenerator>
+#include <KIconUtils>
 #include <KIO/CopyJob>
 #include <KIO/DropJob>
 #include <KIO/FileUndoManager>
@@ -373,6 +377,19 @@ private:
 class FilesFilter : public KDirSortFilterProxyModel {
 public:
   using KDirSortFilterProxyModel::KDirSortFilterProxyModel;
+  QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override {
+    if ((role == Qt::ToolTipRole || role == Qt::DecorationRole) && index.isValid() && index.column() == KDirModel::Name) {
+      const auto item = static_cast<KDirModel *>(sourceModel())->itemForIndex(mapToSource(index));
+      if (role == Qt::ToolTipRole && (item.isLink() || item.name().endsWith(".desktop", Qt::CaseInsensitive))) {
+        const auto description = Fusion::shortcutDescription(item.url());
+        if (!description.isEmpty()) return QStringLiteral("<qt>%1</qt>").arg(description.toHtmlEscaped());
+      } else if (role == Qt::DecorationRole && item.isLink() && item.url().isLocalFile() && item.url().host().isEmpty()) {
+        const auto pixmap = Fusion::shortcutIconPixmap(Fusion::shortcutIconFile(item.url().toLocalFile()));
+        if (!pixmap.isNull()) return KIconUtils::addOverlays(QIcon(pixmap), item.overlays());
+      }
+    }
+    return KDirSortFilterProxyModel::data(index, role);
+  }
   QJsonArray patterns;
   bool directoriesOnly = false;
   void update(const QJsonArray &value, bool dirs) {
@@ -566,6 +583,17 @@ Browser::Browser(Fusion::Preferences *settings, Drives *volumes,
   model->setDropsAllowed(KDirModel::DropOnDirectory);
   model->dirLister()->setAutoErrorHandlingEnabled(false);
   model->dirLister()->setMainWindow(window());
+  // A shortcut icon can change in another window without changing the link's file metadata.
+  auto *changes = new org::kde::KDirNotify({}, {}, QDBusConnection::sessionBus(), this);
+  connect(changes, &org::kde::KDirNotify::FilesChanged, this, [this](const QStringList &urls) {
+    for (const auto &value : urls) {
+      const QUrl url(value);
+      if (!url.isLocalFile() || !url.host().isEmpty()) continue;
+      const auto index = model->indexForUrl(url);
+      if (index.isValid() && (model->itemForIndex(index).isLink() || url.fileName().endsWith(".desktop", Qt::CaseInsensitive)))
+        model->itemChanged(index);
+    }
+  });
   proxy = new FilesFilter(this);
   proxy->setSourceModel(model);
   proxy->setSortFoldersFirst(true);

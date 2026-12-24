@@ -16,6 +16,8 @@ from gi.repository import Gio, GLib
 import floating as floating_windows
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from shortcut_metadata import metadata_file
 sys.path.insert(0,str(ROOT/'theme'))
 import runtime as theme_runtime
 STATE = ROOT / 'launcher/shortcuts.json'
@@ -113,7 +115,7 @@ class Entry:
     def argv(self):
         return command_argv(self.fields['command'], self.fields, self.source)
 
-    def launch(self, files=None, context=None, terminal=None, floating=None):
+    def launch(self, files=None, context=None, terminal=None, floating=None, *, manage_placement=True):
         environment = theme_runtime.environment()
         context = context or Gio.AppLaunchContext()
         for key in ('QT_QPA_PLATFORMTHEME','QT_STYLE_OVERRIDE','QT_PLUGIN_PATH','XETAL_THEME_CONFIG','GTK_THEME','KDE_COLOR_SCHEME_PATH',
@@ -122,7 +124,7 @@ class Entry:
             if key in environment: context.setenv(key, environment[key])
         in_terminal = self.fields['terminal'] if terminal is None else terminal
         in_float = self.fields['floating'] if floating is None else floating
-        managed_launch = bool(environment.get('HYPRLAND_INSTANCE_SIGNATURE')) and not files
+        managed_launch = manage_placement and bool(environment.get('HYPRLAND_INSTANCE_SIGNATURE')) and not files
         launch_changes = any(k in self.changes for k in ('command', 'directory', 'terminal', 'administrator'))
         if (not managed_launch and self.base and not self.custom and not launch_changes and not in_terminal and not in_float
                 and terminal is not False and self.origin not in ('org.kde.dolphin.desktop', 'kitty.desktop')):
@@ -138,10 +140,14 @@ class Entry:
         directory = self.fields['directory'] or None
         if directory and not Path(directory).is_dir():
             raise ValueError('The working folder no longer exists: ' + directory)
+        if directory:
+            environment['PWD'] = directory
         if self.fields['administrator']:
             argv = [str(ROOT / 'scripts/xsudo.sh'), *argv]
         if in_terminal:
             prefix = ['kitty', '--config', str(ROOT / 'kitty.conf'), '--title', self.fields['name']]
+            if directory:
+                prefix.extend(['--directory', directory])
             if self.fields['keep_open']:
                 prefix.append('--hold')
             argv = [*prefix, '-e', *argv]
@@ -203,7 +209,7 @@ def command_argv(command, fields, source=None):
     return result
 
 
-def validate(fields):
+def validate(fields, *, pending_executable=None):
     cleaned = {k: fields.get(k, '') for k in FIELDS}
     for key in ('name', 'command', 'icon', 'directory', 'description'):
         value = cleaned[key]
@@ -217,7 +223,7 @@ def validate(fields):
     if not cleaned['name']:
         raise ValueError('Give this shortcut a name.')
     argv = command_argv(cleaned['command'], cleaned)
-    if not shutil.which(argv[0]):
+    if not shutil.which(argv[0]) and argv[0] != pending_executable:
         raise ValueError('Program not found: ' + argv[0])
     if cleaned['directory']:
         directory = Path(cleaned['directory']).expanduser()
@@ -301,13 +307,29 @@ def write_desktop_link(path, ident, fields):
     content=('[Desktop Entry]\nType=Application\nName='+value(fields['name'])+'\nExec='+command+'\n'
              'Icon='+value(fields['icon'] or 'application-x-executable')+'\nTerminal=false\n'+marker)
     path.parent.mkdir(parents=True,exist_ok=True)
+    profiles = Path(GLib.get_user_data_dir())/'hyperfusion/shortcuts'
+    old_profile = metadata_file(path, profiles, '.json') if path.is_file() else None
+    retain_old = old_profile and path.stat().st_nlink > 1
     fd,temporary=tempfile.mkstemp(prefix='.desktop-shortcut-',dir=path.parent)
+    new_profile = None
     try:
         with os.fdopen(fd,'w') as stream:
             stream.write(content); stream.flush(); os.fsync(stream.fileno()); os.fchmod(stream.fileno(),0o755)
+        # The wrapper is replaced atomically when Favorites changes its name or icon.
+        if old_profile and old_profile.is_file():
+            destination = metadata_file(temporary, profiles, '.json')
+            if destination is None:
+                raise OSError('Could not preserve desktop shortcut settings.')
+            os.link(old_profile, destination)
+            new_profile = destination
         os.replace(temporary,path)
+    except BaseException:
+        if new_profile: new_profile.unlink(missing_ok=True)
+        raise
     finally:
         if os.path.exists(temporary):os.unlink(temporary)
+    if new_profile and not retain_old:
+        old_profile.unlink(missing_ok=True)
 
 
 def desktop_shortcut(entry, directory=None):

@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_SUFFIXES = ('.sh', '.run', '.bash', '.zsh', '.ksh')
 
 
 def identity(path):
@@ -65,18 +66,25 @@ def library_available(name):
     except OSError: return False
 
 
+def execution_suffix(selected, target):
+    suffix = target.suffix.lower()
+    return suffix if suffix in (*SCRIPT_SUFFIXES, '.appimage', '.deb') else selected.suffix.lower()
+
+
 def inspect(path):
     path = Path(path).expanduser().absolute()
-    token = identity(path)
-    with path.open('rb') as source: head = source.read(4096)
-    suffix = path.suffix.lower()
+    target = Path(os.path.realpath(path, strict=True))
+    token = identity(target)
+    with target.open('rb') as source: head = source.read(4096)
+    suffix = execution_suffix(path, target)
     kind = 'appimage' if suffix == '.appimage' or head[8:11] in (b'AI\x01', b'AI\x02') else 'deb' if suffix == '.deb' else 'script'
-    if kind == 'script' and suffix not in ('.sh', '.run', '.bash', '.zsh', '.ksh'):
+    if kind == 'script' and suffix not in SCRIPT_SUFFIXES:
         raise ValueError('This file type is not supported by Execute.')
-    result = dict(path=str(path), identity=token, kind=kind, packages=[], executable=os.access(path, os.X_OK), load_fuse=False)
+    result = dict(path=str(path), target=str(target), identity=token, kind=kind, packages=[],
+                  executable=os.access(target, os.X_OK), load_fuse=False)
     if kind == 'deb': return result
     if kind == 'appimage':
-        legacy = appimage_runtime(path)
+        legacy = appimage_runtime(target)
         if legacy:
             if not library_available('libfuse.so.2') or not shutil.which('fusermount'):
                 result['packages'].append('fuse2')
@@ -120,9 +128,14 @@ def needs_setup(plan):
     return bool(plan['packages'] or plan['load_fuse'] or not plan['executable'])
 
 
+def same_selection(plan, approved):
+    return (plan['path'] == approved.get('path') and plan['identity'] == approved.get('identity')
+            and plan['target'] == approved.get('target', plan['target']))
+
+
 def prepare(approved, runner=subprocess.run):
     current = inspect(approved['path'])
-    if current['identity'] != approved['identity']:
+    if not same_selection(current, approved):
         raise ValueError('The file changed after confirmation. Choose Execute again.')
     if (not set(current['packages']).issubset(approved['packages']) or
             (current['load_fuse'] and not approved['load_fuse']) or
@@ -131,34 +144,35 @@ def prepare(approved, runner=subprocess.run):
     commands = []
     if current['packages']: commands.append(install_command(current['packages']))
     if current['load_fuse']: commands.append(['sudo', 'modprobe', 'fuse'])
-    if not current['executable']: commands.append(['sudo', 'chmod', '+x', '--', current['path']])
+    if not current['executable']: commands.append(['sudo', 'chmod', '+x', '--', current['target']])
     for command in commands:
         if identity(Path(current['path'])) != approved['identity']:
             raise ValueError('The file changed during setup. Choose Execute again.')
         print('+ '+shlex.join(command), flush=True)
         runner(command, check=True)
     ready = inspect(current['path'])
-    if ready['identity'] != approved['identity'] or needs_setup(ready):
+    if not same_selection(ready, current) or needs_setup(ready):
         raise ValueError('Setup did not complete. Check the terminal output before trying again.')
     return ready
 
 
 def terminal_command(plan, setup=False):
-    return ['kitty', '--config', str(ROOT/'kitty.conf'), '--hold', '--directory', str(Path(plan['path']).parent),
+    return ['kitty', '--config', str(ROOT/'kitty.conf'), '--hold', '--directory', str(Path(plan['target']).parent),
             '-e', sys.executable, str(Path(__file__).resolve()), '--terminal',
             '--approved', json.dumps(plan, separators=(',', ':')), *(['--setup'] if setup else []), '--', plan['path']]
 
 
 def target_command(plan):
-    path = Path(plan['path'])
+    path = Path(plan['target'])
     with path.open('rb') as source: head = source.read(4)
     if plan['kind'] == 'script' and not head.startswith((b'#!', b'\x7fELF')):
-        return [{'zsh': 'zsh', 'ksh': 'ksh'}.get(path.suffix.lower()[1:], 'bash'), str(path)]
+        return [{'.zsh': 'zsh', '.ksh': 'ksh'}.get(execution_suffix(Path(plan['path']), path), 'bash'), str(path)]
     return [str(path)]
 
 
 def launch_environment(plan):
     env = os.environ.copy()
+    env['PWD'] = str(Path(plan['target']).parent)
     if plan['kind'] == 'appimage':
         # An AppImage's bundled Qt must not load Fusion's host-Qt binary plugins.
         for key in ('QT_PLUGIN_PATH', 'QT_QPA_PLATFORMTHEME', 'QT_STYLE_OVERRIDE'):
@@ -210,25 +224,27 @@ def main(argv=None):
         plan = inspect(args.path)
         if args.inspect:
             print(json.dumps(plan)); return 0
-        if plan['kind'] == 'deb':
-            command = [sys.executable, str(ROOT/'session_ui/client.py'), 'panel', '--section', 'deb', '--deb-file', plan['path']]
-            os.execv(command[0], command)
         if args.terminal:
             approved = json.loads(args.approved or '{}')
-            if plan['path'] != approved.get('path') or plan['identity'] != approved.get('identity'):
+            if not same_selection(plan, approved):
                 raise ValueError('The file changed. Choose Execute again.')
+        if plan['kind'] == 'deb':
+            package = plan['target'] if Path(plan['target']).suffix.lower() == '.deb' else plan['path']
+            command = [sys.executable, str(ROOT/'session_ui/client.py'), 'panel', '--section', 'deb', '--deb-file', package]
+            os.execv(command[0], command)
+        if args.terminal:
             if args.setup: plan = prepare(approved)
             if needs_setup(plan): raise ValueError('Requirements are still missing. Choose Execute again to set them up.')
             # Only package installation, module loading and chmod use sudo.
-            return subprocess.run(target_command(plan), cwd=Path(plan['path']).parent, env=launch_environment(plan)).returncode
+            return subprocess.run(target_command(plan), cwd=Path(plan['target']).parent, env=launch_environment(plan)).returncode
         setup = needs_setup(plan)
         if setup and not dialog(confirmation_text(plan), question=True): return 0
         if setup or plan['kind'] == 'script':
             subprocess.Popen(terminal_command(plan, setup), stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             return 0
-        os.chdir(Path(plan['path']).parent)
-        os.execve(plan['path'], target_command(plan), launch_environment(plan))
+        os.chdir(Path(plan['target']).parent)
+        os.execve(plan['target'], target_command(plan), launch_environment(plan))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         if args.terminal or args.inspect: print(str(error), file=sys.stderr)
         else: dialog(str(error))

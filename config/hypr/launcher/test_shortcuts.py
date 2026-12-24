@@ -48,6 +48,20 @@ class ShortcutTests(unittest.TestCase):
             shortcuts.desktop_shortcut(self.entry,self.root/'Desktop')
         self.assertEqual(path.read_text(),'personal file')
 
+    def test_favorite_refresh_preserves_its_desktop_launch_options(self):
+        with patch.object(shortcuts.GLib, 'get_user_data_dir', return_value=str(self.root/'data')):
+            profiles = self.root/'data/hyperfusion/shortcuts'
+            profiles.mkdir(parents=True)
+            path = shortcuts.desktop_shortcut(self.entry, self.root/'Desktop')
+            old = shortcuts.metadata_file(path, profiles, '.json')
+            data = '{"version":1,"overrides":{"placement":"floating"}}'
+            old.write_text(data)
+            shortcuts.save(self.entry, {**self.entry.fields, 'name': 'New favorite name'})
+            new = shortcuts.metadata_file(path, profiles, '.json')
+            self.assertNotEqual(old, new)
+            self.assertEqual(new.read_text(), data)
+            self.assertFalse(old.exists())
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

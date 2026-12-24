@@ -1,22 +1,31 @@
 #include "properties.h"
 #include "appearance.h"
+#include "shortcut_icons.h"
+#include "shortcut_page.h"
+#include <KDirNotify>
+#include <KIconDialog>
 #include <KMountPoint>
 #include <KPropertiesDialog>
 #include <KPageWidget>
 #include <KPageWidgetItem>
 #include <QApplication>
+#include <QFileDialog>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLayout>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTabBar>
 #include <QScreen>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace Fusion {
 namespace {
+constexpr int shortcutIconSize = 256;
+
 QString shareFolder(const KFileItemList &items) {
   if (items.size() != 1) return {};
   const auto &item = items.first();
@@ -35,6 +44,43 @@ QString shareFolder(const KFileItemList &items) {
 class PropertiesDialog final : public KPropertiesDialog {
 public:
   PropertiesDialog(const KFileItemList &items, QWidget *parent) : KPropertiesDialog(items, parent) {
+    if (items.size() == 1 && items.first().url().isLocalFile() && items.first().url().host().isEmpty()) {
+      const auto path = items.first().url().toLocalFile();
+      auto *general = currentPage()->widget();
+      originalIconFile = shortcutIconFile(path);
+      if (!originalIconFile.isEmpty()) addShortcutIcon(items.first());
+      originalProfile = shortcutSettingsFile(path);
+      if (!originalProfile.isEmpty()) {
+        shortcut = new ShortcutPage(path, originalProfile, this);
+        shortcutTab = addPage(shortcut, tr("Shortcut"));
+        shortcutTab->setIcon(QIcon::fromTheme("emblem-symbolic-link"));
+        connect(this, &KPropertiesDialog::applied, this, [this] {
+          const auto problem = shortcut->save(shortcutSettingsFile(url().toLocalFile()));
+          if (!problem.isEmpty()) QMessageBox::warning(this, tr("Shortcut settings"), problem);
+          else if (shortcut->changed()) org::kde::KDirNotify::emitFilesChanged({url()});
+        });
+      }
+      auto *reveal = new QPushButton(QIcon::fromTheme("folder-open"), tr("Open file location"), general);
+      reveal->setAutoDefault(false); reveal->setObjectName("openFileLocation");
+      auto *row = new QHBoxLayout;
+      row->addWidget(reveal); row->addStretch();
+      if (auto *grid = qobject_cast<QGridLayout *>(general->layout()))
+        grid->addLayout(row, grid->rowCount(), 0, 1, grid->columnCount());
+      else if (auto *box = qobject_cast<QBoxLayout *>(general->layout())) box->addLayout(row);
+      else { delete row; general->layout()->addWidget(reveal); }
+      connect(reveal, &QPushButton::clicked, this, [this] {
+        const auto target = shortcut ? shortcut->fileLocation() : url().toLocalFile();
+        if (target.isEmpty() || !QFileInfo::exists(target)) {
+          QMessageBox::information(this, tr("Open file location"), tr("The shortcut target could not be found."));
+          return;
+        }
+        QStringList args{"--external", "--new-window"};
+        if (!QDir(target).isRoot()) args << "--select";
+        args << "--" << QUrl::fromLocalFile(target).toString(QUrl::FullyEncoded);
+        if (!QProcess::startDetached(Fusion::root()+"/scripts/files.sh", args))
+          QMessageBox::warning(this, tr("Open file location"), tr("Could not open Fusion Files."));
+      });
+    }
     const auto folder = shareFolder(items);
     if (!folder.isEmpty()) addSharePage(folder);
     auto *model = pageWidget()->model();
@@ -43,6 +89,14 @@ public:
     connect(model, &QAbstractItemModel::modelReset, this, [this] { queueFit(); });
     connect(model, &QAbstractItemModel::dataChanged, this, [this] { queueFit(); });
     configureTabs();
+  }
+  void accept() override {
+    if ((iconChanged || (shortcut && shortcut->changed())) && shortcutSettingsFile(url().toLocalFile()) != originalProfile) {
+      QMessageBox::warning(this, tr("Shortcut settings"), tr("The shortcut has changed. Reopen its properties."));
+      return;
+    }
+    if (shortcut && !shortcut->validate()) { setCurrentPage(shortcutTab); return; }
+    KPropertiesDialog::accept();
   }
 protected:
   bool event(QEvent *event) override {
@@ -59,6 +113,73 @@ protected:
     queueFit();
   }
 private:
+  QString originalIconFile;
+  QString originalProfile;
+  ShortcutPage *shortcut = nullptr;
+  KPageWidgetItem *shortcutTab = nullptr;
+  QImage chosenIcon;
+  bool iconChanged = false;
+
+  void addShortcutIcon(const KFileItem &item) {
+    auto *general = currentPage()->widget();
+    auto *button = new QToolButton(general);
+    button->setObjectName("changeShortcutIcon");
+    button->setText(tr("Change Icon…"));
+    button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    button->setIconSize(QSize(48, 48));
+    button->setPopupMode(QToolButton::InstantPopup);
+    const auto defaultIcon = QIcon::fromTheme(item.iconName(), QIcon::fromTheme("text-x-generic"));
+    const auto saved = shortcutIconPixmap(originalIconFile);
+    button->setIcon(saved.isNull() ? defaultIcon : QIcon(saved));
+
+    // KIO supplies separate controls for a read-only file icon and an editable
+    // launcher/folder icon. A symlink always gets its own editor.
+    if (auto *native = general->findChild<QWidget *>("iconButton")) native->hide();
+    auto *label = general->findChild<QLabel *>("iconLabel");
+    auto *slot = label ? general->layout()->replaceWidget(label, button) : nullptr;
+    if (slot) { delete slot; label->hide(); }
+    else general->layout()->addWidget(button);
+
+    auto *menu = new QMenu(button);
+    auto *theme = menu->addAction(tr("Choose a theme icon…"));
+    auto *browse = menu->addAction(tr("Browse for an image…"));
+    browse->setObjectName("browseShortcutIcon");
+    menu->addSeparator();
+    auto *restore = menu->addAction(tr("Restore Default Icon"));
+    restore->setObjectName("restoreShortcutIcon");
+    restore->setEnabled(QFileInfo::exists(originalIconFile));
+    button->setMenu(menu);
+    auto select = [this, button, restore, defaultIcon](const QIcon &icon, bool reset = false) {
+      const auto pixmap = icon.pixmap(QSize(shortcutIconSize, shortcutIconSize), 1.0);
+      if (!reset && pixmap.isNull()) {
+        QMessageBox::warning(this, tr("Shortcut icon"), tr("This image could not be opened. Choose another icon."));
+        return;
+      }
+      chosenIcon = pixmap.toImage();
+      iconChanged = true;
+      button->setIcon(reset ? defaultIcon : QIcon(pixmap));
+      restore->setEnabled(!reset);
+    };
+    connect(theme, &QAction::triggered, this, [this, select] {
+      const auto name = KIconDialog::getIcon(KIconLoader::Desktop, KIconLoader::Any, false, 0, false, this, tr("Choose a shortcut icon"));
+      if (!name.isEmpty()) select(QIcon(KIconLoader::global()->iconPath(name, -shortcutIconSize, true)));
+    });
+    connect(browse, &QAction::triggered, this, [this, select] {
+      const auto file = QFileDialog::getOpenFileName(this, tr("Choose a shortcut icon"), {},
+          tr("Icon images (*.png *.svg *.svgz *.ico *.xpm *.webp *.jpg *.jpeg *.bmp);;All files (*)"));
+      if (!file.isEmpty()) select(QIcon(file));
+    });
+    connect(restore, &QAction::triggered, this, [select] { select({}, true); });
+    connect(this, &KPropertiesDialog::applied, this, [this] {
+      // KIO has finished applying any rename or link-target edit.
+      const auto current = shortcutIconFile(url().toLocalFile());
+      if (!iconChanged && (current == originalIconFile || !QFileInfo::exists(originalIconFile))) return;
+      const auto error = saveShortcutIcon(current, iconChanged ? chosenIcon : QImage(originalIconFile));
+      if (!error.isEmpty()) QMessageBox::warning(this, tr("Shortcut icon"), error);
+      else org::kde::KDirNotify::emitFilesChanged({url()});
+    });
+  }
+
   void addSharePage(const QString &folder) {
     auto *page = new QWidget(this);
     page->setObjectName("folderSharePage");
