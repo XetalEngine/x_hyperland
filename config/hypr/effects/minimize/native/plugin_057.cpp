@@ -45,6 +45,7 @@
 #include "icons.hpp"
 #include "client_requests_057.hpp"
 #include "client_policy.hpp"
+#include "popup_snapshot.hpp"
 #include <hyprgraphics/image/Image.hpp>
 #include <drm_fourcc.h>
 
@@ -585,6 +586,15 @@ void surfacePassHook(Render::CRenderPass* passList,UP<IPassElement>&& element) {
             if(size.x>0&&size.y>0&&geom.w>0&&geom.h>0&&geom.x>=0&&geom.y>=0&&geom.x+geom.w<=size.x&&geom.y+geom.h<=size.y)
                 data.localPos-=geom.pos();
         }
+    } else if (pass && pass->m_data.popup && !pass->m_data.pWindow && !pass->m_data.pLS) {
+        const auto& ctx = g_pHyprRenderer->context();
+        if (ctx.m_renderingSnapshot && !ctx.m_renderingCapture) {
+            if (const auto window = Minimize::popupSnapshotWindow(pass->m_data.surface)) {
+                // Match the live popup origin before the monitor framebuffer clips it.
+                const auto presentation = window->presentation().renderPresentation();
+                pass->m_data.pos += presentation.workspaceOffset + presentation.floatingOffset - window->backend().geometry().box.pos();
+            }
+        }
     }
     originalPass(passList,std::move(element));
 }
@@ -854,6 +864,6 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
             return std::format("{{\"enabled\":{},\"hidden\":{},\"effect\":\"{}\",\"edge\":\"{}\",\"order\":\"{}\",\"shape\":{},\"surface\":{},\"color\":[{},{},{}],\"active\":{},\"minimized\":{},\"restored\":{},\"draws\":{},\"presentation\":\"{}\",\"dock_style\":{},\"hide_animation\":\"{}\",\"fire_indicator\":{},\"timer_armed\":{},\"animations\":{},\"docks\":[{}],\"windows\":[{}]}}",settings.enabled,effectsHidden,settings.effect,settings.rightEdge?"right":"left",settings.bottomToTop?"bottom-to-top":"top-to-bottom",settings.shape,settings.surface,settings.rgb[0],settings.rgb[1],settings.rgb[2],records.size(),requests,restored,draws,settings.waybar?"waybar":settings.dock?"dock":"stack",settings.dockStyle,settings.burnHide?"burn":"slide",settings.fireIndicator,tickArmed,animationsEnabled(),trays,items);
         }});
     }catch(...){cleanup();throw;}
-    return {"Xetal Minimize","Animated theme docks and Fireball edge stacks","XetalEngine","1.7.0"};
+    return {"Xetal Minimize","Animated theme docks and Fireball edge stacks","XetalEngine","1.7.1"};
 }
 APICALL EXPORT void PLUGIN_EXIT(){cleanup();}

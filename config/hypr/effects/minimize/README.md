@@ -120,8 +120,9 @@ button can repeatedly maximize and restore without minimizing to reset them.
 Explicit maximize/unmaximize requests are idempotent. On this pinned compositor,
 the adapter also crops client decoration padding to the xdg window geometry so
 restored native buttons remain fully visible. Pointer hit testing and held-button
-motion use the same geometry origin; Chrome's tab X no longer requires clicking
-below the visible button. Client popups and XWayland retain their existing paths.
+motion use the same geometry origin as Chrome's visible tab close button.
+Wayland context menus also keep their on-screen position while fading out,
+including on Firefox and Brave windows with client-side shadows.
 These corrections remain active when the minimize animation is disabled.
 
 Fullscreen apps stay visible when focus moves to another window or display.
@@ -220,12 +221,16 @@ For the 0.57.2 client-request adapter, run:
 ```sh
 python3 -m unittest discover -s tests -p test_minimize_requests_057.py
 python3 tests/check-browser-minimize.py /absolute/path/to/xetal-minimize.so /tmp/new-browser-minimize-test
+python3 tests/check-popup-fade.py /absolute/path/to/xetal-window-memory.so /absolute/path/to/xetal-minimize.so /tmp/new-popup-fade-test
 ```
 
 The browser check uses fresh Brave profiles in an isolated compositor, on both
 Wayland and XWayland. It checks native minimize, maximize/restore, already-open
 and newly created windows, and recovery when the module unloads. It saves logs,
 screenshots and a JSON report without changing the user's browser or desktop.
+The popup check measures Firefox and Brave context menus against their last
+open frame and verifies that they fade in place and disappear. Pass
+`--scale 1.25` to run it on a fractional-scale output.
 
 ## Attribution
 
