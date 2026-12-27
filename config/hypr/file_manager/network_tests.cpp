@@ -518,6 +518,48 @@ elif sys.argv[1:] == ['share']:
     form->reject();
     QTRY_VERIFY(form.isNull());
   }
+  void googleDriveCancelControls() {
+    const QString mount = qEnvironmentVariable("FUSION_TEST_GOOGLE_DRIVE_MOUNT");
+    const QString backend = qEnvironmentVariable("FUSION_TEST_GOOGLE_DRIVE_BACKEND");
+    if (mount.isEmpty() || backend.isEmpty()) QSKIP("Requires the isolated rclone mount");
+    FilesWindow host(Fusion::computerUrl(), false, testPath + "/settings.ini");
+    host.setAttribute(Qt::WA_DeleteOnClose, false);
+    host.show();
+    auto *banner = host.findChild<QFrame *>("driveUploadIndicator");
+    QVERIFY(banner);
+    auto *cancel = banner->findChild<QPushButton *>("driveUploadCancel");
+    auto *phase = banner->findChild<QLabel *>("driveUploadPhase");
+    QVERIFY(cancel && phase);
+    QFile first(mount + "/banner.bin");
+    QVERIFY(first.open(QIODevice::WriteOnly));
+    QVERIFY(first.resize(48 * 1024 * 1024));
+    first.close();
+    QTRY_COMPARE_WITH_TIMEOUT(phase->text(), QStringLiteral("Uploading to Google Drive"), 15000);
+    QTRY_VERIFY(cancel->isEnabled() && cancel->isVisible());
+    QFile other(mount + "/queue.txt");
+    QVERIFY(other.open(QIODevice::WriteOnly)); QCOMPARE(other.write("queue"), 5); other.close();
+    GoogleDrive::instance()->uploadStatus(&host);
+    auto *details = host.findChild<QFrame *>("driveUploadDetails");
+    QVERIFY(details);
+    auto *files = details->findChild<QTreeWidget *>();
+    QVERIFY(files);
+    QTRY_COMPARE_WITH_TIMEOUT(files->topLevelItemCount(), 2, 6000);
+    auto *entry = files->findItems("queue.txt", Qt::MatchExactly).value(0);
+    QVERIFY(entry);
+    auto *rowCancel = qobject_cast<QPushButton *>(files->itemWidget(entry, 3));
+    QVERIFY(rowCancel && rowCancel->isEnabled());
+    QTest::mouseClick(rowCancel, Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(other.fileName()), 10000);
+    details->window()->close();
+    QTRY_VERIFY(cancel->isEnabled() && cancel->toolTip() == "banner.bin");
+    QTest::mouseClick(cancel, Qt::LeftButton);
+    QTRY_COMPARE_WITH_TIMEOUT(phase->text(), QStringLiteral("Upload canceled"), 10000);
+    QVERIFY(!QFileInfo::exists(first.fileName()));
+    QVERIFY(!QFileInfo::exists(backend + "/banner.bin"));
+    QVERIFY(!QFileInfo::exists(backend + "/queue.txt"));
+    auto *recovery = banner->findChild<QPushButton *>("driveUploadRecovery");
+    QVERIFY(recovery && recovery->isVisible() && QFileInfo::exists(recovery->toolTip()));
+  }
   void googleDriveTransferRoundTrip() {
     const auto mount = QUrl::fromLocalFile(qEnvironmentVariable("FUSION_TEST_GOOGLE_DRIVE_MOUNT"));
     if (!GoogleDrive::contains(mount)) QSKIP("Requires the disposable rclone mount from test_google_drive.py");

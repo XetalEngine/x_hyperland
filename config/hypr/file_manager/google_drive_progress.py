@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+from pathlib import Path
 import socket
 import sys
 import time
@@ -25,6 +26,32 @@ class MountConnection(http.client.HTTPConnection):
         return json.loads(response.read())
 
 
+def mount_token(path):
+    info = os.stat(path)
+    return f'{info.st_dev}:{info.st_ino}:{info.st_ctime_ns}'
+
+
+def file_token(info):
+    return f'{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}'
+
+
+def relative_name(name):
+    return isinstance(name, str) and all(part not in ('', '.', '..') for part in name.split('/')) and '\0' not in name
+
+
+def cancellation_receipts(path, mount, now):
+    found = []
+    for record in Path(path).with_name('upload-cancellations').glob('*.json'):
+        try:
+            receipt = json.loads(record.read_bytes())
+            if receipt['mount'] != mount or now - receipt['time'] > 30:
+                continue
+            found.append(receipt)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return found
+
+
 class UploadProgress:
     def __init__(self):
         self.history = None
@@ -34,13 +61,16 @@ class UploadProgress:
         self.unconfirmed = {}
         self.last = {}
         self.notice_until = 0
+        self.cancellations = set()
 
-    def snapshot(self, vfs, queue, active, history, now):
+    def snapshot(self, vfs, queue, active, history, now, cancellations=()):
         remote = vfs['fs']
         cache = vfs['diskCache']
         transfers = {row['name']: row for row in active if row.get('dstFs') == remote}
         rows = []
         samples = {}
+        canceled = {(item['name'], item['id']): item for item in cancellations}
+        pending = {}
         for entry in sorted(queue, key=lambda item: item['id']):
             name = entry['name']
             transfer = transfers.get(name, {}) if entry['uploading'] else {}
@@ -60,7 +90,17 @@ class UploadProgress:
                 state = 'finalizing' if transfer and size >= 0 and sent >= size else 'uploading'
             else:
                 state = 'retrying' if entry['tries'] else 'waiting'
-            rows.append({'name': name, 'state': state, 'bytes': sent, 'size': size, 'speed': speed})
+            row = {'id': entry['id'], 'name': name, 'state': state, 'bytes': sent, 'size': size, 'speed': speed}
+            if cache.get('path') and relative_name(name):
+                try:
+                    row['version'] = file_token((Path(cache['path'])/name).lstat())
+                except OSError:
+                    pass
+            receipt = canceled.get((name, entry['id']))
+            if receipt and (not row.get('version') or row['version'] == receipt['version']):
+                continue
+            rows.append(row)
+            pending[name] = (entry['id'], entry['tries'])
 
         # The queue can empty before the next poll. Only the mount's completed
         # upload records confirm delivery. Reads and rename/check records also
@@ -82,11 +122,14 @@ class UploadProgress:
             state = 'complete'
             if error:
                 state = 'canceled' if 'context canceled' in error.casefold() else 'failed'
+            if state == 'canceled' and name not in pending and any(item['name'] == name for item in cancellations):
+                # The backend can report the interrupted write one poll later.
+                # Its history omits the recovery path in our cancellation receipt.
+                continue
             self.last = {'name': name, 'state': state,
                          'bytes': max(0, item['bytes']), 'size': item['size']}
-        pending = {entry['name']: (entry['id'], entry['tries']) for entry in queue}
         for name in self.pending.keys() - pending.keys() - finished:
-            if self.settled.get(name) != self.pending[name]:
+            if (name, self.pending[name][0]) not in canceled and self.settled.get(name) != self.pending[name]:
                 self.unconfirmed.setdefault(name, now)
         # The queue and history come from separate requests. A file can finish
         # between the two and still appear in this poll's queue.
@@ -102,6 +145,15 @@ class UploadProgress:
         self.pending = pending
         self.samples = samples
         self.history = keys
+        seen = set()
+        for item in sorted(cancellations, key=lambda item: item['time']):
+            key = (item['name'], item['id'], item['version'])
+            seen.add(key)
+            if key not in self.cancellations:
+                self.unconfirmed.pop(item['name'], None)
+                self.last = item
+                self.notice_until = now + 10
+        self.cancellations = seen
         return {'available': True, 'rows': rows, 'last': self.last, 'recent': now < self.notice_until,
                 'confirming': next(iter(self.unconfirmed), ''), 'outOfSpace': bool(cache.get('outOfSpace')),
                 'errors': bool(cache.get('erroredFiles'))}
@@ -114,8 +166,7 @@ def watch(path):
     mount_id = None
     while True:
         try:
-            inode = os.stat(path)
-            identity = (inode.st_dev, inode.st_ino)
+            identity = mount_token(path)
             if identity != mount_id:
                 connection.close()
                 progress = UploadProgress()
@@ -124,7 +175,9 @@ def watch(path):
             queue = connection.read_stats('vfs/queue')['queue'] or []
             active = (connection.read_stats('core/stats').get('transferring') or []) if any(row['uploading'] for row in queue) else []
             history = connection.read_stats('core/transferred')['transferred'] or []
-            result = progress.snapshot(vfs, queue, active, history, time.monotonic())
+            receipts = cancellation_receipts(path, identity, time.time())
+            result = progress.snapshot(vfs, queue, active, history, time.monotonic(), receipts)
+            result['mount'] = identity
         except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
             connection.close()
             result = {'available': False, 'interrupted': bool(progress.pending or progress.unconfirmed)}

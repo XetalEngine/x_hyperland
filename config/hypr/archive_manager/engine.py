@@ -301,10 +301,10 @@ class Index:
     def build_tree(self, control=None):
         """Materialize parents on disk, including directories omitted by ZIP writers."""
         self.db.execute('DROP TABLE IF EXISTS tree')
-        self.db.execute('CREATE TABLE tree (id INTEGER PRIMARY KEY, path TEXT UNIQUE, parent INTEGER NOT NULL, name TEXT NOT NULL, directory INTEGER NOT NULL, member INTEGER)')
+        self.db.execute('CREATE TABLE tree (id INTEGER PRIMARY KEY, path TEXT UNIQUE, parent INTEGER NOT NULL, name TEXT NOT NULL, directory INTEGER NOT NULL, member INTEGER, size INTEGER NOT NULL)')
         self.db.execute('CREATE INDEX tree_parent ON tree(parent,directory,name COLLATE NOCASE)')
         parents = OrderedDict()
-        for number, (member, path, directory) in enumerate(self.db.execute('SELECT id,path,directory FROM members')):
+        for number, (member, path, directory, size) in enumerate(self.db.execute('SELECT id,path,directory,size FROM members')):
             if control and number % 256 == 0: control.check()
             path = safe_member(path)
             if path == '.': continue
@@ -323,12 +323,19 @@ class Index:
                     if depth == len(parts)-1:
                         self.db.execute('UPDATE tree SET member=COALESCE(member,?) WHERE id=?', (member,ident))
                 else:
-                    ident = self.db.execute('INSERT INTO tree(path,parent,name,directory,member) VALUES(?,?,?,?,?)',
-                        (prefix,parent,name,folder,member if depth == len(parts)-1 else None)).lastrowid
+                    ident = self.db.execute('INSERT INTO tree(path,parent,name,directory,member,size) VALUES(?,?,?,?,?,?)',
+                        (prefix,parent,name,folder,member if depth == len(parts)-1 else None,0 if folder else size)).lastrowid
                 if folder:
                     parents[prefix] = ident
                     if len(parents)>4096: parents.popitem(last=False)
                 parent = ident
+        # Parents are inserted before children. Sum each directory's immediate
+        # children once, after its subdirectories have their final totals.
+        folders = self.db.execute('SELECT id FROM tree WHERE directory=1 ORDER BY id DESC')
+        for number, (folder,) in enumerate(folders):
+            if control and number % 256 == 0: control.check()
+            self.db.execute('UPDATE tree SET size=(SELECT COALESCE(SUM(size),0) FROM tree WHERE parent=?) WHERE id=?',
+                            (folder,folder))
         self.db.commit()
 
     def validate(self):

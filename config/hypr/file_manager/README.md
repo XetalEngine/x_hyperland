@@ -181,6 +181,8 @@ To upload, paste or drop a file in a Drive folder you can edit. Files stages it 
 
 During your desktop session, uploads and downloads continue when you change folders or close the last Files window. Reopen Files in any folder to see the current upload progress. Choose **Upload status** on the bar or from the **My Google Drive** context menu for per-file progress. Closing that dialog leaves the transfers running. [Screenshots of the upload bar and queue](../../../docs/GALLERY.md#network-and-drive-uploads)
 
+Choose **Cancel transfer** on the progress bar to stop the displayed upload. When several files are queued, **Upload status** also has a **Cancel** button beside each file. Fusion keeps a local copy in **Downloads → Canceled Google Drive uploads**. Choose **Open folder** after cancellation to find it. Canceling a replacement keeps the previous version on Drive.
+
 To share one Drive file or folder, right-click it and choose **Share → Anyone with the link → Generate link**, then **Copy link**. The link grants viewer access. Choose **Share → Private** to turn general link access off. People, groups and organizations with separate permissions keep their access. For inherited access, change sharing on the parent folder. Uploads and sharing use the same Drive permission from setup. [Google Drive sharing](https://developers.google.com/workspace/drive/api/guides/manage-sharing)
 
 To disconnect, finish transfers, close open Drive files and choose **Log out** from the sidebar shortcut or the Network tile. This unmounts Drive, removes the sidebar shortcut and forgets this connection’s OAuth credentials and local app details. Your files stay on Google Drive. Both menus also offer **Open Drive on the web**.

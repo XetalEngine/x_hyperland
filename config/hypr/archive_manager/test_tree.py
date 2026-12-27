@@ -306,6 +306,22 @@ class TreeAndDrops(unittest.TestCase):
         model.filter('no-such-member');self.assertEqual(model.rowCount(),0)
         model.filter('');self.assertEqual(model.rowCount(),3)
 
+    def test_folder_sizes_include_all_descendants_when_sorted_or_filtered(self):
+        model = self.model()
+        def size(path):
+            return self.find(model,path).siblingAtColumn(1).data()
+        self.assertEqual(size('web/empty'), '0 B')
+        self.assertEqual(size('web/src'), '13 B')
+        self.assertEqual(size('web'), '17 B')
+        self.assertEqual(self.find(model,'web').siblingAtColumn(1).data(Qt.ItemDataRole.ToolTipRole), 'web\n17 B')
+        self.assertEqual(size('odd'), '19 B')
+        model.sort(1,Qt.SortOrder.AscendingOrder)
+        self.assertEqual(model.index(0,0).data(),'web')
+        model.sort(1,Qt.SortOrder.DescendingOrder)
+        self.assertEqual(model.index(0,0).data(),'odd')
+        model.filter('A.tsx')
+        self.assertEqual(size('web'), '17 B')
+
     def test_duplicate_basenames_and_many_paged_children(self):
         database=self.base/'large.sqlite';index=Index(database)
         for folder in ['first','second']:

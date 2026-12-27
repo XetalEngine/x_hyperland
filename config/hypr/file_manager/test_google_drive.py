@@ -1,5 +1,6 @@
 """Isolated Drive lifecycle tests. No test authenticates with a Google account."""
 import io
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -14,13 +15,34 @@ from unittest.mock import patch
 
 from PIL import Image
 import google_drive as gd
-from google_drive_progress import UploadProgress
+from google_drive_progress import MountConnection, UploadProgress, file_token, mount_token
+from google_drive_cancel import CancelError, cancel_pending
 
 
 TEST_CLIENT = {'client_id': 'fixture.apps.googleusercontent.com', 'client_secret': 'fixture-value'}
 
 
 class UploadProgressTests(unittest.TestCase):
+    def test_acknowledged_cancellations_do_not_become_unconfirmed(self):
+        feed = UploadProgress()
+        vfs = {'fs': 'fusion:', 'diskCache': {}}
+        queued = dict(name='one', size=12, id=5, tries=0, uploading=False)
+        other = dict(queued, id=6, name='two')
+        receipt = dict(name='one', id=5, version='v1', time=2, state='canceled', recovered='/saved/one')
+        feed.snapshot(vfs, [queued, other], [], [], 1)
+        update = feed.snapshot(vfs, [queued, other], [], [], 2, [receipt])
+        self.assertEqual([r['id'] for r in update['rows']], [6])
+        self.assertEqual(update['last'], receipt)
+        history = [dict(name='one', dstFs='fusion:', what='transferring', bytes=2, size=12,
+                        started_at='a', completed_at='b', error='context canceled')]
+        update = feed.snapshot(vfs, [other], [], history, 7, [receipt])
+        self.assertEqual(update['confirming'], '')
+        self.assertEqual(update['last'], receipt)
+        update = feed.snapshot(vfs, [dict(queued, id=7)], [], history, 8, [receipt])
+        self.assertEqual(update['rows'][0]['id'], 7)
+        history.append(dict(history[0], bytes=12, started_at='c', completed_at='d', error=''))
+        self.assertEqual(feed.snapshot(vfs, [], [], history, 9, [receipt])['last']['state'], 'complete')
+
     def test_queue_bytes_come_from_uploads_and_completion_requires_a_receipt(self):
         feed = UploadProgress()
         vfs = {'fs': 'fusion:', 'diskCache': {}}
@@ -271,6 +293,101 @@ class DriveTests(unittest.TestCase):
         with self.assertRaisesRegex(gd.DriveError, 'Another file'):
             self.drive.release_old_control()
         self.assertEqual(path.read_text(), 'preserve this file')
+
+    @unittest.skipUnless(os.environ.get('FUSION_TEST_DRIVE_FUSE'), 'explicit local FUSE smoke test')
+    def test_cancel_one_upload_on_a_real_mount(self):
+        remote = self.root/'remote'
+        remote.mkdir()
+        identity = 'a' * 32
+        self.drive.saved.mkdir()
+        (self.drive.saved/'profile.json').write_text(json.dumps(dict(id=identity, name='Fixture')))
+        config = self.drive.saved/'rclone.conf'
+        config.write_text(f'[fusion]\ntype = alias\nremote = {remote}\n')
+        mount = self.drive.mount_path(identity)
+        mount.mkdir(parents=True)
+        cache = self.drive.cache_path(identity)
+        sock = self.drive.control_socket()
+        recovery = self.root/'downloads'
+        (self.root/'config/user-dirs.dirs').write_text(f'XDG_DOWNLOAD_DIR="{recovery}"\n')
+        (remote/'existing').write_bytes(b'original version')
+        cmd = [self.drive.rclone, 'mount', 'fusion:', str(mount), '--config', str(config), '--daemon',
+               '--rc', '--rc-addr', f'unix://{sock}', '--cache-dir', str(cache), '--vfs-cache-mode', 'writes',
+               '--vfs-write-back', '2s', '--bwlimit', '1M', '--transfers', '1', '--disable', 'Copy',
+               '--devname', f'fusion-drive-{identity}']
+
+        def start():
+            subprocess.run(cmd, check=True, timeout=20)
+
+        def stop():
+            if gd.device_at(mount):
+                subprocess.run(['fusermount3', '-u', str(mount)], check=True)
+
+        def read(method):
+            with closing(MountConnection(str(sock))) as client:
+                return client.read_stats(method)
+
+        def rows():
+            return read('vfs/queue')['queue'] or []
+
+        def wait(check):
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                result = check()
+                if result:
+                    return result
+                time.sleep(.05)
+            self.fail('Timed out waiting for the isolated Drive mount')
+
+        def write(name):
+            with (mount/name).open('wb') as stream:
+                stream.truncate(24 * 1024 * 1024)
+                stream.write(b'pending')
+
+        def target(name, active):
+            row = wait(lambda: next((r for r in rows() if r['name'] == name and r['uploading'] == active), None))
+            data = Path(read('vfs/stats')['diskCache']['path'])/name
+            return dict(name=name, id=row['id'], version=file_token(data.stat()), mount=mount_token(sock))
+
+        def cancel(request):
+            return cancel_pending(sock, mount, cache, request, recovery)
+
+        start()
+        self.addCleanup(stop)
+        write('existing')
+        current = target('existing', True)
+        write('waiting')
+        waiting = target('waiting', False)
+        for invalid in (dict(waiting, id=999), dict(waiting, mount='old mount'), dict(waiting, version='old file')):
+            with self.assertRaises(CancelError):
+                cancel(invalid)
+        self.assertTrue((mount/'waiting').exists())
+        (mount/'unrelated').write_bytes(b'keep me')
+        saved = Path(cancel(waiting)['recovered'])
+        self.assertEqual(saved.stat().st_size, 24 * 1024 * 1024)
+        with saved.open('rb') as stream:
+            self.assertEqual(stream.read(7), b'pending')
+        self.assertFalse((mount/'waiting').exists())
+        self.assertTrue(cancel(current)['canceled'])
+        wait(lambda: not rows() and (remote/'unrelated').exists())
+        self.assertFalse((remote/'waiting').exists())
+        self.assertEqual((remote/'existing').read_bytes(), b'original version')
+        self.assertEqual((mount/'existing').read_bytes(), b'original version')
+        self.assertEqual((remote/'unrelated').read_bytes(), b'keep me')
+        (mount/'waiting').write_bytes(b'finished')
+        wait(lambda: (remote/'waiting').exists() and not rows())
+        with self.assertRaises(CancelError):
+            cancel(waiting)
+        stop()
+        wait(lambda: not self.drive.control_running())
+        start()
+        self.assertFalse(rows())
+        self.assertEqual((mount/'waiting').read_bytes(), b'finished')
+        self.assertEqual((mount/'existing').read_bytes(), b'original version')
+        qt = os.environ.get('FUSION_TEST_DRIVE_QT')
+        if qt:
+            subprocess.run([qt, 'googleDriveCancelControls'], check=True, timeout=45,
+                           env=dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QPA_PLATFORMTHEME='',
+                                    FUSION_TEST_GOOGLE_DRIVE_MOUNT=str(mount), FUSION_TEST_GOOGLE_DRIVE_BACKEND=str(remote)))
 
     @unittest.skipUnless(os.environ.get('FUSION_TEST_DRIVE_FUSE'), 'explicit local FUSE smoke test')
     def test_mount_copy_busy_logout_and_session_fallback(self):

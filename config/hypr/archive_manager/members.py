@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from PyQt6.QtCore import QAbstractItemModel, QModelIndex, QMimeDatabase, Qt
+from PyQt6.QtCore import QAbstractItemModel, QLocale, QModelIndex, QMimeDatabase, Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QStyle
 from file_jobs.model import amount
@@ -76,13 +76,13 @@ class MemberModel(QAbstractItemModel):
         ident = parent.internalId() if parent.isValid() else 0
         page = row//256; key = (ident,page)
         if key not in self.pages:
-            rows = self.db.execute('SELECT t.id,t.parent,t.path,t.name,t.directory,m.data FROM tree t '
+            rows = self.db.execute('SELECT t.id,t.parent,t.path,t.name,t.directory,t.size,m.data FROM tree t '
                 'LEFT JOIN members m ON m.id=t.member WHERE t.parent=?'+self.condition()+
                 ' ORDER BY '+self.ordering()+' LIMIT 256 OFFSET ?',(ident,page*256)).fetchall()
             values=[]
-            for offset,(node,owner,path,name,directory,data) in enumerate(rows):
+            for offset,(node,owner,path,name,directory,size,data) in enumerate(rows):
                 item=json.loads(data) if data else dict(size=0,packed=0)
-                item.update(id=node,parent=owner,path=path,name=name,directory=bool(directory),row=page*256+offset)
+                item.update(id=node,parent=owner,path=path,name=name,directory=bool(directory),size=size,row=page*256+offset)
                 values.append(item); self.cache(self.nodes,node,item,4096)
             self.cache(self.pages,key,values,16)
         self.pages.move_to_end(key)
@@ -126,13 +126,16 @@ class MemberModel(QAbstractItemModel):
         if not index.isValid() or not self.db: return None
         item=self.node(index.internalId())
         if not item:return None
-        if role == Qt.ItemDataRole.ToolTipRole: return item['path']
+        if role == Qt.ItemDataRole.ToolTipRole:
+            if index.column() == 1 and item['directory']:
+                return f"{item['path']}\n{QLocale().toString(item['size'])} B"
+            return item['path']
         if role == Qt.ItemDataRole.DecorationRole and index.column()==0:
             fallback=QStyle.StandardPixmap.SP_DirIcon if item['directory'] else QStyle.StandardPixmap.SP_FileIcon
             name='folder' if item['directory'] else self.mime.mimeTypeForFile(item['name'],QMimeDatabase.MatchMode.MatchExtension).iconName()
             return QIcon.fromTheme(name,QApplication.style().standardIcon(fallback))
         if role == Qt.ItemDataRole.DisplayRole:
-            return (item['name'],'Folder' if item['directory'] else amount(item['size']),
+            return (item['name'],amount(item['size']),
                 '' if item['directory'] else amount(item['packed']),item.get('method') or '',
                 'Yes' if item.get('encrypted') else '')[index.column()]
         if role == Qt.ItemDataRole.TextAlignmentRole and index.column() in (1,2):
@@ -152,7 +155,7 @@ class MemberModel(QAbstractItemModel):
     def sort(self, column, order=Qt.SortOrder.AscendingOrder):
         if not 0<=column<5:return
         self.beginResetModel()
-        self.sort_column=('t.name COLLATE NOCASE','m.size','m.packed',"json_extract(m.data,'$.method')","json_extract(m.data,'$.encrypted')")[column]
+        self.sort_column=('t.name COLLATE NOCASE','t.size','m.packed',"json_extract(m.data,'$.method')","json_extract(m.data,'$.encrypted')")[column]
         self.direction='DESC' if order==Qt.SortOrder.DescendingOrder else 'ASC'
         self.clear_cache();self.endResetModel()
 

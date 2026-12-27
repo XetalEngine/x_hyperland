@@ -367,6 +367,27 @@ class Drive:
             raise DriveError('Could not check pending uploads. Reopen My Google Drive and try again.')
         return cache
 
+    def cancel_upload(self, request):
+        from google_drive_cancel import CancelError, cancel_pending
+        from PyQt6.QtCore import QStandardPaths
+        account = self.account()
+        if not isinstance(request, dict) or not account:
+            raise DriveError('This Google Drive connection is no longer active.')
+        mount = self.mount_path(account[1])
+        if device_at(mount) != ('fuse.rclone', 'fusion-drive-' + account[1]):
+            raise DriveError('This Google Drive connection is no longer active.')
+        downloads = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation))
+        recovery = downloads/'Canceled Google Drive uploads'
+        if recovery.resolve().is_relative_to(self.runtime.resolve()):
+            data_home = Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')
+            recovery = data_home/'hyperfusion/google-drive/Canceled Google Drive uploads'
+        try:
+            return cancel_pending(self.control_socket(), mount, self.cache_path(account[1]), request, recovery)
+        except CancelError as error:
+            raise DriveError(str(error)) from error
+        except OSError as error:
+            raise DriveError(f'Could not cancel the upload: {error.strerror or error}') from error
+
     def check_uploads(self, identity):
         # Offline recovery also matters after a crash. The daemon replays dirty
         # entries only when reopened with this account and this same cache.
@@ -514,6 +535,8 @@ def main():
             elif sys.argv[1:] == ['status']:
                 cache = drive.upload_status()
                 result = {field: cache.get(field, 0) for field in ('uploadsQueued', 'uploadsInProgress', 'erroredFiles', 'outOfSpace')}
+            elif sys.argv[1:] == ['cancel-upload']:
+                result = drive.cancel_upload(json.loads(sys.stdin.buffer.read(65537)))
             elif sys.argv[1:] == ['prepare-upload']:
                 result = drive.prepare_upload(json.loads(sys.stdin.buffer.read(65537))['path'])
             else:

@@ -2,8 +2,10 @@
 #include "google_drive.h"
 #include "core.h"
 #include "../language/translation.hpp"
+#include <QEventLoopLocker>
 #include <QProcess>
 #include <QtWidgets>
+#include <memory>
 
 namespace {
 class UploadMonitor final : public QObject {
@@ -21,6 +23,48 @@ public:
     scheduleSync();
   }
   QJsonObject snapshot() const { return current; }
+  QString stoppingFile() const {
+    return cancelWorker ? cancelWorker->property("uploadName").toString() : QString();
+  }
+  void cancel(const QJsonObject &request, QWidget *parent) {
+    if (cancelWorker || request.isEmpty() || request["mount"] != current["mount"]) return;
+    bool pending = false;
+    for (const auto &item : current["rows"].toArray()) {
+      const auto row = item.toObject();
+      if (request["id"] == row["id"] && request["version"] == row["version"] && request["name"] == row["name"])
+        pending = true;
+    }
+    if (!pending) return;
+    auto *process = new QProcess(this);
+    cancelWorker = process;
+    process->setProperty("uploadName", request["name"].toString());
+    // The local recovery copy can outlive the window that requested it.
+    qApp->setProperty("fusionActiveJobs", qApp->property("fusionActiveJobs").toInt() + 1);
+    connect(process, &QObject::destroyed, qApp, [locker = std::make_shared<QEventLoopLocker>()] {
+      qApp->setProperty("fusionActiveJobs", qMax(0, qApp->property("fusionActiveJobs").toInt() - 1));
+    });
+    emit changed(current);
+    connect(process, &QProcess::started, process, [process, request] {
+      process->write(QJsonDocument(request).toJson(QJsonDocument::Compact));
+      process->closeWriteChannel();
+    });
+    auto done = [this, process, owner = QPointer<QWidget>(parent)] {
+      if (cancelWorker != process) return;
+      cancelWorker = nullptr;
+      const auto reply = QJsonDocument::fromJson(process->readAllStandardOutput()).object();
+      process->deleteLater();
+      emit changed(current);
+      if (!reply["canceled"].toBool()) {
+        QMessageBox::warning(owner, FusionI18n::text("Upload status"),
+                             reply["error"].toString(FusionI18n::text("Upload failed")));
+      }
+    };
+    connect(process, &QProcess::finished, this, done);
+    connect(process, &QProcess::errorOccurred, this, [done](QProcess::ProcessError error) {
+      if (error == QProcess::FailedToStart) done();
+    });
+    process->start("/usr/bin/python3", {Fusion::root() + "/file_manager/google_drive.py", "cancel-upload"});
+  }
 signals:
   void changed(const QJsonObject &snapshot);
 private:
@@ -84,6 +128,7 @@ private:
   QSet<QWidget *> hosts;
   QTimer syncTimer;
   QProcess *worker = nullptr;
+  QProcess *cancelWorker = nullptr;
   QUrl watching;
   QJsonObject current;
 };
@@ -95,6 +140,7 @@ QString phaseText(const QString &state) {
   if (state == "finalizing") return FusionI18n::text("Finishing upload");
   if (state == "complete") return FusionI18n::text("Uploaded to Google Drive");
   if (state == "canceled") return FusionI18n::text("Upload canceled");
+  if (state == "stopping") return FusionI18n::text("Stopping…");
   if (state == "failed") return FusionI18n::text("Upload failed");
   if (state == "unconfirmed") return FusionI18n::text("Upload could not be confirmed");
   return FusionI18n::text("Checking uploads…");
@@ -142,6 +188,13 @@ public:
     name->setTextFormat(Qt::PlainText);
     name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     heading->addWidget(name, 1);
+    cancel = new QPushButton(FusionI18n::text("Cancel transfer"));
+    cancel->setObjectName("driveUploadCancel");
+    connect(cancel, &QPushButton::pressed, this, [this] { pressedRequest = request; });
+    connect(cancel, &QPushButton::clicked, this, [this] {
+      UploadMonitor::instance()->cancel(pressedRequest, window());
+    });
+    heading->addWidget(cancel);
     if (!detailed) {
       auto *details = new QPushButton(FusionI18n::text("Upload status"));
       connect(details, &QPushButton::clicked, this, [this] { DriveUploads::showStatus(window()); });
@@ -167,13 +220,20 @@ public:
       files = new QTreeWidget;
       files->setRootIsDecorated(false);
       files->setAlternatingRowColors(true);
-      files->setHeaderLabels({FusionI18n::text("File"), FusionI18n::text("Status"), FusionI18n::text("Progress")});
+      files->setHeaderLabels({FusionI18n::text("File"), FusionI18n::text("Status"), FusionI18n::text("Progress"), {}});
       files->header()->setStretchLastSection(false);
       files->header()->setSectionResizeMode(0, QHeaderView::Stretch);
       files->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
       files->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+      files->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
       layout->addWidget(files);
     }
+    recovery = new QPushButton(FusionI18n::text("Open folder"));
+    recovery->setObjectName("driveUploadRecovery");
+    connect(recovery, &QPushButton::clicked, this, [this] {
+      QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(recovery->toolTip()).absolutePath()));
+    });
+    layout->addWidget(recovery, 0, Qt::AlignLeft);
     auto *monitor = UploadMonitor::instance();
     monitor->observe(host);
     connect(monitor, &UploadMonitor::changed, this, &UploadPanel::render);
@@ -182,10 +242,15 @@ public:
 private:
   void render(const QJsonObject &snapshot) {
     const auto rows = snapshot["rows"].toArray();
+    const auto stopping = UploadMonitor::instance()->stoppingFile();
     const bool available = snapshot["available"].toBool();
     const bool warning = snapshot["outOfSpace"].toBool() || snapshot["errors"].toBool();
-    if (!detailed) setVisible(!rows.isEmpty() || warning || snapshot["recent"].toBool() ||
+    if (!detailed) setVisible(!rows.isEmpty() || !stopping.isEmpty() || warning || snapshot["recent"].toBool() ||
                               snapshot["interrupted"].toBool() || !snapshot["confirming"].toString().isEmpty());
+    const auto cancelRequest = [&snapshot](const QJsonObject &item) -> QJsonObject {
+      if (!snapshot["available"].toBool() || item["version"].toString().isEmpty()) return {};
+      return {{"mount", snapshot["mount"]}, {"id", item["id"]}, {"name", item["name"]}, {"version", item["version"]}};
+    };
     QJsonObject row;
     int active = 0;
     for (int i = 0; i < rows.size(); ++i) {
@@ -199,8 +264,18 @@ private:
         if (!entry) entry = new QTreeWidgetItem(files);
         entry->setText(0, item["name"].toString());
         entry->setToolTip(0, entry->text(0));
-        entry->setText(1, phaseText(state));
+        entry->setText(1, phaseText(entry->text(0) == stopping ? "stopping" : state));
         entry->setText(2, amountText(item));
+        const auto target = cancelRequest(item);
+        auto *button = qobject_cast<QPushButton *>(files->itemWidget(entry, 3));
+        if (!button || button->property("request").toJsonObject() != target) {
+          button = new QPushButton(FusionI18n::text("Cancel"));
+          button->setProperty("request", target);
+          button->setAccessibleName(FusionI18n::text("Cancel transfer") + " · " + entry->text(0));
+          connect(button, &QPushButton::clicked, this, [this, target] { UploadMonitor::instance()->cancel(target, window()); });
+          files->setItemWidget(entry, 3, button);
+        }
+        button->setEnabled(!target.isEmpty() && stopping.isEmpty());
       }
     }
     if (files) {
@@ -208,6 +283,12 @@ private:
       while (files->topLevelItemCount() > count) delete files->takeTopLevelItem(files->topLevelItemCount() - 1);
       files->setVisible(count > 0);
     }
+    request = cancelRequest(row);
+    cancel->setVisible(!row.isEmpty() && (!detailed || rows.size() == 1));
+    cancel->setEnabled(!request.isEmpty() && stopping.isEmpty());
+    cancel->setToolTip(request.value("name").toString());
+    if (!stopping.isEmpty() && (row.isEmpty() || row.value("name").toString() == stopping))
+      row = {{"name", stopping}, {"state", "stopping"}};
     if (row.isEmpty() && !snapshot["confirming"].toString().isEmpty())
       row = {{"name", snapshot["confirming"]}, {"state", "checking"}};
     if (row.isEmpty() && (snapshot["recent"].toBool() || detailed)) row = snapshot["last"].toObject();
@@ -224,7 +305,7 @@ private:
     const int percent = percentage(row);
     progress->setRange(0, percent < 0 ? 0 : 100);
     if (percent >= 0) progress->setValue(percent);
-    progress->setVisible(available && (!rows.isEmpty() || row["state"] == "complete" || row["state"] == "checking"));
+    progress->setVisible(available && (!rows.isEmpty() || row["state"] == "complete" || row["state"] == "checking" || row["state"] == "stopping"));
     amount->setText(amountText(row));
     amount->setVisible(!amount->text().isEmpty());
     QStringList notes;
@@ -234,11 +315,15 @@ private:
       notes << FusionI18n::text("Some uploads need attention. Check your connection, Drive storage and folder permissions.");
     note->setText(notes.join("   "));
     note->setVisible(!notes.isEmpty());
+    recovery->setToolTip(snapshot["last"].toObject()["recovered"].toString());
+    recovery->setVisible(!recovery->toolTip().isEmpty() && (detailed || (rows.isEmpty() && snapshot["recent"].toBool())));
   }
   bool detailed;
   QLabel *phase, *name, *amount, *note;
   QProgressBar *progress;
   QTreeWidget *files = nullptr;
+  QPushButton *cancel, *recovery;
+  QJsonObject request, pressedRequest;
 };
 }
 

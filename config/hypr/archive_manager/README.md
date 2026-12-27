@@ -70,9 +70,11 @@ the repository license.
   RAR and Zstandard creation are not supported by this pinned upstream engine.
 - Searchable, sortable archive contents form an expandable **folder tree**, with
   themed file icons and folders first. Folders omitted by the archive writer
-  are reconstructed from member paths. Search keeps matching files inside their
-  parent folders. An on-disk SQLite index and paged children keep browsing from
-  loading every member into memory.
+  are reconstructed from member paths. The **Size** column shows each folder’s
+  total uncompressed size, including files in nested folders. Hover over a folder’s
+  size for the exact byte count. Search keeps matching files inside their parent
+  folders. An on-disk SQLite index and paged children keep browsing from loading
+  every member into memory.
 - **Drag files or folders into Fusion Files or onto the desktop to extract.**
   Select one or several entries, then drop onto a local folder or its background.
   Windows ZIP folders keep their structure even when the writer uses backslashes.
