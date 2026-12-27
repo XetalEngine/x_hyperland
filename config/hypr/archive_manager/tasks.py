@@ -202,10 +202,10 @@ class Task(QThread):
                 if answer.get('password') is None: raise Cancelled()
                 self.password = answer['password']; return
 
-    def invoke(self, runner, arguments, cwd=None, entry=None):
+    def invoke(self, runner, arguments, cwd=None, entry=None, staging=None):
         self.engine_cwd = str(cwd or os.getcwd())
         while True:
-            try: result = runner.run(arguments, cwd=cwd, password=self.password, entry=entry)
+            try: result = runner.run(arguments, cwd=cwd, password=self.password, entry=entry, staging=staging)
             except PasswordRequired:
                 self.get_password(); continue
             if result.code and ('Wrong password' in result.output or any(
@@ -396,7 +396,7 @@ class Task(QThread):
         self.set_phase('Extracting')
         # In the pinned engine, level 6 allows leading .. segments inside the
         # extraction root and still checks both containment and link traversal.
-        result = self.invoke(runner, ['x', '-y', '-aos', '-snld6', '-o'+str(folder), '--', str(archive), *members])
+        result = self.invoke(runner, ['x', '-y', '-aos', '-snld6', '--', str(archive), *members], staging=folder)
         if result.code:
             raise ArchiveError('Extraction failed; existing destination files were kept.\n'+result.output.strip())
 

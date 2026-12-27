@@ -2118,6 +2118,7 @@
   "Debian: Setup installs packages and enables administrator access if needed.\nUse the root or administrator password when prompted.": "Debian: Setup installiert Pakete und ermöglicht bei Bedarf Administratorzugriff.\nVerwenden Sie das Root- oder Administrator-Passwort, wenn Sie aufgefordert werden.",
   "Debug ISO Creator Button": "Debug ISO Creator Button",
   "Decimal": "Dezimalverfahren",
+  "Decimal point": "Dezimaltrennzeichen",
   "Decimal · Ctrl+D": "Dezimalverfahren · Ctrl+D",
   "Decorated": "Dekoriert",
   "Default": "Vorgabe",

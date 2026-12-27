@@ -20,9 +20,10 @@ linked into it. No external archive-codec plugin is required.
 `build_engine.py` applies the included LGPL adapter to a temporary extraction of
 the source, then compiles the complete upstream `Alone2` engine. The adapter adds
 structured progress, exact member names, input errors and a private password
-channel, and omits actual Unix sockets before counting archive inputs. It does
-not replace any compression or extraction algorithm. The full
-upstream archive-handler and codec set is retained.
+channel, and omits actual Unix sockets before counting archive inputs. During
+extraction it can resolve relative symbolic links through other links inside
+the private staging directory. It uses the complete upstream archive-handler
+and codec set.
 
 To rebuild offline with GCC, make, binutils and Python installed:
 
@@ -117,9 +118,11 @@ including filenames containing wildcard characters or newlines. A failed retry
 requires a new choice for its new issue revision.
 
 Extraction validates member paths and link targets, unpacks into private staging,
-and uses Fusion's transfer worker to publish the result. This includes newly
-created destination folders, overwrite choices and scoped administrator access
-for destination permissions. Administrator access does not run the archive
+and checks the final destination layout before Fusion's transfer worker publishes
+the result. Linux application bundles can keep icon aliases such as
+`.DirIcon → appicon.png → resources/icon.png`. The transfer worker handles new
+destination folders, overwrite choices and scoped administrator access for
+destination permissions. Administrator access does not run the archive
 parser as root. Compression input permission failures offer retry after access
 is corrected, or explicit omission; they do not silently elevate the parser.
 

@@ -1,4 +1,5 @@
 import unittest
+from decimal import Decimal
 
 from programmer_calculator.engine import Calculator, CalculatorError, format_number
 
@@ -125,9 +126,13 @@ class CalculatorTests(unittest.TestCase):
     def test_full_64_bit_precision(self):
         self.assertEqual(self.binary(9007199254740993, "+", 2), 9007199254740995)
         self.calc.clear()
-        self.assertEqual(self.binary(9223372036854775807, "/", 3), 3074457345618258602)
+        self.assertEqual(self.binary(9223372036854775807, "/", 2), Decimal("4611686018427387903.5"))
+        self.calc.clear()
+        self.calc.set_base(16)
+        self.assertEqual(self.binary("7FFFFFFFFFFFFFFF", "/", 3), 3074457345618258602)
 
-    def test_signed_division_and_remainder_truncate_toward_zero(self):
+    def test_hex_signed_division_and_remainder_truncate_toward_zero(self):
+        self.calc.set_base(16)
         for left, right, quotient, remainder in ((-7, 3, -2, -1), (7, -3, -2, 1), (-7, -3, 2, -1)):
             with self.subTest(left=left, right=right):
                 self.calc.clear()
@@ -245,13 +250,79 @@ class CalculatorTests(unittest.TestCase):
 
     def test_safe_pasting(self):
         for text, expected in (("0xFF", 255), ("9,007,199,254,740,993", 9007199254740993),
+                               ("1,234.50", Decimal("1234.5")), ("-.125", Decimal("-.125")),
+                               ("0,125", Decimal("0.125")),
                                ("-42", -42), ("1_024", 1024)):
             self.calc.paste(text)
             self.assertEqual(self.calc.value, expected)
-        for text in ("1+2", "hello", "0x", "1.5", "2 ** 8", "9" * 257):
+        for text in ("1+2", "hello", "0x", ".", "1.2.3", "NaN", "Infinity", "2 ** 8", "9" * 257):
             with self.subTest(text=text[:20]), self.assertRaises(CalculatorError):
                 self.calc.paste(text)
         self.assertEqual(self.calc.value, 1024)
+
+    def test_decimal_arithmetic_and_precedence(self):
+        for left, operator, right, expected in (("0.1", "+", "0.2", "0.3"), ("7", "/", "2", "3.5"),
+                                                ("2.5", "*", "-0.4", "-1"), ("-5.5", "MOD", "2", "-1.5")):
+            with self.subTest(left=left, operator=operator):
+                self.calc.clear()
+                self.assertEqual(self.binary(left, operator, right), Decimal(expected))
+        self.calc.clear()
+        self.enter(".5")
+        self.calc.open_parenthesis()
+        self.enter("2.4")
+        self.calc.operator("-")
+        self.enter(".1")
+        self.calc.close_parenthesis()
+        self.assertEqual(self.calc.calculate(), Decimal("1.15"))
+        self.assertEqual(self.calc.calculate(), Decimal("2.645"))
+
+    def test_decimal_point_sign_and_backspace(self):
+        self.enter(".0.50")
+        self.assertEqual(self.calc.entry, "0.050")
+        self.calc.negate()
+        self.assertEqual(self.calc.entry, "-0.050")
+        for expected in ("-0.05", "-0.0", "-0.", "-0"):
+            self.calc.backspace()
+            self.assertEqual(self.calc.entry, expected)
+        self.calc.negate()
+        self.enter("7.22")
+        self.assertEqual(self.calc.value, Decimal("7.22"))
+
+    def test_fractional_operands_and_word_controls(self):
+        self.enter("1.5")
+        for action in (self.calc.bitwise_not, lambda: self.calc.toggle_bit(0),
+                       lambda: self.calc.set_base(16), lambda: self.calc.operator("AND")):
+            with self.assertRaisesRegex(CalculatorError, "whole numbers"):
+                action()
+            self.assertEqual(self.calc.value, Decimal("1.5"))
+            self.assertEqual(self.calc.tokens, [])
+        self.calc.operator("+")
+        self.enter("2")
+        with self.assertRaisesRegex(CalculatorError, "whole numbers"):
+            self.calc.set_base(16)
+        self.calc.clear_entry()
+        self.enter(".5")
+        self.assertEqual(self.calc.calculate(), 2)
+        self.calc.set_base(16)
+        self.assertEqual(self.calc.formatted(), "2")
+        self.calc.toggle_bit(0)
+        self.assertEqual(self.calc.value, 3)
+        self.calc.clear()
+        self.enter("7")
+        self.calc.operator("AND")
+        self.calc.set_base(10)
+        self.enter("1.5")
+        with self.assertRaisesRegex(CalculatorError, "whole numbers"):
+            self.calc.calculate()
+        self.calc.clear_entry()
+        self.enter("3")
+        self.assertEqual(self.calc.calculate(), 3)
+
+    def test_fraction_survives_word_size_wrap(self):
+        self.enter("255.25")
+        self.calc.set_bits(8)
+        self.assertEqual(self.calc.value, Decimal("-0.75"))
+        self.assertEqual(self.binary("127.75", "+", "0.5"), Decimal("-127.75"))
 
     def test_history_restores_base_width_and_value(self):
         self.calc = Calculator(bits=8, base=16)

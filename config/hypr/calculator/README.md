@@ -11,8 +11,11 @@ on the original project, shell aliases, a virtual environment or PySide6. Run
 
 DEC and HEX input, signed 8/16/32/64-bit arithmetic, parentheses, repeated equals,
 AND/OR/XOR/NOT, shifts, a bit view, clipboard and session history are included.
-Auto calculate shows live results as you type. Arithmetic overflow wraps to the
-selected word size; division truncates toward zero. This is an integer calculator.
+In DEC, enter fractions using the on-screen decimal point, keyboard or numpad.
+For example, `0.1 + 0.2 = 0.3` and `7 ÷ 2 = 3.5`. Fractional calculations
+use 34 significant decimal digits. Auto calculate shows live results as you type.
+Overflow wraps at the selected word size. HEX and bit operations use whole
+numbers, and HEX division truncates toward zero.
 
 Keyboard and numpad input only apply while this window is focused. Ctrl+D and
 Ctrl+H select DEC and HEX, Enter calculates, Delete clears the current entry,

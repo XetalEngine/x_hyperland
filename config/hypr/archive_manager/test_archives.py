@@ -60,6 +60,39 @@ class Archives(unittest.TestCase):
                     self.assertEqual(os.readlink(link), target)
                     self.assertEqual(link.read_bytes(), (include/name).read_bytes())
 
+    def test_package_icon_links_survive_in_either_archive_order(self):
+        icons = self.source/'resources'
+        icons.mkdir()
+        (icons/'icon.png').write_bytes(b'packaged icon')
+        links = {'.DirIcon': 'appicon.png', 'appicon.png': 'resources/icon.png',
+                 'images': 'resources', 'z-dir-icon': 'appicon.png', 'z-file-icon': 'images/icon.png'}
+        for name, target in links.items():
+            (self.source/name).symlink_to(target)
+        for kind in ('tar.gz', 'zip', '7z'):
+            with self.subTest(format=kind):
+                archive = self.create(kind)
+                destination = self.base/('icons-'+kind)
+                result, _ = self.task(dict(operation='extract', sources=[str(archive)], destination=str(destination)))
+                self.assertTrue(result['ok'], result)
+                package = destination/'input'
+                for name, target in links.items():
+                    self.assertEqual(os.readlink(package/name), target)
+                for name in ('.DirIcon', 'z-dir-icon', 'z-file-icon'):
+                    self.assertTrue((package/name).samefile(package/'resources/icon.png'))
+                    self.assertEqual((package/name).read_bytes(), b'packaged icon')
+
+    def test_circular_icon_links_stop_before_publication(self):
+        (self.source/'appicon.png').symlink_to('icon.png')
+        (self.source/'icon.png').symlink_to('appicon.png')
+        archive = self.create('tar.gz')
+        destination = self.base/'icons'
+        destination.mkdir()
+        (destination/'existing').write_text('keep')
+        result, _ = self.task(dict(operation='extract', sources=[str(archive)], destination=str(destination)))
+        self.assertFalse(result['ok'])
+        self.assertEqual(list(destination.iterdir()), [destination/'existing'])
+        self.assertEqual((destination/'existing').read_text(), 'keep')
+
     def test_dragged_links_are_checked_against_the_published_folder(self):
         docs = self.source/'docs'
         docs.mkdir()

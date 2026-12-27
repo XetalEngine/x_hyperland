@@ -2118,6 +2118,7 @@
   "Debian: Setup installs packages and enables administrator access if needed.\nUse the root or administrator password when prompted.": "دبيان: يقوم الإعداد بتثبيت الحزم وتمكين وصول المسؤول إذا لزم الأمر.\nاستخدم الجذر أو كلمة مرور المسؤول عند المطالبة.",
   "Debug ISO Creator Button": "تصحيح ISO زر الخالق",
   "Decimal": "العشرية",
+  "Decimal point": "الفاصل العشري",
   "Decimal · Ctrl+D": "عشري · CtrlD",
   "Decorated": "زينت",
   "Default": "افتراضي",

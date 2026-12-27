@@ -38,6 +38,15 @@ def patch(source):
       }''')
     console = source/'CPP/7zip/UI/Console'
     shutil.copyfile(ROOT/'native/FusionEvents.h', console/'FusionEvents.h')
+    extract = source/'CPP/7zip/UI/Common/ArchiveExtractCallback.cpp'
+    shutil.copyfile(ROOT/'native/FusionLinkTarget.h', extract.parent/'FusionLinkTarget.h')
+    replace(extract, '#include "StdAfx.h"', '#include "StdAfx.h"\n#include "FusionLinkTarget.h"')
+    # The preceding upstream check covers the path where the link will be
+    # created. Only its *target* may traverse a staged relative symbolic link.
+    replace(extract, '  return CheckLinkPath_in_FS_for_pathParts(path, v);', '''  if (CheckLinkPath_in_FS_for_pathParts(path, v))
+    return true;
+  return link.LinkType == k_LinkType_PureSymLink && link.isRelative && !link.isWindowsPath
+      && FusionLinks::targetInStaging(us2fs(relative_item_PathPrefix + link.LinkPath));''')
     enumeration = source/'CPP/7zip/UI/Common/EnumDirItems.cpp'
     replace(enumeration, '#include "StdAfx.h"', '#include "StdAfx.h"\n#include "../Console/FusionEvents.h"')
     text = enumeration.read_text()
@@ -109,6 +118,7 @@ def build():
         destination = ROOT/'vendor/7zz-fusion'
         shutil.copyfile(binary, destination); destination.chmod(0o755)
         metadata['engine']['sha256'] = hashlib.sha256(destination.read_bytes()).hexdigest()
+        metadata['engine']['adapter'] = 2
         metadata['engine']['linking'] = 'Bundled GCC C++ runtime; system glibc'
         metadata['engine']['compiler'] = subprocess.check_output(['g++','-dumpfullversion'],text=True).strip()
         versions = re.findall(r'Name: GLIBC_([0-9.]+)', subprocess.check_output(

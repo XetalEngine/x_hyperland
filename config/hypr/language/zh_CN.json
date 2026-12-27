@@ -2118,6 +2118,7 @@
   "Debian: Setup installs packages and enables administrator access if needed.\nUse the root or administrator password when prompted.": "Debian：设置功能可以安装软件包，并在需要的情况下启用管理员权限。\n在提示时，请使用root密码或管理员密码。",
   "Debug ISO Creator Button": "调试 ISO 创建按钮",
   "Decimal": "十进制",
+  "Decimal point": "小数点",
   "Decimal · Ctrl+D": "十进制 · Ctrl+D",
   "Decorated": "已装饰完成",
   "Default": "默认设置",

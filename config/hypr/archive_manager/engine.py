@@ -130,13 +130,14 @@ class Runner:
         self.emit = emit
         self.executable = binary()
 
-    def run(self, arguments, cwd=None, password=None, entry=None):
+    def run(self, arguments, cwd=None, password=None, entry=None, staging=None):
         self.control.check()
         incoming, outgoing = os.pipe2(os.O_CLOEXEC)
         secret = None
         process = None
         env = dict(os.environ, LC_ALL='C.UTF-8', FUSION_7ZIP_EVENT_FD=str(outgoing))
         env.pop('FUSION_7ZIP_PASSWORD_FD', None)
+        env.pop('FUSION_7ZIP_STAGING_FD', None)
         inherited = [outgoing]
         if password is not None:
             if '\x00' in password: raise ArchiveError('A password cannot contain a NUL character.')
@@ -145,7 +146,13 @@ class Runner:
             inherited.append(secret); env['FUSION_7ZIP_PASSWORD_FD'] = str(secret)
         errors, needs_password = [], False
         pending = b''
+        staging_fd = None
         try:
+            if staging is not None:
+                staging_fd = os.open(staging, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+                inherited.append(staging_fd)
+                env['FUSION_7ZIP_STAGING_FD'] = str(staging_fd)
+                arguments = [arguments[0], '-o'+os.fspath(staging), *arguments[1:]]
             with tempfile.TemporaryFile() as log, selectors.DefaultSelector() as selector:
                 # File-manager selections are literal paths, including Unix
                 # names containing * or ?. Apply this once for every command.
@@ -187,6 +194,7 @@ class Runner:
             os.close(incoming)
             if outgoing is not None: os.close(outgoing)
             if secret is not None: os.close(secret)
+            if staging_fd is not None: os.close(staging_fd)
 
 
 def safe_member(value):

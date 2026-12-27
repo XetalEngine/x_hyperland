@@ -612,6 +612,7 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
             self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),manifest[component]['sha256'])
         self.assertTrue(os.access(root/'vendor'/manifest['engine']['file'],os.X_OK))
         self.assertTrue((root/'native/FusionEvents.h').is_file())
+        self.assertTrue((root/'native/FusionLinkTarget.h').is_file())
         self.assertTrue((root/'vendor/copying.txt').is_file())
         desktop=(self.stage/'desktop/data/applications/xetal-archives.desktop').read_text()
         self.assertIn(f'Exec=/usr/bin/python3 {self.target}/archive_manager/app.py open -- %F',desktop)

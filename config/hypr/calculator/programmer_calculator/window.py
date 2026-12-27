@@ -13,7 +13,9 @@ from PyQt6.QtWidgets import (
     QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from .engine import Calculator, CalculatorError, HistoryEntry, OPERATORS, format_number
+from .engine import (
+    BIT_OPERATORS, OPERATORS, Calculator, CalculatorError, HistoryEntry, format_decimal_entry, format_number,
+)
 from .theme import ACCENT, MUTED, TEXT
 
 ASSET_DIR = Path(__file__).parent / "assets"
@@ -422,10 +424,10 @@ class CalculatorWindow(QWidget):
             [("≪", "<<", "function"), ("≫", ">>", "function"),
              ("1", "1", "number"), ("2", "2", "number"), ("3", "3", "number"), ("+", "+", "operator")],
             [("MOD", "MOD", "function"), ("±", "negate", "function"),
-             ("0", "0", "number"), None, ("=", "=", "equals"), None],
+             ("0", "0", "number"), (".", ".", "number"), ("=", "=", "equals"), None],
         ]
         tips = {"ce": "Clear entry · Delete", "clear": "Clear all · Esc", "backspace": "Backspace",
-                "negate": "Change sign · F9", "=": "Equals · Enter", "MOD": "Remainder · %",
+                "negate": "Change sign · F9", ".": tr_ui("Decimal point"), "=": "Equals · Enter", "MOD": "Remainder · %",
                 "AND": "Bitwise AND · &", "OR": "Bitwise OR · |", "XOR": "Bitwise XOR · ^",
                 "NOT": "Bitwise NOT · ~", "<<": "Left shift · <", ">>": "Arithmetic right shift · >"}
         for row, items in enumerate(keys):
@@ -446,7 +448,7 @@ class CalculatorWindow(QWidget):
                     button.setIcon(icon("backspace", "#b6bec8"))
                 button.clicked.connect(lambda checked=False, action=action: self._perform(action))
                 self.buttons[action] = button
-                keypad.addWidget(button, row, column, 1, 2 if row == 5 and column in (2, 4) else 1)
+                keypad.addWidget(button, row, column, 1, 2 if action == "=" else 1)
         for column in range(6):
             keypad.setColumnStretch(column, 1)
         layout.addLayout(keypad, 1)
@@ -500,7 +502,11 @@ class CalculatorWindow(QWidget):
                 # A temporary live error must not reset the expression on the
                 # next digit, e.g. while changing the divisor from 0 to 02.
                 self.display_error = str(error)
-        result = format_number(self.display_value, self.engine.base, self.engine.bits, grouped=True)
+        if (self.engine.base == 10 and self.engine.entry is not None and
+                not self.engine.just_evaluated and (not auto or not self.engine.tokens)):
+            result = format_decimal_entry(self.engine.entry, grouped=True)
+        else:
+            result = format_number(self.display_value, self.engine.base, self.engine.bits, grouped=True)
         self.number.set_value(self.display_error or result, bool(self.display_error))
         self.display_frame.setProperty("error", bool(self.display_error))
         refresh_style(self.display_frame)
@@ -508,6 +514,7 @@ class CalculatorWindow(QWidget):
         self.base_caption.setText(tr_ui("HEXADECIMAL") if self.engine.base == 16 else tr_ui("DECIMAL"))
         self.copy_button.setEnabled(not self.display_error)
         self.word_status.setText(tr_ui('SIGNED · {bits} BIT').format(bits=self.engine.bits))
+        whole_result = isinstance(self.display_value, int)
         self.base_group.blockSignals(True)
         for base, row in self.base_rows.items():
             selected = self.engine.base == base
@@ -515,8 +522,9 @@ class CalculatorWindow(QWidget):
             row.radio.setChecked(selected)
             row.radio.blockSignals(False)
             row.setProperty("selected", selected)
-            row.value.setText("—" if self.display_error else
-                              format_number(self.display_value, base, self.engine.bits, grouped=True))
+            row.setEnabled(base == 10 or (whole_result and self.engine.can_use_hex))
+            row_result = result if selected else format_number(self.display_value, base, self.engine.bits, grouped=True)
+            row.value.setText("—" if self.display_error else row_result)
             refresh_style(row)
             refresh_style(row.value)
         self.base_group.blockSignals(False)
@@ -525,18 +533,24 @@ class CalculatorWindow(QWidget):
         self.word_size.blockSignals(False)
         for digit in "ABCDEF":
             self.buttons[digit].setEnabled(self.engine.base == 16)
+        self.buttons["."].setEnabled(self.engine.base == 10)
+        for action in (*BIT_OPERATORS, "NOT"):
+            self.buttons[action].setEnabled(isinstance(self.engine.value, int))
         for bit, button in self.bit_buttons.items():
-            on = bool((self.display_value & self.engine.mask) & (1 << bit))
-            button.setText("1" if on and bit < self.engine.bits else "0")
-            button.setEnabled(bit < self.engine.bits and not self.display_error)
-            button.setProperty("on", on and bit < self.engine.bits)
-            button.setAccessibleDescription("1" if on else "0")
+            on = whole_result and bit < self.engine.bits and bool(self.display_value & (1 << bit))
+            button.setText(str(int(on)) if whole_result else "—")
+            button.setEnabled(whole_result and bit < self.engine.bits and not self.display_error)
+            button.setProperty("on", on)
+            button.setAccessibleDescription(button.text())
             refresh_style(button)
 
     def _perform(self, action: str) -> None:
         self.history_button.setChecked(False)
+        if action == "." and self.engine.base != 10:
+            return
+        is_digit = len(action) == 1 and action in "0123456789ABCDEF."
         if self.error:
-            if len(action) == 1 and action in "0123456789ABCDEF":
+            if is_digit:
                 self.engine.clear()
                 self.error = ""
             elif action in ("clear", "ce", "backspace"):
@@ -544,7 +558,7 @@ class CalculatorWindow(QWidget):
             else:
                 return
         try:
-            if len(action) == 1 and action in "0123456789ABCDEF":
+            if is_digit:
                 self.engine.input_digit(action)
             elif action in OPERATORS:
                 self.engine.operator(action)
@@ -579,8 +593,12 @@ class CalculatorWindow(QWidget):
 
     def _base_toggled(self, base: int, checked: bool) -> None:
         if checked:
-            self.engine.set_base(base)
-            self._save_preference("base", base)
+            try:
+                self.engine.set_base(base)
+            except CalculatorError as error:
+                self._notice(str(error), warning=True)
+            else:
+                self._save_preference("base", base)
             self._refresh()
 
     def _auto_calculate_toggled(self, checked: bool) -> None:
@@ -713,8 +731,8 @@ class CalculatorWindow(QWidget):
         control = bool(modifiers & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier))
         if control:
             callbacks = {Qt.Key.Key_C: self.copy_result, Qt.Key.Key_V: self.paste_value,
-                         Qt.Key.Key_D: lambda: self.base_rows[10].radio.setChecked(True),
-                         Qt.Key.Key_H: lambda: self.base_rows[16].radio.setChecked(True)}
+                         Qt.Key.Key_D: self.base_rows[10].radio.click,
+                         Qt.Key.Key_H: self.base_rows[16].radio.click}
             if key in callbacks:
                 callbacks[key]()
                 return True
@@ -734,10 +752,8 @@ class CalculatorWindow(QWidget):
             action = {Qt.Key.Key_Insert: "0", Qt.Key.Key_End: "1", Qt.Key.Key_Down: "2",
                       Qt.Key.Key_PageDown: "3", Qt.Key.Key_Left: "4", Qt.Key.Key_Clear: "5",
                       Qt.Key.Key_Right: "6", Qt.Key.Key_Home: "7", Qt.Key.Key_Up: "8",
-                      Qt.Key.Key_PageUp: "9"}.get(key)
-            # The keypad decimal separator has no meaning for integer arithmetic.
-            if key in (Qt.Key.Key_Delete, Qt.Key.Key_Period, Qt.Key.Key_Comma):
-                return True
+                      Qt.Key.Key_PageUp: "9", Qt.Key.Key_Delete: ".",
+                      Qt.Key.Key_Period: ".", Qt.Key.Key_Comma: "."}.get(key)
         if action is None:
             action = {Qt.Key.Key_Return: "=", Qt.Key.Key_Enter: "=", Qt.Key.Key_Equal: "=",
                       Qt.Key.Key_Backspace: "backspace", Qt.Key.Key_Escape: "clear",
@@ -751,7 +767,7 @@ class CalculatorWindow(QWidget):
             elif text in ("+", "-", "*", "/", "(", ")"):
                 action = text
             else:
-                action = {"%": "MOD", "&": "AND", "|": "OR", "^": "XOR",
+                action = {".": ".", ",": ".", "%": "MOD", "&": "AND", "|": "OR", "^": "XOR",
                           "~": "NOT", "<": "<<", ">": ">>"}.get(text)
         if action is not None:
             self._perform(action)
@@ -784,12 +800,12 @@ class CalculatorWindow(QWidget):
         grid = QGridLayout()
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(8)
-        rows = [("0–9 / Numpad", "Enter digits"), ("A–F", "HEX digits"),
+        rows = [("0–9 / Numpad", "Enter digits"), (".", tr_ui("Decimal point")), ("A–F", "HEX digits"),
                 ("+  −  *  /  %", "Arithmetic / remainder"), ("Enter / =", "Calculate"),
                 ("Ctrl+D / Ctrl+H", "DEC / HEX"), ("Backspace", "Remove last digit"),
                 ("Delete / Esc", "Clear entry / clear all"), ("F9", "Change sign"),
                 ("&  |  ^  ~", "AND / OR / XOR / NOT"), ("<  >", "Left / arithmetic right shift"),
-                ("(  )", "Group an expression"), ("Ctrl+C / Ctrl+V", "Copy / paste an integer")]
+                ("(  )", "Group an expression"), ("Ctrl+C / Ctrl+V", "Copy / paste a number")]
         for row, (keys, description) in enumerate(rows):
             keycap = QLabel(keys)
             keycap.setObjectName("keycap")

@@ -8,8 +8,8 @@
   "engine": {
     "file": "7zz-fusion",
     "architecture": "x86_64",
-    "sha256": "bd8389274c2b39f44dc7523ea3be8b00ee5930132ecb2f26ceb5e43eb87d9cc0",
-    "adapter": 1,
+    "sha256": "9bcb06ae20f06a3f03738a319ac33061e4b02fe57a54e396c5e0fcdfa470ded7",
+    "adapter": 2,
     "linking": "Bundled GCC C++ runtime; system glibc",
     "compiler": "16.2.1",
     "minimum_glibc": "2.38"
