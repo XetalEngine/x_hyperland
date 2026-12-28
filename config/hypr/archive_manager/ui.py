@@ -227,6 +227,8 @@ class JobController(QObject):
                         processedBytes=done, processedFiles=value.get('files',0), totalsKnown=known, speed=speed)
             if known: data['percent'] = min(99, done*100//total) if total else 0
             self.job.update(data)
+        elif kind == 'input_sizes':
+            self.job.update(value)
         elif kind == 'transfer_progress':
             self.job.update(value)
             access = value.get('administratorAccess','')
@@ -236,7 +238,13 @@ class JobController(QObject):
             self.job.update_queue({'state':dict(access=access,accessText=text,
                 hintText='Completed files are kept. Retry or skip only affects the selected items.')})
         elif kind == 'phase':
-            self.job.update(dict(phase=value['text'],currentFile='',totalsKnown=False))
+            data = dict(phase=value['text'],currentFile='',totalsKnown=False)
+            if self.job.operation == 'compress':
+                data.update(totalBytes=0, processedBytes=0, speed=0, uniqueFileBytes=0,
+                            allocatedFileBytes=0, repeatedHardLinkBytes=0)
+                self.last_bytes = 0
+                self.last_time = time.monotonic()
+            self.job.update(data)
         elif kind == 'paused': self.job.update(dict(suspended=value['value']))
         elif kind == 'transfer':
             self.journal=value['journal']

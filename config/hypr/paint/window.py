@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QApplication, QColorDialog, QComboBox, QDialog, QDi
 
 from language.fusion_language import tr
 from .canvas import Canvas
-from .document import DEFAULT_SIZE, FORMATS, Document, blank, read_image, write_image
+from .document import FORMATS, Document, read_image, write_image
 from .drawing import AREAS, SHAPES, STROKES
 from .icons import icon
 
@@ -473,7 +473,7 @@ class PaintWindow(QMainWindow):
     def new_file(self):
         if self.allow_replace():
             self.path = None
-            self.doc.reset(blank(DEFAULT_SIZE, Qt.GlobalColor.white), transparent=False)
+            self.doc.reset()
             self.reset_view()
 
     def open_dialog(self):
@@ -499,11 +499,13 @@ class PaintWindow(QMainWindow):
     def save_to(self, path):
         self.canvas.finish_input()
         try:
-            write_image(path, self.doc.image, opaque=not self.doc.transparent)
+            write_image(path, self.doc.image)
         except (ValueError, OSError, MemoryError) as error:
             self.error(str(error))
             return False
         self.path = Path(path)
+        if self.path.suffix.lower() == '.png':
+            self.doc.transparent = True
         self.doc.mark_saved()
         return True
 

@@ -21,6 +21,11 @@ CTRL = Qt.KeyboardModifier.ControlModifier
 
 
 class PaintDocumentTests(unittest.TestCase):
+    def test_fresh_document_starts_transparent(self):
+        doc = Document()
+        self.assertTrue(doc.transparent)
+        self.assertEqual(doc.image.pixelColor(0, 0).alpha(), 0)
+
     def test_png_alpha_and_flat_formats(self):
         image = blank(QSize(48, 28), Qt.GlobalColor.transparent)
         for y in range(28):
@@ -334,6 +339,7 @@ class PaintWindowTests(unittest.TestCase):
         self.assertIsNone(self.window.path)
 
     def test_save_as_default_reopen_and_cancel_discard(self):
+        self.window.commands['new'].trigger()
         self.drag(self.pixels(3, 3), self.pixels(15, 3))
         expected = QImage(self.doc.image)
         with tempfile.TemporaryDirectory() as tmp:
@@ -341,7 +347,9 @@ class PaintWindowTests(unittest.TestCase):
             with patch.object(QFileDialog, 'getSaveFileName', return_value=(str(stem), 'PNG (*.png)')):
                 self.assertTrue(self.window.save())
             self.assertEqual(self.window.path, stem.with_suffix('.png'))
-            self.assertFalse(read_image(self.window.path).hasAlphaChannel())
+            saved = QImageReader(str(self.window.path)).read()
+            self.assertEqual(saved.pixelColor(0, 0).alpha(), 0)
+            self.assertEqual(saved.pixelColor(9, 3), BLACK)
             self.assertFalse(self.doc.dirty)
             self.drag(self.pixels(4, 8), self.pixels(14, 8))
             with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Cancel):
@@ -352,6 +360,29 @@ class PaintWindowTests(unittest.TestCase):
                 self.assertTrue(self.window.open_path(stem.with_suffix('.png')))
             self.assertEqual(self.doc.image, expected)
             self.assertFalse(self.doc.dirty)
+
+    def test_erasing_an_opaque_png_or_a_bmp_saved_as_png(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for extension in ('PNG', 'bmp'):
+                with self.subTest(extension=extension):
+                    source = Path(tmp) / ('original.' + extension)
+                    opaque = QImage(QSize(60, 40), QImage.Format.Format_RGB32)
+                    opaque.fill(WHITE)
+                    self.assertTrue(opaque.save(str(source)))
+                    self.assertFalse(QImageReader(str(source)).read().hasAlphaChannel())
+                    self.assertTrue(self.window.open_path(source))
+                    if extension == 'bmp':
+                        self.doc.select(QRegion(QRect(40, 20, 5, 5)), WHITE)
+                        self.assertTrue(self.window.save_to(source.with_suffix('.png')))
+                        self.window.commands['delete'].trigger()
+                    self.window.tool_actions['eraser'].trigger()
+                    self.drag(self.pixels(12, 14), self.pixels(24, 14))
+                    self.assertTrue(self.window.save())
+                    saved = QImageReader(str(self.window.path)).read()
+                    self.assertEqual(saved.pixelColor(18, 14).alpha(), 0)
+                    self.assertEqual(saved.pixelColor(0, 0), WHITE)
+                    if extension == 'bmp':
+                        self.assertEqual(saved.pixelColor(42, 22).alpha(), 0)
 
 
 if __name__ == '__main__':

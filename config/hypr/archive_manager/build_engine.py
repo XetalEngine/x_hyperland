@@ -54,6 +54,18 @@ def patch(source):
         raise RuntimeError('Pinned source socket-filter insertion points changed')
     enumeration.write_text(text.replace('CanIncludeItem(fi.IsDir())',
         'CanIncludeItem(fi.IsDir()) && !FusionEvents::isSocket(fi.GetPosixAttrib())'))
+    # Capture allocated bytes from the same Linux stat as size, device and inode.
+    # Report source sizes from the completed scan without walking the files again.
+    file_info = source/'CPP/Windows/FileFind.h'
+    replace(file_info, '  nlink_t nlink;', '  nlink_t nlink;\n  UInt64 FusionAllocatedBytes;')
+    find = source/'CPP/Windows/FileFind.cpp'
+    replace(find, '  nlink = 0;', '  nlink = 0;\n  FusionAllocatedBytes = 0;')
+    replace(find, '  nlink = st.st_nlink;',
+            '  nlink = st.st_nlink;\n  FusionAllocatedBytes = (UInt64)st.st_blocks * 512;')
+    update = source/'CPP/7zip/UI/Common/Update.cpp'
+    replace(update, '#include "StdAfx.h"', '#include "StdAfx.h"\n#include "../Console/FusionEvents.h"')
+    scanned = '      RINOK(callback->FinishScanning(dirItems.Stat))'
+    replace(update, scanned, scanned + '\n      FusionEvents::inputSizes(dirItems);')
     for name in ('List.cpp', 'PercentPrinter.cpp', 'UpdateCallbackConsole.cpp',
                  'ExtractCallbackConsole.cpp', 'UserInputUtils.cpp'):
         path = console/name
@@ -118,7 +130,7 @@ def build():
         destination = ROOT/'vendor/7zz-fusion'
         shutil.copyfile(binary, destination); destination.chmod(0o755)
         metadata['engine']['sha256'] = hashlib.sha256(destination.read_bytes()).hexdigest()
-        metadata['engine']['adapter'] = 2
+        metadata['engine']['adapter'] = 3
         metadata['engine']['linking'] = 'Bundled GCC C++ runtime; system glibc'
         metadata['engine']['compiler'] = subprocess.check_output(['g++','-dumpfullversion'],text=True).strip()
         versions = re.findall(r'Name: GLIBC_([0-9.]+)', subprocess.check_output(

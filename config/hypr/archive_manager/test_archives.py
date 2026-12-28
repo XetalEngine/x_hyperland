@@ -40,6 +40,41 @@ class Archives(unittest.TestCase):
         request=dict(operation='compress',sources=[str(self.source)],output=str(output),options=dict(format=kind,threads=2,**options))
         result,events=self.task(request);self.assertTrue(result.get('ok'),result);return output
 
+    def test_compression_reports_file_data_and_work_for_the_selected_paths(self):
+        folder = self.base/'models'
+        folder.mkdir()
+        model = folder/'model.pth'
+        model.write_bytes(b'model data' * 2048)
+        os.link(model, folder/'second-name.pth')
+        (folder/'reference').symlink_to(model.name)
+        independent = folder/'separate-copy.pth'
+        independent.write_bytes(model.read_bytes())
+        os.link(independent, self.base/'outside-selection')
+        sparse = folder/'sparse.bin'
+        with sparse.open('wb') as stream:
+            stream.truncate(2 * 1024 * 1024)
+        files = [model.stat(), independent.stat(), sparse.stat()]
+        unique = sum(item.st_size for item in files)
+        expected = dict(event='input_sizes', uniqueFileBytes=unique,
+                        allocatedFileBytes=sum(item.st_blocks * 512 for item in files),
+                        repeatedHardLinkBytes=model.stat().st_size)
+        for kind in ('7z', 'tar.gz'):
+            with self.subTest(kind=kind):
+                archive = self.output/f'models.{kind}'
+                result, events = self.task(dict(operation='compress', sources=[str(folder)], output=str(archive),
+                                                options=dict(format=kind, threads=2)))
+                self.assertTrue(result['ok'], result)
+                self.assertEqual([e for e in events if e['event'] == 'input_sizes'], [expected])
+                if kind == '7z':
+                    input_bytes = unique + model.stat().st_size + (folder/'reference').lstat().st_size
+                    totals = [e['total'] for e in events if e['event'] == 'progress' and e['phase'] == 'Compressing']
+                    self.assertIn(input_bytes, totals)
+                destination = self.base/f'restored-{kind}'
+                result, _ = self.task(dict(operation='extract', sources=[str(archive)], destination=str(destination)))
+                self.assertTrue(result['ok'], result)
+                for name in ('model.pth', 'second-name.pth', 'separate-copy.pth', 'reference'):
+                    self.assertEqual((destination/'models'/name).read_bytes(), model.read_bytes())
+
     def test_relative_links_to_archived_headers_survive_extraction(self):
         include = self.source/'sdk/include'
         include.mkdir(parents=True)

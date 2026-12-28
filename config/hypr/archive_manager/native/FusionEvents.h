@@ -10,7 +10,9 @@
 #include <string>
 #include <mutex>
 #include <chrono>
+#include <set>
 #include "../../../Common/StringConvert.h"
+#include "../Common/DirItem.h"
 namespace FusionEvents {
 inline int descriptor() {
   static int fd = [] { const char *s = getenv("FUSION_7ZIP_EVENT_FD"); return s ? atoi(s) : -1; }();
@@ -46,6 +48,24 @@ inline void send(const std::string &body) {
     if (n <= 0) break;
     at += (size_t)n;
   }
+}
+inline void inputSizes(const CDirItems &sources) {
+  if (descriptor() < 0) return;
+  UInt64 unique = 0, allocated = 0, repeated = 0;
+  std::set<std::pair<dev_t, ino_t>> linkedFiles;
+  for (unsigned i = 0; i < sources.Items.Size(); ++i) {
+    const CDirItem &file = sources.Items[i];
+    if (!S_ISREG(file.mode)) continue;
+    if (file.nlink > 1 && file.ino != 0 && !linkedFiles.emplace(file.dev, file.ino).second) {
+      repeated += file.Size;
+      continue;
+    }
+    unique += file.Size;
+    allocated += file.FusionAllocatedBytes;
+  }
+  send("\"event\":\"input_sizes\",\"uniqueFileBytes\":" + std::to_string(unique)
+       + ",\"allocatedFileBytes\":" + std::to_string(allocated)
+       + ",\"repeatedHardLinkBytes\":" + std::to_string(repeated));
 }
 inline void progress(UInt64 total, UInt64 completed, UInt64 files, const wchar_t *name, const char *command, bool force = false) {
   if (descriptor() < 0) return;

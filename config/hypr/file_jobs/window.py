@@ -166,9 +166,12 @@ class ProgressWindow(QWidget):
         self.setWindowTitle(self.placement.binding_title if self.placement and self.placement.binding_title else self.job.title + tr_ui(' — Xetal Files'))
         self.setAccessibleDescription(self.job.summary())
         paths = [p for p in self.job.paths if p]
-        self.setToolTip('\n→ '.join(paths) + ('\n' + self.job.data['currentFile'] if self.job.data.get('currentFile') else ''))
+        sizes = self.job.compression_sizes()
+        self.setToolTip('\n'.join(filter(None, ('\n→ '.join(paths), self.job.data.get('currentFile'), sizes))))
         detailed = 'totalsKnown' in self.job.data
         desired_height = self.appearance['height'] + (36 if detailed else 0)
+        if detailed and sizes and self.options['information']['amount']:
+            desired_height += 17
         if self.base_height != desired_height:
             self.base_height = desired_height
             self.resize_question(animate=False)
@@ -487,8 +490,7 @@ class ProgressWindow(QWidget):
         info, data, parts = self.options['information'], self.job.data, []
         total, processed, speed = data.get('totalBytes', 0), data.get('processedBytes', 0), data.get('speed', 0)
         if info['amount']:
-            if total: parts.append(f'{amount(processed)} / {amount(total)}')
-            elif processed: parts.append(amount(processed))
+            if progress := self.job.byte_progress(): parts.append(progress)
             elif data.get('totalFiles'): parts.append(f'{data.get("processedFiles", 0):,} / {data["totalFiles"]:,} files')
         if info['speed'] and speed: parts.append(amount(speed)+'/s')
         if info['remaining'] and total and speed:
@@ -645,6 +647,10 @@ class ProgressWindow(QWidget):
             self.text(painter, QRectF(16, scene_top, w-32, 16), self.job.activity(), foreground, 8)
             self.text(painter, QRectF(16, scene_top+17, w-32, 16), self.job.file_summary(), muted, 8)
             scene_top += 36
+            sizes = self.job.compression_sizes()
+            if sizes and self.options['information']['amount']:
+                self.text(painter, QRectF(16, scene_top, w-32, 16), sizes, foreground, 8)
+                scene_top += 17
         box = QRectF(16, scene_top, w-32, h-61-scene_top)
         if self.job.result == 'failed':
             painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(alpha(QColor('#e53945'), 18))

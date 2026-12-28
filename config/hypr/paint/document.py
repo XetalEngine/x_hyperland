@@ -20,9 +20,9 @@ def check_size(size):
         raise ValueError('This canvas exceeds the image memory limit.')
 
 
-def blank(size, color):
+def blank(size, color, image_format=RGBA):
     check_size(size)
-    image = QImage(size, RGBA)
+    image = QImage(size, image_format)
     if image.isNull():
         raise ValueError('There is not enough memory for this canvas.')
     image.fill(color)
@@ -32,29 +32,29 @@ def blank(size, color):
 def read_image(path):
     reader = QImageReader(str(path))
     reader.setAutoTransform(True)
-    if bytes(reader.format()).lower() not in (b'png', b'bmp', b'jpeg', b'jpg'):
+    fmt = bytes(reader.format()).lower()
+    if fmt not in (b'png', b'bmp', b'jpeg', b'jpg'):
         raise ValueError('Choose a PNG, BMP or JPEG image.')
     if reader.size().isValid():
         check_size(reader.size())
     image = reader.read()
     if image.isNull():
         raise ValueError(reader.errorString())
-    return image
+    # An RGB PNG can gain transparent pixels when the user erases part of it.
+    return image.convertToFormat(RGBA) if fmt == b'png' else image
 
 
 def write_image(path, image, *, opaque=False):
     fmt = FORMATS.get(Path(path).suffix.lower())
     if fmt is None:
         raise ValueError('Use a .png, .bmp, .jpg or .jpeg file extension.')
-    if fmt != b'png' and not opaque:
-        flat = blank(image.size(), Qt.GlobalColor.white)
+    if fmt != b'png' or opaque:
+        flat = blank(image.size(), Qt.GlobalColor.white, QImage.Format.Format_RGB32)
         if image.colorSpace().isValid():
             flat.setColorSpace(image.colorSpace())
         with QPainter(flat) as painter:
             painter.drawImage(0, 0, image)
         image = flat
-    if fmt != b'png' or opaque:
-        image = image.convertToFormat(QImage.Format.Format_RGB32)
     output = QSaveFile(str(path))
     if not output.open(QIODevice.OpenModeFlag.WriteOnly):
         raise OSError(output.errorString())
@@ -121,7 +121,7 @@ class Selection:
     pixels: QImage
     rect: QRect
     source: QRegion
-    hole: QColor
+    background: QColor
     backdrop: QImage | None = None
 
 
@@ -130,9 +130,11 @@ class Document(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.reset(blank(DEFAULT_SIZE, Qt.GlobalColor.white), transparent=False)
+        self.reset()
 
-    def reset(self, image, transparent=None):
+    def reset(self, image=None, transparent=None):
+        if image is None:
+            image = blank(DEFAULT_SIZE, Qt.GlobalColor.transparent)
         check_size(image.size())
         has_alpha = image.hasAlphaChannel() if transparent is None else transparent
         image = image.convertToFormat(RGBA)
@@ -200,7 +202,7 @@ class Document(QObject):
             with QPainter(pixels) as painter:
                 painter.setClipRegion(region.translated(-rect.topLeft()))
                 painter.drawImage(-rect.topLeft(), self.image)
-        self.selection = Selection(pixels, rect, region, self.paper(background))
+        self.selection = Selection(pixels, rect, region, QColor(background))
         self.changed.emit()
 
     def selection_backdrop(self):
@@ -210,7 +212,7 @@ class Document(QObject):
             with QPainter(s.backdrop) as painter:
                 painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
                 painter.setClipRegion(s.source)
-                painter.fillRect(s.source.boundingRect(), s.hole)
+                painter.fillRect(s.source.boundingRect(), self.paper(s.background))
         return s.backdrop
 
     def position_selection(self, rect, pixels=None):
@@ -262,7 +264,7 @@ class Document(QObject):
         left = max(0, min(position.x(), size.width() - pixels.width()))
         top = max(0, min(position.y(), size.height() - pixels.height()))
         rect = QRect(QPoint(left, top), pixels.size())
-        self.selection = Selection(pixels, QRect(), QRegion(), self.paper(background), base)
+        self.selection = Selection(pixels, QRect(), QRegion(), QColor(background), base)
         self.position_selection(rect, pixels)
 
     def transform(self, operation, background):

@@ -8,7 +8,8 @@ TEXT = {'title', 'infoMessage', 'descriptionLabel1', 'descriptionValue1',
 NUMBERS = {'totalBytes', 'processedBytes', 'totalFiles', 'processedFiles',
            'totalDirectories', 'processedDirectories', 'totalItems', 'processedItems',
            'percent', 'speed', 'elapsedTime', 'errorCode', 'skippedFiles', 'verifiedBytes', 'renamedItems', 'pendingIssues', 'issueCount', 'skippedFolders',
-           'processedFolderAttributes', 'totalFolderAttributes'}
+           'processedFolderAttributes', 'totalFolderAttributes',
+           'uniqueFileBytes', 'allocatedFileBytes', 'repeatedHardLinkBytes'}
 FLAGS = {'suspended', 'transient', 'immediate', 'totalsKnown'}
 
 
@@ -147,6 +148,31 @@ class Job(QObject):
         second = self.data.get('descriptionValue2', '') or self.data.get('destUrl', '')
         return location(first), location(second)
 
+    def byte_progress(self):
+        total, processed = self.data.get('totalBytes', 0), self.data.get('processedBytes', 0)
+        if not total and not processed:
+            return ''
+        text = f'{amount(processed)} / {amount(total)}' if total else amount(processed)
+        if self.data.get('operation') == 'compress' and self.data.get('phase') == 'Compressing':
+            return 'Input ' + text
+        return text
+
+    def compression_sizes(self):
+        if self.result is not None or self.data.get('operation') != 'compress' or self.data.get('phase') != 'Compressing':
+            return ''
+        unique = self.data.get('uniqueFileBytes', 0)
+        allocated = self.data.get('allocatedFileBytes', unique)
+        repeated = self.data.get('repeatedHardLinkBytes', 0)
+        details = []
+        if repeated:
+            details.append(f'{amount(repeated)} repeated via hard links')
+        if allocated < unique and amount(allocated) != amount(unique):
+            details.append(f'{amount(allocated)} on disk')
+        total = self.data.get('totalBytes', 0)
+        if details or (unique and total and self.data.get('totalsKnown') and amount(unique) != amount(total)):
+            return ' · '.join([f'{amount(unique)} file data', *details])
+        return ''
+
     def summary(self):
         if self.result == 'done':
             skipped = self.data.get('skippedFiles', 0)
@@ -163,9 +189,8 @@ class Job(QObject):
             pending = self.data.get('pendingIssues', 0)
             return f'{pending:,} queued ' + ('item needs a choice' if pending == 1 else 'items need a choice')
         pieces = []
-        total, processed = self.data.get('totalBytes', 0), self.data.get('processedBytes', 0)
-        if total: pieces.append(f'{amount(processed)} / {amount(total)}')
-        elif processed: pieces.append(amount(processed))
+        if progress := self.byte_progress(): pieces.append(progress)
+        if sizes := self.compression_sizes(): pieces.append(sizes)
         if self.data.get('totalFiles') or 'totalsKnown' in self.data: pieces.append(self.file_summary())
         speed = self.data.get('speed', 0)
         if speed: pieces.append(amount(speed) + '/s')

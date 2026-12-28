@@ -31,6 +31,39 @@ def until(condition):
 
 
 class Remote(unittest.TestCase):
+    def test_compression_card_receives_large_input_and_unique_file_sizes(self):
+        service = Service()
+        service.start()
+        self.addCleanup(service.stop)
+        windows = Windows(service)
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'XDG_STATE_HOME': temporary+'/state'}):
+            base = Path(temporary)
+            folder = base/'models'
+            folder.mkdir()
+            model = folder/'model.pth'
+            size = 161 * 1024**3 // 2
+            with model.open('wb') as stream:
+                stream.truncate(size)
+            os.link(model, folder/'second-name.pth')
+            controller = JobController(dict(operation='compress', sources=[str(folder)], output=str(base/'models.7z'),
+                                            options=dict(format='7z', threads=1)))
+            try:
+                self.assertTrue(until(lambda: bool(service.jobs)))
+                job = next(iter(service.jobs.values()))
+                self.assertTrue(until(lambda: job.data.get('totalBytes') == 2*size and job.data.get('uniqueFileBytes') == size))
+                self.assertEqual(job.data['repeatedHardLinkBytes'], size)
+                window = windows.windows[job.path]
+                self.assertIn('161 GiB', window.summary())
+                self.assertIn('80.5 GiB file data', window.toolTip())
+                self.assertTrue(job.request('cancel'))
+                self.assertTrue(until(lambda: job.result == 'canceled'))
+                self.assertFalse((base/'models.7z').exists())
+            finally:
+                if controller.task.isRunning():
+                    controller.task.command({'command': 'cancel'})
+                    controller.task.wait(5000)
+                for window in list(windows.windows.values()): window.dismiss()
+
     def test_extraction_replacements_clear_the_drawer_and_dismiss_the_card(self):
         service = Service()
         service.start()

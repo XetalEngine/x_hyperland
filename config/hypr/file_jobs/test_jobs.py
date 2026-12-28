@@ -20,6 +20,33 @@ class JobTests(unittest.TestCase):
     def job(self, capabilities=3, hints=None):
         return Job('/JobViewServer/job1', ':1.1', 'Dolphin', capabilities, hints)
 
+    def test_compression_distinguishes_input_file_data_and_disk_usage(self):
+        gib = 1024**3
+        unique = 161 * gib // 2
+        job = self.job(hints=dict(operation='compress', phase='Compressing', totalsKnown=True,
+                                  processedBytes=41*gib, totalBytes=161*gib, uniqueFileBytes=unique,
+                                  allocatedFileBytes=unique, repeatedHardLinkBytes=unique))
+        window = ProgressWindow(job, options={}, preview=True)
+        self.addCleanup(window.close)
+        self.assertEqual(int(job.percent), 25)
+        self.assertIn('Input 41.0 GiB / 161 GiB', window.summary())
+        self.assertIn('80.5 GiB repeated via hard links', window.toolTip())
+        self.assertIn(job.compression_sizes(), window.accessibleDescription())
+        expanded_height = window.base_height
+        job.update(dict(uniqueFileBytes=161*gib, repeatedHardLinkBytes=0))
+        self.assertIn('80.5 GiB on disk', window.toolTip())
+        self.assertNotIn('hard links', window.toolTip())
+        job.update(dict(allocatedFileBytes=161*gib))
+        self.assertEqual(job.compression_sizes(), '')
+        self.assertLess(window.base_height, expanded_height)
+        job.update(dict(totalBytes=162*gib))
+        self.assertEqual(job.compression_sizes(), '161 GiB file data')
+        job.update(dict(totalsKnown=False))
+        self.assertEqual(job.compression_sizes(), '')
+        job.update(dict(phase='Verifying archive', repeatedHardLinkBytes=unique))
+        self.assertEqual(job.compression_sizes(), '')
+        self.assertNotIn('Input', window.summary())
+
     def test_percent_unknown_known_amounts_and_explicit_percent(self):
         job = self.job(); self.assertIsNone(job.percent)
         job.update({'processedBytes': 50, 'totalBytes': 200}); self.assertEqual(job.percent, 25)

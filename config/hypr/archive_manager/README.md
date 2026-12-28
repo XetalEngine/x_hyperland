@@ -97,6 +97,12 @@ the repository license.
   saving, the update stops and asks you to reload; another program's changes are kept.
 - Animated Fusion transfer cards, pause/resume/cancel, live engine progress,
   an expanding attention drawer, explicit Retry/Skip and saved reports.
+- During compression, **Input** shows how many uncompressed bytes 7-Zip has
+  processed. Folder Properties counts a hard-linked file once. When several
+  selected names share that file, the card shows the file data and the bytes
+  repeated across those names. It also shows disk usage when the scanned files
+  occupy less space than their logical size. The final archive size depends on
+  how well the contents compress.
 
 ## Transactions and limits
 

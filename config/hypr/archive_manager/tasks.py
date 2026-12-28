@@ -44,6 +44,7 @@ class Task(QThread):
         self.transfer_ids = {}
         self.password = request.get('password')
         self.phase = ''
+        self.awaiting_input_sizes = False
         self.report = state_directory()/(uuid.uuid4().hex+'.jsonl')
         self.issue_serial = 0
         self.archive_rows = {}
@@ -99,9 +100,16 @@ class Task(QThread):
         except (BrokenPipeError, OSError): pass
 
     def set_phase(self, text):
+        self.awaiting_input_sizes = self.request['operation'] == 'compress' and text == 'Compressing'
         self.phase = text; self.send({'event':'phase', 'text':text})
 
     def progress(self, value):
+        if value.get('event') == 'input_sizes':
+            # Each retry scans the selection again. A wrapped tar's second scan
+            # describes the temporary tar, not the files the user selected.
+            if not self.awaiting_input_sizes:
+                return
+            self.awaiting_input_sizes = False
         if value.get('event') == 'error':
             # Only input warnings during creation can be retried/skipped after
             # the current pass. Extraction/CRC failures abort the transaction;
