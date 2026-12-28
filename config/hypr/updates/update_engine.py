@@ -246,6 +246,27 @@ def merge_bar_schedule(local, merged, remote, name, legacy, stream):
                 else: module.pop(key, None)
 
 
+def migrate_calendar_clock(local, merged, remote):
+    # A profile without a merge baseline can still carry the old stock alternate.
+    template = remote.get('clock') if isinstance(remote, dict) else None
+    if not isinstance(template, dict) or 'format-alt' in template:
+        return
+    calendar = '$HOME/.config/hypr/scripts/quick-panel.sh clock'
+    if template.get('on-click') != calendar:
+        return
+    originals = local if isinstance(local, list) else [local]
+    bars = merged if isinstance(merged, list) else [merged]
+    for original, bar in zip(originals, bars):
+        old = original.get('clock') if isinstance(original, dict) else None
+        clock = bar.get('clock') if isinstance(bar, dict) else None
+        if not isinstance(old, dict) or not isinstance(clock, dict) or old.get('format-alt') != '{:%Y-%m-%d  %H:%M:%S}':
+            continue
+        if clock.get('on-click') == calendar and old.get('format-alt-click', 'click-left') == 'click-left':
+            clock.pop('format-alt', None)
+        else:
+            clock.setdefault('format-alt', old['format-alt'])
+
+
 def merge_file(name, base, local, remote):
     ownership = policy(name)
     # Always deliver a complete release, including when the local copy is
@@ -284,6 +305,7 @@ def merge_file(name, base, local, remote):
                 {} if isinstance(remote_json, dict) else [] if isinstance(remote_json, list) else None)
             merged = merge_json(original, local_json, remote_json)
             if name == 'waybar/config.json':
+                migrate_calendar_clock(local_json, merged, remote_json)
                 merge_bar_schedule(local_json, merged, remote_json, 'custom/recording',
                                    'python3 ~/.config/hypr/recording/service.py --bar',
                                    'python3 ~/.config/hypr/recording/service.py --watch-bar')

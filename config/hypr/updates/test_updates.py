@@ -89,6 +89,26 @@ class UpdateTests(unittest.TestCase):
         result = json.loads(engine.merge_file(name, None, json.dumps(bars).encode(), config(release)))
         self.assertEqual(result, [{'custom/recording': release}, {'custom/recording': custom}])
 
+    def test_calendar_click_keeps_the_clock_format_on_upgrade(self):
+        name = 'waybar/config.json'
+        stock = json.loads((service.ROOT/name).read_text())['clock']
+        self.assertEqual(stock['format'], '{:%a %d %b  %I:%M %p}')
+        self.assertEqual(stock['on-click'], '$HOME/.config/hypr/scripts/quick-panel.sh clock')
+        self.assertNotIn('format-alt', stock)
+        incoming = json.dumps({'clock': stock}).encode()
+        old = {**stock, 'format-alt': '{:%Y-%m-%d  %H:%M:%S}'}
+        previous = json.dumps({'clock': old}).encode()
+        custom = {**old, 'format-alt': '{:%A}'}
+        middle_click = {**old, 'format-alt-click': 'click-middle'}
+        for base in (None, {'sha256': engine.sha(previous), 'text': previous.decode()}):
+            for config, expected in (
+                ({'clock': dict(old, interval=20)}, {'clock': dict(stock, interval=20)}),
+                ({'clock': middle_click}, {'clock': middle_click}),
+                ([{'clock': old}, {'clock': custom}], [{'clock': stock}, {'clock': custom}]),
+            ):
+                result = engine.merge_file(name, base, json.dumps(config).encode(), incoming)
+                self.assertEqual(json.loads(result), expected)
+
     def test_updates_stream_preserves_per_display_badge_choices_and_custom_commands(self):
         name = 'waybar/config.json'
         release = json.loads((service.ROOT/name).read_text())['custom/updates']
