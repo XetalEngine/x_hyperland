@@ -47,6 +47,53 @@ def patch(source):
     return true;
   return link.LinkType == k_LinkType_PureSymLink && link.isRelative && !link.isWindowsPath
       && FusionLinks::targetInStaging(us2fs(relative_item_PathPrefix + link.LinkPath));''')
+    # Both metadata links (tar) and links stored as file data (7z, ZIP, WIM)
+    # enter this queue before any of them are created.
+    shutil.copyfile(ROOT/'native/FusionExtractLinks.h', extract.parent/'FusionExtractLinks.h')
+    header = extract.with_suffix('.h')
+    replace(header, 'HRESULT SetPostLinks() const;', 'HRESULT SetPostLinks();')
+    replace(extract, '#include "ArchiveExtractCallback.h"',
+            '#include "ArchiveExtractCallback.h"\n#include "FusionExtractLinks.h"')
+    replace(extract, 'HRESULT CArchiveExtractCallback::SetPostLinks() const\n{', '''HRESULT CArchiveExtractCallback::SetPostLinks()
+{
+  const bool staged = !_stdOutMode && !_testMode && _removePathParts.IsEmpty() && getenv("FUSION_7ZIP_STAGING_FD");
+  if (staged)
+  {
+    RINOK(FusionExtractLinks::restore(*_arc, _postLinks, *this))
+    FOR_VECTOR (i, _postLinks)
+    {
+      const CPostLink &link = _postLinks[i];
+      if (!link.LinkInfo.LinkPath.IsEmpty()) continue;
+      if (!CheckLinkPath_in_FS_for_pathParts(_dirPathPrefix_Full, link.item_PathParts)) return E_FAIL;
+      RINOK(DeleteLinkFileAlways_or_RemoveEmptyDir(link.fullProcessedPath_from, true))
+    }
+  }''')
+    replace(extract, 'const CPostLink &postLink, bool &linkWasSet)',
+            'const CPostLink &postLink, bool &linkWasSet, bool *waitForTarget)')
+    replace(extract, '      message = "Dangerous link via another link was ignored";', '''    {
+      if (waitForTarget && link.isRelative && !link.isWindowsPath && link.LinkType == k_LinkType_PureSymLink)
+      {
+        *waitForTarget = true;
+        return S_OK;
+      }
+      message = "Dangerous link via another link was ignored";
+    }''')
+    replace(extract, '''  FOR_VECTOR (i, _postLinks)
+  {
+    const CPostLink &link = _postLinks[i];
+    bool linkWasSet = false;
+    RINOK(SetLink2(*this, link, linkWasSet))''', '''  return FusionExtractLinks::install(_postLinks, staged, [&](const CPostLink &link, bool *waitForTarget) -> HRESULT {
+    bool linkWasSet = false;
+    RINOK(SetLink2(*this, link, linkWasSet, waitForTarget))''')
+    replace(extract, '''      RINOK(SetSecurityInfo(link.Index_in_Arc, link.fullProcessedPath_from))
+#endif
+    }
+  }
+  return S_OK;''', '''      RINOK(SetSecurityInfo(link.Index_in_Arc, link.fullProcessedPath_from))
+#endif
+    }
+    return S_OK;
+  });''')
     enumeration = source/'CPP/7zip/UI/Common/EnumDirItems.cpp'
     replace(enumeration, '#include "StdAfx.h"', '#include "StdAfx.h"\n#include "../Console/FusionEvents.h"')
     text = enumeration.read_text()
@@ -63,9 +110,10 @@ def patch(source):
     replace(find, '  nlink = st.st_nlink;',
             '  nlink = st.st_nlink;\n  FusionAllocatedBytes = (UInt64)st.st_blocks * 512;')
     update = source/'CPP/7zip/UI/Common/Update.cpp'
-    replace(update, '#include "StdAfx.h"', '#include "StdAfx.h"\n#include "../Console/FusionEvents.h"')
+    shutil.copyfile(ROOT/'native/FusionStoreLinks.h', update.parent/'FusionStoreLinks.h')
+    replace(update, '#include "StdAfx.h"', '#include "StdAfx.h"\n#include "FusionStoreLinks.h"')
     scanned = '      RINOK(callback->FinishScanning(dirItems.Stat))'
-    replace(update, scanned, scanned + '\n      FusionEvents::inputSizes(dirItems);')
+    replace(update, scanned, '      RINOK(FusionStoreLinks::prepare(dirItems))\n' + scanned + '\n      FusionEvents::inputSizes(dirItems);')
     for name in ('List.cpp', 'PercentPrinter.cpp', 'UpdateCallbackConsole.cpp',
                  'ExtractCallbackConsole.cpp', 'UserInputUtils.cpp'):
         path = console/name
@@ -130,7 +178,7 @@ def build():
         destination = ROOT/'vendor/7zz-fusion'
         shutil.copyfile(binary, destination); destination.chmod(0o755)
         metadata['engine']['sha256'] = hashlib.sha256(destination.read_bytes()).hexdigest()
-        metadata['engine']['adapter'] = 3
+        metadata['engine']['adapter'] = 5
         metadata['engine']['linking'] = 'Bundled GCC C++ runtime; system glibc'
         metadata['engine']['compiler'] = subprocess.check_output(['g++','-dumpfullversion'],text=True).strip()
         versions = re.findall(r'Name: GLIBC_([0-9.]+)', subprocess.check_output(

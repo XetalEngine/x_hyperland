@@ -86,7 +86,11 @@ def format_arguments(options):
         if not re.fullmatch(r'[1-9][0-9]*[bkmgt]?', volume, re.I):
             raise ArchiveError('Volume size must be a number with an optional B, K, M or G suffix.')
         args += ['-v'+volume]
-    if options.get('symlinks', True): args += ['-snl']
+    if native in ('gzip', 'xz', 'bzip2'):
+        # A raw stream represents file contents and has no symbolic-link type.
+        args += ['-snl-']
+    elif options.get('symlinks', True):
+        args += ['-snl']
     return args
 
 
@@ -130,7 +134,7 @@ class Runner:
         self.emit = emit
         self.executable = binary()
 
-    def run(self, arguments, cwd=None, password=None, entry=None, staging=None):
+    def run(self, arguments, cwd=None, password=None, entry=None, staging=None, *, source_roots=None, defer_links=False):
         self.control.check()
         incoming, outgoing = os.pipe2(os.O_CLOEXEC)
         secret = None
@@ -138,6 +142,10 @@ class Runner:
         env = dict(os.environ, LC_ALL='C.UTF-8', FUSION_7ZIP_EVENT_FD=str(outgoing))
         env.pop('FUSION_7ZIP_PASSWORD_FD', None)
         env.pop('FUSION_7ZIP_STAGING_FD', None)
+        env.pop('FUSION_7ZIP_DEFER_LINKS', None)
+        env.pop('FUSION_7ZIP_SOURCE_ROOTS', None)
+        if source_roots is not None:
+            env['FUSION_7ZIP_SOURCE_ROOTS'] = os.fspath(source_roots)
         inherited = [outgoing]
         if password is not None:
             if '\x00' in password: raise ArchiveError('A password cannot contain a NUL character.')
@@ -152,6 +160,8 @@ class Runner:
                 staging_fd = os.open(staging, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
                 inherited.append(staging_fd)
                 env['FUSION_7ZIP_STAGING_FD'] = str(staging_fd)
+                if defer_links:
+                    env['FUSION_7ZIP_DEFER_LINKS'] = '1'
                 arguments = [arguments[0], '-o'+os.fspath(staging), *arguments[1:]]
             with tempfile.TemporaryFile() as log, selectors.DefaultSelector() as selector:
                 # File-manager selections are literal paths, including Unix
@@ -338,7 +348,7 @@ class Index:
                             (folder,folder))
         self.db.commit()
 
-    def validate(self):
+    def validate(self, *, staged_symlinks=False):
         self.db.commit()
         links = set()
         for (data,) in self.db.execute('SELECT data FROM members'):
@@ -346,9 +356,18 @@ class Index:
             for key in ('symlink', 'hardlink'):
                 target = item.get(key)
                 if target:
-                    validate_link_target(path, target, symbolic=key == 'symlink')
                     links.add(path)
+                    # The staged decoder resolves POSIX absolute aliases against
+                    # archive members, including formats that store links as data.
+                    if staged_symlinks and key == 'symlink' and '\\' not in target and '\x00' not in target:
+                        relative = os.path.normpath(os.path.join(os.path.dirname(path), target))
+                        if ((target.startswith('/') and not target.startswith('//'))
+                                or (relative == '..' or relative.startswith('../')) and os.path.normpath(target) == target):
+                            continue
+                    validate_link_target(path, target, symbolic=key == 'symlink')
             mode = item.get('mode') or 0
+            if stat.S_ISLNK(mode):
+                links.add(path)
             if mode and stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR, stat.S_IFLNK):
                 raise ArchiveError('This archive contains a device or runtime endpoint: '+item['path'])
         for (path,) in self.db.execute('SELECT path FROM members'):

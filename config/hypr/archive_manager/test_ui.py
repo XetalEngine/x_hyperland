@@ -4,6 +4,7 @@ os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 os.environ['DBUS_SESSION_BUS_ADDRESS']='unix:path=/nonexistent/fusion-archive-ui-tests'
 from pathlib import Path
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -35,6 +36,33 @@ class Interface(unittest.TestCase):
         self.environment=patch.dict(os.environ,{'XDG_STATE_HOME':str(self.base/'state')});self.environment.start()
         self.source=self.base/'source';self.source.mkdir();(self.source/'file.txt').write_text('Fusion archive UI\n'*40)
     def tearDown(self):self.environment.stop();self.temp.cleanup()
+
+    def test_skip_unavailable_links_from_the_extraction_queue(self):
+        (self.source/'python').symlink_to(self.base/'sender-tools/python')
+        (self.source/'python3').symlink_to('../../sender-tools/python')
+        archive = self.base/'project.tar'
+        with tarfile.open(archive, 'w') as writer:
+            writer.add(self.source, arcname='project')
+        destination = self.base/'recipient'
+        controller = JobController(dict(operation='extract', sources=[str(archive)], destination=str(destination)))
+        try:
+            self.assertTrue(until(lambda: controller.window and len(controller.job.queue_rows) == 2))
+            self.assertFalse(destination.exists())
+            panel = controller.window.queue_panel
+            self.assertTrue(panel.buttons['skip'].isEnabled())
+            self.assertFalse(panel.buttons['retry'].isEnabled())
+            self.assertIn('link', panel.hint.text().lower())
+            panel.similar.setChecked(True)
+            panel.buttons['skip'].click()
+            self.assertTrue(until(lambda: controller.job.result is not None))
+            self.assertEqual(controller.job.result, 'done')
+            self.assertEqual({row['status'] for row in controller.job.queue_rows.values()}, {'skipped'})
+            self.assertEqual((destination/'project/file.txt').read_bytes(), (self.source/'file.txt').read_bytes())
+            self.assertFalse(os.path.lexists(destination/'project/python'))
+        finally:
+            if controller.task.isRunning():
+                controller.task.command({'command':'cancel'}); controller.task.wait(5000)
+            if controller.window: controller.window.dismiss()
 
     def test_compact_tabs_and_supported_encryption(self):
         dialog=CompressDialog([str(self.source)],str(self.base));dialog.show();APP.processEvents()

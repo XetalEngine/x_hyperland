@@ -1,9 +1,14 @@
 """Real pinned-engine and transaction checks, confined to disposable directories."""
 from pathlib import Path
 import json
+import bz2
+import gzip
+import lzma
 import os
 import sqlite3
+import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -31,7 +36,10 @@ class Archives(unittest.TestCase):
         def event(value):
             events.append(value)
             if value['event']=='issue' and value['status']=='pending':
-                task.command(dict(command='issue_answer',choice=choice,ids=[value['id']],versions={str(value['id']):value['version']},all=False))
+                if choice == 'cancel':
+                    task.command(dict(command='cancel'))
+                else:
+                    task.command(dict(command='issue_answer',choice=choice,ids=[value['id']],versions={str(value['id']):value['version']},all=False))
             if value['event']=='password':task.command(dict(command='password',password=password))
         task.message.connect(event);task.outcome.connect(result.append);task.run()
         self.assertTrue(result);return result[0],events
@@ -39,6 +47,108 @@ class Archives(unittest.TestCase):
         output=self.output/('sample.'+kind)
         request=dict(operation='compress',sources=[str(self.source)],output=str(output),options=dict(format=kind,threads=2,**options))
         result,events=self.task(request);self.assertTrue(result.get('ok'),result);return output
+
+    def original_link_archive(self, kind):
+        # Native console mode stores exactly the POSIX symlink text it receives.
+        # This also reproduces archives created before Fusion's writer fix.
+        archive = self.output/('original.'+kind)
+        archive.unlink(missing_ok=True)
+        if kind.startswith('tar.'):
+            with tarfile.open(archive, 'w:'+kind.split('.')[1]) as tar:
+                tar.add(self.source, 'input')
+        else:
+            subprocess.run([str(self.runner.executable),'a','-snl','-t'+kind,'--',str(archive),self.source.name],
+                           cwd=self.source.parent, capture_output=True, check=True)
+        return archive
+
+    def test_portable_projects_across_accounts_and_archive_writers(self):
+        sender = self.base/'home/author/Downloads'
+        sender.mkdir(parents=True)
+        self.source = self.source.rename(sender/'input')
+        folder = self.source/'lib'/'tools é'
+        folder.mkdir(parents=True)
+        binary = folder/'tool.py'
+        binary.write_bytes(b'print("example")\n')
+        binary.chmod(0o755)
+        (self.source/'versions').symlink_to(folder)
+        (self.source/'current').symlink_to('versions')
+        (self.source/'tool').symlink_to('current/tool.py')
+        (self.source/'absolute-tool').symlink_to(self.source/'current/tool.py')
+        (self.source/'relative-tool').symlink_to('lib/tools é/../tools é/tool.py')
+        include = self.source/'sdk/include'
+        include.mkdir(parents=True)
+        (include/'tool.py').symlink_to('../../lib/tools é/tool.py')
+        os.link(binary, folder/'second-name')
+        (self.source/'empty').mkdir()
+        moved = self.base/'sender'
+        for kind in ('7z','zip','tar','tar.gz','tar.xz','tar.bz2','wim'):
+            with self.subTest(format=kind):
+                fresh, legacy = self.create(kind), self.original_link_archive(kind)
+                if kind.startswith('tar'):
+                    with tarfile.open(fresh) as tar:
+                        stored = tar.getmember('input/versions').linkname
+                elif kind == 'zip':
+                    with zipfile.ZipFile(fresh) as archive:
+                        stored = archive.read('input/versions').decode()
+                else:
+                    stored = subprocess.check_output([str(self.runner.executable),'x','-so','--',str(fresh),'input/versions']).decode()
+                self.assertEqual(stored, 'lib/tools é')
+                self.assertEqual(os.readlink(self.source/'versions'), str(folder))
+                self.source.rename(moved)
+                try:
+                    for archive in (fresh, legacy):
+                        destination = self.base/'home/recipient/Downloads'/archive.name
+                        result, _ = self.task(dict(operation='extract', sources=[str(archive)], destination=str(destination)), choice='cancel')
+                        self.assertTrue(result['ok'], result)
+                        restored = destination/'input'
+                        self.assertEqual(os.readlink(restored/'versions'), stored)
+                        self.assertEqual((restored/'tool').read_bytes(), b'print("example")\n')
+                        self.assertTrue((restored/'sdk/include/tool.py').samefile(restored/'tool'))
+                        self.assertTrue((restored/'absolute-tool').samefile(restored/'tool'))
+                        self.assertTrue((restored/'relative-tool').samefile(restored/'tool'))
+                        self.assertTrue(os.access(restored/'tool', os.X_OK))
+                        self.assertTrue((restored/'empty').is_dir())
+                        self.assertEqual((restored/'versions/second-name').read_bytes(), (restored/'tool').read_bytes())
+                        if kind == 'wim':
+                            self.assertTrue((restored/'versions/second-name').samefile(restored/'tool'))
+                finally:
+                    moved.rename(self.source)
+
+    def test_raw_streams_roundtrip_file_contents_through_a_selected_link(self):
+        source = self.source/'hello.txt'
+        link = self.source/'document.txt'
+        link.symlink_to(source)
+        for kind, codec in (('gz',gzip),('xz',lzma),('bz2',bz2)):
+            with self.subTest(format=kind):
+                archive = self.output/('document.txt.'+kind)
+                result, _ = self.task(dict(operation='compress', sources=[str(link)], output=str(archive), options=dict(format=kind)))
+                self.assertTrue(result['ok'], result)
+                self.assertEqual(codec.decompress(archive.read_bytes()), source.read_bytes())
+                dest = self.base/kind
+                result, _ = self.task(dict(operation='extract', sources=[str(archive)], destination=str(dest)))
+                self.assertTrue(result['ok'], result)
+                self.assertEqual((dest/'document.txt').read_bytes(), source.read_bytes())
+
+    def test_portable_links_in_multi_root_selections_and_archive_additions(self):
+        tools = self.base/'tools'; tools.mkdir()
+        data = tools/'runtime'; data.write_text('payload')
+        alias = self.source/'runtime'; alias.symlink_to(data)
+        archive = self.output/'selected.zip'
+        request = dict(operation='compress',sources=[str(self.source),str(tools)],output=str(archive),options=dict(format='zip'))
+        result,_ = self.task(request)
+        self.assertTrue(result['ok'],result)
+        with zipfile.ZipFile(archive) as contents:
+            self.assertEqual(contents.read('input/runtime'),b'../tools/runtime')
+        # Drag both roots from different directories into an existing folder.
+        elsewhere = self.base/'elsewhere'; elsewhere.mkdir()
+        tools.rename(elsewhere/'tools'); alias.unlink(); alias.symlink_to(elsewhere/'tools/runtime')
+        (self.source/'relative').symlink_to('../elsewhere/tools/runtime')
+        result,_ = self.task(dict(operation='add',sources=[str(archive)],add=[str(self.source),str(elsewhere/'tools')],folder='input'))
+        self.assertTrue(result['ok'],result)
+        with zipfile.ZipFile(archive) as contents:
+            self.assertEqual(contents.read('input/input/runtime'),b'../tools/runtime')
+            self.assertEqual(contents.read('input/input/relative'),b'../tools/runtime')
+        self.assertEqual(os.readlink(alias),str(elsewhere/'tools/runtime'))
 
     def test_compression_reports_file_data_and_work_for_the_selected_paths(self):
         folder = self.base/'models'
@@ -74,6 +184,85 @@ class Archives(unittest.TestCase):
                 self.assertTrue(result['ok'], result)
                 for name in ('model.pth', 'second-name.pth', 'separate-copy.pth', 'reference'):
                     self.assertEqual((destination/'models'/name).read_bytes(), model.read_bytes())
+
+    def test_wim_absolute_toolchain_alias_is_portable_after_extract_and_drag(self):
+        tools = self.source/'.setup/python'
+        runtime = tools/'cpython-3.12.10'
+        runtime.mkdir(parents=True)
+        (runtime/'version').write_text('3.12.10')
+        alias = tools/'cpython-3.12'
+        alias.symlink_to(runtime, target_is_directory=True)
+        (tools/'current').symlink_to(alias.name)
+        (tools/'image-python').symlink_to('/input/.setup/python/cpython-3.12.10')
+        links = self.source/'links'
+        links.mkdir()
+        (links/'project').symlink_to(self.source)
+        timestamp = 1_650_000_000_000_000_000
+        os.utime(alias, ns=(timestamp, timestamp), follow_symlinks=False)
+        archive = self.original_link_archive('wim')
+        self.source.rename(self.base/'sender-copy')
+        for drag in (False, True):
+            with self.subTest(drag=drag):
+                destination = self.base/('drop' if drag else 'unpacked')
+                request = dict(operation='extract', sources=[str(archive)], destination=str(destination))
+                if drag:
+                    request.update(strip_common_parent=True, members=['input/.setup/python'])
+                result, _ = self.task(request)
+                self.assertTrue(result['ok'], result)
+                folder = destination/('python' if drag else 'input/.setup/python')
+                self.assertEqual(os.readlink(folder/alias.name), runtime.name)
+                self.assertEqual((folder/'current/version').read_text(), '3.12.10')
+                self.assertEqual((folder/alias.name).lstat().st_mtime_ns, timestamp)
+                self.assertTrue((folder/'image-python').samefile(folder/runtime.name))
+                if not drag:
+                    self.assertTrue((destination/'input/links/project').samefile(destination/'input'))
+
+    def test_unavailable_archive_links_offer_skip_or_cancel_before_publication(self):
+        runtime = self.source/'runtime'
+        runtime.mkdir()
+        alias = self.source/'python'
+        # A dependency installed separately on the sender's computer.
+        installed = self.base/'tools/runtime'
+        installed.mkdir(parents=True)
+        alias.symlink_to(installed)
+        result, events = self.task(dict(operation='compress', sources=[str(self.source)], output=str(self.output/'share.wim'),
+                                        options=dict(format='wim')))
+        self.assertTrue(result['ok'], result)
+        self.assertIn('input/python', result['notes'][0])
+        self.assertTrue(any(e['event']=='warning' and e['text']==result['notes'][0] for e in events))
+        for expected in (0, 2):
+            with self.subTest(matches=expected):
+                if expected == 2:
+                    nested = self.source/'input/runtime'
+                    nested.mkdir(parents=True)
+                    alias.unlink()
+                    alias.symlink_to(nested)
+                for kind in ('wim','tar','zip','7z'):
+                    archive = self.original_link_archive(kind)
+                    destination = self.base/f'received-{expected}-{kind}'
+                    destination.mkdir()
+                    request = dict(operation='extract', sources=[str(archive)], destination=str(destination))
+                    result, _ = self.task(request, choice='cancel')
+                    self.assertTrue(result.get('cancelled'), result)
+                    self.assertEqual(list(destination.iterdir()), [])
+                    result, events = self.task(request, choice='skip')
+                    self.assertTrue(result['ok'], result)
+                    self.assertTrue(result['notes'])
+                    row = next(e for e in events if e['event']=='issue' and e['status']=='skipped')
+                    self.assertIn('2 matching targets' if expected else 'no matching target', row['detail'])
+                    self.assertFalse(os.path.lexists(destination/'input/python'))
+                    self.assertEqual((destination/'input/hello.txt').read_bytes(),(self.source/'hello.txt').read_bytes())
+                    # Selecting another file never requires a decision about this link.
+                    selected = self.base/f'selected-{expected}-{kind}'
+                    result, events = self.task(dict(request, destination=str(selected), members=['input/hello.txt'],
+                                                    strip_common_parent=True), choice='cancel')
+                    self.assertTrue(result['ok'], result)
+                    self.assertFalse(any(e['event']=='issue' for e in events))
+                    self.assertTrue((selected/'hello.txt').is_file())
+                    result, _ = self.task(dict(request, destination=str(selected), members=['input/python'],
+                                               strip_common_parent=True), choice='skip')
+                    self.assertTrue(result['ok'], result)
+                    self.assertEqual(list(selected.iterdir()), [selected/'hello.txt'])
 
     def test_relative_links_to_archived_headers_survive_extraction(self):
         include = self.source/'sdk/include'

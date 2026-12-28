@@ -55,6 +55,7 @@ class Task(QThread):
         self.skip_categories = set()
         self.skipped_inputs = set()
         self.notes = []
+        self.unmapped_link_note = ''
         self.engine_cwd = os.getcwd()
 
     def send(self, value):
@@ -104,6 +105,11 @@ class Task(QThread):
         self.phase = text; self.send({'event':'phase', 'text':text})
 
     def progress(self, value):
+        if value.get('event') == 'unmapped_links':
+            self.unmapped_link_note = (f"{value['count']} symbolic link(s) could not be matched to selected files, "
+                                       f"including {value['first']}. The recipient may need to supply their targets.")
+            self.message.emit(dict(event='warning', text=self.unmapped_link_note))
+            return
         if value.get('event') == 'input_sizes':
             # Each retry scans the selection again. A wrapped tar's second scan
             # describes the temporary tar, not the files the user selected.
@@ -122,11 +128,17 @@ class Task(QThread):
         self.message.emit(value)
 
     def archive_issue(self, error):
-        detail = (os.strerror(error['code']) if error.get('stage') in ('scan','open','read') else
-                  '7-Zip could not process this archive member (code '+str(error['code'])+').')
+        link = error.get('stage') == 'link'
+        if link:
+            reason = (f"Fusion found {error['code']} matching targets in the archive" if error['code'] else
+                      "Fusion found no matching target in the archive")
+            detail = f"This link points to {error['target']}. {reason}. Choose Skip to extract the other items, or cancel."
+        else:
+            detail = (os.strerror(error['code']) if error.get('stage') in ('scan','open','read') else
+                      '7-Zip could not process this archive member (code '+str(error['code'])+').')
         path = error.get('path','')
         if path and error.get('stage') in ('scan','open','read'): path = os.path.abspath(os.path.join(self.engine_cwd,path))
-        key = (path,error.get('stage',''),error['code'])
+        key = (path,error.get('stage',''),error['code'],error.get('archive',''))
         with self.archive_condition:
             previous = self.archive_rows.get(key)
             # The end-of-pass result repeats the live error events. Preserve an
@@ -135,9 +147,9 @@ class Task(QThread):
             self.issue_serial += 1
             row = dict(event='issue', id=previous['id'] if previous else -self.issue_serial,
                        version=previous['version']+1 if previous else 1, source=path,
-                       destination=self.request.get('output',''), stage=self.phase,
-                       category='archive:'+str(error['code']), detail=detail, status='pending',
-                       retry_allowed=True, replace_allowed=False, **{'pass':self.archive_pass})
+                       destination=self.request.get('destination' if link else 'output',''), stage=self.phase,
+                       category='archive:unavailable-link' if link else 'archive:'+str(error['code']), detail=detail, status='pending',
+                       retry_allowed=not link, replace_allowed=False, **{'pass':self.archive_pass})
             self.archive_rows[key] = row; self.archive_ids[row['id']] = row
             if row['category'] in self.skip_categories or path in self.skipped_inputs:
                 self.choose_archive(row,'skip',similar=row['category'] in self.skip_categories,automatic=True)
@@ -148,9 +160,12 @@ class Task(QThread):
         """Caller holds archive_condition; acknowledging never waits for 7-Zip."""
         row['status'] = 'skipped' if choice == 'skip' else 'retry'
         if choice == 'skip':
-            if row['source']: self.skipped_inputs.add(row['source'])
-            row['decisionText'] = ('Skipped automatically by your matching-issue choice. Original kept.' if automatic else
-                                   'Skip accepted. This input is excluded from the archive; the original is kept.')
+            if row['category'] == 'archive:unavailable-link':
+                row['decisionText'] = 'Link skipped for this extraction. Other items can be extracted.'
+            else:
+                if row['source']: self.skipped_inputs.add(row['source'])
+                row['decisionText'] = ('Skipped automatically by your matching-issue choice. Original kept.' if automatic else
+                                       'Skip accepted. This input is excluded from the archive; the original is kept.')
             if similar: row['decisionText'] += ' Current and later matching issues will also be skipped in this job.'
         else:
             row['decisionText'] = 'Retry accepted. The archive will be rebuilt after the current pass finishes.'
@@ -165,7 +180,8 @@ class Task(QThread):
             selected = [self.archive_ids[i] for i in dict.fromkeys(i for i in ids if type(i) is int)
                         if i in self.archive_ids]
             choice = answer.get('choice')
-            valid = [r for r in selected if r['status']=='pending' and versions.get(str(r['id']))==r['version']]
+            valid = [r for r in selected if r['status']=='pending' and versions.get(str(r['id']))==r['version']
+                     and (choice != 'retry' or r['retry_allowed'])]
             if self.control.cancelled or choice not in ('skip','retry'): valid=[]
             if answer.get('all') is True:
                 categories = {r['category'] for r in valid}
@@ -210,10 +226,10 @@ class Task(QThread):
                 if answer.get('password') is None: raise Cancelled()
                 self.password = answer['password']; return
 
-    def invoke(self, runner, arguments, cwd=None, entry=None, staging=None):
+    def invoke(self, runner, arguments, cwd=None, entry=None, staging=None, **options):
         self.engine_cwd = str(cwd or os.getcwd())
         while True:
-            try: result = runner.run(arguments, cwd=cwd, password=self.password, entry=entry, staging=staging)
+            try: result = runner.run(arguments, cwd=cwd, password=self.password, entry=entry, staging=staging, **options)
             except PasswordRequired:
                 self.get_password(); continue
             if result.code and ('Wrong password' in result.output or any(
@@ -233,7 +249,7 @@ class Task(QThread):
                 index.close(); raise
 
     def resolve_archive_errors(self, result):
-        """Continue compression's first pass, then require explicit omission/retry decisions."""
+        """Wait for a decision on each recoverable member issue."""
         ids = list(dict.fromkeys(self.archive_issue(error)['id'] for error in result.errors))
         if not ids:
             raise ArchiveError(result.output.strip() or f'7-Zip stopped with exit code {result.code}.')
@@ -362,6 +378,7 @@ class Task(QThread):
         target = temporary/output.name
         while True:
             self.begin_archive_pass()
+            self.unmapped_link_note = ''
             self.set_phase('Compressing')
             for path in temporary.iterdir(): path.unlink()
             args = format_arguments(options)
@@ -386,6 +403,8 @@ class Task(QThread):
             break
         if self.skipped_inputs:
             self.notes.append(f'{len(self.skipped_inputs)} input item(s) were omitted with your approval.')
+        if self.unmapped_link_note:
+            self.notes.append(self.unmapped_link_note)
         self.set_phase('Verifying archive')
         parts = sorted(temporary.iterdir())
         if not parts: raise ArchiveError('7-Zip did not produce an archive.')
@@ -398,15 +417,23 @@ class Task(QThread):
     def unpack_to_staging(self, runner, archive, database, folder, members):
         self.set_phase('Reading archive')
         index = self.index(runner, archive, database)
-        try: index.validate()
+        try: index.validate(staged_symlinks=True)
         finally: index.close()
         folder.mkdir()
         self.set_phase('Extracting')
         # In the pinned engine, level 6 allows leading .. segments inside the
         # extraction root and still checks both containment and link traversal.
-        result = self.invoke(runner, ['x', '-y', '-aos', '-snld6', '--', str(archive), *members], staging=folder)
+        result = self.invoke(runner, ['x', '-y', '-aos', '-snld6', '--', str(archive), *members], staging=folder, defer_links=True)
         if result.code:
             raise ArchiveError('Extraction failed; existing destination files were kept.\n'+result.output.strip())
+        if result.errors:
+            if any(error.get('stage') != 'link' for error in result.errors):
+                raise ArchiveError('7-Zip reported an extraction error.\n'+result.output.strip())
+            for error in result.errors:
+                error['archive'] = str(archive)
+            self.resolve_archive_errors(result)
+            self.notes.append(f'{len(result.errors)} symbolic link(s) skipped with your approval.')
+        return {error['path'] for error in result.errors}
 
     def extract(self, runner, work):
         archives = self.request['sources']
@@ -422,16 +449,18 @@ class Task(QThread):
                 raise ArchiveError('No archive entries were selected for this drop.')
             extracted = work/f'extracted-{n}'
             compressed_tar = wrapped_tar(archive)
-            self.unpack_to_staging(runner, archive, work/f'members-{n}.sqlite', extracted, [] if compressed_tar else selected)
+            omitted = self.unpack_to_staging(runner, archive, work/f'members-{n}.sqlite', extracted, [] if compressed_tar else selected)
             # A compressed tar is one archive in the UI, not a surprise .tar file.
             if compressed_tar:
                 inner = list(extracted.iterdir())
                 if len(inner) == 1 and not inner[0].is_symlink() and inner[0].is_file():
                     extracted = work/f'unpacked-{n}'
-                    self.unpack_to_staging(runner, inner[0], work/f'inner-{n}.sqlite', extracted, selected)
+                    omitted = self.unpack_to_staging(runner, inner[0], work/f'inner-{n}.sqlite', extracted, selected)
             # 7-Zip returns success even when a member filter matches nothing.
             # Check the entire selection before publishing any of it.
-            if any(not os.path.lexists(extracted/member) for member in selected):
+            if selected and all(member in omitted for member in selected):
+                continue
+            if any(not os.path.lexists(extracted/member) for member in selected if member not in omitted):
                 raise ArchiveError('The selected entries could not be extracted. Reload the archive and try again.')
             target = destination
             if self.request.get('separate'):
@@ -453,7 +482,9 @@ class Task(QThread):
                 value=archive.stat()
                 if [value.st_dev,value.st_ino,value.st_size,value.st_mtime_ns]!=self.request['source_identity']:
                     raise ArchiveError('The archive changed during extraction. Existing destination files were kept.')
-            self.publish(list(published.iterdir()), target, work)
+            sources = list(published.iterdir())
+            if sources or not omitted:
+                self.publish(sources, target, work)
 
     def modify(self, runner, work):
         archive = Path(os.path.abspath(self.request['sources'][0]))
@@ -463,6 +494,7 @@ class Task(QThread):
         original = archive.stat()
         original = {key:getattr(original, 'st_'+key) for key in ('dev','ino','size','mtime_ns','ctime_ns')}
         target = work/archive.name
+        source_roots = None
         # Reflink when available, otherwise stream a copy with cancellation checks.
         with archive.open('rb') as src, target.open('wb') as dst:
             while chunk := src.read(1024*1024): self.control.check(); dst.write(chunk)
@@ -473,6 +505,12 @@ class Task(QThread):
             if not names:
                 self.notes.append('No entries were added. The original archive was kept.')
                 return
+            source_roots = work/'source-roots'
+            with source_roots.open('wb') as mapping:
+                for source in self.request['add']:
+                    path = Path(os.path.abspath(source))
+                    member = Path(self.request.get('folder') or '')/path.name
+                    mapping.write(os.fsencode(member)+b'\0'+os.fsencode(path)+b'\0')
             arguments = ['a', '-snl', '--', str(target), *names]
         elif operation == 'delete':
             cwd = work; arguments = ['d', '--', str(target), *self.request['members']]
@@ -480,8 +518,10 @@ class Task(QThread):
             safe_member(self.request['new_name'])
             cwd = work; arguments = ['rn', '--', str(target), self.request['members'][0], self.request['new_name']]
         self.set_phase('Updating archive')
-        result = self.invoke(runner, arguments, cwd=cwd)
+        result = self.invoke(runner, arguments, cwd=cwd, source_roots=source_roots)
         if result.code: raise ArchiveError('The original archive was kept.\n'+result.output.strip())
+        if self.unmapped_link_note:
+            self.notes.append(self.unmapped_link_note)
         self.set_phase('Verifying archive')
         result = self.invoke(runner, ['t','--',str(target)])
         if result.code: raise ArchiveError('The updated archive failed verification. The original was kept.\n'+result.output.strip())

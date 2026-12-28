@@ -229,6 +229,8 @@ class JobController(QObject):
             self.job.update(data)
         elif kind == 'input_sizes':
             self.job.update(value)
+        elif kind == 'warning':
+            self.job.update(dict(warningMessage=value['text']))
         elif kind == 'transfer_progress':
             self.job.update(value)
             access = value.get('administratorAccess','')
@@ -242,6 +244,7 @@ class JobController(QObject):
             if self.job.operation == 'compress':
                 data.update(totalBytes=0, processedBytes=0, speed=0, uniqueFileBytes=0,
                             allocatedFileBytes=0, repeatedHardLinkBytes=0)
+                if value['text'] == 'Compressing': data['warningMessage'] = ''
                 self.last_bytes = 0
                 self.last_time = time.monotonic()
             self.job.update(data)
@@ -267,7 +270,8 @@ class JobController(QObject):
                 (('pending','needing a choice'),('retry','retries queued'),('working','retrying'),('skipped','skipped'),('resolved','completed')) if counts[state])
             self.job.update_queue({'rows':[row], 'state':dict(heading='Items needing attention',journal=self.journal,
                 reportFile=str(self.task.report),
-                hintText=('Completed files are kept. Retry or skip only affects the selected items.' if self.journal else
+                hintText=('Skip the link to extract the other items, or cancel.' if row['category'] == 'archive:unavailable-link' else
+                          'Completed files are kept. Retry or skip only affects the selected items.' if self.journal else
                           'Archive retries rebuild the archive. Skipped inputs remain outside the archive.'),
                 summary=(summary+'. ' if summary else '')+'Skipped items remain in the final report.')})
             pending = sum(r.get('status') in ('pending','retry','working','authorizing') for r in self.job.queue_rows.values())

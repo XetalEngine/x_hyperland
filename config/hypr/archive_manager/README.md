@@ -11,7 +11,7 @@ archive-engine download or upstream version lookup takes place.
 [official 26.06 source release](https://github.com/ip7z/7zip/releases/tag/26.06),
 1,567,328 bytes compressed (about 1.5 MiB). Its SHA-256 is
 `a4e374c8f864f51df48c2cfd0e1413ec3b2ea030deae852d6a655402ebb61ac4`.
-The Linux x86-64 `vendor/7zz-fusion` executable is approximately 3.2 MiB.
+`vendor/7zz-fusion` is the Linux x86-64 executable.
 `vendor/manifest.json` records both hashes and the compiler/runtime requirements.
 The included executable uses the system glibc (2.38 or later), available on the
 supported Arch, Fedora 44 and Debian 13 installations; GCC's C++ runtime is
@@ -128,11 +128,30 @@ requires a new choice for its new issue revision.
 Extraction validates member paths and link targets, unpacks into private staging,
 and checks the final destination layout before Fusion's transfer worker publishes
 the result. Linux application bundles can keep icon aliases such as
-`.DirIcon → appicon.png → resources/icon.png`. The transfer worker handles new
-destination folders, overwrite choices and scoped administrator access for
-destination permissions. Administrator access does not run the archive
-parser as root. Compression input permission failures offer retry after access
-is corrected, or explicit omission; they do not silently elevate the parser.
+`.DirIcon → appicon.png → resources/icon.png`. Directory shortcuts can also
+depend on other shortcuts. Fusion retries their containment checks as the
+targets become available in staging.
+
+When creating an archive or adding files, Fusion stores an absolute POSIX
+symbolic link as a relative link when it can identify its target among the
+selected entries. This works across selected folders and keeps the sender's
+original links intact. The compression window and completion report flag links
+that still need a sender-specific path or a dependency outside the archive.
+The single-file gzip, xz and bzip2 formats store the selected file's contents
+when you select it through a symbolic link.
+
+For existing archives with a sender's full path, Fusion checks for an exact
+archive-root path or a unique matching path inside the same project. If a
+target is missing, ambiguous, or reached by going above the extraction root,
+the extraction queue shows the link and its target. Choose **Skip** to
+extract the other items, or **Cancel** to stop
+before this archive is published. Selecting just an ordinary file also works
+when another member has an unavailable target.
+
+The transfer worker handles new destination folders, overwrite choices and
+scoped administrator access for destination permissions. The archive parser
+runs as the current user. For unreadable compression inputs, you can restore
+access and retry or explicitly skip the affected items.
 
 Original inputs are kept. Actual Unix sockets are automatically omitted before
 counting inputs, without an attention row; ordinary files with a `.sock` suffix
@@ -169,6 +188,11 @@ QT_QPA_PLATFORM=offscreen python3 config/hypr/archive_manager/test_tree.py -v
 dbus-run-session -- env FUSION_ARCHIVE_PRIVATE_BUS=1 QT_QPA_PLATFORM=offscreen \
   python3 config/hypr/archive_manager/test_remote.py -v
 ```
+
+The archive compatibility job tests the shipped executable and an offline
+rebuild on pushes and pull requests. It moves the source out of reach and
+restores projects from current and older writers under a different account
+path. It also checks the link text inside newly written archives.
 
 These use disposable files and cover real format/method round trips, encryption,
 split archives, filenames containing Unicode/newlines/wildcards, cancellation,

@@ -25,6 +25,28 @@ jobs:
       - uses: actions/checkout@v4
       - name: Preserve originals through interrupted copies and verified moves
         run: python3 config/hypr/file_manager/test_transfer_worker.py -v
+  archive-roundtrips:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt bindings and the archive build tools
+        run: sudo apt-get update && sudo apt-get install -y python3-pyqt6 build-essential
+      - name: Pack projects and restore them under a different home path
+        working-directory: config/hypr/archive_manager
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: /usr/bin/python3 -m unittest -v test_archives test_additions test_decisions test_ui.Interface.test_skip_unavailable_links_from_the_extraction_queue
+      - name: Check the offline installer includes the bundled engine and its sources
+        env:
+          PYTHONPATH: tests
+        run: /usr/bin/python3 -m unittest test_installer.InstallerTests.test_archive_source_engine_and_launcher_are_available_offline
+      - name: Rebuild offline and repeat the archive round trips
+        working-directory: config/hypr/archive_manager
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          /usr/bin/python3 build_engine.py
+          /usr/bin/python3 -m unittest -v test_archives
   source-downloads:
     runs-on: ubuntu-latest
     steps:

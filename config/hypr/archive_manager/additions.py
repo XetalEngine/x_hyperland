@@ -25,7 +25,7 @@ def prepare(task, runner, archive, work):
     task.set_phase('Checking archive folders')
     index = task.index(runner, archive, work/'add-members.sqlite')
     try:
-        index.validate(); index.build_tree(task.control)
+        index.validate(staged_symlinks=True); index.build_tree(task.control)
         if folder:
             entry = index.db.execute('SELECT directory FROM tree WHERE path=?', (folder,)).fetchone()
             if not entry or not entry[0]:
