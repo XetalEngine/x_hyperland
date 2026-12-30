@@ -481,7 +481,8 @@ struct FilesWindow::Pane : QSplitter {
 };
 
 FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
-                         const QString &settingsPath, const QString &geometryKey)
+                         const QString &settingsPath, const QString &geometryKey,
+                         Fusion::Appearance *sharedAppearance)
     : preferences(settingsPath), geometryKey(geometryKey.isEmpty()
           ? (qApp->desktopFileName() == "xetal-files-external" ? "external/geometry" : "geometry")
           : geometryKey),
@@ -667,32 +668,31 @@ FilesWindow::FilesWindow(const QUrl &initial, bool scanDrives,
   if (QFileInfo::exists(preferencesPath)) watcher->addPath(preferencesPath);
   connect(watcher, &QFileSystemWatcher::directoryChanged, this, preferenceChanged);
   connect(watcher, &QFileSystemWatcher::fileChanged, this, preferenceChanged);
-  appearance = new Fusion::Appearance(preferencesPath, this);
+  appearance = sharedAppearance ? sharedAppearance : new Fusion::Appearance(preferencesPath, this);
   connect(appearance, &Fusion::Appearance::initialized, this, [this] {
     if (showWhenStyled) setVisible(true);
   });
-  connect(appearance, &Fusion::Appearance::changed, this,
-          [this](const QJsonObject &value) {
-            themeChoices = value["themeChoices"].toArray();
-            if (auto *choice = findChild<QComboBox *>("configureTheme"))
-              if (!choice->isEnabled()) populateThemeChoices(choice);
-            setProperty("fusionTheme", value["design"].toString());
-            const auto iconTheme=value["iconTheme"].toString();
-            const bool iconsChanged=property("fusionIconTheme").toString()!=iconTheme;
-            setProperty("fusionIconTheme",iconTheme);
-            for (auto *action : findChildren<QAction *>())
-              if (action->property("fusionIcon").isValid())
-                action->setIcon(
-                    Fusion::icon(action->property("fusionIcon").toString()));
-            for (auto *button : findChildren<QToolButton *>())
-              if (button->property("fusionIcon").isValid())
-                button->setIcon(
-                    Fusion::icon(button->property("fusionIcon").toString()));
-            rebuildPlaces();
-            if (iconsChanged)
-              for (auto *page:findChildren<Browser *>()) page->refreshIcons();
-            update();
-          });
+  auto updateAppearance = [this](const QJsonObject &value) {
+    themeChoices = value["themeChoices"].toArray();
+    if (auto *choice = findChild<QComboBox *>("configureTheme"); choice && !choice->isEnabled())
+      populateThemeChoices(choice);
+    setProperty("fusionTheme", value["design"].toString());
+    const auto iconTheme = value["iconTheme"].toString();
+    const bool iconsChanged = property("fusionIconTheme").toString() != iconTheme;
+    setProperty("fusionIconTheme", iconTheme);
+    for (auto *action : findChildren<QAction *>())
+      if (action->property("fusionIcon").isValid())
+        action->setIcon(Fusion::icon(action->property("fusionIcon").toString()));
+    for (auto *button : findChildren<QToolButton *>())
+      if (button->property("fusionIcon").isValid())
+        button->setIcon(Fusion::icon(button->property("fusionIcon").toString()));
+    rebuildPlaces();
+    if (iconsChanged)
+      for (auto *page : findChildren<Browser *>()) page->refreshIcons();
+    update();
+  };
+  connect(appearance, &Fusion::Appearance::changed, this, updateAppearance);
+  if (!appearance->current().isEmpty()) updateAppearance(appearance->current());
   qApp->installEventFilter(this);
 }
 void FilesWindow::createPaneTools(Pane *pane) {
@@ -1012,8 +1012,7 @@ Browser *FilesWindow::browser() const {
 FilesWindow::~FilesWindow() {
   qApp->removeEventFilter(this);
   active = primary = secondary = nullptr;
-  delete appearance;
-  appearance = nullptr;
+  if (appearance) disconnect(appearance, nullptr, this, nullptr);
   for (auto *child : findChildren<QObject *>())
     disconnect(child, nullptr, this, nullptr);
   // Destroy views while their settings and drive service still exist.

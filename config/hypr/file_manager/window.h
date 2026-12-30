@@ -11,7 +11,8 @@ public:
   explicit FilesWindow(const QUrl &initial = Fusion::computerUrl(),
                        bool scanDrives = true,
                        const QString &settingsPath = {},
-                       const QString &geometryKey = {});
+                       const QString &geometryKey = {},
+                       Fusion::Appearance *sharedAppearance = nullptr);
   ~FilesWindow() override;
   Browser *browser() const;
   void openLocation(const QUrl &url, bool newTab = false);
@@ -44,7 +45,7 @@ private:
   QAction *brandSeparator, *brandAction, *windowSpacer, *splitAction, *optionsAction;
   QAction *hiddenAction, *undoAction;
   QAction *windowControlsAction, *windowControlsSeparator;
-  Fusion::Appearance *appearance = nullptr;
+  QPointer<Fusion::Appearance> appearance;
   NetworkComputers *networkComputers = nullptr;
   bool showWhenStyled = false, firstShow = true;
   std::unique_ptr<QEventLoopLocker> pendingShowLock;

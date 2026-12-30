@@ -11,6 +11,7 @@ public:
   ~Appearance() override;
   void reload();
   bool isInitialized() const { return initialComplete; }
+  const QJsonObject &current() const { return applied; }
 signals:
   void changed(const QJsonObject &value);
   void initialized();
@@ -20,6 +21,7 @@ private:
   QProcess renderer;
   QTimer debounce, timeout;
   QString requestedTheme;
+  QJsonObject applied;
   bool initialComplete = false;
   void complete();
 };

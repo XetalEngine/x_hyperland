@@ -1,4 +1,5 @@
 #pragma once
+#include "appearance.h"
 #include "window.h"
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -13,6 +14,7 @@ public:
 private:
   QLocalServer server;
   QTimer timer;
+  Fusion::Appearance appearance;
   QPointer<FilesWindow> prepared;
   QList<QPointer<FilesWindow>> opened;
   bool enabled() const;

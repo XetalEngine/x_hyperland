@@ -48,6 +48,26 @@ private slots:
     window.show(); QVERIFY(window.isVisible());
     window.setAttribute(Qt::WA_DeleteOnClose, false);
   }
+  void anotherCachedWindowCanShowImmediatelyAndReceivesThemeChanges() {
+    const auto settings = profile.path()+"/shared.ini";
+    renderer("print('{\"design\":\"first\",\"stylesheet\":\"QToolButton { padding: 8px; }\"}')\n");
+    Fusion::Appearance appearance(settings);
+    FilesWindow first(Fusion::computerUrl(), false, settings, {}, &appearance);
+    first.show();
+    QTRY_VERIFY(first.isVisible());
+    QCOMPARE(first.property("fusionTheme").toString(), QString("first"));
+
+    FilesWindow second(QUrl::fromLocalFile(profile.path()), false, settings, {}, &appearance);
+    second.show();
+    QVERIFY(second.isVisible());
+    QCOMPARE(second.property("fusionTheme"), first.property("fusionTheme"));
+    QVERIFY(!second.findChild<Fusion::Appearance *>());
+
+    renderer("print('{\"design\":\"next\",\"stylesheet\":\"QToolButton { padding: 12px; }\"}')\n");
+    appearance.reload();
+    QTRY_COMPARE(first.property("fusionTheme").toString(), QString("next"));
+    QCOMPARE(second.property("fusionTheme"), first.property("fusionTheme"));
+  }
   void rendererFailureStillAllowsAccessToFiles() {
     renderer("raise SystemExit(1)\n");
     FilesWindow window(Fusion::computerUrl(), false, profile.path()+"/failure.ini");

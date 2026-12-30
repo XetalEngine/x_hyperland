@@ -9,6 +9,7 @@ from nested_session import nested_environment, assert_seat_isolated
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import socket
 import struct
@@ -160,6 +161,23 @@ hl.window_rule({name="fusion-clipboard",match={class="^(fusion-clipboard)$"},flo
         updated=clients('xetal-files')
         record('Subsequent launches reuse the updated cache after the old one retires',
                owner(previous_endpoint) is None and all(c['pid']==files_pid for c in updated))
+        run([str(profile/'scripts/files.sh'),'--from-desktop'])
+        icon_window=wait(lambda:next((c for c in clients('xetal-files')
+                                     if c['address'] not in {w['address'] for w in updated}),None),'Files app icon')
+        record('The Files app icon opens This PC in the cache with other windows open',
+               icon_window['pid']==files_pid and 'This PC' in icon_window['title'])
+        ctl('dispatch','closewindow','address:'+icon_window['address'])
+        app_command=shlex.join([str(profile/'scripts/files.sh'),'--from-desktop'])
+        assert ctl('dispatch','exec','[float on] '+app_command)=='ok'
+        floating=wait(lambda:next((c for c in clients('xetal-files') if c['pid']!=files_pid),None),'placed app icon')
+        record('An explicitly floating app-icon launch honors the compositor rule',floating['floating'])
+        ctl('dispatch','closewindow','address:'+floating['address'])
+        external=spawn([str(profile/'scripts/files.sh'),'--from-desktop',str(folder)])
+        external_window=wait(lambda:next(iter(clients('xetal-files-external')),None),'associated folder')
+        record('A desktop folder association retains its external window role',
+               external_window['pid']==external.pid and 'Cache fixture' in external_window['title'])
+        ctl('dispatch','closewindow','address:'+external_window['address'])
+        external.wait(timeout=10)
         ctl('dispatch','closewindow','address:'+updated[0]['address'])
         window=updated[1]
         (prefs/'files.off').touch(); time.sleep(.7)

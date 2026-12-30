@@ -73,7 +73,8 @@ Appearance::Appearance(const QString &settingsPath, QObject *parent)
     }
     if (!code && status == QProcess::NormalExit && value["stylesheet"].isString()) {
       apply(value);
-      emit changed(value);
+      applied = value;
+      emit changed(applied);
     }
     // A missing/damaged theme must not prevent access to file properties.
     complete();

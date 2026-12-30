@@ -1,4 +1,5 @@
 #include "cache.h"
+#include <KWindowSystem>
 #include <QCryptographicHash>
 #include <QLockFile>
 #include <sys/stat.h>
@@ -56,7 +57,8 @@ bool FilesCache::listen(const QString &endpoint) {
 void FilesCache::maintain() {
   opened.removeIf([](const auto &window) { return window.isNull(); });
   if (enabled()) {
-    if (!prepared && opened.isEmpty()) prepared = new FilesWindow;
+    if (!prepared && opened.isEmpty())
+      prepared = new FilesWindow(Fusion::computerUrl(), true, {}, {}, &appearance);
     return;
   }
   if (prepared) delete prepared.data();
@@ -75,13 +77,28 @@ void FilesCache::request(const QJsonObject &request) {
       ? Fusion::computerUrl() : Fusion::userUrl(paths.first().toString(), base);
   FilesWindow *window = prepared.data();
   prepared.clear();
-  if (window) window->openLocation(first);
-  else window = new FilesWindow(first);
+  if (window) {
+    window->browser()->navigate(first);
+  } else {
+    window = new FilesWindow(first, true, {}, {}, &appearance);
+  }
   opened.append(window);
   for (int i = 1; i < paths.size(); ++i) window->openLocation(Fusion::userUrl(paths[i].toString(), base), true);
   window->show();
   window->raise();
-  window->activateWindow();
+  const auto token = request["activationToken"].toString();
+  if (token.isEmpty()) {
+    window->activateWindow();
+  } else {
+    // Use the click's Wayland activation grant once its window has a surface.
+    auto activate = [window, token] {
+      if (!window->isVisible() || !window->windowHandle()) return;
+      KWindowSystem::setCurrentXdgActivationToken(token);
+      KWindowSystem::activateWindow(window->windowHandle());
+    };
+    if (appearance.isInitialized()) activate();
+    else connect(&appearance, &Fusion::Appearance::initialized, window, activate, Qt::SingleShotConnection);
+  }
 }
 
 int runCachedFiles(QApplication &app, const QStringList &paths, bool computer, bool preload) {
@@ -96,6 +113,7 @@ int runCachedFiles(QApplication &app, const QStringList &paths, bool computer, b
   const auto endpoint = instance+'/'+runningSocketName();
   QJsonObject request{{"paths", QJsonArray::fromStringList(paths)}, {"cwd", QDir::currentPath()},
                       {"computer", computer}, {"preload", preload}};
+  request["activationToken"] = qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
   QLockFile lock(instance+"/fusion-files-startup.lock");
   if (!lock.tryLock(5000)) return 1;
   QLocalSocket existing;
