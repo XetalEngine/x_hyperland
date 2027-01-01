@@ -1,4 +1,7 @@
 [Default Applications]
+application/x-bittorrent=xetal-torrents.desktop;
+application/x-magnet=xetal-torrents.desktop;
+x-scheme-handler/magnet=xetal-torrents.desktop;
 application/zip=xetal-archives.desktop;
 application/x-7z-compressed=xetal-archives.desktop;
 application/vnd.rar=xetal-archives.desktop;
@@ -115,6 +118,9 @@ audio/x-wavpack=xmusic.desktop;
 audio/x-alac=xmusic.desktop;
 audio/alac=xmusic.desktop;
 [Added Associations]
+application/x-bittorrent=xetal-torrents.desktop;
+application/x-magnet=xetal-torrents.desktop;
+x-scheme-handler/magnet=xetal-torrents.desktop;
 inode/directory=xetal-files.desktop;xetal-dolphin.desktop;
 image/avci=xetal-image-viewer.desktop;
 image/avif=xetal-image-viewer.desktop;

@@ -44,6 +44,7 @@ X11_LIBRARIES = '''libX11.so.6 libX11-xcb.so.1 libXext.so.6 libXrender.so.1
 
 PACKAGES = {
     'arch': '''git rclone gvfs gvfs-smb smbclient hyprpaper hyprlock waybar kitty dolphin konsole kio kwallet kwindowsystem kiconthemes kguiaddons kio-extras kio-admin udisks2 swaync grim slurp wf-recorder wl-clipboard xorg-xwayland
+        libtorrent-rasterbar shared-mime-info desktop-file-utils
         xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs
         python python-psutil python-pyqt6 layer-shell-qt python-gobject python-pillow gcc cmake libxcb pkgconf gtk3 gtk-layer-shell librsvg libepoxy json-glib json-c
         qt5-base qt5-wayland qt6-base qt6-wayland qt6-svg qt6-tools qt6-translations kimageformats wayland wayland-protocols
@@ -54,6 +55,7 @@ PACKAGES = {
         libtasn1 gmp libseccomp fuse3 libei tpm2-tools dmidecode pciutils usbutils
         mtools dosfstools syslinux util-linux parted e2fsprogs libisoburn wimlib xz kmod python-cryptography keyutils libsecret freerdp curl libarchive cabextract'''.split(),
     'fedora': '''git rclone fuse3 gvfs gvfs-smb samba-client hyprpaper hyprlock waybar kitty dolphin konsole konsole-part kf6-kio-devel kf6-kwallet-devel kf6-kwindowsystem-devel kf6-kiconthemes-devel kf6-kguiaddons-devel kio-extras kio-admin udisks2 SwayNotificationCenter grim slurp wf-recorder wl-clipboard xorg-x11-server-Xwayland
+        rb_libtorrent-python3 shared-mime-info desktop-file-utils
         xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs
         python3 python3-psutil python3-pyqt6 layer-shell-qt python3-gobject python3-pillow gcc gcc-c++ cmake libxcb-devel pkgconf-pkg-config procps-ng glslang-devel
         gtk3-devel gtk-layer-shell-devel librsvg2 libepoxy-devel json-glib-devel json-c-devel qt5-qtbase-devel qt5-qtbase-private-devel
@@ -66,6 +68,7 @@ PACKAGES = {
         libtasn1-devel gmp-devel glib2-devel gnutls-devel libseccomp-devel fuse3-devel libei-devel libeis-devel
         tpm2-tools dmidecode pciutils usbutils mtools dosfstools syslinux syslinux-nonlinux util-linux parted e2fsprogs xorriso wimlib-utils xz kmod python3-cryptography keyutils-libs libsecret freerdp-devel libcurl-devel libarchive-devel cabextract'''.split(),
     'debian': '''git rclone fuse3 gvfs gvfs-backends gvfs-fuse samba-common-bin hyprpaper hyprlock waybar kitty dolphin konsole konsole-kpart libkf6kio-dev libkf6wallet-dev libkf6windowsystem-dev libkf6iconthemes-dev libkf6guiaddons-dev kio-extras kio-admin udisks2 sway-notification-center grim slurp wf-recorder wl-clipboard xwayland
+        python3-libtorrent shared-mime-info desktop-file-utils
         xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs
         python3 python3-psutil python3-pyqt6 python3-pyqt6.qtsvg python3-pyqt6.qtquick qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-org-kde-layershell
         python3-gi python3-pil gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-rsvg-2.0 build-essential cmake libxcb1-dev libxcb-res0-dev libxcb-xkb-dev pkg-config glslang-dev libsdl3-0
@@ -97,7 +100,7 @@ COMMANDS = '''wayvnc vncviewer kdeconnect-cli mpv hypridle ddcutil meson ninja c
     wl-copy wl-paste xdg-open xdg-user-dir nmcli nm-applet nm-connection-editor nmblookup bluetoothctl blueman-manager
     pactl wpctl playerctl brightnessctl fastfetch htop notify-send gdbus pgrep flock
     xcursorgen hyprcursor-util cc c++ g++ cmake pkg-config wayland-scanner fc-match yt-dlp ffmpeg ffprobe sudo xhost xauth xdpyinfo xclip zenity openssl remote-viewer virt-fw-vars certtool
-    make autoconf autoreconf automake aclocal libtool libtoolize perl pod2man gettext gawk expect socat
+    update-mime-database update-desktop-database make autoconf autoreconf automake aclocal libtool libtoolize perl pod2man gettext gawk expect socat
     tpm2_getcap dmidecode lspci lsusb mcopy mtype fsck.fat losetup modinfo secret-tool parted xzcat hexdump'''.split()
 LIBRARIES = ['gtk+-3.0','gio-unix-2.0','gtk-layer-shell-0','epoxy','json-glib-1.0','Qt5Widgets','Qt6Widgets','Qt5Concurrent','Qt6Concurrent','wayland-client','xcb','xcb-res',
              'openssl','libcurl','libarchive','libtasn1','gmp','glib-2.0','gnutls','libseccomp','fuse3','libeis-1.0','json-c','xcb-xkb',
@@ -297,6 +300,10 @@ def check(runtime=True):
     errors += ['Missing command: '+command for command in COMMANDS
                if not shutil.which(command) and not (command == 'vncviewer' and shutil.which('xtigervncviewer'))]
     errors += x11_runtime_problems()
+    torrents = Path(__file__).resolve().parents[1]/'config/hypr/torrents'
+    if subprocess.run([sys.executable, '-c', 'from engine import lt; from libtorrent import session, parse_magnet_uri'],
+                      cwd=torrents, capture_output=True).returncode:
+        errors.append('Fusion Torrents needs the libtorrent Python bindings.')
     errors += software_catalog_problems()
     errors += vpn_runtime_problems()
     compiler_error = native_toolchain.problem()

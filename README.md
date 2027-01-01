@@ -596,6 +596,8 @@ On fresh installs, the first row of **Favorites** shows **My Computer**, **Calcu
 
 **Calculator** supports decimal fractions and division, exact integer arithmetic, DEC/HEX conversion, selectable word sizes, bit operations, optional live results and session history. It runs locally and saves its preferences inside the Hyprland profile.
 
+**Fusion Torrents** opens `.torrent` and `.magnet` files from Fusion Files and accepts `magnet:` links from your browser. Find it under **Apps → Internet**. Choose a download folder before adding a transfer. The list shows progress, peer counts and transfer speeds. Completed downloads seed until paused. Closing the app saves the queue, and reopening it resumes active transfers. Removing a transfer keeps the downloaded files.
+
 **Ctrl+click** launches an app floating once. Floating windows remember their size, open centered, and support Maximize/Restore. **Super+F** brings the active window to the front; **Super+B** sends it behind overlapping windows. These actions preserve its size and position.
 
 ### Settings and desktop menus

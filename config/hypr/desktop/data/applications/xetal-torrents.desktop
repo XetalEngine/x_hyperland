@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Fusion Torrents
+GenericName=BitTorrent Client
+Comment=Download and seed torrents and magnet links
+Exec=/usr/bin/python3 "@HYPR@/torrents/app.py" -- %U
+Icon=@HYPR@/torrents/torrents.svg
+Terminal=false
+Categories=Network;FileTransfer;P2P;Qt;
+Keywords=BitTorrent;Magnet;Download;Seed;
+MimeType=application/x-bittorrent;application/x-magnet;x-scheme-handler/magnet;
+StartupNotify=true
+StartupWMClass=xetal-torrents

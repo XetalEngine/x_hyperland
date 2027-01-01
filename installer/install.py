@@ -288,6 +288,8 @@ def run_build(args, label):
 
 
 def build(stage, checkpoint=lambda:None):
+    run_build(['update-mime-database', str(stage/'desktop/data/mime')], 'desktop file types')
+    run_build(['update-desktop-database', str(stage/'desktop/data/applications')], 'desktop application associations')
     for args in ([sys.executable,str(stage/'desktop_services/build.py')],
                  [sys.executable,str(stage/'runtime/notices/build.py')],
                  [sys.executable,str(stage/'clipboard/build.py')],

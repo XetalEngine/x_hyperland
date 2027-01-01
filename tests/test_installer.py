@@ -601,6 +601,23 @@ bar=minimize.defaults('waybar');assert bar['effect']=='none' and bar['waybar_tex
         self.assertFalse((self.home/'.config/mimeapps.list').exists())
         self.assertTrue((self.stage/'image_viewer/window_size.py').is_file())
 
+    def test_torrents_registers_local_files_and_magnet_links_in_the_recipient_profile(self):
+        self.render()
+        desktop = (self.stage/'desktop/data/applications/xetal-torrents.desktop').read_text()
+        self.assertIn(f'Exec=/usr/bin/python3 "{self.target}/torrents/app.py" -- %U', desktop)
+        self.assertIn(f'Icon={self.target}/torrents/torrents.svg', desktop)
+        for name in ('app.py', 'engine.py', 'window.py', 'torrents.svg'):
+            self.assertTrue((self.stage/'torrents'/name).is_file(), name)
+        associations = (self.stage/'desktop/config/mimeapps.list').read_text()
+        for mime in ('application/x-bittorrent', 'application/x-magnet', 'x-scheme-handler/magnet'):
+            self.assertIn(mime+';', desktop)
+            self.assertEqual(associations.count(mime+'=xetal-torrents.desktop;'), 2)
+        xml = ET.parse(self.stage/'desktop/data/mime/packages/org.xetal.FusionTorrents.xml')
+        self.assertIsNotNone(xml.find(".//{*}mime-type[@type='application/x-magnet']/{*}glob[@pattern='*.magnet']"))
+        for distro, package in [('arch', 'libtorrent-rasterbar'), ('fedora', 'rb_libtorrent-python3'),
+                                ('debian', 'python3-libtorrent')]:
+            self.assertIn(package, dependencies.PACKAGES[distro])
+
     def test_archive_source_engine_and_launcher_are_available_offline(self):
         import hashlib
         self.render()
